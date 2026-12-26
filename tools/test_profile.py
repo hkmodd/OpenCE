@@ -92,6 +92,12 @@ def test_the_linux_profile_is_read_by_the_workflows_compiler():
     assert linux_build.profile_clang(ROOT / linux_build.LINUX_PROFILE) <= 22
 
 
+def test_the_windows_profile_is_read_by_the_workflows_compiler():
+    # (windows-2025, which builds the release, has LLVM 20; "llvm-profdata
+    # merge --write-prev-version" writes a format that it reads)
+    assert linux_build.profile_clang(ROOT / linux_build.WINDOWS_PROFILE) <= 20
+
+
 def test_linux_build_compiles_with_the_profile_define(monkeypatch):
     monkeypatch.chdir(ROOT)
     out = io.StringIO()
