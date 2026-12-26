@@ -48,7 +48,7 @@ static const char spot_shader[] =
 "    }\n"
 "    return blocked/float(taps);\n"
 "}\n"
-"float spot_blocked(int i,vec4 crop,vec3 p,vec3 normal,bool baked,out float weight){vec4 clip=spot_frames[i]*vec4(p,1);\n"
+"float spot_blocked(int i,vec4 crop,vec3 p,vec3 normal,bool baked,float facing,out float weight){vec4 clip=spot_frames[i]*vec4(p,1);\n"
 "vec3 q=clip.xyz/max(clip.w,.00001);vec2 uv=q.xy*.5+.5;\n"
 "#ifdef SCENE_RECEIVER\n"
 "mat4 rows=transpose(spot_frames[i]);vec3 w=rows[3].xyz;\n"
@@ -60,6 +60,9 @@ static const char spot_shader[] =
 "weight=0.;if(clip.w<=0.||q.z<=0.||q.z>=1.||dot(q.xy,q.xy)>=1.)return 0.;\n"
 "weight=(1.-smoothstep(.3,1.,length(q.xy)))*(1.-smoothstep(.25,1.,distance(p,spot_origins[i].xyz)/spot_colors[i].w));\n"
 "%s"
+/* A fixture gives nothing past its reach or behind the surface: its shadow
+   is multiplied by zero. The flashlight's is used without this weight. */
+"if(i!=2 && (weight<=0. || facing<=0.)) return 0.;\n"
 "float emitter=i==2?.012:clamp(sqrt(max(spot_origins[i].w,0.)/3.141593),.025,.25);\n"
 "float projection=.5*length(transpose(spot_frames[i])[0].xyz);\n"
 "vec2 projected=vec2(emitter*projection*(1./.005-1./max(spot_colors[i].w,.005)));\n"
@@ -71,22 +74,29 @@ static const char spot_shader[] =
 "float moving=0., world=0.;\n"
 "for(int pass=0;pass<passes;pass++) {\n"
 "    bool cropped=passes==2 && pass==0;\n"
-"    if(cropped && (any(lessThan(object_uv,vec2(0))) || any(greaterThanEqual(object_uv,vec2(1))))) continue;\n"
+"    if(cropped && (any(lessThan(object_uv,vec2(0))) || any(greaterThanEqual(object_uv,vec2(1))))) {\n"
+"        if(baked) return 0.;\n"
+"        continue;\n"
+"    }\n"
 "    int layer=flash ? textureSize(spot_maps,0).z-1 : i+2*pass;\n"
 "    float blocked=spot_depth(layer,cropped?object_uv:uv,q.z,cropped?grad/crop.zw:grad,\n"
 "        combine,baked,cropped?projected*crop.zw:projected);\n"
 "    if(pass==0) moving=blocked; else world=blocked;\n"
+/* The bake already holds the world's shadow, which only takes away from
+   the moving objects' here. */
+"    if(baked && moving<=0.) return 0.;\n"
 "}\n"
 "return baked?moving*(1.-world):max(moving,world);}\n"
 "vec3 fixture_visibility(vec3 p,vec3 n,bool baked){vec3 removed=vec3(0);\n"
 "int count=(spot_mask&2)!=0?2:1;\n"
 "for(int i=0;i<count;i++){if((spot_mask&(1<<i))==0)continue;\n"
-"float weight;float blocked=spot_blocked(i,spot_crops[i],p,n,baked,weight);vec3 l=spot_origins[i].xyz-p;float d2=max(dot(l,l),1.e-12);\n"
+"vec3 l=spot_origins[i].xyz-p;float d2=max(dot(l,l),1.e-12);\n"
 "float facing=max(0.,dot(n,l)*inversesqrt(d2));float area=spot_origins[i].w;\n"
+"float weight;float blocked=spot_blocked(i,spot_crops[i],p,n,baked,facing,weight);\n"
 "if(area>0.)weight*=area/(area+3.141593*d2);\n"
 "removed+=spot_colors[i].rgb*(weight*blocked*facing);}\n"
 "return sqrt(max(vec3(.30),1.-removed));}\n"
-"float beam_visibility(vec3 p){float w;return 1.-spot_blocked(2,vec4(0),p,vec3(0),false,w);}\n";
+"float beam_visibility(vec3 p){float w;return 1.-spot_blocked(2,vec4(0),p,vec3(0),false,1.,w);}\n";
 
 void modern_spot_emit(struct xgpu_text *text, int early_coverage)
 {
