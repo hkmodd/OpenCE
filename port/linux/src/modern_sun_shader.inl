@@ -66,6 +66,42 @@ static const char shadow_filter[] =
     "    return blocked/float(taps);\n"
     "}\n";
 
+/* shadow_environment for one layer of the object maps, which are an array. */
+static const char model_shadow_filter[] =
+    "uniform sampler2DArray modern_environment_maps;\n"
+    "float shadow_layer(int layer,vec2 uv,float depth,vec2 gradient,int filter_mode) {\n"
+    "    ivec2 size=textureSize(modern_environment_maps,0).xy;\n"
+    "    float limit=shadow_limit(filter_mode)/float(size.x);\n"
+    "    float gap=0., blockers=0.;\n"
+    "    for(int i=0;i<shadow_taps(filter_mode);i++) {\n"
+    "        vec2 probe=uv+limit*shadow_disk(i,filter_mode);\n"
+    "        ivec2 cell=ivec2(floor(probe*vec2(size)));\n"
+    "        if(any(lessThan(cell,ivec2(0))) || any(greaterThanEqual(cell,size))) continue;\n"
+    "        float stored=abs(texelFetch(modern_environment_maps,ivec3(cell,layer),0).r);\n"
+    "        vec2 delta=(vec2(cell)+.5)/vec2(size)-uv;\n"
+    "        float separation=stored-(depth+dot(delta,gradient));\n"
+    "        if(stored>0. && separation>.0001) { gap+=separation; blockers+=1.; }\n"
+    "        if(gap*.055>limit*(float(shadow_taps(filter_mode))+1.)) break;\n"
+    "    }\n"
+    "    float radius=min(limit,.055*gap/max(blockers,1.));\n"
+    "    int taps=radius>0. ? shadow_taps(filter_mode) : 1;\n"
+    "    float blocked=0.;\n"
+    "    for(int i=0;i<taps;i++) {\n"
+    "        vec2 pos=(uv+radius*shadow_disk(i,filter_mode))*vec2(size)-.5;\n"
+    "        ivec2 base=ivec2(floor(pos));\n"
+    "        vec2 f=fract(pos);\n"
+    "        for(int j=0;j<4;j++) {\n"
+    "            ivec2 corner=ivec2(j&1,j>>1), cell=base+corner;\n"
+    "            if(any(lessThan(cell,ivec2(0))) || any(greaterThanEqual(cell,size))) continue;\n"
+    "            float stored=texelFetch(modern_environment_maps,ivec3(cell,layer),0).r;\n"
+    "            float expected=depth+dot((vec2(cell)+.5)/vec2(size)-uv,gradient);\n"
+    "            vec2 weight=mix(1.-f,f,vec2(corner));\n"
+    "            if(stored>0. && stored>expected+.0001) blocked+=weight.x*weight.y;\n"
+    "        }\n"
+    "    }\n"
+    "    return blocked/float(taps);\n"
+    "}\n";
+
 /* Cutout models cover many fragments. Issue the whole disk of sun reads
    together, keeping the same biases and summation order as shadow_radii.
    Clamp before adding the atlas offset, then ignore outside rays so the

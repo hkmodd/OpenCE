@@ -10,7 +10,7 @@ enum { GL_TEXTURE9, GL_TEXTURE_2D, GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT,
  GL_FLOAT, GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER, GL_NEAREST,
  GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE, GL_FRAMEBUFFER,
  GL_COLOR_ATTACHMENT0, GL_DEPTH_ATTACHMENT, GL_NONE, GL_FRAMEBUFFER_COMPLETE, GL_NO_ERROR,
- GL_UPPER_LEFT, GL_ZERO_TO_ONE, GL_TEXTURE8, GL_R32F, GL_RED, GL_MAX_TEXTURE_SIZE, GL_MAX_VIEWPORT_DIMS };
+ GL_UPPER_LEFT, GL_ZERO_TO_ONE, GL_TEXTURE8, GL_TEXTURE_2D_ARRAY, GL_R32F, GL_RED, GL_MAX_TEXTURE_SIZE, GL_MAX_VIEWPORT_DIMS };
 static int sun_detail_caster, sun_detail_in_batch;
 static int drawing, environment_drawing, draw_count, failed, ready=1, scale=8;
 static int deletion_calls, error_queries, next_error = GL_NO_ERROR;
@@ -68,6 +68,27 @@ static int environment_draw_depth(GLuint target) {
  return !fail_draw;
 }
 #define SHADOW_NODES 64
+#define COMMAND_SECTION 4096
+struct caster_command { int unused; };
+/* a stand-in for the video memory: what each layer's framebuffer is attached to */
+static int memory_layers=1000, array_layers, array_copies, copied_layers, whole_attachments;
+static void glTexStorage3D(GLenum t,int levels,GLenum f,int w,int h,int layers) {
+    array_layers=layers;atlas_width=w;
+    if(layers>memory_layers) next_error=GL_NO_ERROR+1;
+}
+static void glFramebufferTexture(GLenum t,GLenum a,GLuint v,int l) { whole_attachments++; }
+static void glFramebufferTextureLayer(GLenum t,GLenum a,GLuint v,int l,int layer) {
+    CHECK(layer<array_layers,"a layer that exists");attachments++;
+}
+static void glCopyImageSubData(GLuint from,GLenum a,int l,int x,int y,int z,GLuint to,GLenum b,int m,int u,int v,int w,int width,int height,int depth) {
+    CHECK(from && to && from!=to && width==atlas_width && depth<array_layers,"the old array into a larger one");
+    array_copies++;copied_layers=depth;
+}
+/* The layered pass has a test of its own (environment_model_layers.c). */
+static int layered_works, layered_queued, layered_passes;
+struct model_map;
+static int layered_add(const struct model_map *map,int mask);
+static void layered_flush(void);
 static unsigned long xgpu_texture_lookup_serial(void) { return 5; }
 static struct { unsigned alpha; float camouflage; int mesh,nodes,sun_detail,pose; unsigned long opacity_serial, revision;
     float uv_transform[8]; } draws[SUN_DRAWS];
@@ -77,6 +98,12 @@ static void order_sun_casters(int *order,int count,const float *frame) {
  CHECK(count>1 && count<=draw_count,"order only the posed solid prefix");
 }
 #include "under_test.inc"
+static int layered_add(const struct model_map *map,int mask) {
+    if(!layered_works) return 0;
+    layered.count+=draw_count;layered_queued++;
+    return 1;
+}
+static void layered_flush(void) { if(layered.count) layered_passes++;layered.count=0; }
 static int environment_resources(void) { environment.caster=1;environment.size=128*scale;return 1; }
 /* one family's maps in a window; how many depth passes it took */
 static int model_family(long owner, float x, int mask)
@@ -94,22 +121,22 @@ static int model_family(long owner, float x, int mask)
 static void model_reuse(void)
 {
  int i,passes;
- GLuint first[2];
+ int first;
  modern_environment_dispose();
  memset(draws,0,sizeof(draws));
  scale=8;ready=1;
  CHECK(model_family(1,0,3)==2,"a family's first maps are drawn");
- memcpy(first,environment_model.depth,sizeof(first));
- CHECK(model_family(2,5,3)==2 && environment_model.depth[0]!=first[0],"another family has its own maps");
+ first=environment_model.pair;
+ CHECK(model_family(2,5,3)==2 && environment_model.pair!=first,"another family has its own maps");
  modern_environment_window();
- CHECK(!model_family(1,0,3) && !memcmp(first,environment_model.depth,sizeof(first)) &&
+ CHECK(!model_family(1,0,3) && environment_model.pair==first &&
        modern_environment_model_active(),"an unchanged family is not drawn again in the next frame");
- CHECK(!model_family(2,5,3) && environment_model.depth[0]!=first[0],"nor is the other");
+ CHECK(!model_family(2,5,3) && environment_model.pair!=first,"nor is the other");
  CHECK(environment_model.frames[12]==5,"the receivers get the family's own projection");
 
  /* all that the depth depends on */
  poses[1][12]=1;
- CHECK(model_family(1,0,3)==2 && environment_model.depth[0]==first[0],"a moved bone draws the family's own maps again");
+ CHECK(model_family(1,0,3)==2 && environment_model.pair==first,"a moved bone draws the family's own maps again");
  CHECK(!model_family(1,0,3),"and only once");
  CHECK(model_family(1,1,3)==2,"a new projection is drawn");
  CHECK(model_family(1,1,1)==1,"another set of lights is drawn");
@@ -147,13 +174,32 @@ static void model_reuse(void)
  for(i=passes=0;i<8;i++) passes+=model_family(100+i,i+.5f,3);
  CHECK(!passes,"families gone from view give their maps up");
 
+ /* the array grows, and keeps the maps there are */
+ modern_environment_dispose();
+ scale=8;array_copies=0;
+ for(i=0;i<4;i++) model_family(i,i,3);
+ CHECK(environment_model.allocated==4 && !array_copies,"four pairs fit in the first array");
+ model_family(4,4,3);
+ CHECK(environment_model.allocated==8 && environment_model.pair==4 && array_copies==1 && copied_layers==8,"the fifth is in a larger one, with the four copied");
+ for(i=passes=0;i<5;i++) passes+=model_family(i,i,3);
+ CHECK(!passes,"where none is drawn again");
+ for(i=5;i<48;i++) { modern_environment_window();model_family(i,i,3); }
+ CHECK(environment_model.allocated==32 && array_layers==64,"256 MB of maps at the most");
+ modern_environment_dispose();
+ memory_layers=22;
+ for(i=0;i<12;i++) model_family(i,i,3);
+ for(i=passes=0;i<11;i++) passes+=model_family(i,i,3);
+ CHECK(environment_model.allocated==11,"as many pairs as there is memory for, not %d",environment_model.allocated);
+ memory_layers=1000;
+
  /* no memory for more: today's one pair */
  modern_environment_dispose();
- scale=8;model_family(1,0,3);fail_fbo=1;
+ memory_layers=2;
+ model_family(1,0,3);
  CHECK(model_family(2,1,3)==2 && modern_environment_model_active() && environment_model.allocated==1,"one pair serves every family");
  passes=allocations;
  CHECK(model_family(3,2,3)==2 && allocations==passes,"a failed allocation is not tried again");
- fail_fbo=0;
+ memory_layers=1000;
  memset(draws,0,sizeof(draws));
 }
 /* the family drawn with its object, from the maps drawn ahead if they fit */
@@ -166,22 +212,22 @@ static int model_object(long owner, float x, float radius, int mask)
 static void model_prepare(void)
 {
  int i,passes;
- GLuint first[2];
+ int first;
  modern_environment_dispose();
  memset(draws,0,sizeof(draws));
  scale=8;ready=1;
  modern_environment_window();
  modern_environment_models_begin();
  passes=model_family(1,0,3);
- memcpy(first,environment_model.depth,sizeof(first));
+ first=environment_model.pair;
  passes+=model_family(2,5,3);
  modern_environment_models_end();
  CHECK(passes==4 && !environment_model.count,"maps drawn ahead do not count until their object is drawn");
  CHECK(!modern_environment_model_active() && !modern_environment_model_reuse(),"nor shade what is drawn before it");
  passes=depth_calls;
- CHECK(model_object(1,0,2,3) && !memcmp(first,environment_model.depth,sizeof(first)) &&
+ CHECK(model_object(1,0,2,3) && environment_model.pair==first &&
        modern_environment_model_active() && environment_model.count==1 && environment_model.soft==1,"an object gets its own family's");
- CHECK(model_object(2,5,2,3) && environment_model.depth[0]!=first[0] && environment_model.frames[12]==5,"and the next its own");
+ CHECK(model_object(2,5,2,3) && environment_model.pair!=first && environment_model.frames[12]==5,"and the next its own");
  CHECK(model_object(1,0,2,3) && environment_model.count==3 && depth_calls==passes,"nothing is drawn with them");
  CHECK(!model_object(1,1,2,3) && !model_object(1,0,3,3) && !model_object(1,0,2,1) && !model_object(3,0,2,3),
        "another light, radius, set of lights or family is not what was drawn ahead");
@@ -218,13 +264,13 @@ static void model_prepare(void)
 
  /* the state goes back to the renderer whatever a family came to */
  modern_environment_dispose();
- scale=8;
+ scale=8;memory_layers=2;
  modern_environment_window();
  modern_environment_models_begin();
  model_family(1,0,3);
- fail_fbo=1;passes=handoffs;
+ passes=handoffs;
  CHECK(!model_family(2,1,3) && handoffs>passes,"after a failed allocation too");
- fail_fbo=0;
+ memory_layers=1000;
  modern_environment_models_end();
  CHECK(model_object(1,0,2,3) && !model_object(2,1,2,3),"the pair there is stays");
  modern_environment_window();
@@ -232,6 +278,27 @@ static void model_prepare(void)
  fail_draw=1;poses[1][12]=3;model_family(1,0,3);fail_draw=0;
  modern_environment_models_end();
  CHECK(!model_object(1,0,2,3) && model_family(1,0,3)==2,"a failed pass ahead is drawn again with the object");
+
+ /* in one pass, sent after the last family */
+ modern_environment_dispose();
+ layered_works=1;
+ modern_environment_window();
+ modern_environment_models_begin();
+ for(i=passes=0;i<3;i++) passes+=model_family(i,i,3);
+ CHECK(!passes && layered_queued==3 && !layered_passes,"the families are queued");
+ handoffs=0;modern_environment_models_end();
+ CHECK(layered_passes==1 && handoffs==1,"and drawn together, and the state goes back");
+ for(i=0;i<3;i++) CHECK(model_object(i,i,2,3) && environment_model.pair==i,"each has its own maps");
+ CHECK(model_family(9,9,3)==2 && layered_queued==3,"a map drawn with its object is a pass of its own");
+ handoffs=0;modern_environment_window();modern_environment_models_begin();
+ CHECK(!model_family(1,1,3) && layered_queued==3,"an unchanged one is not queued");
+ handoffs=0;modern_environment_models_end();
+ CHECK(layered_passes==1 && !handoffs,"without any there is no pass");
+ modern_environment_models_begin();
+ model_family(1,2,3);modern_environment_dispose();
+ modern_environment_models_end();
+ CHECK(layered_passes==1,"what was queued goes with its maps");
+ layered_works=0;
  memset(draws,0,sizeof(draws));
 }
 int main(int argc,char **argv)
@@ -260,13 +327,13 @@ int main(int argc,char **argv)
  CHECK(!deletion_calls && !handoffs,"unused feature cleanup never calls the driver");
  ready=0;CHECK(!modern_environment_model_begin(7,frames,2,0) && !allocations,"unready GPU stays idle");ready=1;
  CHECK(modern_environment_model_begin(7,frames,2,1),"allocate pair");
- CHECK(allocations==4 && environment_model.allocated==1 && checks==2 && attachments==2,"validate each fixed framebuffer once");
+ CHECK(allocations==10 && environment_model.allocated==4 && checks==1 && whole_attachments==1 && attachments==8,"one array for the first pairs, checked once");
  draw_count=1;modern_environment_model_end(1,3);
  CHECK(environment_model.enabled==3 && depth_calls==2 && targets[0]!=targets[1],"independent distant depth maps");
  allocated=allocations;checked=checks;
  modern_environment_model_clear();CHECK(!modern_environment_model_active() && modern_environment_model_reuse(),"consecutive family retains maps");
  CHECK(modern_environment_model_begin(7,frames,2,0),"reuse storage");draw_count=1;modern_environment_model_end(1,1);
- CHECK(allocations==allocated && checks==checked && attachments==2,"steady state does not reattach or revalidate storage");
+ CHECK(allocations==allocated && checks==checked && attachments==8,"steady state does not reattach or revalidate storage");
  modern_environment_window();CHECK(!modern_environment_model_reuse(),"new window invalidates previous pose");
  CHECK(modern_environment_model_begin(7,frames,2,0),"draw failure fixture");draw_count=1;fail_draw=1;modern_environment_model_end(1,3);
  CHECK(!modern_environment_model_active() && !drawing && handoffs,"failed depth cannot leak stale visibility");fail_draw=0;
@@ -275,7 +342,7 @@ int main(int argc,char **argv)
  fail_fbo=0;scale=8;CHECK(modern_environment_model_begin(7,frames,2,0),"new resolution can recover");draw_count=1;modern_environment_model_end(1,3);
  model_reuse();
  model_prepare();
- modern_environment_dispose();CHECK(!environment_model.depth[0] && !environment_model.allocated && !model_maps[0].words && !modern_environment_model_active(),"dispose clears maps and receiver state");
+ modern_environment_dispose();CHECK(!environment_model.maps && !environment_model.framebuffer && !environment_model.allocated && !model_maps[0].words && !modern_environment_model_active(),"dispose clears maps and receiver state");
  CHECK(deletions>=8,"old and final depth/framebuffer resources released");
  float tint[3]={.5f,.4f,.3f}, no_tint[3]={0};
  sun.projecting=sun.writing=drawing=environment_drawing=1;

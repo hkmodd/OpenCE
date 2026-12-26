@@ -25,7 +25,7 @@ enum { D3DFMT_A8R8G8B8=6 };
 struct xgpu_texture_description { int base_opaque, direct, format; unsigned long revision; };
 static int models_forgotten;
 static void environment_model_forget(void) { models_forgotten++; }
-static struct { unsigned depth[2]; int enabled; float frames[32], radius; int soft; } environment_model;
+static struct { unsigned maps; int pair, enabled; float frames[32], radius; int soft; } environment_model;
 static int queued_pose(const struct caster_gl_command *command,const float *pose);
 static int fbo,allocated,handoffs,receiver,texture,element,draw_counts[16][4],fail_fbo,deleted_textures,delete_calls;
 static unsigned int bound[2];

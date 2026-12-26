@@ -46,6 +46,8 @@ static int glGetError(void) { int result=error; error=0; queries++; return resul
 #define glDepthMask(...) ((void)0)
 #define glDepthRange(...) ((void)0)
 #define glBindVertexArray(...) ((void)0)
+enum { COMMAND_SECTION = 1 };
+struct caster_command { int unused; };
 #include "under_test.inc"
 
 int main(void)

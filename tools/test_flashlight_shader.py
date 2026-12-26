@@ -209,14 +209,14 @@ def test_model_shadow_slots(point_shader):
         target.use()
         # Constant depths give the same answer at every tap.
         maps = [ctx.texture_cube((16, 16), 1, bytes([v]) * (16 * 16 * 6)) for v in (0, 255)]
-        maps += [ctx.texture((16, 16), 1, bytes([v]) * (16 * 16)) for v in (0, 255)]
+        layers = [ctx.texture_array((16, 16, 2), 1, b"".join(bytes([v]) * (16 * 16) for v in pair)) for pair in ((255, 0), (0, 255))]
         identity = struct.pack("16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
         for mode in (0, 1, 2):
             prefix = "#version 450 core\n" + ("" if mode else "#define HARD_MODEL_SHADOWS\n")
             program = ctx.program(vertex_shader=FULLSCREEN_VERTEX, fragment_shader=prefix + point_shader(3, mode) + fragment)
             vao = ctx.vertex_array(program, [])
             program["modern_depth"].value = (0, 1)
-            program["modern_environment_depth"].value = (2, 3)
+            program["modern_environment_maps"].value = 2
             program["modern_light"].value = program["modern_light_other"].value = (0, 0, 0, 1)
             program["modern_environment_radius"].value = 1
             program["modern_environment_frames"].write(identity * 2)
@@ -225,6 +225,7 @@ def test_model_shadow_slots(point_shader):
             for blocked in (0, 1):
                 for i, texture in enumerate(maps):
                     texture.use(i ^ (1 - blocked))
+                layers[blocked].use(2)
                 for mask in range(4):
                     program["modern_slots"].value = (mask & 1, (mask >> 1) & 1)
                     program["modern_environment_mask"].value = mask

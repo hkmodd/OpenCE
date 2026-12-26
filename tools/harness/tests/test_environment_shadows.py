@@ -1,5 +1,7 @@
 """Actual environmental owner/attachment and failure policy, independent of GL."""
-from tools.harness import build, enum_with, function, read, run, structure
+import pytest
+
+from tools.harness import CHECK_FAILED, build, enum_with, function, read, run, structure
 
 
 def test_environmental_replacement_and_fallback():
@@ -88,7 +90,7 @@ def test_environmental_model_gpu_resource_lifecycle():
         'modern_environment_window', 'sun_release_far', 'environment_model_forget', 'environment_model_release', 'modern_environment_dispose',
         'environment_resize_texture', 'sun_prepare_static_detail', 'sun_prepare_detail_range', 'sun_depth_resources', 'sun_prepare_far', 'modern_environment_sun_outer_radius', 'modern_environment_sun_detail_radius', 'modern_environment_sun_interior',
         'modern_environment_model_clear', 'modern_environment_model_active',
-        'modern_environment_model_reuse', 'environment_model_allocate', 'environment_model_resources', 'environment_model_key',
+        'modern_environment_model_reuse', 'environment_model_storage', 'environment_model_grow', 'environment_model_resources', 'environment_model_key',
         'environment_model_find', 'modern_environment_models_begin', 'modern_environment_models_end',
         'modern_environment_model_prepared', 'modern_environment_model_begin',
         'modern_environment_model_end', 'sun_fit_tile', 'sun_prepare_contact', 'modern_environment_sun_contact_extent', 'modern_environment_sun_begin',
@@ -100,6 +102,32 @@ def test_environmental_model_gpu_resource_lifecycle():
     code += function(spots, 'spot_bind')
     status, output = run(build('environment_model_maps', (('under_test.inc', code),)), 'all')
     assert status == 0, output
+
+
+def layered_code():
+    source = read('port/linux/src/modern_environment_gl.inl')
+    maps = read('port/linux/src/modern_shadows_gl.c')
+    code = structure(read('port/linux/include/modern_shadows.h'), 'modern_shadow_vertex')
+    code += maps[maps.index('enum { SHADOW_MESHES'):maps.index('/* Keep exact pose data')]
+    code += read('port/linux/src/modern_casters_gl.inl')
+    code += source[source.index('enum { MODEL_MAPS'):source.index('/* Both receiver passes sample')]
+    code += source[source.index('#define LAYERED_VERTEX'):source.index('static int layered_resources')]
+    return code + function(source, 'layered_flush') + function(source, 'layered_add')
+
+
+def test_layered_maps_get_every_draw_with_its_own_pose_frame_and_mask():
+    status, output = run(build('environment_model_layers', (('under_test.inc', layered_code()),)), 'all')
+    assert status == 0, output
+
+
+@pytest.mark.parametrize('condition', (
+    '!stream_has_room(&casters.poses, added) || ',
+    ' ||\n        map->prepared == environment_model.window'))
+def test_layered_draws_are_sent_before_what_they_read_changes(condition):
+    code = layered_code()
+    assert code.count(condition) == 1
+    status, output = run(build('environment_model_layers', (('under_test.inc', code.replace(condition, '')),)), 'all')
+    assert status == CHECK_FAILED and ('written over' in output or 'drawn twice' in output), output
 
 
 def test_breakable_changes_invalidate_offscreen_fixture_and_sun_maps():

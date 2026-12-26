@@ -153,6 +153,7 @@ context has the extension, never required (gl_functions.c). On ES 3.0 and
 	X(glGetTexImage) \
 	X(glGetMultisamplefv) \
 	X(glTexStorage2D) \
+	X(glTexStorage3D) \
 	X(glTexStorage2DMultisample) \
 	X(glTextureView) \
 	X(glReadBuffer) \
@@ -245,6 +246,7 @@ context has the extension, never required (gl_functions.c). On ES 3.0 and
 	X(glTexBuffer) \
 	X(glMultiDrawElementsIndirect) \
 	X(glBindVertexBuffer) \
+	X(glFramebufferTexture) \
 	X(glFramebufferTextureLayer) \
 	X(glBindTextures) \
 	X(glVertexAttrib4fv) \
@@ -417,6 +419,7 @@ pointers, sees the declarations without these aliases */
 #define glGetTexImage halo_glGetTexImage
 #define glGetMultisamplefv halo_glGetMultisamplefv
 #define glTexStorage2D halo_glTexStorage2D
+#define glTexStorage3D halo_glTexStorage3D
 #define glTexStorage2DMultisample halo_glTexStorage2DMultisample
 #define glTextureView halo_glTextureView
 #define glReadBuffer halo_glReadBuffer
@@ -509,6 +512,7 @@ pointers, sees the declarations without these aliases */
 #define glTexBuffer halo_glTexBuffer
 #define glMultiDrawElementsIndirect halo_glMultiDrawElementsIndirect
 #define glBindVertexBuffer halo_glBindVertexBuffer
+#define glFramebufferTexture halo_glFramebufferTexture
 #define glFramebufferTextureLayer halo_glFramebufferTextureLayer
 #define glBindTextures halo_glBindTextures
 #define glVertexAttrib4fv halo_glVertexAttrib4fv

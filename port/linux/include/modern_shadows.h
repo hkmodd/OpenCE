@@ -130,7 +130,7 @@ struct modern_shadow_uniforms
     int last_flash_slots;
     int spot_frames, spot_crops, spot_origins, spot_colors, spot_mask, spot_flash_slots, spot_camera, spot_projection, spot_viewport, spot_reversed, spot_soft;
     int sun_frame, sun_color_radius, sun_untinted_strength, sun_soft, sun_detail, sun_region, sun_eye, sun_close, sun_contact;
-    int environment_frames, environment_radius, environment_mask, environment_filter;
+    int environment_frames, environment_radius, environment_mask, environment_filter, environment_layer;
 };
 void modern_shadow_emit(struct xgpu_text *text, int receiver, int probe_filter, int early_coverage);
 void modern_shadow_uniforms_initialize(unsigned long program, struct modern_shadow_uniforms *uniforms);

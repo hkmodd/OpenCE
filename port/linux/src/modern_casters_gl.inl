@@ -86,13 +86,16 @@ static void dispose_stream(struct caster_stream *stream)
 	memset(stream, 0, sizeof(*stream));
 }
 
-/* Returns the place of the first of the items in the stream. Every draw of
-   the section being left has been submitted: a queue is drawn before the
-   next one is appended. */
-static int append_stream(struct caster_stream *stream, const void *items, int count)
+static int stream_has_room(const struct caster_stream *stream, int count)
 {
-	int first;
-	if (stream->next + count > (stream->turn + 1) * stream->section)
+	return stream->next + count <= (stream->turn + 1) * stream->section;
+}
+
+/* Moves on to the next section unless this one has room for the items. Every
+   draw that reads the section being left must have been submitted. */
+static void reserve_stream(struct caster_stream *stream, int count)
+{
+	if (!stream_has_room(stream, count))
 	{
 		GLsync *fence;
 		stream->fences[stream->turn] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -106,6 +109,13 @@ static int append_stream(struct caster_stream *stream, const void *items, int co
 			*fence = 0;
 		}
 	}
+}
+
+/* Returns the place of the first of the items in the stream. */
+static int append_stream(struct caster_stream *stream, const void *items, int count)
+{
+	int first;
+	reserve_stream(stream, count);
 	first = stream->next;
 	memcpy(stream->mapped + (size_t)first * stream->size, items, (size_t)count * stream->size);
 	stream->next += count;
@@ -208,25 +218,37 @@ static int append_caster_mesh(struct shadow_mesh *mesh, const struct modern_shad
 	return glGetError() == GL_NO_ERROR;
 }
 
-/* The queue's poses are uploaded once, by the first pass that draws any. */
-static void bind_casters(void)
+static void bind_caster_buffers(void)
 {
 	glBindVertexArray(casters.array);
 	glActiveTexture(GL_TEXTURE0 + CASTER_POSE_UNIT);
 	glBindTexture(GL_TEXTURE_BUFFER, casters.pose_texture);
 	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, casters.commands.buffer);
+}
+
+/* The queue's poses are uploaded once, by the first pass that draws any. */
+static void upload_casters(void)
+{
 	if (casters.uploaded == pose_count) return;
 	casters.pose_base = append_stream(&casters.poses, poses, pose_count);
 	casters.uploaded = pose_count;
 }
 
+static void bind_casters(void)
+{
+	bind_caster_buffers();
+	upload_casters();
+}
+
+static void draw_casters(const struct caster_command *commands, int count)
+{
+	int first = append_stream(&casters.commands, commands, count);
+	glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_SHORT, (void *)(first * sizeof(*commands)), count, 0);
+}
+
 static void flush_casters(void)
 {
-	int first;
-	if (!casters.command_count) return;
-	first = append_stream(&casters.commands, casters.queue, casters.command_count);
-	glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_SHORT, (void *)(first * sizeof(casters.queue[0])),
-		casters.command_count, 0);
+	if (casters.command_count) draw_casters(casters.queue, casters.command_count);
 	casters.command_count = 0;
 }
 

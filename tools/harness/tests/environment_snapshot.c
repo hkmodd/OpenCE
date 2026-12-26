@@ -44,6 +44,8 @@ static int glCheckFramebufferStatus(int target) { status_checks++; return refuse
 #define glBlitFramebuffer(...) (++blits)
 static int world_resolves, refuse_resolve;
 static int resolve_world_depth(int samples);
+enum { COMMAND_SECTION = 1 };
+struct caster_command { int unused; };
 #include "under_test.inc"
 static int resolve_world_depth(int samples)
 {

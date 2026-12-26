@@ -30,7 +30,8 @@ static struct
 } environment;
 static struct
 {
-    GLuint depth[2]; /* the current family's (one of model_maps) */
+    GLuint maps, framebuffer; /* every pair's, as layers of one array, and all of it as a target */
+    int pair; /* the current family's */
     int size, enabled, valid, count, soft, unavailable;
     float frames[32], radius;
     long owner;
@@ -46,12 +47,22 @@ enum { MODEL_MAPS = 48, MODEL_MAP_BYTES = 256 * 1024 * 1024, MODEL_KEY_WORDS = 8
 enum { MODEL_MAP_RECENT = 8 };
 static struct model_map
 {
-    GLuint depth[2], framebuffer[2];
+    GLuint framebuffer[2]; /* of its two layers */
     long owner;
     unsigned long used, prepared; /* the windows it was last used in and drawn ahead for */
     int words; /* of the key; 0: the depth is not known */
     unsigned int key[MODEL_KEY_WORDS];
 } model_maps[MODEL_MAPS];
+/* The draws of the maps drawn ahead that are still to be sent. */
+#define LAYERED_SOLID (~0u)
+static struct
+{
+    GLuint opaque, cutout;
+    int unavailable, count, target_count;
+    struct caster_command commands[COMMAND_SECTION];
+    GLuint alpha[COMMAND_SECTION]; /* each draw's mask, 0 for none, or LAYERED_SOLID */
+    GLuint targets[2 * MODEL_MAPS]; /* the maps to clear */
+} layered;
 
 /* Both receiver passes sample the same BSP and posed geometry. Keep these
    maps alive across model draws that reuse the environmental scratch depth. */
@@ -136,13 +147,12 @@ static void environment_model_forget(void)
 static void environment_model_release(void)
 {
     int i;
-    for (i = 0; i < environment_model.allocated; i++)
-    {
-        glDeleteTextures(2, model_maps[i].depth);
-        glDeleteFramebuffers(2, model_maps[i].framebuffer);
-    }
-    environment_model.allocated = 0;
-    memset(environment_model.depth, 0, sizeof(environment_model.depth));
+    for (i = 0; i < environment_model.allocated; i++) glDeleteFramebuffers(2, model_maps[i].framebuffer);
+    if (environment_model.framebuffer) glDeleteFramebuffers(1, &environment_model.framebuffer);
+    if (environment_model.maps) glDeleteTextures(1, &environment_model.maps);
+    environment_model.framebuffer = environment_model.maps = 0;
+    environment_model.allocated = environment_model.pair = 0;
+    layered.count = layered.target_count = 0;
     environment_model_forget();
 }
 
@@ -160,6 +170,9 @@ void modern_environment_dispose(void)
     if (sun.static_caster) glDeleteProgram(sun.static_caster);
     memset(&sun, 0, sizeof(sun));
     environment_model_release();
+    if (layered.cutout) glDeleteProgram(layered.cutout);
+    if (layered.opaque) glDeleteProgram(layered.opaque);
+    memset(&layered, 0, sizeof(layered));
     if (environment_drawing)
     {
         drawing = environment_drawing = 0;
@@ -738,6 +751,16 @@ static int environment_order_casters(void)
     return shadow_draw_order(environment.order, xgpu_texture_lookup_serial());
 }
 
+static void environment_depth_state(void)
+{
+    glClipControl(GL_LOWER_LEFT,GL_ZERO_TO_ONE);
+    glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE); glDisable(GL_POLYGON_OFFSET_FILL);
+    glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
+    glEnable(GL_DEPTH_TEST); glDepthFunc(GL_GREATER); glDepthMask(GL_TRUE);
+    glDepthRange(0,1); glClearDepth(0); glColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE);
+}
+
 static int environment_draw_depth(GLuint target)
 {
     int opaque_count, i;
@@ -776,12 +799,7 @@ static int environment_draw_depth(GLuint target)
         }
         glBindFramebuffer(GL_FRAMEBUFFER, target);
         glViewport(x,y,side,side);
-        glClipControl(GL_LOWER_LEFT,GL_ZERO_TO_ONE);
-        glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_BLEND);
-        glDisable(GL_CULL_FACE); glDisable(GL_POLYGON_OFFSET_FILL);
-        glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
-        glEnable(GL_DEPTH_TEST); glDepthFunc(GL_GREATER); glDepthMask(GL_TRUE);
-        glDepthRange(0,1); glClearDepth(0); glColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE);
+        environment_depth_state();
         if (sun.writing && !sun.drawing_far && sun.static_detail)
         {
             /* The signed wide and detail regions survive each other's cache misses. */
@@ -1478,40 +1496,192 @@ void modern_environment_model_clear(void) { environment_model.enabled = sun.mode
 int modern_environment_model_active(void) { return environment_model.enabled || sun.model; }
 int modern_environment_model_reuse(void) { environment_model.enabled = environment_model.valid; return environment_model.enabled != 0; }
 
-/* One more pair. Without the memory for it the pairs there are serve. */
-static int environment_model_allocate(void)
+/* Storage for this many pairs, as layers of one array. The maps there are
+   stay, and nothing changes when the driver has no memory for more. */
+static int environment_model_storage(int pairs)
 {
-    struct model_map *map = &model_maps[environment_model.allocated];
-    int i, complete = 1;
-    glGenTextures(2, map->depth);
-    glGenFramebuffers(2, map->framebuffer);
+    GLenum none = GL_NONE;
+    GLuint maps, framebuffer;
+    int i, side = environment_model.size, kept = environment_model.allocated;
+    glGenTextures(1, &maps);
     glActiveTexture(GL_TEXTURE9);
-    for (i = 0; complete && i < 2; i++)
+    glBindTexture(GL_TEXTURE_2D_ARRAY, maps);
+    glTexStorage3D(GL_TEXTURE_2D_ARRAY, 1, GL_DEPTH_COMPONENT32F, side, side, 2 * pairs);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenFramebuffers(1, &framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, maps, 0);
+    glDrawBuffers(1, &none);
+    glReadBuffer(GL_NONE);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE || glGetError() != GL_NO_ERROR)
     {
-        GLenum none = GL_NONE;
-        glBindTexture(GL_TEXTURE_2D, map->depth[i]);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, environment_model.size, environment_model.size, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glBindFramebuffer(GL_FRAMEBUFFER, map->framebuffer[i]);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, map->depth[i], 0);
-        glDrawBuffers(1, &none);
-        glReadBuffer(GL_NONE);
-        complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && glGetError() == GL_NO_ERROR;
-    }
-    if (!complete)
-    {
-        glDeleteTextures(2, map->depth);
-        glDeleteFramebuffers(2, map->framebuffer);
-        environment_model.limit = environment_model.allocated;
-        platform_log("modern shadows: %d pairs of object maps, no memory for more", environment_model.allocated);
+        glDeleteFramebuffers(1, &framebuffer);
+        glDeleteTextures(1, &maps);
         return 0;
     }
-    map->owner = -1;
-    map->words = 0;
-    environment_model.allocated++;
+    for (i = kept; i < pairs; i++)
+    {
+        glGenFramebuffers(2, model_maps[i].framebuffer);
+        model_maps[i].owner = -1;
+        model_maps[i].words = 0;
+    }
+    for (i = 0; i < 2 * pairs; i++)
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, model_maps[i / 2].framebuffer[i & 1]);
+        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, maps, 0, i);
+        glDrawBuffers(1, &none);
+        glReadBuffer(GL_NONE);
+    }
+    if (kept)
+    {
+        glCopyImageSubData(environment_model.maps, GL_TEXTURE_2D_ARRAY, 0, 0, 0, 0,
+            maps, GL_TEXTURE_2D_ARRAY, 0, 0, 0, 0, side, side, 2 * kept);
+        glDeleteFramebuffers(1, &environment_model.framebuffer);
+        glDeleteTextures(1, &environment_model.maps);
+    }
+    environment_model.maps = maps;
+    environment_model.framebuffer = framebuffer;
+    environment_model.allocated = pairs;
+    return 1;
+}
+
+/* Twice the pairs, or as many more as there is memory for. Without any the
+   pairs there are serve. */
+static int environment_model_grow(void)
+{
+    int kept = environment_model.allocated, more = kept ? kept : 4;
+    if (more > environment_model.limit - kept) more = environment_model.limit - kept;
+    for (; more > 0; more /= 2) if (environment_model_storage(kept + more)) return 1;
+    environment_model.limit = kept;
+    platform_log("modern shadows: %d pairs of object maps, no memory for more", kept);
+    return 0;
+}
+
+/* The maps drawn ahead are drawn in one pass, whatever family they are of:
+   a draw's record holds its pose, its map's frame and layer, and what a
+   cutout needs. A driver without the extension draws them map by map. */
+#define LAYERED_VERTEX \
+    "#version 430 core\n" \
+    "#extension GL_ARB_shader_viewport_layer_array : require\n" \
+    "layout(location=0) in vec3 position; layout(location=1) in vec2 nodes;\n" \
+    "layout(location=2) in float weight; layout(location=3) in vec2 uv;\n" \
+    "layout(location=4) in int record; uniform samplerBuffer bones;\n" \
+    "mat4 matrix_at(int i){i*=4;return mat4(texelFetch(bones,i),texelFetch(bones,i+1),texelFetch(bones,i+2),texelFetch(bones,i+3));}\n"
+#define LAYERED_POSITION \
+    "vec4 use=texelFetch(bones,record*4+2); int pose=int(use.x);\n" \
+    "mat4 frame=matrix_at(int(use.y)); vec4 map=texelFetch(bones,int(use.y)*4+4); float radius=map.x;\n" \
+    "vec3 p=mix(matrix_at(pose+int(nodes.y))*vec4(position,1),matrix_at(pose+int(nodes.x))*vec4(position,1),weight).xyz;\n" \
+    "vec3 q=transpose(mat3(frame))*(p-frame[3].xyz)/radius;\n" \
+    "gl_Position=vec4(q.xy,0.5-0.5*q.z,1); gl_Layer=int(map.y);\n"
+
+static int layered_resources(void)
+{
+    static const char opaque_vertex[] = LAYERED_VERTEX "void main(){\n" LAYERED_POSITION "}\n";
+    static const char cutout_vertex[] = LAYERED_VERTEX
+        "out vec2 texcoord; flat out vec2 coverage; void main(){\n" LAYERED_POSITION
+        "vec4 u=texelFetch(bones,record*4), v=texelFetch(bones,record*4+1); coverage=use.zw;\n"
+        "texcoord=vec2(dot(vec4(uv,0,1),u),dot(vec4(uv,0,1),v));}\n";
+    static const char cutout_fragment[] =
+        "#version 430 core\n"
+        "in vec2 texcoord; flat in vec2 coverage; uniform sampler2D alpha_map;\n"
+        SHADOW_COVERAGE_MAIN;
+    if (layered.opaque) return 1;
+    if (layered.unavailable) return 0;
+    layered.unavailable = 1;
+    if (!SDL_GL_ExtensionSupported("GL_ARB_shader_viewport_layer_array")) return 0;
+    if (!layered.cutout) layered.cutout = environment_program(cutout_vertex, cutout_fragment);
+    if (layered.cutout) layered.opaque = environment_program(opaque_vertex, "#version 430 core\nvoid main(){}\n");
+    if (!layered.opaque) return 0;
+    set_caster_samplers(layered.cutout);
+    set_caster_samplers(layered.opaque);
+    layered.unavailable = 0;
+    return 1;
+}
+
+/* Draws what is queued. Only the nearest depth stays, so the draws of one
+   mask can go together whatever map they are for. */
+static void layered_flush(void)
+{
+    static struct caster_command group[COMMAND_SECTION];
+    int i;
+    if (!layered.count) return;
+    environment_depth_state();
+    for (i = 0; i < layered.target_count; i++)
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, layered.targets[i]);
+        glClear(GL_DEPTH_BUFFER_BIT);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, environment_model.framebuffer);
+    glViewport(0, 0, environment_model.size, environment_model.size);
+    bind_caster_buffers();
+    glActiveTexture(GL_TEXTURE9);
+    glBindSampler(9, alpha_sampler);
+    while (layered.count)
+    {
+        GLuint alpha = layered.alpha[0];
+        int count = 0, left = 0;
+        for (i = 0; i < layered.count; i++)
+        {
+            if (layered.alpha[i] == alpha) group[count++] = layered.commands[i];
+            else
+            {
+                layered.alpha[left] = layered.alpha[i];
+                layered.commands[left++] = layered.commands[i];
+            }
+        }
+        layered.count = left;
+        glUseProgram(alpha == LAYERED_SOLID ? layered.opaque : layered.cutout);
+        if (alpha && alpha != LAYERED_SOLID) glBindTexture(GL_TEXTURE_2D, alpha);
+        draw_casters(group, count);
+    }
+    layered.target_count = 0;
+}
+
+/* Queues the family's draws for its maps, or returns 0 when they need a
+   pass of their own. */
+static int layered_add(const struct model_map *map, int mask)
+{
+    static float records[2 * SUN_DRAWS + 4][16];
+    int views = (mask & 1) + (mask >> 1 & 1), count = views * (draw_count + 2), added = pose_count + count;
+    int i, view, frame, opaque_count, header = 0, record = 2 * views;
+    if (added > POSE_SECTION || !layered_resources()) return 0;
+    /* Before the queued draws' poses are left behind a fence, before there
+       are too many and before one of their maps is drawn again. */
+    if (!stream_has_room(&casters.poses, added) || layered.count + views * draw_count > COMMAND_SECTION ||
+        map->prepared == environment_model.window) layered_flush();
+    reserve_stream(&casters.poses, added);
+    upload_casters();
+    frame = casters.poses.next;
+    opaque_count = environment_order_casters();
+    for (view = 0; view < 2; view++) if (mask & (1 << view))
+    {
+        memcpy(records[header], environment_model.frames + view * 16, sizeof(records[0]));
+        records[header + 1][0] = environment_model.radius;
+        records[header + 1][1] = (float)((map - model_maps) * 2 + view);
+        for (i = 0; i < draw_count; i++, record++)
+        {
+            int draw = opaque_count ? environment.order[i] : i;
+            const struct shadow_mesh *mesh = &meshes[draws[draw].mesh];
+            struct caster_command *command = &layered.commands[layered.count];
+            memcpy(records[record], draws[draw].uv_transform, sizeof(draws[draw].uv_transform));
+            records[record][8] = (float)(casters.pose_base + draws[draw].pose);
+            records[record][9] = (float)(frame + header);
+            records[record][10] = draws[draw].alpha != 0;
+            records[record][11] = draws[draw].camouflage;
+            command->count = mesh->count;
+            command->instances = 1;
+            command->first_index = mesh->first_index;
+            command->first_vertex = mesh->first_vertex;
+            command->pose = frame + record;
+            layered.alpha[layered.count++] = i < opaque_count ? LAYERED_SOLID : draws[draw].alpha;
+        }
+        header += 2;
+        layered.targets[layered.target_count++] = map->framebuffer[view];
+    }
+    append_stream(&casters.poses, records, count);
     return 1;
 }
 
@@ -1525,13 +1695,10 @@ static int environment_model_resources(void)
     }
     if (environment_model.unavailable) return 0;
     if (environment_model.allocated) return 1;
-    if (environment_model_allocate())
-    {
-        environment_model.limit = MODEL_MAP_BYTES / (2 * 4 * environment.size) / environment.size;
-        if (environment_model.limit > MODEL_MAPS) environment_model.limit = MODEL_MAPS;
-        if (environment_model.limit < 1) environment_model.limit = 1;
-        return 1;
-    }
+    environment_model.limit = MODEL_MAP_BYTES / (2 * 4 * environment.size) / environment.size;
+    if (environment_model.limit > MODEL_MAPS) environment_model.limit = MODEL_MAPS;
+    if (environment_model.limit < 1) environment_model.limit = 1;
+    if (environment_model_grow()) return 1;
     environment_model.unavailable = 1;
     xgpu_gl_end_external_pass();
     return 0;
@@ -1572,7 +1739,7 @@ static int environment_model_key(int mask, unsigned int *key)
 static struct model_map *environment_model_find(const unsigned int *key, int words, int *drawn)
 {
     struct model_map *own = NULL, *oldest = &model_maps[0], *newest = &model_maps[0];
-    int i;
+    int i, pairs = environment_model.allocated;
     *drawn = 1;
     for (i = 0; i < environment_model.allocated; i++)
     {
@@ -1584,8 +1751,7 @@ static struct model_map *environment_model_find(const unsigned int *key, int wor
     }
     *drawn = 0;
     if (own) return own;
-    if (environment_model.allocated < environment_model.limit && environment_model_allocate())
-        return &model_maps[environment_model.allocated - 1];
+    if (pairs < environment_model.limit && environment_model_grow()) return &model_maps[pairs];
     /* A pair drawn ahead is still to be used: a family without one is drawn
        with its object. */
     if (environment_model.preparing) return oldest->used != environment_model.window ? oldest : NULL;
@@ -1606,6 +1772,10 @@ void modern_environment_models_end(void)
     environment_model.preparing = 0;
     environment_model.count = environment_model.counted; /* each counts when its object is drawn */
     environment_model.enabled = environment_model.valid = 0;
+    if (!layered.count) return;
+    layered_flush();
+    glClipControl(GL_UPPER_LEFT, GL_ZERO_TO_ONE);
+    xgpu_gl_end_external_pass();
 }
 
 /* The pair drawn ahead for this family, if that was for the same light and
@@ -1626,7 +1796,7 @@ int modern_environment_model_prepared(long owner, const float frames[32], float 
         environment_model.owner = owner;
         environment_model.radius = radius;
         environment_model.soft = soft;
-        memcpy(environment_model.depth, map->depth, sizeof(environment_model.depth));
+        environment_model.pair = i;
         environment_model.enabled = environment_model.valid = mask;
         return 1;
     }
@@ -1665,11 +1835,15 @@ void modern_environment_model_end(int complete, int mask)
         if (map && !drawn)
         {
             map->words = 0;
-            for (i = 0; success && i < 2; i++) if (mask & (1 << i))
+            if (!environment_model.preparing || !layered_add(map, mask))
             {
-                memcpy(environment.frame, environment_model.frames + i * 16, sizeof(environment.frame));
-                environment.radius = environment_model.radius;
-                success = environment_draw_depth(map->framebuffer[i]);
+                layered_flush();
+                for (i = 0; success && i < 2; i++) if (mask & (1 << i))
+                {
+                    memcpy(environment.frame, environment_model.frames + i * 16, sizeof(environment.frame));
+                    environment.radius = environment_model.radius;
+                    success = environment_draw_depth(map->framebuffer[i]);
+                }
             }
             if (success)
             {
@@ -1682,7 +1856,7 @@ void modern_environment_model_end(int complete, int mask)
             map->owner = environment_model.owner;
             map->used = environment_model.window;
             map->prepared = environment_model.preparing ? environment_model.window : 0;
-            memcpy(environment_model.depth, map->depth, sizeof(environment_model.depth));
+            environment_model.pair = map - model_maps;
         }
     }
     environment_model.enabled = environment_model.valid = success ? mask : 0;

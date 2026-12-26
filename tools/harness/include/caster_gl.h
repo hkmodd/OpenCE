@@ -16,6 +16,8 @@ enum { GL_COPY_WRITE_BUFFER = 9000, GL_DRAW_INDIRECT_BUFFER, GL_TEXTURE_BUFFER, 
 
 struct caster_gl_command { GLuint count, instances, first_index; GLint first_vertex; GLuint pose; };
 static void caster_drawn(const struct caster_gl_command *command, const float *pose); /* the test's */
+static struct { int draw; const float *from; float matrix[16]; } *caster_gl_reads;
+static int caster_gl_read_count, caster_gl_read_done;
 
 static struct { char *data; int size, stored; } caster_gl_buffers[256];
 static struct { struct caster_gl_command command, *from; float pose[16]; const float *pose_from; } *caster_gl_sent;
@@ -108,6 +110,9 @@ static void glVertexAttribDivisor(GLuint attribute, GLuint divisor)
 }
 static void caster_gl_retire(int draws)
 {
+    for (; caster_gl_read_done < caster_gl_read_count && caster_gl_reads[caster_gl_read_done].draw < draws; caster_gl_read_done++)
+        CHECK(!memcmp(caster_gl_reads[caster_gl_read_done].matrix, caster_gl_reads[caster_gl_read_done].from, 64),
+              "a stream was written over before draw %d had read it", caster_gl_reads[caster_gl_read_done].draw);
     for (; caster_gl_done < draws; caster_gl_done++)
         CHECK(!memcmp(&caster_gl_sent[caster_gl_done].command, caster_gl_sent[caster_gl_done].from, sizeof(struct caster_gl_command)) &&
               !memcmp(caster_gl_sent[caster_gl_done].pose, caster_gl_sent[caster_gl_done].pose_from, 64),
@@ -149,6 +154,22 @@ static void glMultiDrawElementsIndirect(GLenum mode, GLenum type, const void *of
         caster_gl_draws++;
         caster_drawn(&commands[i], pose);
     }
+}
+static const float *caster_gl_matrix(int matrix)
+{
+    CHECK(matrix >= 0 && (matrix + 1) * 64 <= caster_gl_buffers[caster_gl_poses].size, "a matrix in the stream");
+    return (const float *)caster_gl_buffers[caster_gl_poses].data + matrix * 16;
+}
+/* A matrix that the draw at hand reads besides its first. */
+static const float *caster_gl_read(int matrix)
+{
+    const float *from = caster_gl_matrix(matrix);
+    if (!(caster_gl_read_count & (caster_gl_read_count - 1)))
+        caster_gl_reads = realloc(caster_gl_reads, (caster_gl_read_count ? 2 * caster_gl_read_count : 1) * sizeof(*caster_gl_reads));
+    caster_gl_reads[caster_gl_read_count].draw = caster_gl_draws - 1;
+    caster_gl_reads[caster_gl_read_count].from = from;
+    memcpy(caster_gl_reads[caster_gl_read_count++].matrix, from, 64);
+    return from;
 }
 /* the card reaches the last draw; to be called before the streams are deleted */
 static void caster_gl_finish(void) { caster_gl_retire(caster_gl_draws); }

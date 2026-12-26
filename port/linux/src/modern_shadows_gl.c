@@ -7,6 +7,7 @@
 
 #ifndef HALO_GLES
 #include "../game/map_loading.h"
+#include <SDL3/SDL.h>
 #include <math.h>
 #include <stdio.h>
 enum { SHADOW_MESHES = 2048, SHADOW_DRAWS = 256, SUN_DRAWS = 2 * SHADOW_DRAWS,
@@ -443,18 +444,20 @@ static void create_depth_cube(GLuint *texture)
 
 /* A shared depth map has no per-object colour. An ordered 8x8 mask in
    light texels keeps all surfaces of the same caster in step as it fades. */
+#define SHADOW_COVERAGE_MAIN \
+	"void main(){\n" \
+	" if(coverage.x!=0.0 && texture(alpha_map,texcoord).a<=127.0/255.0) discard;\n" \
+	" if(coverage.y>0.0){\n" \
+	"  ivec3 shift=ivec3(0,1,2);\n" \
+	"  ivec3 x=(ivec3(gl_FragCoord.x)>>shift)&1, y=(ivec3(gl_FragCoord.y)>>shift)&1;\n" \
+	"  float rank=dot(vec3((x^y)*2+y),vec3(16,4,1));\n" \
+	"  if(rank+0.5<64.0*coverage.y) discard;\n" \
+	" }\n" \
+	"}\n"
 static const char shadow_caster_fragment[] =
 	"#version 330 core\n"
 	"in vec2 texcoord; uniform sampler2D alpha_map; uniform vec2 coverage;\n"
-	"void main(){\n"
-	" if(coverage.x!=0.0 && texture(alpha_map,texcoord).a<=127.0/255.0) discard;\n"
-	" if(coverage.y>0.0){\n"
-	"  ivec3 shift=ivec3(0,1,2);\n"
-	"  ivec3 x=(ivec3(gl_FragCoord.x)>>shift)&1, y=(ivec3(gl_FragCoord.y)>>shift)&1;\n"
-	"  float rank=dot(vec3((x^y)*2+y),vec3(16,4,1));\n"
-	"  if(rank+0.5<64.0*coverage.y) discard;\n"
-	" }\n"
-	"}\n";
+	SHADOW_COVERAGE_MAIN;
 
 static int create_resources(void)
 {
@@ -1134,8 +1137,9 @@ void modern_shadow_emit(struct xgpu_text *text, int receiver, int probe_filter, 
 	if (cutout) xgpu_text_append(text,model_sun_search);
 	xgpu_text_append(text,sun_lighting);
 	if (cutout) xgpu_text_append(text,"#undef shadow_radii\n#undef shadow_ortho_radius\n");
+	xgpu_text_append(text,model_shadow_filter);
 	xgpu_text_append(text,
-		"uniform sampler2D modern_environment_depth[2];\n"
+		"uniform int modern_environment_layer;\n"
 		"uniform mat4 modern_environment_frames[2];\n"
 		"uniform float modern_environment_radius;\n"
 		"uniform int modern_environment_mask;\n"
@@ -1146,10 +1150,10 @@ void modern_shadow_emit(struct xgpu_text *text, int receiver, int probe_filter, 
 		"#endif\n"
 		/* Hard keeps the former Soft filter's weighted visibility sum.
 		   Subtracting weighted occlusion from one rounds differently. */
-		"float modern_environment_compare(sampler2D map, vec2 uv, float depth, vec2 gradient) {\n"
-		" ivec2 size=textureSize(map,0), coord=ivec2(floor(uv*vec2(size)));\n"
+		"float modern_environment_compare(int layer, vec2 uv, float depth, vec2 gradient) {\n"
+		" ivec2 size=textureSize(modern_environment_maps,0).xy, coord=ivec2(floor(uv*vec2(size)));\n"
 		" if(any(lessThan(coord,ivec2(0)))||any(greaterThanEqual(coord,size))) return 1.0;\n"
-		" vec2 center=(vec2(coord)+0.5)/vec2(size); float stored=texelFetch(map,coord,0).r;\n"
+		" vec2 center=(vec2(coord)+0.5)/vec2(size); float stored=texelFetch(modern_environment_maps,ivec3(coord,layer),0).r;\n"
 		" return stored>0 && stored>depth+dot(center-uv,gradient)+0.0001?0.0:1.0;\n"
 		"}\n"
 		"float modern_environment_visibility(int slot, vec3 position) {\n"
@@ -1162,13 +1166,13 @@ void modern_shadow_emit(struct xgpu_text *text, int receiver, int probe_filter, 
 		" vec2 gradient=abs(det)>1.e-12?vec2(dx.z*dy.y-dy.z*dx.y,dx.x*dy.z-dy.x*dx.z)/det:vec2(0);\n"
 		"%s"
 		" if(modern_environment_soft!=0)\n"
-		"    return 1.-shadow_environment(modern_environment_depth[slot],uv,depth,gradient,modern_environment_soft);\n"
-		" vec2 size=vec2(textureSize(modern_environment_depth[0],0)), f=fract(uv*size-0.5), base=uv-f/size;\n"
+		"    return 1.-shadow_layer(modern_environment_layer+slot,uv,depth,gradient,modern_environment_soft);\n"
+		" vec2 size=vec2(textureSize(modern_environment_maps,0).xy), f=fract(uv*size-0.5), base=uv-f/size;\n"
 		" float result=0.0;\n"
 		" for(int tap=0;tap<4;tap++) {\n"
 		"  int x=tap&1, y=tap>>1; vec2 sample_uv=base+vec2(x,y)/size;\n"
 		"  float z=depth+dot(sample_uv-uv,gradient);\n"
-		"  float v=modern_environment_compare(modern_environment_depth[slot],sample_uv,z,gradient);\n"
+		"  float v=modern_environment_compare(modern_environment_layer+slot,sample_uv,z,gradient);\n"
 		"  result+=v*(x==0?1-f.x:f.x)*(y==0?1-f.y:f.y);\n"
 		" }\n"
 		" return result;\n"
@@ -1371,8 +1375,8 @@ void modern_shadow_uniforms_initialize(unsigned long linked, struct modern_shado
     uniforms->environment_radius = glGetUniformLocation(linked, "modern_environment_radius");
     uniforms->environment_mask = glGetUniformLocation(linked, "modern_environment_mask");
     uniforms->environment_filter = glGetUniformLocation(linked, "modern_environment_soft");
-    glUniform1i(glGetUniformLocation(linked, "modern_environment_depth[0]"), 11);
-    glUniform1i(glGetUniformLocation(linked, "modern_environment_depth[1]"), 12);
+    uniforms->environment_layer = glGetUniformLocation(linked, "modern_environment_layer");
+    glUniform1i(glGetUniformLocation(linked, "modern_environment_maps"), 11);
 	uniforms->light = glGetUniformLocation(linked, "modern_light");
 	uniforms->other_light = glGetUniformLocation(linked, "modern_light_other");
 	uniforms->slots = glGetUniformLocation(linked, "modern_slots");
@@ -1412,8 +1416,9 @@ void modern_shadow_bind(struct modern_shadow_uniforms *uniforms)
     }
     if (environment_model.enabled)
     {
-        glBindTextures(11, 2, environment_model.depth);
-        glBindSampler(11, 0); glBindSampler(12, 0);
+        glBindTextures(11, 1, &environment_model.maps);
+        glBindSampler(11, 0);
+        glUniform1i(uniforms->environment_layer, 2 * environment_model.pair);
         glUniformMatrix4fv(uniforms->environment_frames, 2, GL_FALSE, environment_model.frames);
         glUniform1f(uniforms->environment_radius, environment_model.radius);
         glUniform1i(uniforms->environment_filter, environment_model.soft);
