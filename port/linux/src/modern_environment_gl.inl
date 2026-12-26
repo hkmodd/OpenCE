@@ -69,6 +69,7 @@ static struct
 static struct
 {
     GLuint static_depth, object_depth, object_fbo, receiver, static_caster, checked_receiver_target;
+    struct { GLint frame, radius, uv, alpha, eligible; } static_uniforms;
     const unsigned char *surface_sky[SHADOW_DRAWS];
     unsigned char surface_tiles[SHADOW_DRAWS];
     int opaque_count;
@@ -442,6 +443,13 @@ static int environment_resources_for(int projector)
             "visibility=eligible!=0?gl_FragCoord.z:-gl_FragCoord.z;}\n";
         sun.static_caster = environment_program(caster_vertex,sun_fragment);
         if (!sun.static_caster) return 0;
+        /* Keep the locations: a threaded driver answers a question about a
+           program only once all that is queued ahead of it is done. */
+        sun.static_uniforms.frame = glGetUniformLocation(sun.static_caster,"frame");
+        sun.static_uniforms.radius = glGetUniformLocation(sun.static_caster,"radius");
+        sun.static_uniforms.uv = glGetUniformLocation(sun.static_caster,"uv_transform");
+        sun.static_uniforms.alpha = glGetUniformLocation(sun.static_caster,"coverage");
+        sun.static_uniforms.eligible = glGetUniformLocation(sun.static_caster,"eligible");
         set_caster_samplers(sun.static_caster);
     }
     if (sun.projecting && (!sun.receiver || sun.receiver_filter != modern_shadows_filter()))
@@ -771,9 +779,9 @@ static int environment_draw_depth(GLuint target)
     GLint uv=environment.caster_uv, alpha=environment.caster_alpha, eligible=-1;
     if (sun.writing)
     {
-        frame=glGetUniformLocation(p,"frame"); radius=glGetUniformLocation(p,"radius");
-        uv=glGetUniformLocation(p,"uv_transform"); alpha=glGetUniformLocation(p,"coverage");
-        eligible=glGetUniformLocation(p,"eligible");
+        frame=sun.static_uniforms.frame; radius=sun.static_uniforms.radius;
+        uv=sun.static_uniforms.uv; alpha=sun.static_uniforms.alpha;
+        eligible=sun.static_uniforms.eligible;
     }
     int previous = -1, was_lit = -1;
     int draw, success = !failed && (draw_count > 0 || spots.rendering || sun.projecting);

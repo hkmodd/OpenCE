@@ -4254,10 +4254,13 @@ static void visibility_results_initialize(void)
 	if (device.visibility_mapped)
 	{
 		/* Shader atomics stay in GPU memory. Only the finished counts cross
-		   into the mapped readback buffer. */
+		   into the mapped readback buffer. The second half stays zero, for
+		   xgpu_draw_flare_visibility to clear the first half with. */
 		glGenBuffers(1, &device.flare_counter_buffer);
 		glBindBuffer(GL_SHADER_STORAGE_BUFFER, device.flare_counter_buffer);
-		glBufferStorage(GL_SHADER_STORAGE_BUFFER, VISIBILITY_TEST_SLOTS * sizeof(GLuint), NULL, 0);
+		glBufferStorage(GL_SHADER_STORAGE_BUFFER, 2 * VISIBILITY_TEST_SLOTS * sizeof(GLuint), NULL, 0);
+		glClearNamedBufferSubData(device.flare_counter_buffer, GL_R32UI, 0,
+			2 * VISIBILITY_TEST_SLOTS * sizeof(GLuint), GL_RED_INTEGER, GL_UNSIGNED_INT, NULL);
 		glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
 		if (!visibility_readback_gl_ok("flare counter buffer creation"))
 		{
@@ -8916,7 +8919,6 @@ void xgpu_draw_flare_visibility(void)
 	static struct vertex_array_entry *array;
 	unsigned long count = device.flare_draw_count;
 	unsigned long offset, first_test;
-	const GLuint zero = 0;
 
 	if (!count)
 		return;
@@ -8927,8 +8929,10 @@ void xgpu_draw_flare_visibility(void)
 		layout_attribute(&layout, 0, 0, 4, GL_FLOAT, GL_FALSE, FALSE, 0);
 		array = vertex_array_get(&layout);
 	}
-	glClearNamedBufferSubData(device.flare_counter_buffer, GL_R32UI, 0, count * sizeof(GLuint),
-		GL_RED_INTEGER, GL_UNSIGNED_INT, &zero);
+	/* Copy zeros over the counters: NVIDIA's threaded driver waits for all
+	   that is queued before a glClearNamedBufferSubData, not before a copy. */
+	glCopyNamedBufferSubData(device.flare_counter_buffer, device.flare_counter_buffer,
+		VISIBILITY_TEST_SLOTS * sizeof(GLuint), 0, count * sizeof(GLuint));
 	offset = stream_upload(device.flare_vertices, count * sizeof(device.flare_vertices[0]));
 	state_vertex_array(array);
 	state_vertex_buffer(0, device.stream_buffer, offset, 4 * sizeof(float));
