@@ -324,6 +324,13 @@ static int environment_resources_for(int projector)
         "result=sun_light(world,normal,true,dot(camera[3].xyz-world,camera[2].xyz));\n"
         "#else\n"
         "if(any(greaterThan(abs(q.xy),vec2(1)))||q.z< -1||q.z>4) discard;\n"
+        "float fade=clamp(1-q.z/4,0,1)*clamp(1+q.z*2,0,1);\n"
+        "float facing=max(dot(normal,-frame[2].xyz),0.);\n"
+        /* A zero weight multiplies the pixel by exactly one. The volume of a
+           distant object can cover most of the view while the sun's own maps
+           already have all of it, so weigh it before searching its map. */
+        "float fallback=color.w==0. ? sun_fallback(world) : 1.;\n"
+        "if(fade*facing<=0. || fallback<=0.) discard;\n"
         "vec2 uv=q.xy*.5+.5; float depth=.5-.5*q.z;\n"
         "vec2 gradient=scene_shadow_gradient(normal,frame[0].xyz,frame[1].xyz,-frame[2].xyz);\n"
         "float shadow;\n"
@@ -331,9 +338,7 @@ static int environment_resources_for(int projector)
         "else {vec2 size=vec2(textureSize(shadow_depth,0)), f=fract(uv*size-0.5), base=uv-f/size;\n"
         "shadow=mix(mix(compare_at(base,depth+dot(base-uv,gradient),gradient),compare_at(base+vec2(1,0)/size,depth+dot(base+vec2(1,0)/size-uv,gradient),gradient),f.x),\n"
         "mix(compare_at(base+vec2(0,1)/size,depth+dot(base+vec2(0,1)/size-uv,gradient),gradient),compare_at(base+1/size,depth+dot(base+1/size-uv,gradient),gradient),f.x),f.y);}\n"
-        "float fade=clamp(1-q.z/4,0,1)*clamp(1+q.z*2,0,1);\n"
-        "float facing=max(dot(normal,-frame[2].xyz),0.);\n"
-        "if(color.w==0.) shadow*=sun_fallback(world);\n"
+        "if(color.w==0.) shadow*=fallback;\n"
         "result=vec4(mix(vec3(1),color.xyz,shadow*fade*facing),1);\n"
         "#endif\n}\n";
     int size = 128 * (int)halo_shadow_resolution_scale();
