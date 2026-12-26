@@ -84,6 +84,15 @@ int modern_environment_model_active(void);
 int modern_environment_model_reuse(void);
 int modern_environment_model_begin(long owner, const float frames[32], float radius, int soft);
 void modern_environment_model_end(int complete, int mask);
+void modern_environment_models_begin(void);
+void modern_environment_models_end(void);
+int modern_environment_model_prepared(long owner, const float frames[32], float radius, int soft, int mask);
+/* Between begin, when it returns TRUE, and end: the window's objects in the
+   order they are drawn in, for their maps to be drawn ahead. */
+struct render_lighting;
+int modern_shadows_environment_models_begin(void);
+void modern_shadows_environment_models_object(long object_index, const struct render_lighting *lighting);
+void modern_shadows_environment_models_end(void);
 /* Environmental replacement succeeds only after its receiver pass. Failure
    leaves the caller's original object shadow responsible for this object. */
 int modern_shadows_environment(long object, const struct real_matrix4x3 *frame,

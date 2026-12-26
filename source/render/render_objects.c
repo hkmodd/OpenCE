@@ -356,6 +356,35 @@ void render_objects(
 	rasterizer_models_begin(FALSE);
 	find_rendered_objects();
 
+	/* port: the Modern maps these objects shade themselves with, drawn one
+	after another ahead of them (port/linux/game/modern_shadows.c) */
+	if (modern_shadows_environment_models_begin())
+	{
+		short rendered_object_index;
+
+		for (rendered_object_index = 0;
+			rendered_object_index < render_object_globals.rendered_object_count;
+			rendered_object_index++)
+		{
+			long object_index =
+				render_object_globals.rendered_object_indices[rendered_object_index];
+			struct object_datum *object = object_get(object_index);
+
+			if ((!TEST_FLAG(object->object.flags, _object_invisible_bit) ||
+					object->object.first_child_object_index != NONE) &&
+				(!object_is_first_person_camera(object_index) || render.camera.mirrored))
+			{
+				modern_shadows_environment_models_object(
+					object_index,
+					object_get_cached_render_lighting(
+						object_index,
+						object_get_level_of_detail_pixels(object_index)));
+			}
+		}
+
+		modern_shadows_environment_models_end();
+	}
+
 	data.shadow = FALSE;
 
 	do

@@ -56,6 +56,9 @@ int main(void) {
     modern_environment_model_clear();
     if (modern_environment_model_active() || modern_environment_model_reuse() || modern_environment_model_begin(0, v, 1, 0)) return 3;
     modern_environment_model_end(1, 3);
+    if (modern_shadows_environment_models_begin() || modern_environment_model_prepared(0, v, 1, 0, 3)) return 9;
+    modern_shadows_environment_models_object(0, 0); modern_shadows_environment_models_end();
+    modern_environment_models_begin(); modern_environment_models_end();
     modern_shadows_reset(); modern_environment_dispose();
     return 0;
 }
@@ -66,7 +69,9 @@ int main(void) {
 
 def test_environmental_model_family_and_lifecycle():
     source = read('port/linux/game/modern_shadows.c')
-    code = ''.join(function(source, n) for n in ('environmental_family_bounds', 'environment_model_family', 'modern_shadows_environment_model'))
+    code = ''.join(function(source, n) for n in (
+        'environmental_family_bounds', 'environment_model_frames', 'environment_model_family', 'modern_shadows_environment_model',
+        'modern_shadows_environment_models_begin', 'modern_shadows_environment_models_object', 'modern_shadows_environment_models_end'))
     status, output = run(build('environment_model_shadows', (('under_test.inc', code),)), 'all')
     assert status == 0, output
 
@@ -84,7 +89,8 @@ def test_environmental_model_gpu_resource_lifecycle():
         'environment_resize_texture', 'sun_prepare_static_detail', 'sun_prepare_detail_range', 'sun_depth_resources', 'sun_prepare_far', 'modern_environment_sun_outer_radius', 'modern_environment_sun_detail_radius', 'modern_environment_sun_interior',
         'modern_environment_model_clear', 'modern_environment_model_active',
         'modern_environment_model_reuse', 'environment_model_allocate', 'environment_model_resources', 'environment_model_key',
-        'environment_model_find', 'modern_environment_model_begin',
+        'environment_model_find', 'modern_environment_models_begin', 'modern_environment_models_end',
+        'modern_environment_model_prepared', 'modern_environment_model_begin',
         'modern_environment_model_end', 'sun_fit_tile', 'sun_prepare_contact', 'modern_environment_sun_contact_extent', 'modern_environment_sun_begin',
         'environment_order_casters', 'sun_detail_covers_near', 'sun_draw_batch', 'modern_environment_sun_static',
         'sun_unchanged_object_tiles', 'modern_environment_sun_finish', 'modern_environment_sun_model'))

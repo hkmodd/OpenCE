@@ -1126,39 +1126,34 @@ int modern_shadows_prepare_loaded_map(void)
     return TRUE;
 }
 
-/* Draw-packet lighting is authoritative, including queued material passes.
-   Shadow only the two distant terms; ambient/local illumination is untouched. */
-static void environment_model_family(const struct rasterizer_model_begin_parameters *parameters, int first_person)
+/* The root of an object's family and the projections of the distant lights
+   its maps are drawn for: those lights' mask, 0 when it has no maps. */
+static int environment_model_frames(long *object_index, const struct render_lighting *lighting,
+    float frames[32], real *radius)
 {
-    static long previous = NONE;
-    static float previous_frames[32], previous_radius;
     struct object_datum *object;
     real_point3d center;
-    real radius;
-    float frames[32];
-    long root;
-    int mode = setting(), i, mask = 0, remaining = 128;
-    if (!mode || !cached_bsp || !parameters || global_window_parameters.rasterizer_target != 0 ||
-        !rasterizer_debug_options.draw_environment_shadows ||
-        first_person) goto unavailable;
-    root = parameters->unique_identifier;
+    long root = *object_index;
+    int i, mask = 0, remaining = 128;
+    if (!setting() || !cached_bsp || global_window_parameters.rasterizer_target != 0 ||
+        !rasterizer_debug_options.draw_environment_shadows) return 0;
     for (i = 0; i < 128; i++)
     {
         object = object_try_and_get(root);
-        if (!object) goto unavailable;
+        if (!object) return 0;
         if (object->object.parent_object_index == NONE) break;
         root = object->object.parent_object_index;
     }
-    if (i == 128 || TEST_FLAG(object->object.flags, _object_shadowless_bit)) goto unavailable;
-    object_get_bounding_sphere(root, &center, &radius);
+    if (i == 128 || TEST_FLAG(object->object.flags, _object_shadowless_bit)) return 0;
+    object_get_bounding_sphere(root, &center, radius);
     render_interpolation_object_point(root, &center);
-    if (!(radius > 0.001f && radius < REAL_MAX)) goto unavailable;
-    if (!environmental_family_bounds(root, &center, &radius, &remaining)) goto unavailable;
-    remaining = 128;
-    memset(frames, 0, sizeof(frames));
-    for (i = 0; i < MIN(parameters->lighting.distant_light_count, 2); i++)
+    if (!(*radius > 0.001f && *radius < REAL_MAX)) return 0;
+    if (!environmental_family_bounds(root, &center, radius, &remaining)) return 0;
+    *object_index = root;
+    memset(frames, 0, 32 * sizeof(float));
+    for (i = 0; i < MIN(lighting->distant_light_count, 2); i++)
     {
-        struct render_distant_light const *light = &parameters->lighting.distant_lights[i];
+        struct render_distant_light const *light = &lighting->distant_lights[i];
         real_vector3d direction = light->direction, right;
         real_matrix4x3 frame;
         if (light->color.red <= 0 && light->color.green <= 0 && light->color.blue <= 0) continue;
@@ -1169,18 +1164,58 @@ static void environment_model_family(const struct rasterizer_model_begin_paramet
         matrix_to_gl(&frame, frames + i * 16);
         mask |= 1 << i;
     }
+    return mask;
+}
+
+/* Draw-packet lighting is authoritative, including queued material passes.
+   Shadow only the two distant terms; ambient/local illumination is untouched. */
+static void environment_model_family(const struct rasterizer_model_begin_parameters *parameters, int first_person)
+{
+    static long previous = NONE;
+    static float previous_frames[32], previous_radius;
+    real radius;
+    float frames[32];
+    long root;
+    int mask, remaining = 128;
+    if (!parameters || first_person) goto unavailable;
+    root = parameters->unique_identifier;
+    mask = environment_model_frames(&root, &parameters->lighting, frames, &radius);
     if (!mask) goto unavailable;
     if (previous == root && previous_radius == radius &&
         !memcmp(previous_frames, frames, sizeof(frames)) && modern_environment_model_reuse()) return;
     previous = root;
     previous_radius = radius;
     memcpy(previous_frames, frames, sizeof(frames));
+    if (modern_environment_model_prepared(root, frames, radius, map_soft_filter, mask)) return;
     if (modern_environment_model_begin(root, frames, radius, map_soft_filter))
         modern_environment_model_end(environmental_casters(root, &remaining, NONE), mask);
     return;
 unavailable:
     previous = NONE;
     modern_environment_model_clear();
+}
+
+/* Draw the maps of the objects about to be drawn. One whose light or bounds
+   turn out otherwise has its own drawn with it, as without this. */
+int modern_shadows_environment_models_begin(void)
+{
+    if (!setting() || !cached_bsp || global_window_parameters.rasterizer_target != 0) return FALSE;
+    modern_environment_models_begin();
+    return TRUE;
+}
+
+void modern_shadows_environment_models_object(long object_index, const struct render_lighting *lighting)
+{
+    float frames[32];
+    real radius;
+    int remaining = 128, mask = environment_model_frames(&object_index, lighting, frames, &radius);
+    if (mask && modern_environment_model_begin(object_index, frames, radius, map_soft_filter))
+        modern_environment_model_end(environmental_casters(object_index, &remaining, NONE), mask);
+}
+
+void modern_shadows_environment_models_end(void)
+{
+    modern_environment_models_end();
 }
 
 void modern_shadows_environment_model(const struct rasterizer_model_begin_parameters *parameters, int first_person)
@@ -1320,6 +1355,9 @@ int modern_spot_is_flashlight(long index) { return 0; }
 void modern_spot_world_light(long index) {}
 int modern_shadows_sun_casters(void) { return 0; }
 void modern_shadows_environment_model(const struct rasterizer_model_begin_parameters *p, int f) {}
+int modern_shadows_environment_models_begin(void) { return 0; }
+void modern_shadows_environment_models_object(long o, const struct render_lighting *l) {}
+void modern_shadows_environment_models_end(void) {}
 void modern_shadows_environment_receivers(int primary) {}
 int modern_shadows_environment(long o, const struct real_matrix4x3 *f, const float c[3], float r) { return 0; }
 void modern_shadows_receiver(int first_person, long object) {}

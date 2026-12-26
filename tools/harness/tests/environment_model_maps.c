@@ -156,6 +156,84 @@ static void model_reuse(void)
  fail_fbo=0;
  memset(draws,0,sizeof(draws));
 }
+/* the family drawn with its object, from the maps drawn ahead if they fit */
+static int model_object(long owner, float x, float radius, int mask)
+{
+ float frames[32]={0};
+ frames[12]=x;
+ return modern_environment_model_prepared(owner,frames,radius,1,mask);
+}
+static void model_prepare(void)
+{
+ int i,passes;
+ GLuint first[2];
+ modern_environment_dispose();
+ memset(draws,0,sizeof(draws));
+ scale=8;ready=1;
+ modern_environment_window();
+ modern_environment_models_begin();
+ passes=model_family(1,0,3);
+ memcpy(first,environment_model.depth,sizeof(first));
+ passes+=model_family(2,5,3);
+ modern_environment_models_end();
+ CHECK(passes==4 && !environment_model.count,"maps drawn ahead do not count until their object is drawn");
+ CHECK(!modern_environment_model_active() && !modern_environment_model_reuse(),"nor shade what is drawn before it");
+ passes=depth_calls;
+ CHECK(model_object(1,0,2,3) && !memcmp(first,environment_model.depth,sizeof(first)) &&
+       modern_environment_model_active() && environment_model.count==1 && environment_model.soft==1,"an object gets its own family's");
+ CHECK(model_object(2,5,2,3) && environment_model.depth[0]!=first[0] && environment_model.frames[12]==5,"and the next its own");
+ CHECK(model_object(1,0,2,3) && environment_model.count==3 && depth_calls==passes,"nothing is drawn with them");
+ CHECK(!model_object(1,1,2,3) && !model_object(1,0,3,3) && !model_object(1,0,2,1) && !model_object(3,0,2,3),
+       "another light, radius, set of lights or family is not what was drawn ahead");
+ environment_model.count=32;
+ CHECK(!model_object(1,0,2,3),"the window's limit of families is the same");
+ environment_model.count=0;
+ scale=16;CHECK(!model_object(1,0,2,3),"nor maps of another resolution");scale=8;
+ modern_environment_window();
+ CHECK(!model_object(1,0,2,3),"another window has its own poses");
+ CHECK(!model_family(1,0,3) && !model_object(1,0,2,3),"maps drawn with their object were not drawn ahead");
+
+ /* what cannot be told apart is drawn with its object */
+ draws[0].alpha=40;
+ modern_environment_window();
+ modern_environment_models_begin();
+ CHECK(!model_family(1,0,3),"a cutout of unknown pixels is not drawn ahead");
+ modern_environment_models_end();
+ CHECK(!model_object(1,0,2,3) && model_family(1,0,3)==2,"but with its object");
+ draws[0].alpha=0;
+
+ /* more families than pairs: none of those drawn ahead is drawn over */
+ modern_environment_dispose();
+ scale=16;
+ modern_environment_window();
+ modern_environment_models_begin();
+ for(i=passes=0;i<12;i++) passes+=model_family(i,i,3);
+ modern_environment_models_end();
+ CHECK(passes==16 && environment_model.allocated==8,"as many as there are pairs are drawn ahead");
+ for(i=passes=0;i<12;i++) {
+    if(!model_object(i,i,2,3)) { CHECK(i>=8,"the first families keep theirs"); passes+=model_family(i,i,3); }
+    CHECK(modern_environment_model_active(),"every family has its maps");
+ }
+ CHECK(passes==8,"the rest are drawn with their objects");
+
+ /* the state goes back to the renderer whatever a family came to */
+ modern_environment_dispose();
+ scale=8;
+ modern_environment_window();
+ modern_environment_models_begin();
+ model_family(1,0,3);
+ fail_fbo=1;passes=handoffs;
+ CHECK(!model_family(2,1,3) && handoffs>passes,"after a failed allocation too");
+ fail_fbo=0;
+ modern_environment_models_end();
+ CHECK(model_object(1,0,2,3) && !model_object(2,1,2,3),"the pair there is stays");
+ modern_environment_window();
+ modern_environment_models_begin();
+ fail_draw=1;poses[1][12]=3;model_family(1,0,3);fail_draw=0;
+ modern_environment_models_end();
+ CHECK(!model_object(1,0,2,3) && model_family(1,0,3)==2,"a failed pass ahead is drawn again with the object");
+ memset(draws,0,sizeof(draws));
+}
 int main(int argc,char **argv)
 {
  float frames[32]={0};int allocated,checked;
@@ -196,6 +274,7 @@ int main(int argc,char **argv)
  allocated=allocations;CHECK(!modern_environment_model_begin(7,frames,2,0) && allocations==allocated,"allocation failure is latched");
  fail_fbo=0;scale=8;CHECK(modern_environment_model_begin(7,frames,2,0),"new resolution can recover");draw_count=1;modern_environment_model_end(1,3);
  model_reuse();
+ model_prepare();
  modern_environment_dispose();CHECK(!environment_model.depth[0] && !environment_model.allocated && !model_maps[0].words && !modern_environment_model_active(),"dispose clears maps and receiver state");
  CHECK(deletions>=8,"old and final depth/framebuffer resources released");
  float tint[3]={.5f,.4f,.3f}, no_tint[3]={0};

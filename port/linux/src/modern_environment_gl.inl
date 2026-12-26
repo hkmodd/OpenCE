@@ -36,6 +36,7 @@ static struct
     long owner;
     int allocated, limit;
     unsigned long window;
+    int preparing, counted; /* maps are drawn ahead; the count before them */
 } environment_model;
 /* Each object family's pair of maps, kept while nothing that was drawn into
    it changes: scenery then costs its depth passes once, not every frame. A
@@ -47,7 +48,7 @@ static struct model_map
 {
     GLuint depth[2], framebuffer[2];
     long owner;
-    unsigned long used;
+    unsigned long used, prepared; /* the windows it was last used in and drawn ahead for */
     int words; /* of the key; 0: the depth is not known */
     unsigned int key[MODEL_KEY_WORDS];
 } model_maps[MODEL_MAPS];
@@ -1585,7 +1586,51 @@ static struct model_map *environment_model_find(const unsigned int *key, int wor
     if (own) return own;
     if (environment_model.allocated < environment_model.limit && environment_model_allocate())
         return &model_maps[environment_model.allocated - 1];
+    /* A pair drawn ahead is still to be used: a family without one is drawn
+       with its object. */
+    if (environment_model.preparing) return oldest->used != environment_model.window ? oldest : NULL;
     return environment_model.window - oldest->used > MODEL_MAP_RECENT ? oldest : newest;
+}
+
+/* Between these two the window's families are drawn one after another, before
+   its first object: the graphics card then leaves the picture once and not
+   once an object. */
+void modern_environment_models_begin(void)
+{
+    environment_model.preparing = 1;
+    environment_model.counted = environment_model.count;
+}
+
+void modern_environment_models_end(void)
+{
+    environment_model.preparing = 0;
+    environment_model.count = environment_model.counted; /* each counts when its object is drawn */
+    environment_model.enabled = environment_model.valid = 0;
+}
+
+/* The pair drawn ahead for this family, if that was for the same light and
+   bounds. Its pose does not change within a window. */
+int modern_environment_model_prepared(long owner, const float frames[32], float radius, int soft, int mask)
+{
+    int i;
+    if (drawing || environment_model.count >= 32 ||
+        environment_model.size != 128 * (int)halo_shadow_resolution_scale()) return 0;
+    for (i = 0; i < environment_model.allocated; i++)
+    {
+        struct model_map *map = &model_maps[i];
+        if (map->prepared != environment_model.window || map->owner != owner || !map->words ||
+            map->key[0] != (unsigned int)mask || memcmp(map->key + 1, &radius, sizeof(radius)) ||
+            memcmp(map->key + 2, frames, sizeof(environment_model.frames))) continue;
+        environment_model.count++;
+        memcpy(environment_model.frames, frames, sizeof(environment_model.frames));
+        environment_model.owner = owner;
+        environment_model.radius = radius;
+        environment_model.soft = soft;
+        memcpy(environment_model.depth, map->depth, sizeof(environment_model.depth));
+        environment_model.enabled = environment_model.valid = mask;
+        return 1;
+    }
+    return 0;
 }
 
 int modern_environment_model_begin(long owner, const float frames[32], float radius, int soft)
@@ -1612,10 +1657,12 @@ void modern_environment_model_end(int complete, int mask)
     if (!environment_drawing) return;
     if (success)
     {
-        struct model_map *map;
+        struct model_map *map = NULL;
         words = environment_model_key(mask, key);
-        map = environment_model_find(key, words, &drawn);
-        if (!drawn)
+        /* A family whose depth cannot be told from another is not drawn ahead. */
+        if (words || !environment_model.preparing) map = environment_model_find(key, words, &drawn);
+        success = map != NULL;
+        if (map && !drawn)
         {
             map->words = 0;
             for (i = 0; success && i < 2; i++) if (mask & (1 << i))
@@ -1630,9 +1677,13 @@ void modern_environment_model_end(int complete, int mask)
                 map->words = words;
             }
         }
-        map->owner = environment_model.owner;
-        map->used = environment_model.window;
-        memcpy(environment_model.depth, map->depth, sizeof(environment_model.depth));
+        if (map)
+        {
+            map->owner = environment_model.owner;
+            map->used = environment_model.window;
+            map->prepared = environment_model.preparing ? environment_model.window : 0;
+            memcpy(environment_model.depth, map->depth, sizeof(environment_model.depth));
+        }
     }
     environment_model.enabled = environment_model.valid = success ? mask : 0;
     glClipControl(GL_UPPER_LEFT, GL_ZERO_TO_ONE);

@@ -1453,6 +1453,9 @@ int modern_environment_model_active(void) { return 0; }
 int modern_environment_model_reuse(void) { return 0; }
 int modern_environment_model_begin(long o, const float f[32], float r, int s) { return 0; }
 void modern_environment_model_end(int c, int m) {}
+void modern_environment_models_begin(void) {}
+void modern_environment_models_end(void) {}
+int modern_environment_model_prepared(long o, const float f[32], float r, int s, int m) { return 0; }
 void modern_environment_receivers(int enabled) {}
 int modern_environment_marking(void) { return 0; }
 void modern_environment_window(void) {}
