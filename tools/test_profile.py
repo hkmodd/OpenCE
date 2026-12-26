@@ -48,6 +48,50 @@ def test_profile_refuses_pgo_training():
     linux_build.check_profile_options(False, "train")
 
 
+def committed_profile(monkeypatch, major, own, others=(), mode="use"):
+    monkeypatch.setattr(linux_build, "clang_major", lambda cc: major)
+    return linux_build.pgo_profile(SimpleNamespace(port_pgo=mode, port_pgo_profile=None), own, others, "clang")
+
+
+def write_profile(path, version):
+    path.write_bytes(b"\xfflprofi\x81" + version.to_bytes(4, "little") + bytes([0, 0, 0x80, 1]) + bytes(64))
+    return path
+
+
+def test_a_profile_is_used_by_the_compilers_that_read_its_format(monkeypatch, tmp_path, capsys):
+    older = write_profile(tmp_path / "older.profdata", 11)
+    newer = write_profile(tmp_path / "newer.profdata", 13)
+    assert committed_profile(monkeypatch, 20, older) == older
+    assert committed_profile(monkeypatch, 22, newer) == newer
+    assert committed_profile(monkeypatch, None, newer) == newer
+    assert capsys.readouterr().err == ""
+    assert committed_profile(monkeypatch, 21, newer) is None
+    assert "newer.profdata needs clang 22: building without" in capsys.readouterr().err
+    # (the next profile that the compiler reads, when it does not read its own)
+    assert committed_profile(monkeypatch, 20, newer, [older]) == older
+    assert committed_profile(monkeypatch, 20, older, mode="off") is None
+
+
+def test_a_profile_of_an_unknown_format_is_not_used(monkeypatch, tmp_path):
+    future = write_profile(tmp_path / "future.profdata", 99)
+    text = tmp_path / "text.profdata"
+    text.write_bytes(b"not a profile, but longer than a header")
+    empty = tmp_path / "empty.profdata"
+    empty.write_bytes(b"")
+    for profile in (future, text, empty):
+        assert committed_profile(monkeypatch, 40, profile) is None
+
+
+def test_training_records_a_missing_profile_with_any_compiler(monkeypatch, tmp_path):
+    missing = tmp_path / "missing.profdata"
+    assert committed_profile(monkeypatch, 20, missing, mode="train") == missing
+
+
+def test_the_linux_profile_is_read_by_the_workflows_compiler():
+    # (Arch Linux's clang, 22 or later)
+    assert linux_build.profile_clang(ROOT / linux_build.LINUX_PROFILE) <= 22
+
+
 def test_linux_build_compiles_with_the_profile_define(monkeypatch):
     monkeypatch.chdir(ROOT)
     out = io.StringIO()

@@ -10,8 +10,8 @@
 Builds are portable (any x86-64 processor), so they run on other
 computers. Debug builds skip link-time and profile-guided optimisation,
 which only make the build slower; release builds use both, as a local
-release build does (profile-guided optimisation needs clang 22 or later,
-and is skipped with an older one). A profile build is a debug build with
+release build does (profile-guided optimisation is skipped when clang is too
+old to read the platform's profile). A profile build is a debug build with
 configure.py --profile, so that the profiling build is built too. CI_COMPILER_LAUNCHER (ccache, say) is
 passed on as --compiler-launcher. A build of the main branch gets the run's
 number (HALO_BUILD_NUMBER) for the update check and download tag. The

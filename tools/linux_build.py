@@ -412,12 +412,15 @@ def lto_flags(sln: Any, cache_dir: Path) -> Tuple[List[str], List[str]]:
 
 
 # Profiles recorded by playing the game (tools/pgo_train.py), kept in the
-# repository so that every build is optimised with them. They are in the
-# format of this LLVM version, which older compilers cannot read.
+# repository so that every build is optimised with them. A compiler cannot
+# read a profile in a newer format than its own.
 PGO_DIR = Path("pgo")
 LINUX_PROFILE = PGO_DIR / "halo_linux.profdata"
 WINDOWS_PROFILE = PGO_DIR / "halo_windows.profdata"
-PROFILE_LLVM_MAJOR = 22
+# The first clang that reads each format (INSTR_PROF_INDEX_VERSION in LLVM's
+# InstrProfData.inc)
+PROFILE_FORMAT_CLANGS = {11: 18, 12: 19, 13: 22, 14: 23}
+PROFILE_MAGIC = b"\xfflprofi\x81"
 
 _clang_majors: Dict[str, Optional[int]] = {}
 
@@ -434,6 +437,16 @@ def clang_major(cc: str) -> Optional[int]:
     return _clang_majors[cc]
 
 
+def profile_clang(profile: Path) -> Optional[int]:
+    """the oldest clang that reads this profile, or None if its format is not known"""
+    with profile.open("rb") as file:
+        header = file.read(16)
+    if len(header) < 16 or header[:8] != PROFILE_MAGIC:
+        return None
+    # (the upper half of the version holds flags)
+    return PROFILE_FORMAT_CLANGS.get(int.from_bytes(header[8:12], "little"))
+
+
 def pgo_mode(sln: Any) -> str:
     """use, train or off (configure.py --pgo)"""
     return getattr(sln, "port_pgo", "use")
@@ -442,24 +455,27 @@ def pgo_mode(sln: Any) -> str:
 def pgo_profile(sln: Any, own: Optional[Path], others: Sequence[Path], cc: str) -> Optional[Path]:
     """The profile a native build is optimised with: --pgo-profile's; with
     --pgo=train, the build's own profile (trained if it is missing);
-    otherwise the first committed profile there is, its own first. None with
-    --pgo=off, or when cc is too old to read the profiles."""
+    otherwise the first committed profile that cc reads, its own first. None
+    with --pgo=off, or when cc is too old to read the profiles."""
     explicit = getattr(sln, "port_pgo_profile", None)
     if explicit:
         return explicit
     mode = pgo_mode(sln)
     if mode == "off":
         return None
-    major = clang_major(cc)
-    if major is not None and major < PROFILE_LLVM_MAJOR:
-        print(f"{cc} is clang {major}; the profiles in {PGO_DIR} need clang {PROFILE_LLVM_MAJOR}: "
-              "building without profile-guided optimisation", file=sys.stderr)
-        return None
-    if mode == "train" and own is not None:
+    if mode == "train" and own is not None and not own.is_file():
         return own
+    major = clang_major(cc)
+    needed = []
     for profile in ([own] if own else []) + list(others):
         if profile.is_file():
-            return profile
+            oldest = profile_clang(profile)
+            if major is None or (oldest is not None and major >= oldest):
+                return profile
+            needed.append(f"{profile} needs clang {oldest}" if oldest else f"{profile} has an unknown format")
+    if needed:
+        print(f"{cc} is clang {major}; {', '.join(needed)}: building without profile-guided optimisation",
+              file=sys.stderr)
     return None
 
 
