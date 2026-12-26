@@ -32,8 +32,9 @@ int lighting_config_boolean(const char *name)
 {
 	static unsigned long changes;
 	static int ready;
-	/* Where the name at each address was last found: callers pass literals.
-	   Only a hint, for the name there is still compared. */
+	/* Where the name at each address was last found: callers pass literals,
+	   which the linker mostly shares with the table's. Only a hint, for the
+	   name there is still compared where the address is another. */
 	static volatile unsigned char found[256];
 	unsigned int i, slot = (unsigned int)((unsigned long)name ^ (unsigned long)name >> 8) & 255;
 	if (!ready || changes != config_changes())
@@ -46,7 +47,7 @@ int lighting_config_boolean(const char *name)
 		ready = 1;
 	}
 	i = found[slot];
-	if (!strcmp(name, preferences[i].name)) return preferences[i].value;
+	if (name == preferences[i].name || !strcmp(name, preferences[i].name)) return preferences[i].value;
 	for (i = 0; i < sizeof(preferences) / sizeof(preferences[0]); i++)
 		if (!strcmp(name, preferences[i].name))
 		{
