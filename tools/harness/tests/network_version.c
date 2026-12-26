@@ -2,7 +2,7 @@
 #include <stdarg.h>
 /* Which advertised hosts a client joins (network_client_manager.c's
 network_game_client_advertised_game_compatible, by halo_port_limits.h's
-versions): a host of its own network version, or a VR server (its version
+versions): a host of a network version it plays with, or a VR server (its version
 with HALO_PORT_NETWORK_VR_SERVER_BIT) of its version and VR revision; the
 others refused, the player told why. And the kind the server browser names. */
 typedef unsigned short word;
@@ -72,7 +72,10 @@ int main(int argc, char **argv)
 		CHECK(HALO_PORT_NETWORK_VR_REVISION > 1 ? !joins(vr, distributed, HALO_PORT_NETWORK_VR_REVISION - 1) : 1,
 			"an older VR revision");
 	} else CASE("others") {
-		CHECK(!joins(ours - 1, distributed, 0) && strstr(shown, "older"), "an older version: %s", shown);
+		CHECK(HALO_PORT_NETWORK_VERSION_OLDEST < ours ? joins(ours - 1, distributed, 0) && !shown_count : 1,
+			"an older version this build plays with: %s", shown);
+		CHECK(!joins(HALO_PORT_NETWORK_VERSION_OLDEST - 1, distributed, 0) && strstr(shown, "older"),
+			"a version older than the oldest it plays with: %s", shown);
 		CHECK(!joins(ours + 1, distributed, 0) && strstr(shown, "newer"), "a newer version: %s", shown);
 		CHECK(!joins(vr - 1, distributed, HALO_PORT_NETWORK_VR_REVISION) && strstr(shown, "older"),
 			"an older version's VR server: %s", shown);
@@ -81,6 +84,7 @@ int main(int argc, char **argv)
 		CHECK(!joins(0, distributed, 0), "a host built before there was a version");
 	} else CASE("lockstep") {
 		CHECK(!joins(ours, 0, 0) && strstr(shown, "lockstep"), "%s", shown);
+		CHECK(!joins(HALO_PORT_NETWORK_VERSION_OLDEST, 0, 0) && strstr(shown, "lockstep"), "an older one's: %s", shown);
 		CHECK(!joins(vr, 0, HALO_PORT_NETWORK_VR_REVISION), "a VR server of the lockstep netcode");
 	} else CASE("official") {
 		/* (every build before VR servers, released ones too, joins a host

@@ -58,10 +58,12 @@ enum
 	decision for the running game, made as it starts (network_coop.c's
 	network_game_port_vehicle_riding_start) */
 	_network_game_cooperative_vehicle_riding_bit = 3,
+	/* port: a dedicated server can override the gametype without changing it */
+	_network_game_enemy_vehicle_entry_bit = 4,
 	/* the host's game is a VR server (network.vr_rules: the headset's players
 	play by its hands' rules, port/linux/game/vr_view.c's vr_rules_active),
 	in any game, co-op's or not */
-	_network_game_port_vr_rules_bit = 4,
+	_network_game_port_vr_rules_bit = 5,
 };
 
 struct network_game
@@ -69,9 +71,9 @@ struct network_game
 	wchar_t name[16];
 	struct network_game_map map;
 	struct game_variant variant;
-	/* port: co-op's switches (_network_game_cooperative_*_bit) and the VR
-	rules' (_network_game_port_vr_rules_bit), in a byte the Xbox's game left
-	as padding, which builds before them send as 0 */
+	/* port: the game's switches (the VR rules' too:
+	_network_game_port_vr_rules_bit), in a byte the Xbox's game left as
+	padding, which builds before them send as 0 */
 	byte cooperative_flags;
 	char minimum_players;
 	/* port: 128 does not fit a signed char */

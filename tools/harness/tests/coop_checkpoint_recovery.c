@@ -1,7 +1,9 @@
 /* Real replica/create/delete and player-state code against a small fake world.
    Rendering, tag lookup and object construction are fixture boundaries. Datum
    allocation, lookup and deletion use memory/data.c, including full identifiers. */
+#ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
+#endif
 #define data_array harness_data_array
 #define datum_header harness_datum_header
 #define game_state_data_new harness_game_state_data_new
@@ -73,7 +75,8 @@ struct object_datum {
     } unit;
     struct {struct weapon_magazine magazines[2];real age;long game_time_last_fired;} weapon;
 };
-struct object_header { short identifier; struct object_datum *datum; };
+struct object_header { short identifier; unsigned short flags; short cluster_index; struct object_datum *datum; };
+#define object_header_datum object_header
 struct player_datum {
     short identifier, local_player_index;
     long unit_index, team_index, action_object_index, teleporter_index;
@@ -96,7 +99,7 @@ struct model { struct { short count; struct model_region *elements; } regions; }
 #define TAG_BLOCK_GET_ELEMENT(block,index,type) (&(block)->elements[index])
 struct damage_network_state { boolean shield_depleted,shield_charging,shield_over_charging;
     real body_vitality,shield_vitality,current_body_damage,recent_body_damage,current_shield_damage,recent_shield_damage; };
-struct distributed_death { boolean valid,friendly_fire,killed_by_vehicle; long killing_player_index,dead_since; };
+struct distributed_death { boolean valid,friendly_fire,killed_by_vehicle,killed_by_biped; long killing_player_index,dead_since; };
 struct object_iterator { long index; int next,mask; };
 struct damage_data {
     long definition_index,owner_player_index,owner_object_index;
@@ -180,6 +183,8 @@ static struct distributed_object_change description(long index);
 
 #include "data.inc"
 
+static struct object_header *object_header_get(long index) {return datum_get(object_header_data,index);}
+
 static struct object_datum *object_try_and_get(long index) {
     struct object_header *h=datum_try_and_get(object_header_data,index);
     return h?h->datum:NULL;
@@ -211,7 +216,7 @@ static void distributed_restore_checkpoint(void) {
     int i;
     recovery_barriers++;memset(objects_client_checkpoint_pending,TRUE,sizeof(objects_client_checkpoint_pending));
     for(i=0;i<MAXIMUM_LOCAL_PLAYERS;i++)objects_client_own_inventories[i].unit_index=NONE;
-    objects_client_synchronized=FALSE;
+    objects_client_synchronized=FALSE;objects_client_ready_time=NONE;
 }
 static int effect_cleanups;
 static void effects_discard_gameplay(void) {effect_cleanups++;}
@@ -238,6 +243,7 @@ static void object_detach(long index) {
         while(*link!=NONE&&*link!=index){CHECK(++steps<16,"fixture attachment cycle");link=&object_get(*link)->object.next_object_index;}
         CHECK(*link==index,"fixture child is attached");*link=o->object.next_object_index;}
     o->object.parent_object_index=o->object.next_object_index=NONE;
+    SET_FLAG(object_header_get(index)->flags,_object_header_active_bit,TRUE);
 }
 static void attach_child(long parent,long child) {
     struct object_datum *p=object_get(parent),*c=object_get(child);
@@ -250,6 +256,7 @@ static void unit_drop_item(long unit,long item) {(void)unit;object_detach(item);
 static short unit_weapon_next_index(long index,long previous,int direction) {
     int i;(void)previous;(void)direction;for(i=0;i<MAXIMUM_WEAPONS_PER_UNIT;i++)if(unit_get(index)->unit.weapon_object_indices[i]!=NONE)return (short)i;return NONE;
 }
+static boolean weapon_put_away(long weapon,boolean immediate) {(void)weapon;CHECK(immediate,"a dropped weapon still in hand");return TRUE;}
 static void first_person_weapon_message_from_unit(long index,int message) {(void)index;CHECK(message==13,"weapon removal");}
 static void unit_exit_seat_end(long index) {object_detach(index);unit_get(index)->unit.parent_seat_index=NONE;}
 static void unit_set_actively_controlled(long index,int active) {(void)index;(void)active;}
@@ -271,7 +278,7 @@ static void object_delete_immediately(long index) {
     object_delete_recursive(index,FALSE);
 }
 static void object_deleted_procs_call(long index) {(void)index;}
-static void object_deactivate(long index) {(void)index;}
+static void object_deactivate(long index) {SET_FLAG(object_header_get(index)->flags,_object_header_active_bit,FALSE);}
 static void object_delete_attachments(long index) {(void)index;}
 static void object_type_delete(long index) {object_detach(index);}
 static void object_header_delete(struct data_array *data,long index) {datum_delete(data,index);deleted++;}
@@ -290,6 +297,8 @@ static long object_new(struct object_placement_data *p) {
     CHECK(datum_new_at_index(object_header_data,index)==index,"exact handle allocation");
     h=datum_get(object_header_data,index);o=&world[DATUM_INDEX_TO_ABSOLUTE_INDEX(index)];
     memset(o,0,sizeof(*o));h->datum=o;
+    /* This fixture keeps objects inside cluster zero; out-of-BSP drops have their own fixture. */
+    h->cluster_index=0;h->flags=FLAG(_object_header_active_bit);
     o->definition_index=p->definition_index;o->object.type=definitions[p->definition_index].object.type;
     o->object.flags=FLAG(_object_connected_to_map_bit);o->object.position=p->position;
     o->object.owner_player_index=p->owner_player_index;o->object.owner_team_index=p->owner_team_index;
@@ -327,7 +336,7 @@ static void damage_replay_player_effect(long player,struct damage_data *data,rea
 static void damage_replay_aftermath(long object,struct damage_data *data,unsigned flags,real shield,real body,real multiplier,short part) {
     (void)object;(void)data;(void)flags;(void)shield;(void)body;(void)multiplier;(void)part;CHECK(0,"not an aftermath fixture");
 }
-static void distributed_set_death(short player,byte killer,boolean friendly,boolean vehicle) {(void)killer;(void)friendly;(void)vehicle;CHECK(player==0,"victim slot");}
+static void distributed_set_death(short player,byte killer,boolean friendly,boolean vehicle,boolean biped) {(void)killer;(void)friendly;(void)vehicle;(void)biped;CHECK(player==0,"victim slot");}
 static void damage_replay_kill(long index,struct damage_data *data,short node,short region,short material) {
     long player=unit_get(index)->unit.player_index;
     CHECK(damage_replaying_kill&&damage_replaying_killer==NONE&&damage_replaying_killer_score==0,"real replay context");
@@ -335,6 +344,13 @@ static void damage_replay_kill(long index,struct damage_data *data,short node,sh
     kill_calls++;unit_kill_no_statistics(index);object_damage_update(index);
     if(player!=NONE)network_player_detach_unit(player);
 }
+/* (no vehicle's own push in this fixture: test_vehicle_own_push) */
+enum { MAXIMUM_PREDICTED_PUSHES=8 };
+struct damage_data const *vehicle_effect_damage;
+boolean host_marks_vehicle_pushes;
+short next_predicted_push;
+struct { long vehicle_index; } damage_predicted_pushes[MAXIMUM_PREDICTED_PUSHES];
+static boolean distributed_push_was_predicted(struct damage_data const *data,long index) {(void)data;(void)index;return FALSE;}
 static void players_show_telefragged(long player) {(void)player;CHECK(0,"not a telefrag fixture");}
 static boolean static_target(long index) {(void)index;return FALSE;}
 static long static_target_near(real_point3d const *point,real reach) {(void)point;(void)reach;CHECK(0,"not a static fixture");return NONE;}
@@ -382,8 +398,9 @@ static void distributed_client_ready_picked_up_weapons(void) {prediction_ticks++
 static void mcc_network_client_tick(void) {prediction_ticks++;}
 static void distributed_client_send_vehicles(void) {prediction_ticks++;}
 static void distributed_client_carry_unsteered_vehicles(void) {prediction_ticks++;}
-static void distributed_client_send_identity(void) {prediction_ticks++;}
-static void distributed_client_send_build(void) {prediction_ticks++;}
+static int identity_sends,build_sends;
+static void distributed_client_send_identity(void) {prediction_ticks++;identity_sends++;}
+static void distributed_client_send_build(void) {prediction_ticks++;build_sends++;}
 
 #include "engine.inc"
 #include "under_test.inc"
@@ -538,6 +555,19 @@ static int exercise(char const *name) {
     network_objects_handle_changes(&change,1);finish_snapshot();CHECK(constructed==1,"initial replica");
     corpse=object_get(index);state=live_state(index);
     if(!strncmp(name,"snapshot-",9))return snapshot_inventory_case(index,!strcmp(name,"snapshot-batches"));
+    if(!strcmp(name,"identity-after-boundary")){
+        int identity_before,build_before;
+        objects_client_synchronized=FALSE;network_objects_client_tick();
+        CHECK(client_ready_sends==1&&objects_client_ready_time==now,"a ready went");
+        begin_checkpoint();CHECK(objects_client_ready_time==NONE,"the boundary cleared the ready's time");
+        /* the snapshot's end came in the same read: no tick between to ask again */
+        finish_snapshot();network_objects_handle_synchronized();
+        identity_before=identity_sends;build_before=build_sends;
+        now++;network_objects_client_tick();
+        CHECK(objects_client_synchronized&&identity_sends==identity_before+1&&build_sends==build_before+1,
+            "identity and build go once the snapshot is whole, though the boundary cleared the ready's time");
+        return 0;
+    }
     if(!strcmp(name,"partial-producers")){
         long projectile,child;
         int prediction_resets;
@@ -711,12 +741,14 @@ static int exercise(char const *name) {
             CHECK(!objects_client_retried_inventory_count,"completed inventory consumed");
         }else{
             CHECK(network_objects_client_has(weapon)&&object_get(weapon)->object.parent_object_index==NONE,"host weapon survives unit replacement");
+            CHECK(TEST_FLAG(object_header_get(weapon)->flags,_object_header_active_bit),"in-map weapon stays active");
             distributed_client_apply_inventory(&inventory);
         }
         CHECK(object_get(index)->unit.weapon_object_indices[0]==weapon&&object_get(weapon)->object.parent_object_index==index,"inventory returns to replacement");
         CHECK(object_get(index)->unit.grenade_counts[0]==2&&object_get(index)->unit.desired_weapon_index==0,"host equipment restored");
         CHECK(object_get(weapon)->weapon.magazines[0].rounds_total==77&&object_get(weapon)->weapon.magazines[0].rounds_loaded==11,"host ammunition restored");
         if(rider!=NONE){CHECK(network_objects_client_has(rider)&&object_get(rider)->object.parent_object_index==NONE,"seated child survives replacement");
+            CHECK(TEST_FLAG(object_header_get(rider)->flags,_object_header_active_bit),"in-map rider stays active");
             CHECK(!object_try_and_get(cosmetic),"non-preserved child follows real recursive deletion");}
     }
     if(!strcmp(name,"repeat")){

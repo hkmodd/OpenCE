@@ -3076,7 +3076,9 @@ boolean unit_can_enter_seat(
 			else if (unit->unit.player_index!=NONE &&
 				game_team_is_enemy(
 					unit->object.owner_team_index,
-					child_object->object.owner_team_index))
+					child_object->object.owner_team_index) &&
+				/* port: a vehicle rule must leave enterable bipeds under the map's usual rules */
+				(target_unit->object.type != _object_type_vehicle || !network_game_port_enemy_vehicle_entry()))
 			{
 				result = FALSE;
 			}
@@ -5018,7 +5020,8 @@ short vehicle_scripting_unload(
 
 		while ((unit = object_iterator_next(&iterator))!=NULL)
 		{
-			if (unit->object.parent_object_index==vehicle_index)
+			/* port: a unit attached to a marker has no seat to look up */
+			if (unit->object.parent_object_index==vehicle_index && unit->unit.parent_seat_index!=NONE)
 			{
 				struct unit_seat *seat = TAG_BLOCK_GET_ELEMENT(
 					&vehicle_definition->unit.seats,
@@ -7754,6 +7757,15 @@ static void unit_ready_desired_weapon(
 	/* port: the weapon to ready taken out of the other hand first
 	(port/linux/game/dual_wield.c) */
 	dual_wield_unit_readying(unit_index);
+	/* port: a current weapon the unit does not carry is cleared, not put away.
+	On a co-op client it can be one the host's updates already took away. */
+	if (current_weapon_index!=NONE &&
+		object_get(current_weapon_index)->object.parent_object_index!=unit_index)
+	{
+		unit->unit.current_weapon_index = NONE;
+		current_weapon_index = NONE;
+	}
+
 	if (current_weapon_index!=NONE && weapon_put_away(current_weapon_index, immediate))
 	{
 		object_detach(current_weapon_index);
@@ -12721,7 +12733,12 @@ void unit_network_drop_weapon(
 	if (weapon_index == NONE)
 		return;
 	if (unit->unit.current_weapon_index == slot)
+	{
+		/* (its trigger let go of: only its unit's updates change that, so one
+		held as it is dropped would fire the magazine out on the ground) */
+		weapon_put_away(weapon_index, TRUE);
 		first_person_weapon_message_from_unit(unit_index, 13);
+	}
 	unit_drop_item(unit_index, weapon_index);
 	unit_network_forget_weapon(unit_index, slot);
 }

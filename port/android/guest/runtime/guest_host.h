@@ -13,6 +13,8 @@ they are.
 #ifndef __GUEST_HOST_H
 #define __GUEST_HOST_H
 
+#include "host_https.h"
+
 /* ---------- process */
 
 /* performs a Linux system call on the guest's behalf, converting the
@@ -72,11 +74,17 @@ unsigned int host_sdl_gl_create_context(unsigned int window);
 int host_sdl_gl_make_current(unsigned int window, unsigned int context);
 int host_sdl_gl_set_swap_interval(int interval);
 int host_sdl_gl_swap_window(unsigned int window);
+/* the frame starts now, after the frame limiter's sleep, which spaces frames
+interval nanoseconds apart (0: no limit): the performance hint's (host_sdl.c) */
+void host_frame_paced(long long interval);
 int host_sdl_poll_event(void *event);
-/* SDL's text input for the window (Android's keyboard while a name is typed:
-sdl_platform.c), started as the SDL_TextInputType given, one line and with no
-autocorrection, or stopped (-1); whether it runs */
+/* SDL's text input for the window (Android's keyboard while a name or a chat
+line is typed: sdl_platform.c), started as the SDL_TextInputType given, one
+line and with no autocorrection, or stopped (-1); whether it runs */
 int host_sdl_text_input(unsigned int window, int type);
+/* whether it still runs (SDL stops it as Android's keyboard is closed by
+hand, with back) */
+int host_sdl_text_input_active(unsigned int window);
 int host_sdl_set_clipboard_text(const char *text);
 void host_sdl_get_clipboard_text(char *buffer, unsigned int size);
 int host_sdl_open_url(const char *url);
@@ -153,14 +161,6 @@ void host_touch_bindings(const int *controls);
 /* the overlay's devices: 1, a touchscreen; 2, a game controller; 0 until it
 has looked */
 int host_touch_devices(void);
-
-/* ---------- the server browser's master servers (host_https.c) */
-
-/* a GET of an https:// url (port/linux/src/master_list.c): 1 with the
-status, the headers ("Name: value" lines) and up to body_capacity bytes of
-the body (its size in body_size), else 0 and why in error */
-int host_https_get(const char *url, int *status, char *headers, int headers_size, char *body, int body_capacity,
-	int *body_size, char *error, int error_size);
 
 /* an MCC package's fingerprint (SHA-256 and CRC32) on the host's threads, with the CPU's
 instructions, and kept on the card (port/android/host/host_mcc_hash.c, which says what each
