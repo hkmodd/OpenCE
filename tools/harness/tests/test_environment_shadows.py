@@ -53,7 +53,7 @@ int main(void) {
         modern_environment_end(1, v, v, v, 0)) return 2;
     modern_shadows_environment_model(0, 0);
     modern_environment_model_clear();
-    if (modern_environment_model_active() || modern_environment_model_reuse() || modern_environment_model_begin(v, 1, 0)) return 3;
+    if (modern_environment_model_active() || modern_environment_model_reuse() || modern_environment_model_begin(0, v, 1, 0)) return 3;
     modern_environment_model_end(1, 3);
     modern_shadows_reset(); modern_environment_dispose();
     return 0;
@@ -79,10 +79,11 @@ def test_environmental_model_gpu_resource_lifecycle():
     code += function(read('port/linux/src/modern_shadows_gl.c'), 'shadow_draw_order')
     code += source[source.index('struct sun_caster_pose'):source.index('static unsigned int sun_unchanged_object_tiles')]
     code += '\n'.join(function(source, n) for n in (
-        'modern_environment_window', 'sun_release_far', 'modern_environment_dispose',
+        'modern_environment_window', 'sun_release_far', 'environment_model_forget', 'environment_model_release', 'modern_environment_dispose',
         'environment_resize_texture', 'sun_prepare_static_detail', 'sun_prepare_detail_range', 'sun_depth_resources', 'sun_prepare_far', 'modern_environment_sun_outer_radius', 'modern_environment_sun_detail_radius', 'modern_environment_sun_interior',
         'modern_environment_model_clear', 'modern_environment_model_active',
-        'modern_environment_model_reuse', 'environment_model_resources', 'modern_environment_model_begin',
+        'modern_environment_model_reuse', 'environment_model_allocate', 'environment_model_resources', 'environment_model_key',
+        'environment_model_find', 'modern_environment_model_begin',
         'modern_environment_model_end', 'sun_fit_tile', 'sun_prepare_contact', 'modern_environment_sun_contact_extent', 'modern_environment_sun_begin',
         'environment_order_casters', 'sun_detail_covers_near', 'sun_draw_batch', 'modern_environment_sun_static',
         'sun_unchanged_object_tiles', 'modern_environment_sun_finish', 'modern_environment_sun_model'))

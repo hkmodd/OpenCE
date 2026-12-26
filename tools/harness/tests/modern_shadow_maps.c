@@ -21,7 +21,9 @@ enum { GL_TEXTURE0,GL_TEXTURE_2D,GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,
  GL_UNSIGNED_SHORT,GL_UPPER_LEFT,GL_ZERO_TO_ONE,GL_TEXTURE_CUBE_MAP,
  GL_ANY_SAMPLES_PASSED,GL_QUERY_RESULT_AVAILABLE,GL_QUERY_RESULT };
 enum { D3DFMT_A8R8G8B8=6 };
-struct xgpu_texture_description { int base_opaque, direct, format; };
+struct xgpu_texture_description { int base_opaque, direct, format; unsigned long revision; };
+static int models_forgotten;
+static void environment_model_forget(void) { models_forgotten++; }
 static struct { unsigned depth[2]; int enabled; float frames[32], radius; int soft; } environment_model;
 static int fbo,allocated,handoffs,receiver,texture,element,draw_counts[16][4],fail_fbo,deleted_textures,delete_calls;
 static unsigned int bound[2];
@@ -151,6 +153,7 @@ static GLuint xgpu_texture_get(const void *p,void *u,GLenum *target,struct xgpu_
  int kind=*(const int *)p;
  *target=GL_TEXTURE_2D;
  d->base_opaque=kind==1;
+ d->revision=30+kind;
  d->direct=kind==2;
  d->format=kind==3?0:D3DFMT_A8R8G8B8;
  return 5;
@@ -741,7 +744,9 @@ int main(int argc,char **argv) {
     modern_shadow_draw(1,bones,2,&direct,uv,MODERN_SHADOW_WORLD,0.f);
     modern_shadow_draw(1,bones,2,&other,uv,MODERN_SHADOW_WORLD,0.f);
     CHECK(draws[0].alpha==5 && draws[1].alpha==5,"native and unsupported cutouts skip the MCC mask lookup");
+    CHECK(draws[0].revision==32 && draws[1].revision==33,"a cutout keeps which upload it was queued with");
     modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_WORLD,0.f);
+    CHECK(!draws[2].revision,"no texture, no revision");
     CHECK(!draws[2].alpha && draws[2].opacity_serial==lookup_serial,"a model without an alpha test uses depth-only");
     modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_WORLD,.5f);
     CHECK(!draws[3].opacity_serial && draws[3].camouflage==.5f,"partial camouflage bypasses opaque depth");
@@ -834,7 +839,9 @@ int main(int argc,char **argv) {
    modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH,0.f);
    modern_shadow_end(1);
    CHECK(opaque_draws==41,"a moving light redraws the same meshes");
+   i=models_forgotten;
    dispose_shadow_meshes();
+   CHECK(models_forgotten==i+1,"object maps never outlive the meshes in their keys");
    mesh_count=1;
    modern_shadow_begin(0,origin,5,0);
    modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH,0.f);

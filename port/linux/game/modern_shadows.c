@@ -1089,7 +1089,7 @@ static void environment_model_family(const struct rasterizer_model_begin_paramet
     previous = root;
     previous_radius = radius;
     memcpy(previous_frames, frames, sizeof(frames));
-    if (modern_environment_model_begin(frames, radius, map_soft_filter))
+    if (modern_environment_model_begin(root, frames, radius, map_soft_filter))
         modern_environment_model_end(environmental_casters(root, &remaining, NONE), mask);
     return;
 unavailable:

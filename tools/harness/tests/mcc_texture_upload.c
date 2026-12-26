@@ -12,6 +12,7 @@ enum { GL_NO_ERROR, GL_TEXTURE_2D, GL_TEXTURE_CUBE_MAP, GL_TEXTURE_CUBE_MAP_POSI
  GL_TEXTURE_BASE_LEVEL, GL_TEXTURE_MAX_LEVEL, GL_UNPACK_ALIGNMENT, GL_RGBA8, GL_RGBA, GL_BGRA, GL_UNSIGNED_BYTE,
  D3DTEXTURE_CUBEFACE_ALIGNMENT=128 };
 static int allocated, uploaded, error, channels[4];
+static unsigned long texture_revision;
 static unsigned char pixels[]={1,2,3,128, 4,5,6,255, 7,8,9,127};
 static void glTexParameteri(GLenum target, GLenum key, GLint value)
 {
@@ -62,10 +63,12 @@ int main(void)
  CHECK(first && mcc_decode_capacity==2 && mcc_decode_pixels(1,&temporary)==first && !temporary,
        "a smaller level reuses the frame's decode buffer");
  CHECK(mcc_decode_pixels(8,&temporary) && mcc_decode_capacity==8 && !temporary,"grow for the next texture");
+ CHECK(d.revision && d.revision==texture_revision,"the upload names its pixels");
  allocated=uploaded=0;
  error=1;
  CHECK(!xgpu_mcc_texture_upload(2,GL_TEXTURE_2D,&d,pixels,12,NULL) && !d.base_opaque,
        "failed uploads publish no opaque classification");
+ CHECK(d.revision==texture_revision && d.revision>1,"no two uploads share a revision");
  CHECK(!mcc_decode_buffer && !mcc_decode_capacity,"discard the frame's decode buffer on failure");
  CHECK(mcc_decode_pixels(2048UL*2048+1,&temporary) && temporary && !mcc_decode_buffer,
        "larger images have single-use storage");

@@ -23,7 +23,7 @@ static struct shadow_mesh
 static struct
 {
 	int mesh, nodes, views, faces, sun_detail, distant;
-	unsigned long opacity_serial;
+	unsigned long opacity_serial, revision;
 	float sort_depth, camouflage;
 	float matrices[SHADOW_NODES * 16], uv_transform[8];
 	GLuint alpha;
@@ -670,6 +670,7 @@ int modern_shadow_draw(int mesh, const float *matrices, int node_count,
 		alpha = xgpu_mcc_shadow_mask(alpha_texture, alpha);
 	draws[draw_count].camouflage = camouflage;
 	draws[draw_count].opacity_serial = opaque && camouflage == 0.f ? xgpu_texture_lookup_serial() : 0;
+	draws[draw_count].revision = alpha_texture ? description.revision : 0;
 	draws[draw_count].sun_detail = sun_detail_caster;
 	sun_detail_in_batch |= sun_detail_caster;
 	draws[draw_count].mesh = mesh - 1;
@@ -1077,6 +1078,7 @@ static void dispose_shadow_meshes(void)
 		maps[i].tracked_faces = maps[i].enclosure.count = 0;
 		maps[i].view.valid = 0;
 	}
+	environment_model_forget();
 	mesh_count = mesh_bytes = draw_count = 0;
 }
 
@@ -1484,7 +1486,7 @@ int modern_spot_mask(void) { return 0; }
 void modern_environment_model_clear(void) {}
 int modern_environment_model_active(void) { return 0; }
 int modern_environment_model_reuse(void) { return 0; }
-int modern_environment_model_begin(const float f[32], float r, int s) { return 0; }
+int modern_environment_model_begin(long o, const float f[32], float r, int s) { return 0; }
 void modern_environment_model_end(int c, int m) {}
 void modern_environment_receivers(int enabled) {}
 int modern_environment_marking(void) { return 0; }

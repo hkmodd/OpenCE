@@ -30,10 +30,27 @@ static struct
 } environment;
 static struct
 {
-    GLuint depth[2], framebuffer[2];
+    GLuint depth[2]; /* the current family's (one of model_maps) */
     int size, enabled, valid, count, soft, unavailable;
     float frames[32], radius;
+    long owner;
+    int allocated, limit;
+    unsigned long window;
 } environment_model;
+/* Each object family's pair of maps, kept while nothing that was drawn into
+   it changes: scenery then costs its depth passes once, not every frame. A
+   key holds all that the depth depends on, word for word. */
+enum { MODEL_MAPS = 48, MODEL_MAP_BYTES = 256 * 1024 * 1024, MODEL_KEY_WORDS = 8192 };
+/* windows, not frames: split screen draws four in each */
+enum { MODEL_MAP_RECENT = 8 };
+static struct model_map
+{
+    GLuint depth[2], framebuffer[2];
+    long owner;
+    unsigned long used;
+    int words; /* of the key; 0: the depth is not known */
+    unsigned int key[MODEL_KEY_WORDS];
+} model_maps[MODEL_MAPS];
 
 /* Both receiver passes sample the same BSP and posed geometry. Keep these
    maps alive across model draws that reuse the environmental scratch depth. */
@@ -91,6 +108,7 @@ void modern_environment_window(void)
     spot_window++;
     environment.marking = environment.copied = environment.count = 0;
     environment_model.enabled = environment_model.valid = environment_model.count = 0;
+    environment_model.window++;
 }
 
 static void sun_release_far(void)
@@ -102,6 +120,29 @@ static void sun_release_far(void)
     sun.valid_pose_tiles = 0;
     sun.far_available = 0;
     sun.valid &= ~SUN_TILE_FAR;
+}
+
+static void environment_model_forget(void)
+{
+    int i;
+    for (i = 0; i < MODEL_MAPS; i++)
+    {
+        model_maps[i].owner = -1;
+        model_maps[i].words = 0;
+    }
+}
+
+static void environment_model_release(void)
+{
+    int i;
+    for (i = 0; i < environment_model.allocated; i++)
+    {
+        glDeleteTextures(2, model_maps[i].depth);
+        glDeleteFramebuffers(2, model_maps[i].framebuffer);
+    }
+    environment_model.allocated = 0;
+    memset(environment_model.depth, 0, sizeof(environment_model.depth));
+    environment_model_forget();
 }
 
 void modern_environment_dispose(void)
@@ -117,16 +158,13 @@ void modern_environment_dispose(void)
     if (sun.receiver) glDeleteProgram(sun.receiver);
     if (sun.static_caster) glDeleteProgram(sun.static_caster);
     memset(&sun, 0, sizeof(sun));
-    if (environment_model.framebuffer[0] || environment_model.framebuffer[1])
-        glDeleteFramebuffers(2, environment_model.framebuffer);
+    environment_model_release();
     if (environment_drawing)
     {
         drawing = environment_drawing = 0;
         draw_count = 0;
         xgpu_gl_end_external_pass();
     }
-    if (environment_model.depth[0] || environment_model.depth[1])
-        glDeleteTextures(2, environment_model.depth);
     memset(&environment_model, 0, sizeof(environment_model));
     if (environment.depth_fbo) glDeleteFramebuffers(1, &environment.depth_fbo);
     if (environment.depth) glDeleteTextures(1, &environment.depth);
@@ -1442,49 +1480,118 @@ void modern_environment_model_clear(void) { environment_model.enabled = sun.mode
 int modern_environment_model_active(void) { return environment_model.enabled || sun.model; }
 int modern_environment_model_reuse(void) { environment_model.enabled = environment_model.valid; return environment_model.enabled != 0; }
 
-static int environment_model_resources(void)
+/* One more pair. Without the memory for it the pairs there are serve. */
+static int environment_model_allocate(void)
 {
-    int i;
-    if (environment_model.size != environment.size)
+    struct model_map *map = &model_maps[environment_model.allocated];
+    int i, complete = 1;
+    glGenTextures(2, map->depth);
+    glGenFramebuffers(2, map->framebuffer);
+    glActiveTexture(GL_TEXTURE9);
+    for (i = 0; complete && i < 2; i++)
     {
-        glDeleteTextures(2, environment_model.depth);
-        glDeleteFramebuffers(2, environment_model.framebuffer);
-        memset(environment_model.depth, 0, sizeof(environment_model.depth));
-        memset(environment_model.framebuffer, 0, sizeof(environment_model.framebuffer));
-        environment_model.size = environment.size;
-        environment_model.unavailable = 0;
-    }
-    if (environment_model.unavailable) return 0;
-    for (i = 0; i < 2; i++) if (!environment_model.depth[i])
-    {
-        glGenTextures(1, &environment_model.depth[i]);
-        glActiveTexture(GL_TEXTURE9);
-        glBindTexture(GL_TEXTURE_2D, environment_model.depth[i]);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, environment.size, environment.size, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
+        GLenum none = GL_NONE;
+        glBindTexture(GL_TEXTURE_2D, map->depth[i]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, environment_model.size, environment_model.size, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glGenFramebuffers(1, &environment_model.framebuffer[i]);
-        glBindFramebuffer(GL_FRAMEBUFFER, environment_model.framebuffer[i]);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, environment_model.depth[i], 0);
-        { GLenum none = GL_NONE; glDrawBuffers(1, &none); }
+        glBindFramebuffer(GL_FRAMEBUFFER, map->framebuffer[i]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, map->depth[i], 0);
+        glDrawBuffers(1, &none);
         glReadBuffer(GL_NONE);
-        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE || glGetError() != GL_NO_ERROR)
-        {
-            glDeleteTextures(2, environment_model.depth);
-            glDeleteFramebuffers(2, environment_model.framebuffer);
-            memset(environment_model.depth, 0, sizeof(environment_model.depth));
-            memset(environment_model.framebuffer, 0, sizeof(environment_model.framebuffer));
-            environment_model.unavailable = 1;
-            xgpu_gl_end_external_pass();
-            return 0;
-        }
+        complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && glGetError() == GL_NO_ERROR;
     }
+    if (!complete)
+    {
+        glDeleteTextures(2, map->depth);
+        glDeleteFramebuffers(2, map->framebuffer);
+        environment_model.limit = environment_model.allocated;
+        platform_log("modern shadows: %d pairs of object maps, no memory for more", environment_model.allocated);
+        return 0;
+    }
+    map->owner = -1;
+    map->words = 0;
+    environment_model.allocated++;
     return 1;
 }
 
-int modern_environment_model_begin(const float frames[32], float radius, int soft)
+static int environment_model_resources(void)
+{
+    if (environment_model.size != environment.size)
+    {
+        environment_model_release();
+        environment_model.size = environment.size;
+        environment_model.unavailable = 0;
+    }
+    if (environment_model.unavailable) return 0;
+    if (environment_model.allocated) return 1;
+    if (environment_model_allocate())
+    {
+        environment_model.limit = MODEL_MAP_BYTES / (2 * 4 * environment.size) / environment.size;
+        if (environment_model.limit > MODEL_MAPS) environment_model.limit = MODEL_MAPS;
+        if (environment_model.limit < 1) environment_model.limit = 1;
+        return 1;
+    }
+    environment_model.unavailable = 1;
+    xgpu_gl_end_external_pass();
+    return 0;
+}
+
+/* All that the queued draws' depth depends on, or 0 when that is not known:
+   a cutout whose pixels have no revision, or more bones than a key holds. */
+static int environment_model_key(int mask, unsigned int *key)
+{
+    int i, words = 0;
+    key[words++] = mask;
+    memcpy(key + words, &environment_model.radius, sizeof(float)); words++;
+    memcpy(key + words, environment_model.frames, sizeof(environment_model.frames)); words += 32;
+    for (i = 0; i < draw_count; i++)
+    {
+        int matrices = draws[i].nodes * 16;
+        if (words + 13 + matrices > MODEL_KEY_WORDS || (draws[i].alpha && !draws[i].revision)) return 0;
+        key[words++] = draws[i].mesh;
+        key[words++] = draws[i].nodes;
+        key[words++] = draws[i].alpha;
+        key[words++] = draws[i].alpha ? draws[i].revision : 0;
+        memcpy(key + words, &draws[i].camouflage, sizeof(float)); words++;
+        if (draws[i].alpha)
+        {
+            memcpy(key + words, draws[i].uv_transform, sizeof(draws[i].uv_transform));
+            words += 8;
+        }
+        memcpy(key + words, draws[i].matrices, matrices * sizeof(float)); words += matrices;
+    }
+    return words;
+}
+
+/* The pair that already holds this key, or the one to draw it into: the
+   family's own from an earlier pose, one of no family, a new one, or the one
+   unused longest.
+   When every pair is in view the one just used is given up: a frame draws the
+   families in the same order, so it is the one needed again last. */
+static struct model_map *environment_model_find(const unsigned int *key, int words, int *drawn)
+{
+    struct model_map *own = NULL, *oldest = &model_maps[0], *newest = &model_maps[0];
+    int i;
+    *drawn = 1;
+    for (i = 0; i < environment_model.allocated; i++)
+    {
+        struct model_map *map = &model_maps[i];
+        if (words && map->words == words && !memcmp(map->key, key, words * sizeof(*key))) return map;
+        if (map->owner == environment_model.owner || (map->owner == -1 && !own)) own = map;
+        if (environment_model.window - map->used > environment_model.window - oldest->used) oldest = map;
+        if (environment_model.window - map->used <= environment_model.window - newest->used) newest = map;
+    }
+    *drawn = 0;
+    if (own) return own;
+    if (environment_model.allocated < environment_model.limit && environment_model_allocate())
+        return &model_maps[environment_model.allocated - 1];
+    return environment_model.window - oldest->used > MODEL_MAP_RECENT ? oldest : newest;
+}
+
+int modern_environment_model_begin(long owner, const float frames[32], float radius, int soft)
 {
     environment_model.enabled = environment_model.valid = 0;
     if (drawing || !xgpu_gl_ready() || environment_model.count >= 32) return 0;
@@ -1493,6 +1600,7 @@ int modern_environment_model_begin(const float frames[32], float radius, int sof
         !environment_resources()) { xgpu_gl_end_external_pass(); return 0; }
     if (!environment_model_resources()) return 0;
     memcpy(environment_model.frames, frames, sizeof(environment_model.frames));
+    environment_model.owner = owner;
     environment_model.radius = radius;
     environment_model.soft = soft;
     drawing = environment_drawing = 1;
@@ -1502,13 +1610,32 @@ int modern_environment_model_begin(const float frames[32], float radius, int sof
 
 void modern_environment_model_end(int complete, int mask)
 {
-    int i, success = complete && !failed && draw_count > 0;
+    static unsigned int key[MODEL_KEY_WORDS];
+    int i, words, drawn, success = complete && !failed && draw_count > 0;
     if (!environment_drawing) return;
-    for (i = 0; success && i < 2; i++) if (mask & (1 << i))
+    if (success)
     {
-        memcpy(environment.frame, environment_model.frames + i * 16, sizeof(environment.frame));
-        environment.radius = environment_model.radius;
-        success = environment_draw_depth(environment_model.framebuffer[i]);
+        struct model_map *map;
+        words = environment_model_key(mask, key);
+        map = environment_model_find(key, words, &drawn);
+        if (!drawn)
+        {
+            map->words = 0;
+            for (i = 0; success && i < 2; i++) if (mask & (1 << i))
+            {
+                memcpy(environment.frame, environment_model.frames + i * 16, sizeof(environment.frame));
+                environment.radius = environment_model.radius;
+                success = environment_draw_depth(map->framebuffer[i]);
+            }
+            if (success)
+            {
+                memcpy(map->key, key, words * sizeof(*key));
+                map->words = words;
+            }
+        }
+        map->owner = environment_model.owner;
+        map->used = environment_model.window;
+        memcpy(environment_model.depth, map->depth, sizeof(environment_model.depth));
     }
     environment_model.enabled = environment_model.valid = success ? mask : 0;
     glClipControl(GL_UPPER_LEFT, GL_ZERO_TO_ONE);

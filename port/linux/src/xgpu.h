@@ -267,6 +267,9 @@ struct xgpu_texture_description
 	replacement or channel change, and the cache in use */
 	BOOL direct;
 	BOOL base_opaque; /* every texel of the 2D base level passes the shadow caster's alpha test */
+	/* (xgpu_texture_get) which upload these pixels came from: no two uploads
+	share one, so the same revision is the same pixels. 0: not known */
+	unsigned long revision;
 };
 
 void xgpu_texture_describe(DWORD format_word, DWORD size_word, struct xgpu_texture_description *description);

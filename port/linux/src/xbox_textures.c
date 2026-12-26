@@ -943,6 +943,9 @@ does, and while no watched page is written, a lookup that gave the
 texture's own pixels (xgpu_texture_description.direct) gives them again. */
 static unsigned long texture_lookup_serial = 1;
 
+/* the last upload's (xgpu_texture_description.revision) */
+static unsigned long texture_revision;
+
 void xgpu_texture_lookups_changed(void)
 {
 	texture_lookup_serial++;
@@ -1162,6 +1165,7 @@ static void upload(GLuint texture, GLenum target, struct xgpu_texture_descriptio
 	unsigned char *astc = NULL;
 	unsigned long face, level;
 
+	description->revision = ++texture_revision;
 #ifdef HALO_GLES
 	decode_compressed = description->compressed && !xgpu_capabilities.s3tc;
 #endif
@@ -1386,6 +1390,7 @@ BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target, struct xgpu_texture_
 	GLenum gl_error;
 	GLint maximum;
 	description->base_opaque = FALSE;
+	description->revision = ++texture_revision;
 	/* MCC effects can use a 15360-pixel strip. Keep the legacy texture cache's
 	 * size policy unchanged; this entry point owns only checked MCC pixels. */
 	if (!base || !description->width || !description->height || !description->depth ||
@@ -1829,6 +1834,8 @@ static GLuint texture_entry_given(struct texture_entry *entry, BOOL palettized, 
 	description->direct = texture == entry->texture && !palettized && !no_cache && !description->hires &&
 		!description->ce_meter_channels;
 	description->base_opaque &= description->direct;
+	if (!description->direct)
+		description->revision = 0;
 	return texture;
 }
 

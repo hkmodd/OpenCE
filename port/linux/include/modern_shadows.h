@@ -82,7 +82,7 @@ void modern_shadows_environment_model(const struct rasterizer_model_begin_parame
 void modern_environment_model_clear(void);
 int modern_environment_model_active(void);
 int modern_environment_model_reuse(void);
-int modern_environment_model_begin(const float frames[32], float radius, int soft);
+int modern_environment_model_begin(long owner, const float frames[32], float radius, int soft);
 void modern_environment_model_end(int complete, int mask);
 /* Environmental replacement succeeds only after its receiver pass. Failure
    leaves the caller's original object shadow responsible for this object. */

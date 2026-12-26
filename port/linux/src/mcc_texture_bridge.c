@@ -171,7 +171,7 @@ BOOL xgpu_mcc_texture_get(DWORD const *resource,D3DCOLOR const *palette,
         if (entry->hud_asset>=0 && config_boolean("display.high_res_hud")) {
             GLuint replacement=hud_hires_override_texture(entry->hud_asset,&description->levels);
             if (replacement) {
-                description->hires=TRUE;description->base_opaque=FALSE;*texture=replacement;
+                description->hires=TRUE;description->base_opaque=FALSE;description->revision=0;*texture=replacement;
                 return TRUE;
             }
             /* Allocation/upload failure retains the original descriptor. */
@@ -195,6 +195,7 @@ BOOL xgpu_mcc_texture_get(DWORD const *resource,D3DCOLOR const *palette,
             else if (created) {glDeleteTextures(1,&created);xgpu_gl_state_invalidate();}
         }
         description->base_opaque=entry->texture && entry->description.base_opaque;
+        description->revision=entry->texture ? entry->description.revision : 0;
         *texture=entry->texture;
         return TRUE;
     }
