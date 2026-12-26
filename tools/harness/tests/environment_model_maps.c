@@ -69,8 +69,10 @@ static int environment_draw_depth(GLuint target) {
 }
 #define SHADOW_NODES 64
 static unsigned long xgpu_texture_lookup_serial(void) { return 5; }
-static struct { unsigned alpha; float camouflage; int mesh,nodes,sun_detail; unsigned long opacity_serial, revision;
-    float matrices[SHADOW_NODES*16], uv_transform[8]; } draws[SUN_DRAWS];
+static struct { unsigned alpha; float camouflage; int mesh,nodes,sun_detail,pose; unsigned long opacity_serial, revision;
+    float uv_transform[8]; } draws[SUN_DRAWS];
+static float poses[2][16];
+static const float *draw_pose(int draw) { return poses[draws[draw].pose]; }
 static void order_sun_casters(int *order,int count,const float *frame) {
  CHECK(count>1 && count<=draw_count,"order only the posed solid prefix");
 }
@@ -84,7 +86,7 @@ static int model_family(long owner, float x, int mask)
  frames[12]=x;
  CHECK(modern_environment_model_begin(owner,frames,2,0),"family begins");
  draw_count=2;
- draws[0].nodes=draws[1].nodes=1;draws[0].mesh=1;draws[1].mesh=2;
+ draws[0].nodes=draws[1].nodes=1;draws[0].mesh=1;draws[1].mesh=2;draws[1].pose=1;
  modern_environment_model_end(1,mask);
  CHECK(!drawing && !environment_drawing,"the pass ends, drawn or not");
  return depth_calls-before;
@@ -106,7 +108,7 @@ static void model_reuse(void)
  CHECK(environment_model.frames[12]==5,"the receivers get the family's own projection");
 
  /* all that the depth depends on */
- draws[1].matrices[12]=1;
+ poses[1][12]=1;
  CHECK(model_family(1,0,3)==2 && environment_model.depth[0]==first[0],"a moved bone draws the family's own maps again");
  CHECK(!model_family(1,0,3),"and only once");
  CHECK(model_family(1,1,3)==2,"a new projection is drawn");
@@ -126,7 +128,7 @@ static void model_reuse(void)
  CHECK(model_family(1,1,3)==2 && !model_family(1,1,3),"depth to keep");
  environment_model_forget();
  CHECK(model_family(1,1,3)==2,"another map's meshes never meet the old keys");
- fail_draw=1;draws[1].matrices[12]=2;model_family(1,1,3);fail_draw=0;
+ fail_draw=1;poses[1][12]=2;model_family(1,1,3);fail_draw=0;
  CHECK(!modern_environment_model_active() && model_family(1,1,3)==2,"a failed depth pass is not kept");
 
  /* more families than maps: the ones that fit stay */
@@ -166,7 +168,7 @@ int main(int argc,char **argv)
        "a stationary fading caster without an alpha texture must redraw");
  draws[0].camouflage=0;
  CHECK(!(sun_unchanged_object_tiles() & POSED_WIDE),"solid caster replaces masked depth");
- draws[0].matrices[12]=1;
+ poses[0][12]=1;
  CHECK(sun_unchanged_object_tiles()==(POSED_CLOSE|POSED_CONTACT),"moving caster invalidates every occupied tile");
  sun.close_frame[12]=1;
  CHECK(!(sun_unchanged_object_tiles() & POSED_CLOSE),"changed projection invalidates its own tile");

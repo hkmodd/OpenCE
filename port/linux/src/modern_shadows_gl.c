@@ -13,7 +13,7 @@ enum { SHADOW_MESHES = 2048, SHADOW_DRAWS = 256, SUN_DRAWS = 2 * SHADOW_DRAWS,
 	SHADOW_BYTES = 32 * 1024 * 1024, SHADOW_NODES = 64 };
 static struct shadow_mesh
 {
-	GLuint vertices, indices, array;
+	int first_vertex, first_index;
 	int count, bounded, model;
 	int handoff_nodes;
 	GLuint handoff_alpha;
@@ -25,9 +25,12 @@ static struct
 	int mesh, nodes, views, faces, sun_detail, distant;
 	unsigned long opacity_serial, revision;
 	float sort_depth, camouflage;
-	float matrices[SHADOW_NODES * 16], uv_transform[8];
+	float uv_transform[8];
+	int pose; /* its first matrix in poses, which the parts of a model share */
 	GLuint alpha;
 } draws[SUN_DRAWS];
+static float poses[SUN_DRAWS * SHADOW_NODES][16];
+static int pose_count;
 static int mesh_count, draw_count, mesh_bytes, failed, soft_filter, resource_failed;
 /* Keep exact pose data for small shared faces. A larger batch draws as usual. */
 enum { SHADOW_FACE_NODES = 2 * SHADOW_NODES };
@@ -72,9 +75,9 @@ static struct shadow_map
 } maps[MODERN_SHADOW_LIGHTS];
 static struct shadow_map *map = &maps[0];
 static GLuint framebuffer, program, vao, alpha_sampler;
-static GLint light_uniform, face_uniform, bones_uniform, alpha_uniform, uv_uniform;
+static GLint light_uniform, face_uniform, alpha_uniform, uv_uniform;
 static GLuint opaque_program;
-static GLint opaque_light, opaque_face, opaque_bones;
+static GLint opaque_light, opaque_face;
 static int drawing;
 static int environment_drawing;
 static int shadow_size;
@@ -211,29 +214,7 @@ static void resize_maps(int size)
 	resource_failed = 0;
 }
 
-/* Each immutable mesh owns its vertex layout. Adjacent parts often share the
-   same pose; avoid uploading identical bones or cutout state across draws. */
-static void bind_caster_draw(int draw, int *previous, GLint bones, GLint uv, GLint alpha)
-{
-	int last = *previous;
-	if (last < 0 || draws[last].mesh != draws[draw].mesh)
-		glBindVertexArray(meshes[draws[draw].mesh].array);
-	if (last < 0 || draws[last].nodes != draws[draw].nodes ||
-		memcmp(draws[last].matrices, draws[draw].matrices, draws[draw].nodes * 16 * sizeof(float)))
-		glUniformMatrix4fv(bones, draws[draw].nodes, GL_FALSE, draws[draw].matrices);
-	if (alpha >= 0 && (last < 0 || !draws[last].alpha != !draws[draw].alpha ||
-		draws[last].camouflage != draws[draw].camouflage))
-		glUniform2f(alpha, draws[draw].alpha != 0, draws[draw].camouflage);
-	if (alpha >= 0 && draws[draw].alpha)
-	{
-		if (last < 0 || draws[last].alpha != draws[draw].alpha)
-			glBindTexture(GL_TEXTURE_2D, draws[draw].alpha);
-		if (last < 0 || !draws[last].alpha ||
-			memcmp(draws[last].uv_transform, draws[draw].uv_transform, sizeof(draws[draw].uv_transform)))
-			glUniform4fv(uv, 2, draws[draw].uv_transform);
-	}
-	*previous = draw;
-}
+#include "modern_casters_gl.inl"
 
 /* Depth-only passes keep the nearest surface regardless of draw order.
    Submit solid casters together before cutouts, leaving the original queue
@@ -274,7 +255,7 @@ static void order_sun_casters(int *order, int count, const float *frame)
 	{
 		int draw = order[i];
 		float low[3], high[3], depth = 0.f;
-		if (posed_mesh_bounds(&meshes[draws[draw].mesh], draws[draw].matrices,
+		if (posed_mesh_bounds(&meshes[draws[draw].mesh], draw_pose(draw),
 			draws[draw].nodes, frame + 12, low, high))
 			for (axis = 0; axis < 3; axis++)
 				depth += (low[axis] + high[axis]) * frame[8 + axis];
@@ -325,13 +306,13 @@ static int unchanged_shadow_face(int face, unsigned long serial)
 		pose = saved->matrices + 16 * nodes;
 		if (!matches || count >= saved->count || saved->parts[count].mesh != draws[draw].mesh ||
 			saved->parts[count].opaque != opaque ||
-			saved->parts[count].nodes != n || memcmp(pose, draws[draw].matrices, n * 16 * sizeof(float)))
+			saved->parts[count].nodes != n || memcmp(pose, draw_pose(draw), n * 16 * sizeof(float)))
 		{
 			matches = 0;
 			saved->parts[count].mesh = draws[draw].mesh;
 			saved->parts[count].nodes = n;
 			saved->parts[count].opaque = opaque;
-			memcpy(pose, draws[draw].matrices, n * 16 * sizeof(float));
+			memcpy(pose, draw_pose(draw), n * 16 * sizeof(float));
 		}
 		nodes += n;
 		count++;
@@ -346,7 +327,7 @@ static int unchanged_shadow_face(int face, unsigned long serial)
    test, changes to the masks and UVs cannot change this face. */
 static void test_shadow_cutouts(struct shadow_face *saved, const int *order, int count)
 {
-	int i, previous = -1;
+	int i;
 	saved->cutouts = SHADOW_QUERY_VISIBLE;
 	if (!saved->query)
 	{
@@ -356,12 +337,8 @@ static void test_shadow_cutouts(struct shadow_face *saved, const int *order, int
 	glDepthMask(GL_FALSE);
 	glUniform2f(alpha_uniform, 0.f, 0.f);
 	glBeginQuery(GL_ANY_SAMPLES_PASSED, saved->query);
-	for (i = 0; i < count; i++)
-	{
-		int draw = order[i];
-		bind_caster_draw(draw, &previous, bones_uniform, -1, -1);
-		glDrawElements(GL_TRIANGLES, meshes[draws[draw].mesh].count, GL_UNSIGNED_SHORT, NULL);
-	}
+	for (i = 0; i < count; i++) queue_caster(order[i], 0, meshes[draws[order[i]].mesh].count);
+	flush_casters();
 	glEndQuery(GL_ANY_SAMPLES_PASSED);
 	glDepthMask(GL_TRUE);
 	if (glGetError() == GL_NO_ERROR) saved->cutouts = SHADOW_QUERY_PENDING;
@@ -397,12 +374,12 @@ static int same_light_surroundings(int eligible, unsigned long serial)
 			count == SHADOW_NEARBY) goto invalidate;
 		if (count >= nearby->count || nearby->parts[count].mesh != draws[draw].mesh ||
 			nearby->parts[count].faces != draws[draw].faces ||
-			memcmp(nearby->parts[count].pose, draws[draw].matrices, sizeof(nearby->parts[count].pose)))
+			memcmp(nearby->parts[count].pose, draw_pose(draw), sizeof(nearby->parts[count].pose)))
 		{
 			same = 0;
 			nearby->parts[count].mesh = draws[draw].mesh;
 			nearby->parts[count].faces = draws[draw].faces;
-			memcpy(nearby->parts[count].pose, draws[draw].matrices, sizeof(nearby->parts[count].pose));
+			memcpy(nearby->parts[count].pose, draw_pose(draw), sizeof(nearby->parts[count].pose));
 		}
 		faces |= draws[draw].faces;
 		count++;
@@ -491,14 +468,14 @@ static int create_resources(void)
 		"layout(location=1) in vec2 nodes;\n"
 		"layout(location=2) in float weight;\n"
 		"layout(location=3) in vec2 uv;\n"
-		"uniform mat4 bones[64]; uniform vec4 light; uniform int face;\n"
+		CASTER_POSES "uniform vec4 light; uniform int face;\n"
 		"uniform vec4 uv_transform[2]; out vec2 texcoord;\n"
 		"void main() {\n"
 		" if(face==6) {\n"
 		"   vec2 corner=vec2((gl_VertexID<<1)&2,gl_VertexID&2);\n"
 		"   gl_Position=vec4(corner*2-1,.00004,1); return;\n"
 		" }\n"
-		" vec4 p = mix(bones[int(nodes.y)]*vec4(position,1), bones[int(nodes.x)]*vec4(position,1),weight);\n"
+		" vec4 p = mix(bone(nodes.y)*vec4(position,1), bone(nodes.x)*vec4(position,1),weight);\n"
 		" texcoord=vec2(dot(vec4(uv,0,1),uv_transform[0]),dot(vec4(uv,0,1),uv_transform[1]));\n"
 		" vec3 d=p.xyz-light.xyz; vec3 v;\n"
 		" if(face==0) v=vec3(-d.z,-d.y,d.x);\n"
@@ -511,6 +488,7 @@ static int create_resources(void)
 		" gl_Position=vec4(v.xy,n*(f-v.z)/(f-n),v.z);\n}\n";
 	GLuint vs, fs;
 	GLenum none = GL_NONE;
+	if (!create_casters()) return 0;
 	if (program) return 1;
 	vs = xgpu_compile_shader(GL_VERTEX_SHADER, vertex, "modern shadow caster");
 	fs = xgpu_compile_shader(GL_FRAGMENT_SHADER, shadow_caster_fragment, "modern shadow depth");
@@ -528,7 +506,7 @@ static int create_resources(void)
 		{
 			opaque_light = glGetUniformLocation(opaque_program, "light");
 			opaque_face = glGetUniformLocation(opaque_program, "face");
-			opaque_bones = glGetUniformLocation(opaque_program, "bones");
+			set_caster_samplers(opaque_program);
 		}
 	}
 	if (vs) glDeleteShader(vs);
@@ -546,11 +524,9 @@ static int create_resources(void)
 	glReadBuffer(GL_NONE);
 	light_uniform = glGetUniformLocation(program, "light");
 	face_uniform = glGetUniformLocation(program, "face");
-	bones_uniform = glGetUniformLocation(program, "bones");
 	alpha_uniform = glGetUniformLocation(program, "coverage");
 	uv_uniform = glGetUniformLocation(program, "uv_transform");
-	glUseProgram(program);
-	glUniform1i(glGetUniformLocation(program, "alpha_map"), 9);
+	set_caster_samplers(program);
 	return 1;
 }
 
@@ -610,25 +586,8 @@ int modern_shadow_mesh_create(const struct modern_shadow_vertex *vertices, int v
 	meshes[mesh_count].model = model;
 	meshes[mesh_count].handoff_nodes = 0;
 	mesh_bounds(&meshes[mesh_count], vertices, vertex_count);
-	glGenVertexArrays(1, &meshes[mesh_count].array);
-	glBindVertexArray(meshes[mesh_count].array);
-	glGenBuffers(1, &meshes[mesh_count].vertices);
-	glBindBuffer(GL_ARRAY_BUFFER, meshes[mesh_count].vertices);
-	glBufferData(GL_ARRAY_BUFFER, vertex_count * sizeof(*vertices), vertices, GL_STATIC_DRAW);
-	glGenBuffers(1, &meshes[mesh_count].indices);
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, meshes[mesh_count].indices);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, index_count * sizeof(*indices), indices, GL_STATIC_DRAW);
-	glEnableVertexAttribArray(0); glEnableVertexAttribArray(1);
-	glEnableVertexAttribArray(2); glEnableVertexAttribArray(3);
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(struct modern_shadow_vertex), (void *)offsetof(struct modern_shadow_vertex, position));
-	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(struct modern_shadow_vertex), (void *)offsetof(struct modern_shadow_vertex, nodes));
-	glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, sizeof(struct modern_shadow_vertex), (void *)offsetof(struct modern_shadow_vertex, weight));
-	glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(struct modern_shadow_vertex), (void *)offsetof(struct modern_shadow_vertex, uv));
-	if (glGetError() != GL_NO_ERROR)
+	if (!append_caster_mesh(&meshes[mesh_count], vertices, vertex_count, indices, index_count))
 	{
-		glDeleteVertexArrays(1, &meshes[mesh_count].array);
-		glDeleteBuffers(1, &meshes[mesh_count].vertices);
-		glDeleteBuffers(1, &meshes[mesh_count].indices);
 		memset(&meshes[mesh_count], 0, sizeof(meshes[mesh_count]));
 		failed = resource_failed = 1;
 		platform_log("GPU: modern shadow mesh upload failed; retaining existing lighting until reset");
@@ -651,7 +610,7 @@ int modern_shadow_draw(int mesh, const float *matrices, int node_count,
 	GLuint alpha = 0;
 	GLenum target;
 	struct xgpu_texture_description description;
-	int faces, opaque;
+	int faces, opaque, last;
 	int limit = environment_drawing && sun_object_batch() ? SUN_DRAWS : SHADOW_DRAWS;
 	if (draw_count == limit && environment_drawing && !flush_spot_batch()) sun_draw_batch();
 	if (mesh < 1 || mesh > mesh_count || node_count < 1 || node_count > SHADOW_NODES ||
@@ -678,7 +637,17 @@ int modern_shadow_draw(int mesh, const float *matrices, int node_count,
 	draws[draw_count].views = views;
 	draws[draw_count].faces = faces;
 	draws[draw_count].alpha = alpha;
-	memcpy(draws[draw_count].matrices, matrices, node_count * 16 * sizeof(float));
+	if (!draw_count) pose_count = casters.uploaded = 0;
+	last = draw_count - 1;
+	if (last >= 0 && draws[last].nodes == node_count &&
+		!memcmp(draw_pose(last), matrices, node_count * sizeof(poses[0])))
+		draws[draw_count].pose = draws[last].pose;
+	else
+	{
+		draws[draw_count].pose = pose_count;
+		memcpy(poses[pose_count], matrices, node_count * sizeof(poses[0]));
+		pose_count += node_count;
+	}
 	memcpy(draws[draw_count].uv_transform, uv_transform, 8 * sizeof(float));
 	draw_count++;
 	return 1;
@@ -759,7 +728,7 @@ static int copy_view_regions(int common, unsigned long serial)
 	for (draw = 0; draw < draw_count; draw++)
 	{
 		int mesh = draws[draw].mesh, faces = draws[draw].faces;
-		const float *pose = draws[draw].matrices;
+		const float *pose = draw_pose(draw);
 		if (draws[draw].views != MODERN_SHADOW_BOTH) continue;
 		if (draws[draw].nodes != 1 || !serial || draws[draw].opacity_serial != serial)
 		{
@@ -790,7 +759,7 @@ static int copy_view_regions(int common, unsigned long serial)
 	for (draw = 0; draw < draw_count; draw++)
 		if (draws[draw].views == MODERN_SHADOW_VIEW)
 			include_shadow_caster(view->moving, draws[draw].faces, draws[draw].mesh,
-				draws[draw].matrices, draws[draw].nodes);
+				draw_pose(draw), draws[draw].nodes);
 	if (!same_light) return common;
 	for (face = 0; face < 6; face++)
 	{
@@ -892,6 +861,7 @@ int modern_shadow_end(int view_receiver)
 		glDisable(GL_CULL_FACE);
 		glDisable(GL_POLYGON_OFFSET_FILL);
 		glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+		bind_casters();
 		/* Update the view cube before the world pass adds the hidden body.
 		   A face rebuilt in the view pass starts clear and includes both
 		   common geometry and the hands. Other faces need only the hands. */
@@ -967,10 +937,10 @@ int modern_shadow_end(int view_receiver)
 					for (i = 0; i < order.count[opaque]; i++)
 					{
 						draw = order.index[opaque][i];
-						if (opaque) bind_caster_draw(draw, &previous, opaque_bones, -1, -1);
-						else bind_caster_draw(draw, &previous, bones_uniform, uv_uniform, alpha_uniform);
-						glDrawElements(GL_TRIANGLES, meshes[draws[draw].mesh].count, GL_UNSIGNED_SHORT, NULL);
+						if (!opaque) bind_cutout(draw, &previous, uv_uniform, alpha_uniform);
+						queue_caster(draw, 0, meshes[draws[draw].mesh].count);
 					}
+					flush_casters();
 				}
 			}
 		}
@@ -1067,19 +1037,13 @@ void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, long sun
 static void dispose_shadow_meshes(void)
 {
 	int i;
-	for (i = 0; i < mesh_count; i++)
-	{
-		glDeleteBuffers(1, &meshes[i].vertices);
-		glDeleteBuffers(1, &meshes[i].indices);
-		glDeleteVertexArrays(1, &meshes[i].array);
-	}
 	for (i = 0; i < MODERN_SHADOW_LIGHTS; i++)
 	{
 		maps[i].tracked_faces = maps[i].enclosure.count = 0;
 		maps[i].view.valid = 0;
 	}
 	environment_model_forget();
-	mesh_count = mesh_bytes = draw_count = 0;
+	mesh_count = mesh_bytes = draw_count = casters.vertices.count = casters.indices.count = 0;
 }
 
 void modern_environment_invalidate_static(void)
@@ -1104,6 +1068,7 @@ void modern_shadow_dispose(void)
 	modern_environment_dispose();
 	if (drawing) { failed = 1; modern_shadow_end(0); }
 	dispose_shadow_meshes();
+	dispose_casters();
 	release_maps();
 	map = &maps[0];
 	if (framebuffer) glDeleteFramebuffers(1, &framebuffer);

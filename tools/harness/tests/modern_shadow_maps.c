@@ -20,11 +20,13 @@ enum { GL_TEXTURE0,GL_TEXTURE_2D,GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,
  GL_ARRAY_BUFFER,GL_ELEMENT_ARRAY_BUFFER,GL_FLOAT,GL_TRIANGLES,
  GL_UNSIGNED_SHORT,GL_UPPER_LEFT,GL_ZERO_TO_ONE,GL_TEXTURE_CUBE_MAP,
  GL_ANY_SAMPLES_PASSED,GL_QUERY_RESULT_AVAILABLE,GL_QUERY_RESULT };
+#include "caster_gl.h"
 enum { D3DFMT_A8R8G8B8=6 };
 struct xgpu_texture_description { int base_opaque, direct, format; unsigned long revision; };
 static int models_forgotten;
 static void environment_model_forget(void) { models_forgotten++; }
 static struct { unsigned depth[2]; int enabled; float frames[32], radius; int soft; } environment_model;
+static int queued_pose(const struct caster_gl_command *command,const float *pose);
 static int fbo,allocated,handoffs,receiver,texture,element,draw_counts[16][4],fail_fbo,deleted_textures,delete_calls;
 static unsigned int bound[2];
 static int copy_count, copied_faces, submitted[4];
@@ -78,21 +80,18 @@ static void glDisable(int cap) { if (cap==GL_POLYGON_OFFSET_FILL) offset_disable
 static GLuint active_program;
 static int opaque_draws;
 #define glUseProgram(value) (active_program=(value))
-#define glBindVertexArray(array) (element=(int)(array))
+#define glBindVertexArray(...) ((void)0)
 #define glActiveTexture(...) ((void)0)
 #define glBindSampler(...) ((void)0)
-static int face_clears, attached_face, cleared[16], casters[16][6];
+static int face_clears, attached_face, cleared[16], drawn[16][6];
 static int tested_faces;
 static void glDrawArrays(GLenum mode,int first,int count) {
  CHECK(querying && mode==GL_TRIANGLES && !first && count==3 && active_program==77 &&
        depth_mask==GL_FALSE,"probe every pixel without writing depth");
  tested_faces|=1<<attached_face;
 }
-static void glClear(int bits) { face_clears++; casters[texture-91][attached_face]=0; cleared[texture-91] |= 1 << attached_face; }
+static void glClear(int bits) { face_clears++; drawn[texture-91][attached_face]=0; cleared[texture-91] |= 1 << attached_face; }
 #define glUniform1i(...) ((void)0)
-#define glEnableVertexAttribArray(...) ((void)0)
-#define glVertexAttribPointer(...) ((void)0)
-#define glUniformMatrix4fv(...) ((void)0)
 #define glBindTexture(...) ((void)0)
 static int slot_writes;
 static void glUniform2f(int location,float value,float camouflage) {
@@ -100,12 +99,12 @@ static void glUniform2f(int location,float value,float camouflage) {
  else if(location==42) slot_writes++;
 }
 #define glUniform1f(...) ((void)0)
-#define glDeleteBuffers(...) ((void)0)
+#define glUniformMatrix4fv(...) ((void)0)
 #define glDeleteFramebuffers(...) ((void)0)
 #define glDeleteProgram(...) ((void)0)
-#define glDeleteVertexArrays(...) ((void)0)
 #define glDeleteSamplers(...) ((void)0)
 static void glDeleteTextures(int n,const GLuint *textures) {
+ if(textures[0]==400) return; /* the casters' poses */
  delete_calls++;
  CHECK(n==1 || n==2,"release failed cube or owned pair");deleted_textures+=!!textures[0]+(n==2 && !!textures[1]);
 }
@@ -119,8 +118,10 @@ static int glGetError(void) { return query_error ? -1 : GL_NO_ERROR; }
 static void glUniform4fv(int location,int count,const float *v) {
  if(count==2) CHECK(v[3]==0.25f && v[7]==0.5f,"animated UV translation survives the depth submission");
 }
-static void glBindBuffer(int target,int buffer) { if(target==GL_ELEMENT_ARRAY_BUFFER) element=buffer; }
-static void glDrawElements(int mode,int count,int type,void *p) {
+/* meshes[i].first_index is i in this file, so a command tells its mesh */
+static void caster_drawn(const struct caster_gl_command *command,const float *pose) {
+ element=10+command->first_index;
+ CHECK(queued_pose(command,pose),"draw a queued mesh in its own pose");
  if(querying) {
   CHECK(!alpha_test && depth_mask==GL_FALSE && active_program!=77,"test the whole cutout without writing depth");
   probes++;
@@ -128,7 +129,7 @@ static void glDrawElements(int mode,int count,int type,void *p) {
  }
  CHECK(depth_mask==GL_TRUE,"restore depth writes for normal casters");
  if(active_program==77)opaque_draws++;
- CHECK(texture>=91 && texture<=106,"known world/view depth target");casters[texture-91][attached_face] |= 1 << (element-10);draw_counts[texture-91][element-10]++;submitted[element-10]++;
+ CHECK(texture>=91 && texture<=106,"known world/view depth target");drawn[texture-91][attached_face] |= 1 << (element-10);draw_counts[texture-91][element-10]++;submitted[element-10]++;
 }
 static void glCopyImageSubData(GLuint source,GLenum source_target,int sl,int sx,int sy,int sz,
  GLuint destination,GLenum target,int dl,int dx,int dy,int dz,int w,int h,int depth) {
@@ -141,7 +142,7 @@ static void glCopyImageSubData(GLuint source,GLenum source_target,int sl,int sx,
   copied[face].source=source; copied[face].destination=destination;
   copied[face].x=sx; copied[face].y=sy;
   copied[face].width=w; copied[face].height=h;
-  casters[destination-91][face]=casters[source-91][face];
+  drawn[destination-91][face]=drawn[source-91][face];
  }
  copied_faces |= ((1U << depth)-1) << sz;
  memcpy(draw_counts[destination-91],draw_counts[source-91],sizeof(draw_counts[0]));copy_count++;
@@ -162,7 +163,8 @@ static GLuint xgpu_mcc_shadow_mask(const void *p,GLuint original) { return 6; }
 static void glBindTextures(int unit,int n,const GLuint *p) { bound[unit==10]=*p; }
 static int modern_shadows_map(int slot) { return map_slots[slot]; }
 static int xgpu_gl_ready(void) { return 1; }
-static int create_resources(void) { return 1; }
+static int create_casters(void);
+static int create_resources(void) { return create_casters(); }
 static int modern_shadows_view_receiver(void) { return receiver; }
 static float modern_shadows_world_extent(void) { return 1; }
 static void platform_log(const char *format,...) {}
@@ -170,6 +172,12 @@ int modern_shadow_end(int view_receiver);
 static struct { float frame[16]; } environment;
 static struct { int spot_partial; } spots;
 #include "under_test.inc"
+
+static int queued_pose(const struct caster_gl_command *command,const float *pose) {
+ for(int i=0;i<draw_count;i++)
+  if(draws[i].mesh==(int)command->first_index && meshes[draws[i].mesh].count==(int)command->count && !memcmp(draw_pose(i),pose,draws[i].nodes*64)) return 1;
+ return 0;
+}
 
 static int sun_batches;
 static int sun_draw_batch(void) {
@@ -191,10 +199,15 @@ static void check_sun_queue(void) {
    pose[12]=(float)i;
    CHECK(modern_shadow_draw(1,pose,1,NULL,uv,MODERN_SHADOW_BOTH,0.f),"queue the entire sun batch");
   }
-  CHECK(!sun_batches && draw_count==limit && draws[limit-1].matrices[12]==limit-1,
+  CHECK(!sun_batches && draw_count==limit && draw_pose(limit-1)[12]==limit-1,
         "the posed queue can fill both halves while the static queue stays within its metadata");
   CHECK(modern_shadow_draw(1,pose,1,NULL,uv,MODERN_SHADOW_BOTH,0.f) && sun_batches==1 && draw_count==1,
         "flush exactly once before adding the first caster of the next batch");
+  CHECK(pose_count==1 && !casters.uploaded,"whose poses take the place of the last batch's");
+  modern_shadow_draw(1,pose,1,NULL,uv,MODERN_SHADOW_BOTH,0.f);
+  pose[12]++;
+  modern_shadow_draw(1,pose,1,NULL,uv,MODERN_SHADOW_BOTH,0.f);
+  CHECK(pose_count==2 && draws[1].pose==draws[0].pose && draw_pose(2)[12]==pose[12],"the parts of one model share its pose");
  }
  draw_count=drawing=environment_drawing=sun.projecting=sun.writing=0;
 }
@@ -236,7 +249,7 @@ static void view_frame(int slot,const float *hands,const float *part,int cutout,
  CHECK(modern_shadow_end(selected),"complete view frame");
  if(selected) {
   for(int face=0;face<6;face++) {
-   int world=casters[map->depth_cube[0]-91][face], view=casters[map->depth_cube[1]-91][face];
+   int world=drawn[map->depth_cube[0]-91][face], view=drawn[map->depth_cube[1]-91][face];
    if(copied_faces&(1<<face))
     CHECK(copied[face].source==map->depth_cube[0] && copied[face].destination==map->depth_cube[1],
           "restore depth from the selected light's own world cube");
@@ -260,7 +273,7 @@ static void check_view_depth_updates(void) {
    for(int axis=0;axis<3;axis++) box[j].position[axis]=j?.03125f:-.03125f;
   }
   mesh_bounds(&meshes[i],box,2);
-  meshes[i].array=meshes[i].indices=10+i; meshes[i].count=3; meshes[i].model=1;
+  meshes[i].first_index=i; meshes[i].count=3; meshes[i].model=1;
  }
  {
   int before=submitted[0];
@@ -348,7 +361,7 @@ static void check_light_enclosure(void) {
  }
  for(int i=0;i<2;i++) {
   mesh_bounds(&meshes[i],box,2);
-  meshes[i].array=meshes[i].indices=10+i;meshes[i].count=3;meshes[i].model=1;
+  meshes[i].first_index=i;meshes[i].count=3;meshes[i].model=1;
  }
  ready=visible=0;
  CHECK(enclosure_frame(5,0,2,MODERN_SHADOW_BOTH,0) && !tested_faces,"first frame draws without testing");
@@ -449,10 +462,11 @@ static void check_fixture_fit(void) {
   meshes[i].bounded=1;meshes[i].nodes[0]=1;
   for(int axis=0;axis<3;axis++){meshes[i].minimum[axis]=-.1f;meshes[i].maximum[axis]=.1f;}
   draws[i].mesh=i;draws[i].nodes=1;
-  draws[i].matrices[0]=draws[i].matrices[5]=draws[i].matrices[10]=draws[i].matrices[15]=1.f;
+  draws[i].pose=i;memset(poses[i],0,sizeof(poses[i]));
+  poses[i][0]=poses[i][5]=poses[i][10]=poses[i][15]=1.f;
  }
- draws[0].matrices[12]=.8f;draws[0].matrices[14]=3.f;
- draws[1].matrices[14]=-2.f; /* A door behind the panel cannot consume map detail. */
+ poses[0][12]=.8f;poses[0][14]=3.f;
+ poses[1][14]=-2.f; /* A door behind the panel cannot consume map detail. */
  draw_count=2;memcpy(environment.frame,wide,sizeof(wide));
  modern_spot_fit_objects(crop);
  CHECK(crop[2]==8 && crop[3]==8,"nearby animated geometry gets more fixture texels");
@@ -465,10 +479,10 @@ static void check_fixture_fit(void) {
     "every posed corner is inside the tile at the receiver sampling coordinate");
  }
  crop[0]=crop[1]=0;crop[2]=crop[3]=1;
- memcpy(environment.frame,wide,sizeof(wide));draws[1].matrices[14]=0;
+ memcpy(environment.frame,wide,sizeof(wide));poses[1][14]=0;
  modern_spot_fit_objects(crop);
  CHECK(!memcmp(environment.frame,wide,sizeof(wide)) && crop[2]==1 && crop[3]==1,"a caster crossing the light plane keeps complete coverage");
- draws[1].matrices[14]=-2.f;spots.spot_partial=1;modern_spot_fit_objects(crop);
+ poses[1][14]=-2.f;spots.spot_partial=1;modern_spot_fit_objects(crop);
  CHECK(!memcmp(environment.frame,wide,sizeof(wide)),"a previously flushed batch retains its projection");
  spots.spot_partial=0;draw_count=0;memset(draws,0,2*sizeof(draws[0]));memset(meshes,0,2*sizeof(meshes[0]));
 }
@@ -526,7 +540,7 @@ int main(int argc,char **argv) {
  modern_shadow_dispose();modern_shadow_dispose();
  CHECK(!delete_calls && !handoffs,"unused shadow feature never calls the driver during cleanup");
  framebuffer=9;mesh_count=3;
- for(i=0;i<3;i++) { meshes[i].array=meshes[i].indices=10+i;meshes[i].count=3; }
+ for(i=0;i<3;i++) { meshes[i].first_index=i;meshes[i].count=3; }
  CHECK(!modern_shadow_begin(-1,origin,2,0) && !modern_shadow_begin(MODERN_SHADOW_LIGHTS,origin,2,0),"invalid slot never allocates");
  CHECK(modern_shadow_begin(0,origin,2,0),"first light begins");
  CHECK(!modern_shadow_begin(1,origin,2,0),"cannot overwrite an unfinished submission");
@@ -572,7 +586,7 @@ int main(int argc,char **argv) {
  CHECK(deleted_textures==4 && !maps[0].depth_cube[0] && !maps[1].depth_cube[1] && !resource_failed,"disable/map reset releases all maps and retries resources");
  i=delete_calls;modern_shadow_dispose();
  CHECK(delete_calls==i,"repeated cleanup does not submit empty texture deletions");
- allocated=deleted_textures=0;fail_fbo=0;framebuffer=9;mesh_count=1;meshes[0].indices=10;meshes[0].count=3;
+ allocated=deleted_textures=0;fail_fbo=0;framebuffer=9;mesh_count=1;meshes[0].first_index=0;meshes[0].count=3;
  for(i=0;i<MODERN_SHADOW_LIGHTS;i++) {
   CHECK(modern_shadow_begin(i,origin,2,0),"each budget slot allocates independently");
   modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH,0.f);
@@ -591,7 +605,7 @@ int main(int argc,char **argv) {
  offset_disabled=0;
  CHECK(modern_shadow_begin(0,origin,2,0),"2048 begins without a feature reset");
  CHECK(deleted_textures==2*MODERN_SHADOW_LIGHTS && allocated==1,"resize frees every old cube before lazy allocation");
- CHECK(mesh_count==1 && meshes[0].indices==10,"resize preserves converted geometry");
+ CHECK(mesh_count==1 && !meshes[0].first_index,"resize preserves converted geometry");
  modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH,0.f);modern_shadow_end(1);
  CHECK(viewport_size==2048 && offset_disabled>0,"2048 retains its original depth rasterization");
  i=delete_calls;
@@ -623,10 +637,11 @@ int main(int argc,char **argv) {
    frame[10]=-1;
    for(i=0;i<3;i++) {
     draws[i].mesh=0;draws[i].nodes=1;
-    memcpy(draws[i].matrices,bones,16*sizeof(float));
-    draws[i].matrices[14]=i?10:5;
+    draws[i].pose=i;
+    memcpy(poses[i],bones,16*sizeof(float));
+    poses[i][14]=i?10:5;
    }
-   mesh_faces(&meshes[0],draws[1].matrices,1,light,&depth,&(int){0});
+   mesh_faces(&meshes[0],poses[1],1,light,&depth,&(int){0});
    CHECK(depth>=10,"point order uses the furthest extent of the posed box");
    order_sun_casters(order,3,frame);
    CHECK(order[0]==1 && order[1]==2 && order[2]==0,"sun sorts along its axis and preserves ties");
@@ -659,7 +674,7 @@ int main(int argc,char **argv) {
   vertices[0].weight=2;mesh_bounds(&meshes[0],vertices,2);
   CHECK(mesh_faces(&meshes[0],bones,2,light,&(float){0},&(int){0})==63,"unsupported weights disable rejection");
   vertices[0].weight=vertices[1].weight=1;mesh_bounds(&meshes[0],vertices,2);
-  framebuffer=9;mesh_count=1;meshes[0].indices=10;meshes[0].count=3;
+  framebuffer=9;mesh_count=1;meshes[0].first_index=0;meshes[0].count=3;
   allocated=0;resolution_scale=8;
   CHECK(modern_shadow_begin(0,origin,2,0),"far viewmodel test begins");
   CHECK(modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_VIEW,0.f) && !draw_count,
@@ -687,7 +702,7 @@ int main(int argc,char **argv) {
    CHECK(!copied_faces && cleared[maps[0].depth_cube[1]-91]==previous_dirty,
          "view cube clears every previous private caster without copying known empty faces");
   }
-  for (i=1;i<3;i++) { meshes[i].array=meshes[i].indices=10+i;meshes[i].count=3; }
+  for (i=1;i<3;i++) { meshes[i].first_index=i;meshes[i].count=3; }
   for (int turn=0;turn<4;turn++) {
    unsigned common=turn==0?17:turn<3?34:0, world=12, view=33;
    unsigned held=maps[0].view_clear_faces;
@@ -703,8 +718,8 @@ int main(int argc,char **argv) {
    CHECK(copied_faces==(needed?common:0) && copy_count==(needed && common?2:0),"copy just the disjoint common faces");
    for (int face=0;face<6;face++) {
     int shared=(common>>face)&1;
-    CHECK(casters[maps[0].depth_cube[0]-91][face]==(shared|(((world>>face)&1)<<1)),"exact world face contents");
-    if (needed) CHECK(casters[maps[0].depth_cube[1]-91][face]==(shared|(((view>>face)&1)<<2)),"exact private face contents");
+    CHECK(drawn[maps[0].depth_cube[0]-91][face]==(shared|(((world>>face)&1)<<1)),"exact world face contents");
+    if (needed) CHECK(drawn[maps[0].depth_cube[1]-91][face]==(shared|(((view>>face)&1)<<2)),"exact private face contents");
    }
   }
   modern_shadow_begin(0,origin,4,0); modern_shadow_end(1);
@@ -715,7 +730,7 @@ int main(int argc,char **argv) {
   {
    int full=1, cutout=0;
    opaque_program=77;
-   meshes[0].model=1;meshes[0].bounded=0;meshes[0].array=10;
+   meshes[0].model=1;meshes[0].bounded=0;meshes[0].first_index=0;
    modern_shadow_begin(0,origin,4,0);
    modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_WORLD,0.f);
    lookup_serial++;

@@ -241,6 +241,9 @@ context has the extension, never required (gl_functions.c). On ES 3.0 and
 	X(glVertexAttribFormat) \
 	X(glVertexAttribIFormat) \
 	X(glVertexAttribBinding) \
+	X(glVertexAttribDivisor) \
+	X(glTexBuffer) \
+	X(glMultiDrawElementsIndirect) \
 	X(glBindVertexBuffer) \
 	X(glFramebufferTextureLayer) \
 	X(glBindTextures) \
@@ -502,6 +505,9 @@ pointers, sees the declarations without these aliases */
 #define glVertexAttribFormat halo_glVertexAttribFormat
 #define glVertexAttribIFormat halo_glVertexAttribIFormat
 #define glVertexAttribBinding halo_glVertexAttribBinding
+#define glVertexAttribDivisor halo_glVertexAttribDivisor
+#define glTexBuffer halo_glTexBuffer
+#define glMultiDrawElementsIndirect halo_glMultiDrawElementsIndirect
 #define glBindVertexBuffer halo_glBindVertexBuffer
 #define glFramebufferTextureLayer halo_glFramebufferTextureLayer
 #define glBindTextures halo_glBindTextures

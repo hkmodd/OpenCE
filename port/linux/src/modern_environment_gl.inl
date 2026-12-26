@@ -17,9 +17,9 @@ static struct
     GLint resolve_clear_depth;
     int size, scene_size[2], copied, count, failed_size, soft, marking;
     GLenum scene_format;
-    GLint caster_frame, caster_radius, caster_alpha_map, caster_bones, caster_uv, caster_alpha;
+    GLint caster_frame, caster_radius, caster_uv, caster_alpha;
     GLuint opaque_caster;
-    GLint opaque_frame, opaque_radius, opaque_bones;
+    GLint opaque_frame, opaque_radius;
     int order[SUN_DRAWS];
     struct environment_receiver_uniforms uniforms;
     GLuint destination, verified_copy_source, checked_handoff_target;
@@ -307,9 +307,9 @@ static int environment_resources_for(int projector)
         "#version 330 core\n"
         "layout(location=0) in vec3 position; layout(location=1) in vec2 nodes;\n"
         "layout(location=2) in float weight; layout(location=3) in vec2 uv;\n"
-        "uniform mat4 bones[64], frame; uniform float radius; uniform vec4 uv_transform[2];\n"
+        CASTER_POSES "uniform mat4 frame; uniform float radius; uniform vec4 uv_transform[2];\n"
         "out vec2 texcoord; void main(){\n"
-        "vec3 p=mix(bones[int(nodes.y)]*vec4(position,1),bones[int(nodes.x)]*vec4(position,1),weight).xyz;\n"
+        "vec3 p=mix(bone(nodes.y)*vec4(position,1),bone(nodes.x)*vec4(position,1),weight).xyz;\n"
         "vec3 q=transpose(mat3(frame))*(p-frame[3].xyz)/radius;\n"
         "gl_Position=radius<0.0?frame*vec4(p,1):vec4(q.xy,0.5-0.5*q.z,1);\n"
         "texcoord=vec2(dot(vec4(uv,0,1),uv_transform[0]),dot(vec4(uv,0,1),uv_transform[1]));}\n";
@@ -391,16 +391,15 @@ static int environment_resources_for(int projector)
         {
             environment.caster_frame = glGetUniformLocation(environment.caster, "frame");
             environment.caster_radius = glGetUniformLocation(environment.caster, "radius");
-            environment.caster_alpha_map = glGetUniformLocation(environment.caster, "alpha_map");
-            environment.caster_bones = glGetUniformLocation(environment.caster, "bones");
             environment.caster_uv = glGetUniformLocation(environment.caster, "uv_transform");
             environment.caster_alpha = glGetUniformLocation(environment.caster, "coverage");
+            set_caster_samplers(environment.caster);
             environment.opaque_caster = environment_program(caster_vertex, "#version 330 core\nvoid main(){}");
             if (environment.opaque_caster)
             {
                 environment.opaque_frame = glGetUniformLocation(environment.opaque_caster, "frame");
                 environment.opaque_radius = glGetUniformLocation(environment.opaque_caster, "radius");
-                environment.opaque_bones = glGetUniformLocation(environment.opaque_caster, "bones");
+                set_caster_samplers(environment.opaque_caster);
             }
         }
     }
@@ -429,6 +428,7 @@ static int environment_resources_for(int projector)
             "visibility=eligible!=0?gl_FragCoord.z:-gl_FragCoord.z;}\n";
         sun.static_caster = environment_program(caster_vertex,sun_fragment);
         if (!sun.static_caster) return 0;
+        set_caster_samplers(sun.static_caster);
     }
     if (sun.projecting && (!sun.receiver || sun.receiver_filter != modern_shadows_filter()))
     {
@@ -743,16 +743,15 @@ static int environment_draw_depth(GLuint target)
     const float *caster_frame;
     float caster_radius;
     GLuint p = sun.writing ? sun.static_caster : environment.caster;
-    GLint frame=environment.caster_frame, radius=environment.caster_radius, alpha_map=environment.caster_alpha_map;
-    GLint bones=environment.caster_bones, uv=environment.caster_uv, alpha=environment.caster_alpha, eligible=-1;
+    GLint frame=environment.caster_frame, radius=environment.caster_radius;
+    GLint uv=environment.caster_uv, alpha=environment.caster_alpha, eligible=-1;
     if (sun.writing)
     {
         frame=glGetUniformLocation(p,"frame"); radius=glGetUniformLocation(p,"radius");
-        alpha_map=glGetUniformLocation(p,"alpha_map"); bones=glGetUniformLocation(p,"bones");
         uv=glGetUniformLocation(p,"uv_transform"); alpha=glGetUniformLocation(p,"coverage");
         eligible=glGetUniformLocation(p,"eligible");
     }
-    int previous = -1;
+    int previous = -1, was_lit = -1;
     int draw, success = !failed && (draw_count > 0 || spots.rendering || sun.projecting);
     if (success)
     {
@@ -812,7 +811,7 @@ static int environment_draw_depth(GLuint target)
         caster_radius = sun.drawing_far ? modern_environment_sun_outer_radius(environment.radius) :
             sun.drawing_detail==8 ? sun.contact_radius : sun.drawing_detail==2 ? sun.close_radius :
             sun.drawing_detail ? sun.detail_radius : environment.radius;
-        glBindVertexArray(vao);
+        bind_casters();
         opaque_count = sun.projecting ? sun.opaque_count : environment_order_casters();
         if (opaque_count)
         {
@@ -825,11 +824,10 @@ static int environment_draw_depth(GLuint target)
             int mesh;
             if (i == opaque_count)
             {
-                previous = -1;
+                flush_casters();
                 glUseProgram(p);
                 glUniformMatrix4fv(frame,1,GL_FALSE,caster_frame);
                 glUniform1f(radius,caster_radius);
-                glUniform1i(alpha_map,9);
                 glActiveTexture(GL_TEXTURE9); glBindSampler(9,alpha_sampler);
             }
             draw = opaque_count ? environment.order[i] : i;
@@ -838,8 +836,7 @@ static int environment_draw_depth(GLuint target)
             if (!sun.writing && sun.drawing_detail && !(draws[draw].sun_detail & sun.drawing_detail)) continue;
             if (sun.projecting && !sun.writing && !sun.drawing_far && (draws[draw].sun_detail & 4) &&
                 sun.drawing_detail == 0) continue;
-            if (i < opaque_count) bind_caster_draw(draw, &previous, environment.opaque_bones, -1, -1);
-            else bind_caster_draw(draw, &previous, bones, uv, alpha);
+            if (i >= opaque_count) bind_cutout(draw, &previous, uv, alpha);
             if (sun.writing)
             {
                 const unsigned char *owners=sun.surface_sky[draw];
@@ -848,14 +845,14 @@ static int environment_draw_depth(GLuint target)
                 {
                     int last=first+1, lit=owners[first]==sun.sky;
                     while (last<count && (owners[last]==sun.sky)==lit) last++;
-                    glUniform1i(eligible,lit);
-                    glDrawElements(GL_TRIANGLES,(last-first)*3,GL_UNSIGNED_SHORT,
-                        (void *)(size_t)(first*3*sizeof(unsigned short)));
+                    if (lit != was_lit) { flush_casters(); glUniform1i(eligible,lit); was_lit = lit; }
+                    queue_caster(draw, first*3, (last-first)*3);
                     first=last;
                 }
             }
-            else glDrawElements(GL_TRIANGLES,meshes[mesh].count,GL_UNSIGNED_SHORT,NULL);
+            else queue_caster(draw, 0, meshes[mesh].count);
         }
+        flush_casters();
         /* Storage and programs are checked when created. Like the local-light
            depth pass, keep draws asynchronous; debug.gl_debug reports command
            errors through the desktop callback without a query after each map. */
@@ -1377,10 +1374,10 @@ static unsigned int sun_unchanged_object_tiles(void)
         size_t bytes = draws[i].nodes * 16 * sizeof(float);
         /* A GL name cannot establish that a cutout's texels are unchanged. */
         if (i >= last_count || !opaque || !pose->opaque || pose->mesh != draws[i].mesh ||
-            pose->nodes != draws[i].nodes || memcmp(pose->matrices,draws[i].matrices,bytes))
+            pose->nodes != draws[i].nodes || memcmp(pose->matrices,draw_pose(i),bytes))
         {
             unchanged &= ~(tiles | pose->tiles);
-            memcpy(pose->matrices,draws[i].matrices,bytes);
+            memcpy(pose->matrices,draw_pose(i),bytes);
         }
         else unchanged &= ~(tiles ^ pose->tiles);
         pose->mesh = draws[i].mesh;
@@ -1561,7 +1558,7 @@ static int environment_model_key(int mask, unsigned int *key)
             memcpy(key + words, draws[i].uv_transform, sizeof(draws[i].uv_transform));
             words += 8;
         }
-        memcpy(key + words, draws[i].matrices, matrices * sizeof(float)); words += matrices;
+        memcpy(key + words, draw_pose(i), matrices * sizeof(float)); words += matrices;
     }
     return words;
 }

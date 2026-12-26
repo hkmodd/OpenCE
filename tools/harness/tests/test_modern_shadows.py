@@ -168,10 +168,25 @@ def test_viewmodel_pose_and_visibility():
     assert status == 0, output
 
 
-def test_shadow_draw_keeps_pose_and_cutout_state():
-    code = function(read('port/linux/src/modern_shadows_gl.c'), 'bind_caster_draw')
-    status, output = run(build('modern_draw_state', (('under_test.inc', code),)), 'all')
+def caster_code():
+    source = read('port/linux/src/modern_shadows_gl.c')
+    header = read('port/linux/include/modern_shadows.h')
+    return (structure(header, 'modern_shadow_vertex') +
+        source[source.index('enum { SHADOW_MESHES'):source.index('/* Keep exact pose data')] +
+        read('port/linux/src/modern_casters_gl.inl'))
+
+
+def test_casters_are_drawn_together_with_their_own_pose_and_state():
+    status, output = run(build('modern_casters', (('under_test.inc', caster_code()),)), 'all')
     assert status == 0, output
+
+
+def test_caster_streams_wait_for_the_draws_that_read_them():
+    code = caster_code()
+    wait = 'glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ull);'
+    assert code.count(wait) == 1
+    status, output = run(build('modern_casters', (('under_test.inc', code.replace(wait, 'caster_gl_waits++;')),)), 'all')
+    assert status == CHECK_FAILED and 'written over' in output, output
 
 
 def test_receiver_specific_depth_maps():
@@ -184,7 +199,8 @@ def test_receiver_specific_depth_maps():
     code = code[code.index('struct modern_shadow_vertex'):]
     code = code[:code.index('/* Meshes are immutable')] + re.search(
         r'struct modern_shadow_uniforms\s*\{[^}]+\};', header)[0]
-    code += source[source.index('enum { SHADOW_MESHES'):source.index('static void create_depth_cube')]
+    code += source[source.index('enum { SHADOW_MESHES'):source.index('static void create_depth_cube')].replace(
+        '#include "modern_casters_gl.inl"', read('port/linux/src/modern_casters_gl.inl'))
     code += function(read('port/linux/src/modern_spots_gl.inl'), 'modern_spot_fit_objects')
     code += function(read('port/linux/src/modern_environment_gl.inl'), 'sun_object_batch')
     code += function(source, 'prepare_depth_cube') + function(source, 'modern_shadow_begin')

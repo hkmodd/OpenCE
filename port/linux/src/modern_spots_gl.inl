@@ -162,7 +162,7 @@ void modern_spot_fit_objects(float crop[4])
     for (int i=0;i<draw_count;i++)
     {
         float lo[3],hi[3], projected_lo[3],projected_hi[3];
-        if (!posed_mesh_bounds(&meshes[draws[i].mesh],draws[i].matrices,draws[i].nodes,
+        if (!posed_mesh_bounds(&meshes[draws[i].mesh],draw_pose(i),draws[i].nodes,
             origin,lo,hi)) return;
         for (int k=0;k<3;k++)
         {
