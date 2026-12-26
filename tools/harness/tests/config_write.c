@@ -89,6 +89,25 @@ int main(int argc, char **argv)
 
 	file_text = strdup("[display]\nvsync = true\n\n[server]\nrotation = \"bloodgulch\"\n");
 	config_values[1].string = strdup("bloodgulch");
+	/* a setting's index is remembered by its name's hash, which other names
+	share: enough of them to meet every hash */
+	CASE("lookup")
+	{
+		int pass;
+
+		for (pass = 0; pass < 2; pass++)
+		{
+			CHECK(config_setting_index("display.vsync") == 0, "the first setting was not found");
+			CHECK(config_setting_index("server.rotation") == 1, "the last setting was not found");
+			for (index = 0; index < 20000; index++)
+			{
+				sprintf(value, "unknown.%d", (int)index);
+				CHECK(config_setting_index(value) == -1, "%s was found", value);
+			}
+			CHECK(config_setting_index("") == -1, "a name with no letters was found");
+		}
+		return 0;
+	}
 	/* a rotation as long as one may be, with quotes, backslashes and control
 	characters escaped */
 	CASE("long-string")

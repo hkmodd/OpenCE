@@ -10,12 +10,14 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build_with_mutex, constant, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["long-string", "all-escaped", "too-long", "answer-only"]
+CASES = ["lookup", "long-string", "all-escaped", "too-long", "answer-only"]
 NAMES = ["config_setting_index", "config_text_is_false", "config_set_from_text", "config_append", "config_copy",
          "config_line_key", "config_line_section", "config_write"]
 
 # a fault in the code, the function it is in, and the case that must catch it
 NEGATIVE_CONTROLS = {
+    "hint-not-compared": (("if (!strcmp(config_settings[index].name, name))\n\t\treturn", "if (index)\n\t\treturn"),
+                          "config_setting_index", "lookup"),
     "strings-kept-short": (("CONFIG_MAXIMUM_WRITTEN_STRING : 256", "256 : 256"), "config_write", "long-string"),
     "no-limit": (("strlen(value) > (config_settings", "strlen(value) > 99999 + 0 * (config_settings"), "config_write",
                  "too-long"),

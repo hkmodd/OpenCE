@@ -32,7 +32,10 @@ int lighting_config_boolean(const char *name)
 {
 	static unsigned long changes;
 	static int ready;
-	unsigned int i;
+	/* Where the name at each address was last found: callers pass literals.
+	   Only a hint, for the name there is still compared. */
+	static volatile unsigned char found[256];
+	unsigned int i, slot = (unsigned int)((unsigned long)name ^ (unsigned long)name >> 8) & 255;
 	if (!ready || changes != config_changes())
 	{
 		/* A concurrent settings change must cause another refresh, rather
@@ -42,8 +45,14 @@ int lighting_config_boolean(const char *name)
 			preferences[i].value = config_boolean(preferences[i].name);
 		ready = 1;
 	}
+	i = found[slot];
+	if (!strcmp(name, preferences[i].name)) return preferences[i].value;
 	for (i = 0; i < sizeof(preferences) / sizeof(preferences[0]); i++)
-		if (!strcmp(name, preferences[i].name)) return preferences[i].value;
+		if (!strcmp(name, preferences[i].name))
+		{
+			found[slot] = (unsigned char)i;
+			return preferences[i].value;
+		}
 	return config_boolean(name);
 }
 

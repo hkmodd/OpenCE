@@ -26,6 +26,15 @@ int main(int argc,char **argv)
  generation++;change_at=reads+2;
  CHECK(!lighting_config_boolean("display.plasma_lighting"),"first value was read before intervening change");
  CHECK(lighting_config_boolean("display.plasma_lighting"),"intervening change cannot leave a stale value cached");
+ /* One buffer holds every name in turn, so its address remembers the last. */
+ {char name[64];int j;generation++;
+  for(j=0;j<3;j++) for(i=0;i<count;i++) {
+   preferences[i].value=0;enabled=0;lighting_config_boolean("display.plasma_lighting");
+   preferences[i].value=1;strcpy(name,preferences[i].name);
+   CHECK(lighting_config_boolean(name),"another name at the same address");
+   strcpy(name,"unrelated.setting");CHECK(!lighting_config_boolean(name),"an unknown name at a known address");
+   preferences[i].value=0;
+  }}
  for(fixture_bits=0;fixture_bits<4;fixture_bits++) {
   generation++;
   CHECK(lighting_fixture_shadows_enabled()==(fixture_bits!=0),"both render paths honour either saved preference");

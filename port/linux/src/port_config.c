@@ -2201,12 +2201,26 @@ static volatile unsigned long config_change_count;
 
 static long config_setting_index(const char *name)
 {
+	/* where a name of each hash was last found: only a hint, compared again
+	when it is used, so that threads need no lock for it */
+	static volatile short found[1024];
+	unsigned long hash = 0;
+	const char *letter;
 	size_t index;
 
+	for (letter = name; *letter; letter++)
+		hash = hash * 31 + (unsigned char)*letter;
+	hash = (hash ^ hash >> 10) % 1024;
+	index = (size_t)found[hash];
+	if (!strcmp(config_settings[index].name, name))
+		return (long)index;
 	for (index = 0; index < NUMBER_OF_CONFIG_SETTINGS; index++)
 	{
 		if (!strcmp(config_settings[index].name, name))
+		{
+			found[hash] = (short)index;
 			return (long)index;
+		}
 	}
 	return -1;
 }
