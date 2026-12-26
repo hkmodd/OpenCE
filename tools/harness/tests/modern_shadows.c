@@ -8,6 +8,7 @@ static void prepare_spots(int mode) { (void)mode; }
 static unsigned char *sun_surface_sky;
 static struct { int count; } sun_cutouts[3];
 static struct { long unit, tick; float previous, distance; } sun_scope_views[1];
+static void forget_poses(void) {}
 static void modern_environment_window(void) {}
 #define MIN(a,b) ((a)<(b)?(a):(b))
 #define MAX(a,b) ((a)>(b)?(a):(b))

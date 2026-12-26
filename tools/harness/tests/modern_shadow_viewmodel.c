@@ -45,8 +45,10 @@ static struct unit_datum *unit_get(long index) {
  CHECK(index==first.unit_index,"both first-person poses use the unit's camouflage");
  return &player_unit;
 }
-static int model_caster(struct model const *m, real_matrix4x3 const *nodes, const void *regions,
+struct posed_model;
+static int model_caster(struct posed_model *posed, struct model const *m, real_matrix4x3 const *nodes, const void *regions,
  int permutation, real const *values, int views, long flashlight_object, unsigned long team_flags,float camouflage) {
+ CHECK(!posed,"the viewmodel is no object of the view");
  CHECK(camouflage==player_unit.unit.active_camouflage,"viewmodel fade");
  CHECK(team_flags==(values[0]==first.weapon_index),"only the weapon gets its team");
  if (values[0] == first.unit_index) hand_draws++; else if (values[0] == first.weapon_index) weapon_draws++;

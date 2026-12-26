@@ -2,6 +2,14 @@
 from tools.harness import CHECK_FAILED, build, constant, enum_with, function, read, run, structure
 
 
+POSES = ('struct posed_part {', '/* Both model sources share')
+OBJECTS = ('/* The view\'s visible objects', 'static int object_casters')
+
+
+def between(source, marks):
+    return source[source.index(marks[0]):source.index(marks[1])]
+
+
 def test_shadow_caster_opacity():
     source = read('port/linux/src/xbox_textures.c')
     code = enum_with(source, '_texel_dxt1') + function(source, 'base_level_opaque')
@@ -194,14 +202,19 @@ def test_materials_and_animated_casters():
     code += enum_with(raster, '_rasterizer_geometry_red_flag_bit') + '\n'
     code += next(line for line in raster.splitlines() if line.startswith('#define RASTERIZER_FLAG_TEAM_MASK')) + '\n'
     code += function(read('source/rasterizer/rasterizer_model_types.h'), 'model_base_map_permutation')
-    code += function(source, 'material') + function(source, 'model_caster')
+    code += function(source, 'material') + between(source, POSES) + function(source, 'model_caster')
     status, output = run(build('modern_shadow_casters', (('under_test.inc', code),)), 'casters')
     assert status == 0, output
 
 
+def object_caster_code(source):
+    return (between(source, POSES) + ''.join(function(source, name) for name in ('unshadowed_object', 'caster_camouflage', 'object_model_caster')) +
+        between(source, OBJECTS) + function(source, 'object_casters'))
+
+
 def test_player_and_npc_held_objects():
     source = read('port/linux/game/modern_shadows.c')
-    code = ''.join(function(source, name) for name in ('unshadowed_object', 'caster_camouflage', 'object_model_caster', 'object_casters'))
+    code = object_caster_code(source)
     code += function(read('port/linux/game/modern_spots.inl'), 'flashlight_object_casters')
     status, output = run(build('modern_shadow_objects', (('under_test.inc', code),)), 'objects')
     assert status == 0, output
@@ -213,16 +226,16 @@ def test_owner_receiver_exemption_is_required():
 
 def test_owner_caster_exemption_is_required():
     source = read('port/linux/game/modern_shadows.c')
-    code = ''.join(function(source, name) for name in ('unshadowed_object', 'caster_camouflage', 'object_model_caster', 'object_casters'))
+    code = object_caster_code(source)
     code += function(read('port/linux/game/modern_spots.inl'), 'flashlight_object_casters')
-    code = code.replace('unshadowed_object(unshadowed_owner, iterator.index)', 'FALSE')
+    code = code.replace('unshadowed_object(unshadowed_owner, caster->object)', 'FALSE')
     status, output = run(build('modern_shadow_objects', (('under_test.inc', code),)), 'objects')
     assert status == CHECK_FAILED, output
 
 
 def test_seated_occupant_exemption_is_required():
     source = read('port/linux/game/modern_shadows.c')
-    code = ''.join(function(source, name) for name in ('unshadowed_object', 'caster_camouflage', 'object_model_caster', 'object_casters'))
+    code = object_caster_code(source)
     code += function(read('port/linux/game/modern_spots.inl'), 'flashlight_object_casters')
     code = code.replace('unit->unit.parent_seat_index != NONE', 'unit->unit.parent_seat_index == NONE')
     status, output = run(build('modern_shadow_objects', (('under_test.inc', code),)), 'objects')

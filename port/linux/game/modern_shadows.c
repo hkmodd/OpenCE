@@ -721,13 +721,50 @@ static int world_casters(struct structure_bsp const *bsp, real_point3d const *or
 	return world_casters_clipped(bsp, origin, radius, NULL);
 }
 
-/* Both model sources share conversion, skinning and material evaluation. */
-static int model_caster(struct model const *model, real_matrix4x3 const *nodes,
+/* An object as its first caster draw of a view posed it. Every light, the sun
+   and the object's own maps draw that pose with those materials. */
+struct posed_part { int mesh; void const *alpha; float uv[8]; };
+struct posed_model
+{
+	unsigned long view;
+	long object;
+	int node_count, first_part, part_count, complete;
+	float matrices[64 * 16];
+};
+enum { POSED_MODELS = 256, POSED_PARTS = 4096 };
+static struct posed_model posed_models[POSED_MODELS];
+static struct posed_part posed_parts[POSED_PARTS];
+static int posed_part_count;
+static unsigned long posed_view = 1;
+
+/* Another view draws other poses, and so may another map in the same slots. */
+static void forget_poses(void)
+{
+	posed_view++;
+	posed_part_count = 0;
+}
+
+static int posed_model_draw(struct posed_model const *posed, int views, real camouflage)
+{
+	int i;
+	for (i = 0; i < posed->part_count; i++)
+	{
+		struct posed_part const *part = &posed_parts[posed->first_part + i];
+		if (!modern_shadow_draw(part->mesh, posed->matrices, posed->node_count, part->alpha, part->uv, views, camouflage))
+			return 0;
+	}
+	return posed->complete;
+}
+
+/* Both model sources share conversion, skinning and material evaluation.
+   With posed the parts are kept there instead of drawn; without room for
+   them it is left without an object. */
+static int model_caster(struct posed_model *posed, struct model const *model, real_matrix4x3 const *nodes,
 	byte const *permutations, short forced_permutation, real const *values, int views, long flashlight_object,
 	unsigned long team_flags, real camouflage)
 {
 	short level = 4, rules = _model_detail_rules_outside;
-	float matrices[64 * 16];
+	float own_matrices[64 * 16], *matrices = posed ? posed->matrices : own_matrices;
 	int node, region;
 	if (model->nodes.count < 1) return 1;
 	if (model->nodes.count > 64 || !nodes) return 0;
@@ -768,7 +805,18 @@ static int model_caster(struct model const *model, real_matrix4x3 const *nodes,
 			if (!type) continue;
 			if (type < 0) return 0;
 			part = mesh_get(&p->vertex_buffer, &p->triangle_buffer, &p->triangle_buffer, NULL, 0, model->nodes.count);
-			if (part == NONE || !modern_shadow_draw(parts[part].mesh, matrices, model->nodes.count, alpha, uv, views, camouflage)) return 0;
+			if (part == NONE) return 0;
+			if (posed)
+			{
+				struct posed_part *kept;
+				if (posed_part_count == POSED_PARTS) { posed->object = NONE; return 0; }
+				kept = &posed_parts[posed_part_count++];
+				kept->mesh = parts[part].mesh;
+				kept->alpha = alpha;
+				memcpy(kept->uv, uv, sizeof(kept->uv));
+				posed->part_count++;
+			}
+			else if (!modern_shadow_draw(parts[part].mesh, matrices, model->nodes.count, alpha, uv, views, camouflage)) return 0;
 		}
 	}
 	return 1;
@@ -822,7 +870,7 @@ static int viewmodel_casters(long owners[2], long excluded_caster, long unshadow
 
 			team_flags = model_flag_team_flags(object->definition_index, &object->object);
 		}
-		if (!model_caster(model_definition_get(model_index), nodes, NULL, 0, values, MODERN_SHADOW_VIEW, NONE, team_flags, camouflage)) return 0;
+		if (!model_caster(NULL, model_definition_get(model_index), nodes, NULL, 0, values, MODERN_SHADOW_VIEW, NONE, team_flags, camouflage)) return 0;
 	}
 	return 1;
 }
@@ -838,33 +886,71 @@ static int object_model_caster(long object_index, struct object_datum *object, i
 	if (camouflage >= 1.f) return 1;
 	model = model_definition_get(definition->object.model.index);
 	if (model->nodes.count < 0 || (unsigned long)model->nodes.count > object->object.node_matrices.size / sizeof(real_matrix4x3)) return 0;
+	/* A flashlight's beam draws other detail. */
+	if (flashlight_object == NONE)
+	{
+		struct posed_model *posed = &posed_models[DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index) % POSED_MODELS];
+		if (posed->view != posed_view)
+		{
+			posed->view = posed_view;
+			posed->object = object_index;
+			posed->node_count = model->nodes.count;
+			posed->first_part = posed_part_count;
+			posed->part_count = 0;
+			object_function_values_for_render(object_index, values);
+			posed->complete = model_caster(posed, model, object_get_node_matrices(object_index),
+				object->object.region_permutations, object->object.forced_shader_permutation_index, values, views, NONE,
+				model_flag_team_flags(object->definition_index, &object->object), camouflage);
+		}
+		if (posed->object == object_index) return posed_model_draw(posed, views, camouflage);
+	}
 	object_function_values_for_render(object_index, values);
-	return model_caster(model, object_get_node_matrices(object_index), object->object.region_permutations,
+	return model_caster(NULL, model, object_get_node_matrices(object_index), object->object.region_permutations,
 		object->object.forced_shader_permutation_index, values, views, flashlight_object,
 		model_flag_team_flags(object->definition_index, &object->object), camouflage);
 }
 
-static int object_casters(real_point3d const *origin, real radius, long const owners[2], long unshadowed_owner, long excluded_caster, long emitter)
+/* The view's visible objects and where they are drawn, for all its lights. */
+static struct caster_object { long object; real_point3d center; real extent, range; } caster_objects[MAXIMUM_OBJECTS_PER_MAP];
+static int caster_object_count;
+static unsigned long caster_objects_view;
+
+static void collect_caster_objects(void)
 {
 	struct object_iterator iterator;
 	struct object_datum *object;
+	caster_object_count = 0;
+	caster_objects_view = posed_view;
 	object_iterator_new(&iterator, _object_mask_all, 0);
-	while ((object = object_iterator_next(&iterator)) != NULL)
+	while (caster_object_count < MAXIMUM_OBJECTS_PER_MAP && (object = object_iterator_next(&iterator)) != NULL)
 	{
-		real_point3d center;
-		real extent, range;
+		struct caster_object *caster = &caster_objects[caster_object_count];
+		if (object->object.flags & FLAG(_object_invisible_bit)) continue;
+		caster->object = iterator.index;
+		object_get_render_bounding_sphere(iterator.index, &caster->center, &caster->extent);
+		render_interpolation_object_point(iterator.index, &caster->center);
+		caster->range = MAX(caster->extent, object->object.bounding_sphere_radius);
+		caster_object_count++;
+	}
+}
+
+static int object_casters(real_point3d const *origin, real radius, long const owners[2], long unshadowed_owner, long excluded_caster, long emitter)
+{
+	int i;
+	if (caster_objects_view != posed_view) collect_caster_objects();
+	for (i = 0; i < caster_object_count; i++)
+	{
+		struct caster_object const *caster = &caster_objects[i];
+		real range = radius + caster->range;
 		int views;
-		if ((object->object.flags & FLAG(_object_invisible_bit)) || iterator.index == excluded_caster || iterator.index == emitter ||
-			unshadowed_object(unshadowed_owner, iterator.index)) continue;
-		object_get_render_bounding_sphere(iterator.index, &center, &extent);
-		render_interpolation_object_point(iterator.index, &center);
-		range = radius + MAX(extent, object->object.bounding_sphere_radius);
-		if (distance_squared3d(origin, &center) > range * range) continue;
-		if (clipping_spot && !spot_sphere_visible(&center, extent)) continue;
+		if (distance_squared3d(origin, &caster->center) > range * range) continue;
+		if (caster->object == excluded_caster || caster->object == emitter ||
+			unshadowed_object(unshadowed_owner, caster->object)) continue;
+		if (clipping_spot && !spot_sphere_visible(&caster->center, caster->extent)) continue;
 		/* the local biped and held weapon cast onto the world but their hidden geometry
 		must not project onto the first-person model */
-		views = iterator.index == owners[0] || iterator.index == owners[1] ? MODERN_SHADOW_WORLD : MODERN_SHADOW_BOTH;
-		if (!object_model_caster(iterator.index, object, views, clipping_spot ? iterator.index : NONE, NONE)) return 0;
+		views = caster->object == owners[0] || caster->object == owners[1] ? MODERN_SHADOW_WORLD : MODERN_SHADOW_BOTH;
+		if (!object_model_caster(caster->object, object_get(caster->object), views, clipping_spot ? caster->object : NONE, NONE)) return 0;
 	}
 	return 1;
 }
@@ -1157,6 +1243,7 @@ void modern_shadows_prepare(int primary)
 	prepared_sky = NONE;
 	sun_count = flash_world = 0;
 	flashlight_index = NONE;
+	forget_poses();
 	modern_environment_window();
 	if (!mode) { if (cached_bsp) modern_shadows_reset(); return; }
 	if (!primary) return;

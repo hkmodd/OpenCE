@@ -32,12 +32,12 @@ static real_matrix4x3 *object_get_node_matrices(long i) { return &poses[i]; }
 static void object_function_values_for_render(long i,float *v) { v[0]=(float)i; }
 static void matrix_to_gl(const real_matrix4x3 *m,float *out) { memcpy(out,m->v,64); }
 static float expected_camouflage;
-static int model_caster(const struct model *model,const real_matrix4x3 *pose,const unsigned char *regions,short permutation,const float *values,int views, long flashlight_object, unsigned long team_flags,float camouflage) {
+struct posed_model;
+static int model_caster(struct posed_model *posed,const struct model *model,const real_matrix4x3 *pose,const unsigned char *regions,short permutation,const float *values,int views, long flashlight_object, unsigned long team_flags,float camouflage);
+static int modern_shadow_draw(int mesh,const float *matrices,int nodes,const void *alpha,const float uv[8],int views,float camouflage) {
  CHECK(camouflage==expected_camouflage,"only shared maps mask the root and its attachments");
- int i=(int)(model-models);
- CHECK(pose==poses+i && regions==objects[i].object.region_permutations && values[0]==i,"correct rendered owner pose and material");
  CHECK(views==MODERN_SHADOW_WORLD,"environmental caster uses world pose");
- submitted[i]++;return caster_ok;
+ submitted[mesh]++;return caster_ok;
 }
 static int modern_environment_begin(const float *frame,float radius,int soft) { begins++;soft_mode=soft;return begin_ok; }
 static int last_handoff, inside=1;
@@ -50,6 +50,12 @@ static long sun_owner = NONE;
 static int sun_owns(long object) { return object == sun_owner; }
 #define model_flag_team_flags(definition,object) 0
 #include "under_test.inc"
+static int model_caster(struct posed_model *posed,const struct model *model,const real_matrix4x3 *pose,const unsigned char *regions,short permutation,const float *values,int views, long flashlight_object, unsigned long team_flags,float camouflage) {
+ int i=(int)(model-models);
+ CHECK(posed,"every object of the family is kept for the view's other maps");
+ CHECK(pose==poses+i && regions==objects[i].object.region_permutations && values[0]==i,"correct rendered owner pose and material");
+ posed->part_count=1;posed_parts[posed_part_count++].mesh=i;return 1;
+}
 int main(int argc,char **argv) {
  real_matrix4x3 frame={{0}};float color[3]={.5f,.6f,.7f};int i,remaining;
  for(i=0;i<4;i++) {

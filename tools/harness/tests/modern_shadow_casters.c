@@ -79,17 +79,31 @@ int main(int argc,char **argv) {
  model.geometries.count=1;model.geometries.address=&geometry;geometry.parts.count=1;geometry.parts.address=&part;
  model.shaders.count=1;model.shaders.address=&reference;reference.shader.index=1;reference.permutation=1;
  model.base_map_scale.i=2;model.base_map_scale.j=3;part.triangle_buffer.count=1;
- CHECK(model_caster(&model,pose,selected,3,values,MODERN_SHADOW_VIEW,7,0,0.f),"animated model collected");
+ CHECK(model_caster(NULL,&model,pose,selected,3,values,MODERN_SHADOW_VIEW,7,0,0.f),"animated model collected");
  CHECK(test_level==2 && test_rules==0,"beam depth uses the visible permutation geometry");
  CHECK(submitted_bones[12]==9 && submitted_bones[28]==18,"each animated bone uses the original inverse bind pose");
  CHECK(bitmap_slot==3 && submitted_mesh==17 && submitted_views==MODERN_SHADOW_VIEW && submitted_uv[7]==3,"forced material permutation and receiver mask survive submission");
+ {
+  static struct posed_model posed; float drawn_uv[8], drawn_bones[32];
+  memcpy(drawn_uv,submitted_uv,sizeof(drawn_uv));memcpy(drawn_bones,submitted_bones,sizeof(drawn_bones));
+  posed.object=7;posed.node_count=2;before=submissions;
+  CHECK(model_caster(&posed,&model,pose,selected,3,values,3,NONE,0,0.f) && submissions==before && posed.part_count==1,"a posed model is kept, not drawn");
+  memset(submitted_uv,0,sizeof(submitted_uv));memset(submitted_bones,0,sizeof(submitted_bones));
+  CHECK(!posed_model_draw(&posed,3,0.f),"an incomplete model falls back");
+  posed.complete=1;
+  CHECK(posed_model_draw(&posed,MODERN_SHADOW_VIEW,0.f) && submissions==before+2 && submitted_mesh==17 && submitted_views==MODERN_SHADOW_VIEW &&
+        !memcmp(drawn_uv,submitted_uv,sizeof(drawn_uv)) && !memcmp(drawn_bones,submitted_bones,sizeof(drawn_bones)),"and draws exactly as it would have");
+  posed_part_count=POSED_PARTS;
+  CHECK(!model_caster(&posed,&model,pose,selected,3,values,3,NONE,0,0.f) && posed.object==NONE,"a full list leaves the model to be posed for each light");
+  forget_poses();
+ }
  reference.permutation=0;
- CHECK(model_caster(&model,pose,selected,0,values,3,NONE,FLAG(_rasterizer_geometry_blue_flag_bit),0.f) &&
+ CHECK(model_caster(NULL,&model,pose,selected,0,values,3,NONE,FLAG(_rasterizer_geometry_blue_flag_bit),0.f) &&
        bitmap_slot==2,"flag shadow tests the blue base image");
  before=submissions;selected[0]=255;
- CHECK(model_caster(&model,pose,selected,0,values,3,NONE,0,0.f) && submissions==before,"removed/damaged region NONE is not an invalid unsigned index");
+ CHECK(model_caster(NULL,&model,pose,selected,0,values,3,NONE,0,0.f) && submissions==before,"removed/damaged region NONE is not an invalid unsigned index");
  selected[0]=1;
- CHECK(!model_caster(&model,pose,selected,0,values,3,NONE,0,0.f),"invalid region falls back instead of an incomplete shadow");
- CHECK(model_caster(&model,pose,NULL,0,values,2,NONE,0,0.f),"viewmodel selects the visible default region permutation");
+ CHECK(!model_caster(NULL,&model,pose,selected,0,values,3,NONE,0,0.f),"invalid region falls back instead of an incomplete shadow");
+ CHECK(model_caster(NULL,&model,pose,NULL,0,values,2,NONE,0,0.f),"viewmodel selects the visible default region permutation");
  return 0;
 }
