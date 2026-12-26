@@ -155,7 +155,7 @@ int main(int argc, char **argv)
 #ifndef HALO_GLES
 	CHECK(distant_receivers > 0, "stock distant-only model shadow receivers exercised");
 	model_lighting(&pixel, 0, 0, 3, FALSE);
-	CHECK(strstr(pixel.buffer, "in vec3 xWorldPosition") && strstr(pixel.buffer, "modern_environment_visibility(i,xWorldPosition)") &&
+	CHECK(strstr(pixel.buffer, "in vec3 xWorldPosition") && strstr(pixel.buffer, "modern_environment_visibility(i,xWorldPosition,reach[i] > 0.0)") &&
 		strstr(pixel.buffer, "distant.x") && strstr(pixel.buffer, "distant.y") &&
 		!strstr(pixel.buffer, "vec3 to_light") && !strstr(pixel.buffer, "modern_model("),
 		"distant-only models receive environmental shadows independently of point lights");

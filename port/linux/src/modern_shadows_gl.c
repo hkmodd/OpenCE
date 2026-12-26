@@ -1156,7 +1156,7 @@ void modern_shadow_emit(struct xgpu_text *text, int receiver, int probe_filter, 
 		" vec2 center=(vec2(coord)+0.5)/vec2(size); float stored=texelFetch(modern_environment_maps,ivec3(coord,layer),0).r;\n"
 		" return stored>0 && stored>depth+dot(center-uv,gradient)+0.0001?0.0:1.0;\n"
 		"}\n"
-		"float modern_environment_visibility(int slot, vec3 position) {\n"
+		"float modern_environment_visibility(int slot, vec3 position, bool contributes) {\n"
 		" if((modern_environment_mask & (1<<slot))==0) return 1.0;\n"
 		" mat4 frame=modern_environment_frames[slot];\n"
 		" vec3 q=transpose(mat3(frame))*(position-frame[3].xyz)/modern_environment_radius;\n"
@@ -1165,6 +1165,8 @@ void modern_shadow_emit(struct xgpu_text *text, int receiver, int probe_filter, 
 		" vec3 dx=dFdx(vec3(uv,depth)),dy=dFdy(vec3(uv,depth)); float det=dx.x*dy.y-dx.y*dy.x;\n"
 		" vec2 gradient=abs(det)>1.e-12?vec2(dx.z*dy.y-dy.z*dx.y,dx.x*dy.z-dy.x*dx.z)/det:vec2(0);\n"
 		"%s"
+		/* (a light that adds nothing needs no shadow; the derivatives are above) */
+		" if(!contributes) return 1.0;\n"
 		" if(modern_environment_soft!=0)\n"
 		"    return 1.-shadow_layer(modern_environment_layer+slot,uv,depth,gradient,modern_environment_soft);\n"
 		" vec2 size=vec2(textureSize(modern_environment_maps,0).xy), f=fract(uv*size-0.5), base=uv-f/size;\n"

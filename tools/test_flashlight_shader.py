@@ -200,7 +200,7 @@ def test_model_shadow_slots(point_shader):
     out vec4 color;
     void main() {
         vec3 p = vec3((gl_FragCoord.xy - .5) * .01, .25);
-        color = vec4(modern_model(p, strength, cone), modern_environment_visibility(0,p), modern_environment_visibility(1,p));
+        color = vec4(modern_model(p, strength, cone), modern_environment_visibility(0,p,true), modern_environment_visibility(1,p,true));
     }
     """
     ctx = moderngl.create_standalone_context(**({"backend": "egl"} if sys.platform == "linux" else {}))
