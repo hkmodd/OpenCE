@@ -607,6 +607,24 @@ static int sun_draw_batch(void);
 static int sun_object_batch(void);
 static int flush_spot_batch(void);
 
+/* The same words, a node at a time: the parts of one model follow each
+   other with the same pose, so most comparisons read all of it. The inner
+   loop has no early exit, so that the compiler compares several words at
+   once, where the C library's memcmp (the Windows build's) does not. */
+static int poses_equal(const float *a, const float *b, int nodes)
+{
+	for (; nodes > 0; nodes--, a += 16, b += 16)
+	{
+		unsigned int words_a[16], words_b[16], difference = 0;
+		int i;
+		memcpy(words_a, a, sizeof(words_a));
+		memcpy(words_b, b, sizeof(words_b));
+		for (i = 0; i < 16; i++) difference |= words_a[i] ^ words_b[i];
+		if (difference) return 0;
+	}
+	return 1;
+}
+
 int modern_shadow_draw(int mesh, const float *matrices, int node_count,
 	const void *alpha_texture, const float uv_transform[8], int views, float camouflage)
 {
@@ -643,7 +661,7 @@ int modern_shadow_draw(int mesh, const float *matrices, int node_count,
 	if (!draw_count) pose_count = casters.uploaded = 0;
 	last = draw_count - 1;
 	if (last >= 0 && draws[last].nodes == node_count &&
-		!memcmp(draw_pose(last), matrices, node_count * sizeof(poses[0])))
+		poses_equal(draw_pose(last), matrices, node_count))
 		draws[draw_count].pose = draws[last].pose;
 	else
 	{

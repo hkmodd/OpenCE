@@ -350,6 +350,27 @@ static int enclosure_frame(float radius,float offset,float distance,int views,in
  return submitted[1]-before;
 }
 
+/* The parts of a model share a pose only where every bit of it is the same. */
+static void check_pose_comparison(void) {
+ static float a[SHADOW_NODES*16+1],b[SHADOW_NODES*16+1];
+ for(int i=0;i<=SHADOW_NODES*16;i++) a[i]=b[i]=(float)i-300.f;
+ for(int nodes=1;nodes<=SHADOW_NODES;nodes+=nodes<4?1:20) {
+  CHECK(poses_equal(a,b,nodes),"the same %d nodes",nodes);
+  for(int i=0;i<nodes*16;i++) {
+   ((unsigned *)b)[i]^=1U<<(i%32);
+   CHECK(!poses_equal(a,b,nodes),"word %d of %d nodes differs",i,nodes);
+   b[i]=a[i];
+  }
+  b[nodes*16]++;
+  CHECK(poses_equal(a,b,nodes),"what follows %d nodes is not compared",nodes);
+  b[nodes*16]=a[nodes*16];
+ }
+ a[5]=0.f;b[5]=-0.f;
+ CHECK(!poses_equal(a,b,1),"zeros of two signs are two poses, as they were to memcmp");
+ ((unsigned *)a)[5]=((unsigned *)b)[5]=0x7fc00001;
+ CHECK(poses_equal(a,b,1),"and one NaN is one");
+}
+
 static void check_light_enclosure(void) {
  struct modern_shadow_vertex box[2]={0};
  int before=reads;
@@ -879,5 +900,6 @@ int main(int argc,char **argv) {
  check_view_depth_updates();
  check_light_enclosure();
  check_sun_queue();
+ check_pose_comparison();
  return 0;
 }

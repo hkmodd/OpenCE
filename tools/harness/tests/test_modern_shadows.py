@@ -189,7 +189,7 @@ def test_caster_streams_wait_for_the_draws_that_read_them():
     assert status == CHECK_FAILED and 'written over' in output, output
 
 
-def test_receiver_specific_depth_maps():
+def depth_map_code():
     import re
     source = read('port/linux/src/modern_shadows_gl.c')
     header = read('port/linux/include/modern_shadows.h')
@@ -204,11 +204,24 @@ def test_receiver_specific_depth_maps():
     code += function(read('port/linux/src/modern_spots_gl.inl'), 'modern_spot_fit_objects')
     code += function(read('port/linux/src/modern_environment_gl.inl'), 'sun_object_batch')
     code += function(source, 'prepare_depth_cube') + function(source, 'modern_shadow_begin')
-    code += source[source.index('int modern_shadow_draw('):source.index('void modern_shadow_clear_draws(')]
+    code += source[source.index('static int poses_equal('):source.index('void modern_shadow_clear_draws(')]
     for name in ('modern_shadow_clear_draws', 'dispose_shadow_meshes', 'modern_shadow_dispose', 'modern_shadow_bind'):
         code += function(source, name)
-    status, output = run(build('modern_shadow_maps', (('under_test.inc', code),)), 'maps')
+    return code
+
+
+def test_receiver_specific_depth_maps():
+    status, output = run(build('modern_shadow_maps', (('under_test.inc', depth_map_code()),)), 'maps')
     assert status == 0, output
+
+
+def test_pose_comparison_reads_every_word():
+    code = depth_map_code()
+    whole = 'for (i = 0; i < 16; i++) difference |='
+    assert code.count(whole) == 1
+    status, output = run(build('modern_shadow_maps', (
+        ('under_test.inc', code.replace(whole, 'for (i = 0; i < 15; i++) difference |=')),)), 'maps')
+    assert status == CHECK_FAILED and 'word 15 of 1 nodes differs' in output, output
 
 
 def test_materials_and_animated_casters():
