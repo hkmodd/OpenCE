@@ -559,11 +559,13 @@ static const struct config_setting config_settings[] =
 		"button works too." },
 	{ "vr.throw_gesture", _config_boolean, "true", "HALO_VR_THROW_GESTURE", _environment_value, _platform_desktop,
 		"With display.vr, a grenade is thrown with the arm: its button (the\n"
-		"off trigger) held takes one, let go with the hand moving fast (1.5\n"
-		"m/s) throws it from the hand the way the hand threw it (a firm throw,\n"
-		"7.5 m/s, as far as the game's own), let go slowly keeps it; false, the\n"
-		"button throws as a pad's does, where the aim points. In a vehicle's\n"
-		"seat the button is the seat's secondary trigger, held as a pad's." },
+		"off trigger) held takes one, and let go in a throwing swing (1.8 m/s\n"
+		"and 10 cm of way at least) it leaves the hand the way the hand threw\n"
+		"it (a firm throw, 7.5 m/s, as far as the game's own); let go without\n"
+		"one, the grenade is kept. With both hands on the weapon the button\n"
+		"throws at once, where the weapon points. false, the button always\n"
+		"throws so. In a vehicle's seat the button is the seat's secondary\n"
+		"trigger, held as a pad's." },
 	{ "vr.aim_pitch", _config_real, "0.0", "HALO_VR_AIM_PITCH", _environment_value, _platform_desktop,
 		"With display.vr, the weapon's barrel from where the hand points (the\n"
 		"controller's aim pose, its pointing ray), in degrees up (-45 to 45):\n"
@@ -1783,8 +1785,9 @@ static const struct config_setting config_settings[] =
 		_platform_desktop,
 		"What the simulated controllers do: FIRST[-LAST]:HAND.CONTROL[=VALUES]\n"
 		"items (frames from 1; HAND left or right; CONTROL trigger, grip,\n"
-		"stick=X,Y, click, lower, upper, menu, aim=YAW,PITCH degrees,\n"
-		"at=X,Y,Z metres), separated by spaces or semicolons." },
+		"stick=X,Y, click, lower, upper, menu, aim=YAW,PITCH,ROLL degrees,\n"
+		"at=X,Y,Z metres, index=TOUCH, thumb=TOUCH, 0 or 1), separated by\n"
+		"spaces or semicolons." },
 #endif
 	{ "debug.texture_dump_directory", _config_string, "\"\"", "HALO_TEXTURE_DUMP", _environment_value, _platform_all,
 		"A folder to write every texture to as it is uploaded; empty none." },

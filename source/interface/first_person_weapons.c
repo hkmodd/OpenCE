@@ -402,14 +402,7 @@ static struct first_person_weapon first_person_weapon_other_hands[MAXIMUM_NUMBER
 static long first_person_weapon_other_hand_taken[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
 typedef char verify_first_person_weapon_other_hand[
 	FIRST_PERSON_WEAPON_OTHER_HAND==MAXIMUM_NUMBER_OF_LOCAL_PLAYERS ? 1 : -1];
-/* port: the first-person animations each local player's hands were last
-drawn with: a headset's player with no weapon left holds up empty hands
-posed in them (first_person_weapon_draw_empty_hands, vr_view.c) */
-static boolean first_person_weapon_hands_drawn[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
-static long first_person_weapon_hands_animations[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
-
 static void first_person_weapon_draw_empty_hands(
-	short local_player_index,
 	long unit_index);
 /* port: a weapon in hand or in the other hand drawn, posed, updated */
 static void first_person_weapon_draw_weapon(
@@ -469,7 +462,6 @@ void first_person_weapons_initialize_for_new_map(
 		first_person_weapons[local_player_index].unit_index= NONE;
 		first_person_weapons[local_player_index].current_sound_index= NONE;
 		first_person_weapons[local_player_index].current_sound_state= NONE;
-		first_person_weapon_hands_drawn[local_player_index]= FALSE; /* port */
 		/* port: and the other hand's */
 		csmemset(
 			&first_person_weapon_other_hands[local_player_index],
@@ -652,20 +644,13 @@ static void first_person_weapon_draw_weapon(
 							0,
 							FLAG(_render_model_first_person_bit));
 						vr_render_hands_drawing(FALSE, index);
-						/* port: the animations the hands were drawn with */
-						if (index<FIRST_PERSON_WEAPON_OTHER_HAND)
-						{
-							first_person_weapon_hands_drawn[local_player_index]= TRUE;
-							first_person_weapon_hands_animations[local_player_index]=
-								weapon_definition->weapon.interface_definition.first_person_animations.index;
-						}
 					}
 				}
 			}
 			/* port: a headset's player with no weapon left: empty hands */
 			else if (unit_index!=NONE && index<FIRST_PERSON_WEAPON_OTHER_HAND)
 			{
-				first_person_weapon_draw_empty_hands(local_player_index, unit_index);
+				first_person_weapon_draw_empty_hands(unit_index);
 			}
 		}
 	}
@@ -673,44 +658,27 @@ static void first_person_weapon_draw_weapon(
 	return;
 }
 
-/* port: the hands alone, in the animations they were last drawn with, as
-the headset poses them (vr_render_empty_hands, vr_view.c) */
+/* port: the hands alone, as the headset poses them
+(vr_render_empty_hands, vr_view.c) */
 static void first_person_weapon_draw_empty_hands(
-	short local_player_index,
 	long unit_index)
 {
-	struct first_person_weapon *first_person_weapon= first_person_weapon_get(local_player_index);
-	struct game_globals_first_person_interface *first_person_interface= TAG_BLOCK_GET_ELEMENT(
-		&scenario_get_game_globals()->first_person_interface,
-		0,
-		struct game_globals_first_person_interface);
-	struct real_matrix4x3 node_matrices[MAXIMUM_NODES_PER_ANIMATION];
+	struct game_globals_first_person_interface *first_person_interface;
 	struct real_matrix4x3 model_node_matrices[MAXIMUM_NODES_PER_ANIMATION];
 	struct render_model_effect model_effect;
 	struct unit_datum *unit;
-	long animations_index;
 
-	if (!first_person_weapon_hands_drawn[local_player_index] ||
-		!first_person_weapon->hands_node_remapping_table_valid ||
-		first_person_interface->hands.index==NONE)
+	if (!vr_render_empty_hands(model_node_matrices))
 	{
 		return;
 	}
-	animations_index= first_person_weapon_hands_animations[local_player_index];
-	if (!vr_render_empty_hands(animation_graph_definition_get(animations_index), node_matrices))
-	{
-		return;
-	}
+	first_person_interface= TAG_BLOCK_GET_ELEMENT(
+		&scenario_get_game_globals()->first_person_interface,
+		0,
+		struct game_globals_first_person_interface);
 	unit= unit_get(unit_index);
 	model_effect.modifier_shader= NULL;
 	model_effect.type= _render_model_effect_type_none;
-	model_remap_node_matrices_to_match_animation_graph(
-		first_person_interface->hands.index,
-		model_node_matrices,
-		animations_index,
-		node_matrices,
-		first_person_weapon->hands_node_remapping_table);
-	vr_render_hands_drawing(TRUE, local_player_index);
 	render_model(
 		first_person_interface->hands.index,
 		0.0f,
@@ -725,7 +693,6 @@ static void first_person_weapon_draw_empty_hands(
 		unit_index,
 		0,
 		FLAG(_render_model_first_person_bit));
-	vr_render_hands_drawing(FALSE, local_player_index);
 
 	return;
 }
@@ -784,11 +751,11 @@ void first_person_weapon_render_update(
 			first_person_weapon->weapon_index!=NONE)
 		{
 			/* port: in the headset a zoomed weapon stays in the hand, its zoom
-			in the scope held on it; seen from a driver's or a gunner's seat it
-			is put away */
+			in the scope held on it; seen from a driver's or a gunner's seat, and
+			in a cinematic, it is put away */
 			boolean visible= director_get_perspective(render.local_player_index)==_director_perspective_first_person &&
 				(player_control_get_zoom_level(render.local_player_index)==NONE || vr_render_zoom_hidden()) &&
-				!vr_render_seat_weapon_hidden();
+				!vr_render_weapon_hidden();
 
 			first_person_weapon_set_visibility(render.local_player_index, visible);
 			if (first_person_weapon->visible)
@@ -820,7 +787,7 @@ static void first_person_weapon_other_hand_render_update(
 	}
 	visible= director_get_perspective(local_player_index)==_director_perspective_first_person &&
 		(player_control_get_zoom_level(local_player_index)==NONE || vr_render_zoom_hidden()) &&
-		!vr_render_seat_weapon_hidden() &&
+		!vr_render_weapon_hidden() &&
 		vr_render_other_hand_camera(first_person_weapon->unit_index, &render.camera);
 	first_person_weapon_set_visibility(index, visible);
 	if (first_person_weapon->visible)
@@ -916,9 +883,9 @@ struct animation_graph *first_person_weapon_get_animation_graph(
 	return animation_graph_definition_get(weapon_definition->weapon.interface_definition.first_person_animations.index);
 }
 
-/* port: an animation of the off hand's own plays: the headset holds that
-hand to the weapon as animated, not to its controller
-(port/linux/game/vr_arms.c) */
+/* port: the off hand reloads the weapon in an animation: the headset holds
+that hand to the weapon as animated, not to its controller, which it
+otherwise never leaves (port/linux/game/vr_arms.c) */
 boolean first_person_weapon_off_hand_busy(
 	short local_player_index)
 {
@@ -930,16 +897,11 @@ boolean first_person_weapon_off_hand_busy(
 	}
 	switch (first_person_weapon->state)
 	{
-	case _first_person_weapon_state_melee:
 	case _first_person_weapon_state_reload_while_empty:
 	case _first_person_weapon_state_reload_while_full:
 	case _first_person_weapon_state_shotgun_enter_reload:
 	case _first_person_weapon_state_shotgun_exit_reload_empty:
 	case _first_person_weapon_state_shotgun_exit_reload_full:
-	case _first_person_weapon_state_put_away:
-	case _first_person_weapon_state_ready:
-	case _first_person_weapon_state_throw_grenade:
-	case _first_person_weapon_state_throw_grenade_overheated:
 		return TRUE;
 	default:
 		return FALSE;

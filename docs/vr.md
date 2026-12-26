@@ -222,16 +222,22 @@ What sets the size the world is seen at, each measured or derived:
   draws it, into that hand; at the visor it is the flashlight; at a weapon
   on the ground it takes it. The triggers are bound by what the hand holds:
   the main hand's fires while it holds the weapon, an empty hand's is the
-  grenade's button, a hand holding the weapon too presses nothing; the main
+  grenade's button; the main
   grip binds nothing, and a punch of the off hand strikes too while it is
   empty. vr_view.c is told what a grip did at a shoulder (pressed, drew, or
-  let go) and keeps the slots as above. The grenade's button held takes a grenade
-  (`vr.throw_gesture`): let go with the hand faster than 1.5 m/s (its
-  fastest of the last moments, falling by 8 m/s a second, as a hand slows
-  to let go; still counted where the tracking lost it in the swing) it
-  presses the button a tenth of a second, the game's throw, and let go
-  slower it presses nothing (in a vehicle's seat the button is held as a
-  pad's: the seat's secondary trigger). The throw keeps the hand's smoothed velocity
+  let go) and keeps the slots as above. The grenade's button held takes a
+  grenade (`vr.throw_gesture`), if the player has one. Let go in a throw,
+  it presses the button a tenth of a second, the game's throw; let go
+  otherwise it presses nothing, and the grenade is kept. A throw is the
+  hand's smoothed speed at 1.8 m/s, its fastest of the last moments,
+  falling by 8 m/s a second (a hand slows to let go, and the tracking may
+  lose it in the swing), counted only once the hand is 10 cm from where the
+  swing began or the grenade was taken: a button clicked in a moving hand
+  throws nothing. Steeply downward it takes 3.5 m/s: an arm lowered is not
+  a throw. With both hands on the weapon there is no hand to throw with:
+  the button throws as it is pressed, the game's throw, where the weapon
+  points (in a vehicle's seat the button is held as a pad's: the seat's
+  secondary trigger). The throw keeps the hand's smoothed velocity
   at its fastest and where the hand let go; `vr_view.c` gives them, in
   the world's axes, to `network_vr_throw` (a VR server's client sends
   them to the host, distributed message 111, reliably; the host, or a
@@ -314,22 +320,25 @@ What sets the size the world is seen at, each measured or derived:
   18 cm either side of a body that turns after the head at once past 35
   degrees off, and within that in about 2 s, unless the head looks steeply
   down or up), the weapon's hand stays where the game holds the weapon
-  (its fingers and the weapon as animated), and the other hand holds its
-  controller as the weapon's hand holds the weapon's grip, mirrored (its
-  place and its palm's way, from the wrist to the middle finger and across
-  the knuckles, against the main controller's grip pose: OpenXR's is where
-  a held gun's grip is). That hand goes to the weapon, blended over 0.15 s,
-  while both hands hold it (`vr_two_handed`) and while an animation of its
-  own plays (readied, put away, reloaded, a grenade thrown, a melee:
-  `first_person_weapon_off_hand_busy`). The free hand's fingers are the
-  controller's: open at rest, closed as its grip is squeezed, the index by
-  its trigger (so that the grip alone points it), each bending at the
-  knuckle and the middle joint toward the palm; the thumb as animated.
+  (its fingers and the weapon as animated), and the weapon is held so that
+  the middle of that hand's palm is the controller's grip pose, which
+  OpenXR defines as that place: turned about itself, the controller turns
+  the weapon and the hand about the palm. A free hand is the grip pose
+  outright, its palm there, its fingers across the handle, 20 degrees
+  aslant as a fist holds one; nothing of the weapon's animation is in it,
+  and with no weapon at all the hands are drawn from the hands' model
+  alone. The other hand goes to the weapon, blended over 0.15 s, while both
+  hands hold it (`vr_two_handed`) and while it is reloaded
+  (`first_person_weapon_off_hand_busy`). A free hand's fingers are the
+  controller's: open at rest, closed as its grip is squeezed; the index
+  closed by the trigger and straight when the finger is off it, the thumb
+  up when it is off the buttons (the runtime's touch actions).
   Each arm reaches its wrist with its
   own bones' lengths (0.312 and 0.332 m for the stock arms) by two-bone IK
   (`vr_arm_elbow`, the elbow down and out); a wrist out of reach moves the
   shoulder after it; each bone turns the least that takes it there, and the
-  forearm takes half the wrist's twist about it (`vr_twist_about`). The
+  forearm takes half the hand's turn about it, counted on past a half turn
+  so that it does not flip, at 12 radians a second at most. The
   arms' root goes between the shoulders, so that the skin it shares with
   the upper arms does not stretch to the weapon's camera. HaloCEVR
   (LivingFray's) draws the hands alone, at the controllers; here the arms

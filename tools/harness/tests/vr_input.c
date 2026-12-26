@@ -30,6 +30,7 @@ static struct vr_input_settings settings_of(int left_handed, float snap_angle, i
     settings.aim_pitch = 0;
     settings.pistol_grip = 0;
     settings.throw_gesture = 0;
+    settings.grenades = 1;
     settings.bare_hands = 0;
     settings.grab_reach[VR_HAND_LEFT] = settings.grab_reach[VR_HAND_RIGHT] = 0;
     settings.physical = 0;
@@ -996,6 +997,7 @@ int main(int argc, char **argv)
         vr_input_update(&input, &frame, &settings, 1, SECONDS, &pad);
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(pad.analog[VR_PAD_B] == 0, "no punch from where the hand was before the menus");
+        CHECK(!input.grenade_held[VR_HAND_LEFT], "the grenade put back in the menus");
         frame.hand[VR_HAND_LEFT].trigger = 0.0f;
         frame.hand[VR_HAND_LEFT].buttons = 0;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
@@ -1046,6 +1048,71 @@ int main(int argc, char **argv)
         }
         CHECK(pad.analog[VR_PAD_B] == 255, "a punch once the throw has passed");
 
+        /* the arm lowered fast (2.5 m/s, down), then let go: kept; hurled at the ground (6 m/s): thrown */
+        for (index = 0; index < 90; index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        for (thrown = 0; thrown < 2; thrown++)
+        {
+            unsigned long throws = input.throws;
+
+            frame_of(&frame);
+            for (index = 0; index < 60; index++)
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            frame.hand[VR_HAND_LEFT].trigger = 1.0f;
+            frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_TRIGGER;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            for (index = 0; index < 12; index++)
+            {
+                frame.hand[VR_HAND_LEFT].grip.position[1] -= (thrown ? 6.0f : 2.5f) * SECONDS;
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            }
+            frame.hand[VR_HAND_LEFT].trigger = 0.0f;
+            frame.hand[VR_HAND_LEFT].buttons = 0;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(input.throws == throws + thrown, thrown ? "hurled at the ground, thrown" : "lowered, kept");
+        }
+        /* clicked as the arm already moves fast (3 m/s, a run's or a gesture's): kept, no swing with the grenade */
+        {
+            unsigned long throws = input.throws, taken = input.grenades_taken;
+
+            frame_of(&frame);
+            for (index = 0; index < 60; index++)
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            for (index = 0; index < 15; index++)
+            {
+                frame.hand[VR_HAND_LEFT].grip.position[2] -= 3.0f * SECONDS;
+                frame.hand[VR_HAND_LEFT].buttons = index >= 12 && index < 14 ? VR_BUTTON_TRIGGER : 0;
+                frame.hand[VR_HAND_LEFT].trigger = frame.hand[VR_HAND_LEFT].buttons ? 1.0f : 0.0f;
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            }
+            CHECK(input.grenades_taken == taken + 1 && input.throws == throws, "clicked in a moving hand: kept");
+        }
+        /* none left: the swing throws none, and takes none */
+        {
+            unsigned long throws = input.throws, taken = input.grenades_taken;
+
+            settings.grenades = 0;
+            frame_of(&frame);
+            for (index = 0; index < 60; index++)
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            frame.hand[VR_HAND_LEFT].trigger = 1.0f;
+            frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_TRIGGER;
+            for (index = 0; index < 8; index++)
+            {
+                frame.hand[VR_HAND_LEFT].grip.position[2] -= 0.04f;
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            }
+            frame.hand[VR_HAND_LEFT].trigger = 0.0f;
+            frame.hand[VR_HAND_LEFT].buttons = 0;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(input.throws == throws && input.grenades_taken == taken && !input.grenade_held[VR_HAND_LEFT],
+                "none left, none thrown");
+            settings.grenades = 1;
+        }
+        frame_of(&frame);
+        for (index = 0; index < 60; index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+
         /* without the setting, the trigger throws as a pad's, as far as pulled */
         settings.throw_gesture = 0;
         frame.hand[VR_HAND_LEFT].trigger = 0.5f;
@@ -1053,6 +1120,63 @@ int main(int argc, char **argv)
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(pad.analog[VR_PAD_LEFT_TRIGGER] == 128, "without it the trigger throws (%d)",
             pad.analog[VR_PAD_LEFT_TRIGGER]);
+        return 0;
+    }
+    CASE("throw-aimed") {
+        /* the hands as they hold: the right holds the weapon, the left it too */
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        settings.throw_gesture = 1;
+        settings.physical = 1;
+        frame_of(&frame);
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        vr_input_weapon_taken(&input);
+        frame.hand[VR_HAND_LEFT].grip.position[0] = frame.hand[VR_HAND_RIGHT].grip.position[0];
+        frame.hand[VR_HAND_LEFT].grip.position[1] = frame.hand[VR_HAND_RIGHT].grip.position[1];
+        frame.hand[VR_HAND_LEFT].grip.position[2] = frame.hand[VR_HAND_RIGHT].grip.position[2] - 0.3f;
+        frame.hand[VR_HAND_LEFT].aim.position[0] = frame.hand[VR_HAND_LEFT].grip.position[0];
+        frame.hand[VR_HAND_LEFT].aim.position[1] = frame.hand[VR_HAND_LEFT].grip.position[1];
+        frame.hand[VR_HAND_LEFT].aim.position[2] = frame.hand[VR_HAND_LEFT].grip.position[2];
+        frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        /* (its trigger already held as it takes hold: a grenade put back, not thrown) */
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_TRIGGER;
+        frame.hand[VR_HAND_LEFT].trigger = 1.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.grenade_held[VR_HAND_LEFT] && input.grenades_taken == 1, "a grenade in the free hand");
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP | VR_BUTTON_TRIGGER;
+        for (index = 0; index < 3; index++)
+        {
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(input.supporting && !input.grenade_held[VR_HAND_LEFT] && pad.analog[VR_PAD_LEFT_TRIGGER] == 0,
+                "the hand takes the weapon: its grenade put back (%d, %d)", input.supporting,
+                pad.analog[VR_PAD_LEFT_TRIGGER]);
+        }
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
+        frame.hand[VR_HAND_LEFT].trigger = 0.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.analog[VR_PAD_LEFT_TRIGGER] == 0 && input.aimed_throws == 0, "nor thrown as it is let go");
+        /* pressed with both on the weapon: at once, once, with no arm's throw */
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP | VR_BUTTON_TRIGGER;
+        frame.hand[VR_HAND_LEFT].trigger = 1.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.analog[VR_PAD_LEFT_TRIGGER] == 255 && input.aimed_throws == 1 && input.throws == 0 &&
+            !input.grenade_held[VR_HAND_LEFT], "both on the weapon: thrown where it points (%d, %lu, %lu)",
+            pad.analog[VR_PAD_LEFT_TRIGGER], input.aimed_throws, input.throws);
+        for (index = 0; index < 30; index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.analog[VR_PAD_LEFT_TRIGGER] == 0 && input.aimed_throws == 1, "held on, not again");
+        /* the hand leaves the weapon with its trigger still held, in a swing, and lets go: no second one */
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_TRIGGER;
+        for (index = 0; index < 10; index++)
+        {
+            frame.hand[VR_HAND_LEFT].grip.position[0] -= 0.05f;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        }
+        frame.hand[VR_HAND_LEFT].buttons = 0;
+        frame.hand[VR_HAND_LEFT].trigger = 0.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.throws == 0 && pad.analog[VR_PAD_LEFT_TRIGGER] == 0, "none thrown as it leaves the weapon");
         return 0;
     }
     CASE("grab") {
@@ -1240,8 +1364,8 @@ int main(int argc, char **argv)
         frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP | VR_BUTTON_TRIGGER;
         frame.hand[VR_HAND_RIGHT].trigger = 1.0f;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
-        CHECK(input.supporting && pad.analog[VR_PAD_LEFT_TRIGGER] == 0 && pad.analog[VR_PAD_RIGHT_TRIGGER] == 0,
-            "held with both, the other hand's trigger is nothing (%d, %d)", input.supporting,
+        CHECK(input.supporting && pad.analog[VR_PAD_LEFT_TRIGGER] == 255 && pad.analog[VR_PAD_RIGHT_TRIGGER] == 0,
+            "held with both, the other hand's trigger throws as a pad's (%d, %d)", input.supporting,
             pad.analog[VR_PAD_LEFT_TRIGGER]);
         /* nor its punch */
         frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;

@@ -12,41 +12,43 @@ model's node matrices, once posed, are posed again, arm by arm:
   of a body that faces where the head does (it follows the head once that
   has turned more than VR_ARMS_BODY_TURN from it, and a turn of the stick
   turns it with the view).
+- A free hand is the player's own: the middle of its closed palm is
+  OpenXR's grip pose, which is defined as that place, and its axes are the
+  grip pose's (vr_arms_free_wrist), so that the wrist turns about the
+  forearm where the player's does. Nothing of a weapon's animation is in
+  it: its shape is the hands' model's own (the pose its skin was made in),
+  its fingers bent from there as the controller's grip, trigger and thumb
+  say.
 - The weapon's hand stays where the game holds the weapon in it, with the
-  weapon and the fingers as they are animated (a reload's, a shot's).
-- The other hand holds its controller as the weapon's hand holds the
-  weapon's grip, mirrored: its place and its palm's way from the weapon's
-  hand's against the main controller's grip (OpenXR's grip pose is where a
-  held gun's grip is), its fingers as animated. It goes to the weapon, as
-  animated, while the weapon is held with both hands (vr_input.c's
-  vr_two_handed) and while an animation of its own plays (the weapon
-  readied, reloaded, a grenade thrown, a melee: first_person_weapon_off_
-  hand_busy), blended there and back over VR_ARMS_BLEND seconds.
+  weapon and the fingers as they are animated (a reload's, a shot's). The
+  weapon is held so that this hand's palm is the grip pose's too
+  (vr_arms_weapon_palm, which vr_view.c's fit learns): only how the hand is
+  turned about the weapon is the animation's.
+- The other hand goes to the weapon, as animated, while the weapon is held
+  with both hands (vr_input.c's vr_two_handed) and while it is reloaded
+  (first_person_weapon_off_hand_busy), blended there and back over
+  VR_ARMS_BLEND seconds. So is the weapon's hand as the weapon is put away.
 - A pistol held with both hands (vr_two_handed's support: the other grip
   squeezed at the weapon's hand) the other hand cups: held as at its
   controller, but at the weapon's hand's grip, beside it on its own side
   (VR_ARMS_SUPPORT_*), its fingers closed about it; it follows the weapon,
   not its controller, blended there and back as on the weapon.
-- With the weapon put away (the hands bare, vr_view.c) the weapon's hand
-  is free too: where it held the weapon, its fingers its controller's.
-- The free hand's fingers are the controller's: open at rest, closed as
-  its grip is squeezed, the index finger by its trigger (the thumb as
-  animated). Each finger bends at its knuckle and its middle joint toward
-  the palm (the side the animation curls them to), from straight along the
-  hand.
 - Each arm reaches from its shoulder to its wrist with its own bones'
-  lengths (vr_arm_elbow), its elbow bent down and out. A wrist beyond the
-  arm's reach moves the shoulder after it. Each bone is turned the least
-  that takes it to its new way, and the forearm then takes half the
-  wrist's twist about it, so that the skin between them does not wring.
+  lengths (vr_arm_elbow). The headset does not know the elbow: it hangs
+  down and out, drawn to where the hand is least bent at the wrist and
+  least wrung (vr_arms_reach). A wrist beyond the arm's reach moves the
+  shoulder after it. The forearm takes half of the hand's turn about it, as
+  a forearm does, counted on through a half turn so that it never flips.
   The node both arms hang from (the graph's root) goes between the
   shoulders: the skin it holds with the upper arms would otherwise stretch
   from them to the weapon's camera.
 
-The bones are the graph's "upperarm", "forearm" and "wriste" (or "hand")
-of each side, " l " and " r ", and the fingers' bases under the wrists
-("index", "middle", "pinky"), as every first-person animation graph of the
-game names them; a graph without them is drawn as the game poses it.
+The bones are the "upperarm", "forearm" and "wriste" (or "hand") of each
+side, " l " and " r ", and the fingers under the wrists ("index",
+"middle", "ring", "pinky", "thumb"), as every first-person animation graph
+of the game and the hands' model name them. Their own axes are the hands'
+model's: forward along the bone, up on the thumb's side, the palm to the
+left of a right hand. Arms without them are drawn as the game poses them.
 Only the drawn pose changes: markers on the weapon (its muzzle, its
 flashlight) are the weapon's hand's, which keeps its place.
 */
@@ -58,6 +60,7 @@ flashlight) are the weapon's hand's, which keeps its place.
 #include "vr_math.h"
 #include "math/real_math.h"
 #include "models/model_animation_definitions.h"
+#include "models/model_definitions.h"
 #include "tag_files/tag_groups.h"
 
 #include <math.h>
@@ -80,20 +83,46 @@ flashlight) are the weapon's hand's, which keeps its place.
 much of the head's forward up or down */
 #define VR_ARMS_BODY_EASE 2.0f
 #define VR_ARMS_BODY_STEEP 0.75f
-/* the other hand goes to the weapon, or back to its controller, in this
-long (seconds) */
+/* a hand goes to the weapon, or back to its controller, in this long
+(seconds) */
 #define VR_ARMS_BLEND 0.15f
+/* the middle of the closed palm (OpenXR's grip pose) from the wrist: this
+much of the way to the middle finger's base, and this far off the palm
+(metres: about a handle's half width) */
+#define VR_ARMS_PALM_ALONG 0.75f
+#define VR_ARMS_PALM_OFF 0.022f
+/* a handle in a fist leans from square across the hand, its thumb's end
+ahead (radians: 20 degrees) */
+#define VR_ARMS_HANDLE_LEAN 0.349f
 /* the other hand cupping a pistol: its grip from the weapon's hand's, along
 that grip's axes (metres: ahead, to the other hand's side, up) */
 #define VR_ARMS_SUPPORT_AHEAD 0.0f
 #define VR_ARMS_SUPPORT_SIDE 0.035f
 #define VR_ARMS_SUPPORT_UP -0.01f
-/* the free hand's fingers: how far closed at rest (of their whole curl),
-and how far a closed finger bends at its knuckle and at its middle joint
-(radians: 70 and 100 degrees) */
-#define VR_ARMS_CURL_RELAXED 0.15f
+/* a free hand's fingers: how far closed at rest (of their whole curl), and
+how far a closed one bends at its knuckle, its middle joint and its last
+(radians: 70, 100 and 50 degrees) */
+#define VR_ARMS_CURL_RELAXED 0.22f
 #define VR_ARMS_CURL_KNUCKLE 1.22f
 #define VR_ARMS_CURL_JOINT 1.75f
+#define VR_ARMS_CURL_TIP 0.87f
+/* ... which they come to in about this long (seconds): a finger's touch is
+only on or off */
+#define VR_ARMS_FINGER_EASE 0.05f
+/* the elbow: how much it is drawn to where the hand is not bent at the
+wrist, and not wrung, against its hanging (1), and how long it takes
+(seconds) */
+#define VR_ARMS_ELBOW_BENT 0.6f
+#define VR_ARMS_ELBOW_WRUNG 0.35f
+#define VR_ARMS_ELBOW_EASE 0.06f
+/* the forearm's part of the hand's turn about it, how long it takes, and
+the turn past which it was not a turn but a jump (radians: 225 degrees) */
+#define VR_ARMS_TWIST_SHARE 0.5f
+#define VR_ARMS_TWIST_EASE 0.03f
+#define VR_ARMS_TWIST_MOST 3.93f
+/* ... and the fastest the forearm turns (radians a second: a wrist flicked
+round is slower), so that such a jump unwinds and does not show as one */
+#define VR_ARMS_TWIST_SPEED 12.0f
 
 enum
 {
@@ -103,23 +132,19 @@ enum
 	NUMBER_OF_VR_ARM_BONES
 };
 
-/* the fingers' bases, for the hand's own axes */
 enum
 {
 	_vr_finger_index,
 	_vr_finger_middle,
+	_vr_finger_ring,
 	_vr_finger_pinky,
+	_vr_finger_thumb,
 	NUMBER_OF_VR_FINGERS
 };
 
-/* the fingers the controller closes (the thumb stays as animated) */
 enum
 {
-	_vr_bent_index,
-	_vr_bent_middle,
-	_vr_bent_ring,
-	_vr_bent_pinky,
-	NUMBER_OF_VR_BENT_FINGERS
+	NUMBER_OF_VR_FINGER_JOINTS = 3
 };
 
 /* the model's arms: its right holds the weapon (the left hand's model is
@@ -130,6 +155,17 @@ enum
 	_vr_arm_off,
 	NUMBER_OF_VR_ARMS
 };
+
+/* the player's hands */
+enum
+{
+	_vr_side_right,
+	_vr_side_left,
+	NUMBER_OF_VR_SIDES
+};
+
+/* the weapon in hand's, and the other hand's (dual_wield.c) */
+#define NUMBER_OF_VR_SKELETONS 2
 
 /* ---------- structures */
 
@@ -149,29 +185,60 @@ struct vr_arms_node
 
 typedef char verify_vr_arms_node_size[sizeof(struct vr_arms_node) == 0x40 ? 1 : -1];
 
+/* the arms' bones among a graph's nodes (or the hands' model's own) */
+struct vr_arms_skeleton
+{
+	struct animation_graph *graph;
+	struct model *hands;
+	short count;
+	/* it has them all */
+	boolean found;
+	short bones[NUMBER_OF_VR_ARMS][NUMBER_OF_VR_ARM_BONES];
+	short fingers[NUMBER_OF_VR_ARMS][NUMBER_OF_VR_FINGERS][NUMBER_OF_VR_FINGER_JOINTS];
+	/* the node both upper arms hang from, or NONE */
+	short shoulders;
+	/* each node's parent; the arm whose hand it is of (the wrist and all
+	under it), or NONE; its finger and the joint of it, or NONE */
+	short parents[MAXIMUM_NODES_PER_ANIMATION];
+	short hand_of[MAXIMUM_NODES_PER_ANIMATION];
+	short finger_of[MAXIMUM_NODES_PER_ANIMATION];
+	short joint_of[MAXIMUM_NODES_PER_ANIMATION];
+	/* the hands' model has the node: where that has it, from its parent */
+	boolean bound[MAXIMUM_NODES_PER_ANIMATION];
+	real_matrix4x3 bind[MAXIMUM_NODES_PER_ANIMATION];
+};
+
+/* a hand of the player's from frame to frame */
+struct vr_arms_side
+{
+	boolean fingers_valid, elbow_valid, twist_valid;
+	real squeeze, index, thumb;
+	/* the elbow's way from the line of the arm: the body's forward, its
+	right, and up */
+	float elbow[3];
+	/* the hand's turn about the forearm (radians, counted on past a half
+	turn), and what the forearm has taken of it */
+	real twist, taken;
+};
+
 /* ---------- globals */
 
 static struct
 {
-	/* the graph the bones were found in, and whether it has them all */
-	struct animation_graph *graph;
-	boolean found;
-	short bones[NUMBER_OF_VR_ARMS][NUMBER_OF_VR_ARM_BONES];
-	short fingers[NUMBER_OF_VR_ARMS][NUMBER_OF_VR_FINGERS];
-	/* the node both upper arms hang from, or NONE */
-	short shoulders;
-	/* each arm's fingers that bend: their knuckles, their middle joints and
-	their tips (NONE where a graph has not one) */
-	short bent[NUMBER_OF_VR_ARMS][NUMBER_OF_VR_BENT_FINGERS][3];
+	struct vr_arms_skeleton skeletons[NUMBER_OF_VR_SKELETONS];
+	short next_skeleton;
+	struct vr_arms_side sides[NUMBER_OF_VR_SIDES];
 
 	/* the body's yaw from the heading (LOCAL's) */
 	boolean body_valid;
 	real body_yaw;
 	/* how far the other hand is on the weapon: 0 at its controller, 1 on
-	the weapon as animated; and how far it cups a pistol held with both
-	hands (0 at its controller, 1 at the weapon's hand) */
+	the weapon as animated; how far it cups a pistol held with both hands
+	(0 at its controller, 1 at the weapon's hand); and how far the weapon's
+	hand is its controller's (0 on the weapon) */
 	real off_on_weapon;
 	real off_support;
+	real main_free;
 } vr_arms;
 
 /* ---------- private code */
@@ -183,138 +250,194 @@ static struct vr_arms_node const *vr_arms_node_get(
 	return TAG_BLOCK_GET_ELEMENT(&graph->nodes, index, struct vr_arms_node);
 }
 
+static struct model_node *vr_arms_model_node_get(
+	struct model *hands,
+	short index)
+{
+	return TAG_BLOCK_GET_ELEMENT(&hands->nodes, index, struct model_node);
+}
+
+static char const *vr_arms_node_name(
+	struct vr_arms_skeleton const *skeleton,
+	short index)
+{
+	return skeleton->graph ? vr_arms_node_get(skeleton->graph, index)->name :
+		vr_arms_model_node_get(skeleton->hands, index)->name;
+}
+
 /* the first node named with both `side` and `bone` (under `parent`, unless
 NONE), or NONE */
 static short vr_arms_find(
-	struct animation_graph *graph,
-	short count,
+	struct vr_arms_skeleton const *skeleton,
 	char const *side,
 	char const *bone,
 	short parent)
 {
 	short index;
 
-	for (index = 0; index < count; index++)
+	for (index = 0; index < skeleton->count; index++)
 	{
-		struct vr_arms_node const *node = vr_arms_node_get(graph, index);
+		char const *name = vr_arms_node_name(skeleton, index);
 
-		if ((parent == NONE || node->parent_node_index == parent) && strstr(node->name, side) &&
-			strstr(node->name, bone))
-		{
+		if ((parent == NONE || skeleton->parents[index] == parent) && strstr(name, side) && strstr(name, bone))
 			return index;
-		}
 	}
 	return NONE;
 }
 
-static void vr_arms_find_bones(
-	struct animation_graph *graph,
-	short count)
+/* where the hands' model has each node, from its parent */
+static void vr_arms_find_bind(
+	struct vr_arms_skeleton *skeleton)
+{
+	short index, other;
+
+	for (index = 0; index < skeleton->count; index++)
+	{
+		char const *name = vr_arms_node_name(skeleton, index);
+
+		skeleton->bound[index] = FALSE;
+		for (other = 0; other < skeleton->hands->nodes.count; other++)
+		{
+			struct model_node const *node = vr_arms_model_node_get(skeleton->hands, other);
+			real_orientation orientation;
+
+			if (strcmp(node->name, name))
+				continue;
+			orientation.rotation = node->default_rotation;
+			orientation.translation = node->default_translation;
+			orientation.scale = 1.0f;
+			matrix4x3_from_orientation(&skeleton->bind[index], &orientation);
+			skeleton->bound[index] = TRUE;
+			break;
+		}
+	}
+}
+
+static boolean vr_arms_find_arm(
+	struct vr_arms_skeleton *skeleton,
+	short arm)
 {
 	static char const *const sides[NUMBER_OF_VR_ARMS] = { " r ", " l " };
 	static char const *const bones[NUMBER_OF_VR_ARM_BONES] = { "upperarm", "forearm", "wriste" };
-	static char const *const fingers[NUMBER_OF_VR_FINGERS] = { "index", "middle", "pinky" };
-	short arm, index;
+	static char const *const names[NUMBER_OF_VR_FINGERS] = { "index", "middle", "ring", "pinky", "thumb" };
+	short *chain = skeleton->bones[arm], index, finger, joint;
 
-	vr_arms.graph = graph;
-	vr_arms.found = TRUE;
-	vr_arms.shoulders = NONE;
-	for (arm = 0; arm < NUMBER_OF_VR_ARMS; arm++)
+	for (index = 0; index < NUMBER_OF_VR_ARM_BONES; index++)
+		chain[index] = vr_arms_find(skeleton, sides[arm], bones[index], NONE);
+	if (chain[_vr_arm_wrist] == NONE)
+		chain[_vr_arm_wrist] = vr_arms_find(skeleton, sides[arm], "hand", NONE);
+	for (index = 0; index < NUMBER_OF_VR_ARM_BONES; index++)
 	{
-		short *chain = vr_arms.bones[arm];
+		if (chain[index] == NONE || !skeleton->bound[chain[index]])
+			return FALSE;
+	}
+	/* (each bone the one before's child: an arm, not three names) */
+	if (skeleton->parents[chain[_vr_arm_lower]] != chain[_vr_arm_upper] ||
+		skeleton->parents[chain[_vr_arm_wrist]] != chain[_vr_arm_lower])
+	{
+		return FALSE;
+	}
+	/* (the parents come before their children: vr_arms_find_bones) */
+	for (index = 0; index < skeleton->count; index++)
+	{
+		short parent = skeleton->parents[index];
 
-		for (index = 0; index < NUMBER_OF_VR_ARM_BONES; index++)
-			chain[index] = vr_arms_find(graph, count, sides[arm], bones[index], NONE);
-		if (chain[_vr_arm_wrist] == NONE)
-			chain[_vr_arm_wrist] = vr_arms_find(graph, count, sides[arm], "hand", NONE);
-		for (index = 0; index < NUMBER_OF_VR_ARM_BONES; index++)
+		if (index == chain[_vr_arm_wrist] || (parent != NONE && skeleton->hand_of[parent] == arm))
+			skeleton->hand_of[index] = arm;
+	}
+	for (finger = 0; finger < NUMBER_OF_VR_FINGERS; finger++)
+	{
+		short parent = chain[_vr_arm_wrist];
+
+		for (joint = 0; joint < NUMBER_OF_VR_FINGER_JOINTS; joint++)
 		{
-			if (chain[index] == NONE)
-				vr_arms.found = FALSE;
-		}
-		/* (each bone the one before's child: an arm, not three names) */
-		if (vr_arms.found && (vr_arms_node_get(graph, chain[_vr_arm_lower])->parent_node_index != chain[_vr_arm_upper] ||
-			vr_arms_node_get(graph, chain[_vr_arm_wrist])->parent_node_index != chain[_vr_arm_lower]))
-		{
-			vr_arms.found = FALSE;
-		}
-		for (index = 0; index < NUMBER_OF_VR_FINGERS; index++)
-		{
-			vr_arms.fingers[arm][index] = vr_arms.found ?
-				vr_arms_find(graph, count, sides[arm], fingers[index], chain[_vr_arm_wrist]) : NONE;
-			if (vr_arms.fingers[arm][index] == NONE)
-				vr_arms.found = FALSE;
+			short node = vr_arms_find(skeleton, sides[arm], names[finger], parent);
+
+			if (node == NONE || !skeleton->bound[node])
+				return FALSE;
+			skeleton->fingers[arm][finger][joint] = node;
+			skeleton->finger_of[node] = finger;
+			skeleton->joint_of[node] = joint;
+			parent = node;
 		}
 	}
-	for (arm = 0; arm < NUMBER_OF_VR_ARMS; arm++)
-	{
-		static char const *const bent[NUMBER_OF_VR_BENT_FINGERS] = { "index", "middle", "ring", "pinky" };
-
-		for (index = 0; index < NUMBER_OF_VR_BENT_FINGERS; index++)
-		{
-			short *joints = vr_arms.bent[arm][index], joint;
-
-			joints[0] = vr_arms.found ? vr_arms_find(graph, count, sides[arm], bent[index], vr_arms.bones[arm][_vr_arm_wrist]) :
-				NONE;
-			for (joint = 1; joint < 3; joint++)
-			{
-				short child = joints[joint - 1] == NONE ? NONE :
-					vr_arms_node_get(graph, joints[joint - 1])->first_child_node_index;
-
-				joints[joint] = child >= 0 && child < count ? child : NONE;
-			}
-			if (joints[2] == NONE)
-				joints[0] = joints[1] = NONE;
-		}
-	}
-	if (vr_arms.found)
-	{
-		short parent = vr_arms_node_get(graph, vr_arms.bones[_vr_arm_weapon][_vr_arm_upper])->parent_node_index;
-
-		if (parent != NONE && parent < count &&
-			parent == vr_arms_node_get(graph, vr_arms.bones[_vr_arm_off][_vr_arm_upper])->parent_node_index)
-		{
-			vr_arms.shoulders = parent;
-		}
-	}
+	/* (the hand's axes as the game's hands have them: the fingers ahead, the
+	index on the up side of the little one) */
+	return skeleton->bind[skeleton->fingers[arm][_vr_finger_middle][0]].position.x > 0.0f &&
+		skeleton->bind[skeleton->fingers[arm][_vr_finger_index][0]].position.z >
+		skeleton->bind[skeleton->fingers[arm][_vr_finger_pinky][0]].position.z;
 }
 
-static boolean vr_arms_under(
+static void vr_arms_find_bones(
+	struct vr_arms_skeleton *skeleton)
+{
+	short index, parent;
+
+	skeleton->found = FALSE;
+	skeleton->shoulders = NONE;
+	for (index = 0; index < skeleton->count; index++)
+	{
+		parent = skeleton->graph ? vr_arms_node_get(skeleton->graph, index)->parent_node_index :
+			vr_arms_model_node_get(skeleton->hands, index)->parent_node_index;
+		/* (a root is its own parent in some of the game's graphs, the plasma
+		pistol's; else a parent before its children, as the game's nodes are
+		in order: one pass poses them) */
+		if (parent == index)
+			parent = NONE;
+		if (parent < NONE || parent >= index)
+			return;
+		skeleton->parents[index] = parent;
+		skeleton->hand_of[index] = skeleton->finger_of[index] = skeleton->joint_of[index] = NONE;
+	}
+	vr_arms_find_bind(skeleton);
+	if (!vr_arms_find_arm(skeleton, _vr_arm_weapon) || !vr_arms_find_arm(skeleton, _vr_arm_off))
+		return;
+	parent = skeleton->parents[skeleton->bones[_vr_arm_weapon][_vr_arm_upper]];
+	if (parent == skeleton->parents[skeleton->bones[_vr_arm_off][_vr_arm_upper]])
+		skeleton->shoulders = parent;
+	skeleton->found = TRUE;
+}
+
+/* the bones among the graph's nodes (none: the hands' model's), or NULL */
+static struct vr_arms_skeleton const *vr_arms_skeleton_get(
 	struct animation_graph *graph,
-	short node,
-	short root)
+	struct model *hands,
+	short count)
 {
-	short depth;
+	struct vr_arms_skeleton *skeleton;
+	short index;
 
-	for (depth = 0; node != NONE && depth < MAXIMUM_NODES_PER_ANIMATION; depth++)
+	if (!hands || count <= 0 || count > MAXIMUM_NODES_PER_ANIMATION ||
+		count > (graph ? graph->nodes.count : hands->nodes.count))
 	{
-		if (node == root)
-			return TRUE;
-		node = vr_arms_node_get(graph, node)->parent_node_index;
+		return NULL;
 	}
-	return FALSE;
+	for (index = 0; index < NUMBER_OF_VR_SKELETONS; index++)
+	{
+		skeleton = &vr_arms.skeletons[index];
+		if (skeleton->hands == hands && skeleton->graph == graph && skeleton->count == count)
+			return skeleton->found ? skeleton : NULL;
+	}
+	skeleton = &vr_arms.skeletons[vr_arms.next_skeleton];
+	vr_arms.next_skeleton = (short)((vr_arms.next_skeleton + 1) % NUMBER_OF_VR_SKELETONS);
+	skeleton->graph = graph;
+	skeleton->hands = hands;
+	skeleton->count = count;
+	vr_arms_find_bones(skeleton);
+	return skeleton->found ? skeleton : NULL;
 }
 
-static void vr_arms_point_offset(
-	real_point3d const *from,
-	real_point3d const *to,
-	float out[3])
+static float vr_arms_dot(
+	float const a[3],
+	float const b[3])
 {
-	out[0] = (float)(to->x - from->x);
-	out[1] = (float)(to->y - from->y);
-	out[2] = (float)(to->z - from->z);
-}
-
-static float vr_arms_length(
-	float const v[3])
-{
-	return (float)sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+	return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
 static boolean vr_arms_normalize(
 	float v[3])
 {
-	float length = vr_arms_length(v);
+	float length = (float)sqrt(vr_arms_dot(v, v));
 
 	if (!(length > 1e-6f))
 		return FALSE;
@@ -334,273 +457,483 @@ static void vr_arms_cross(
 	out[2] = a[0] * b[1] - a[1] * b[0];
 }
 
-/* a frame of axes from a direction and another off it: x along the first,
-z across both, y square to them (FALSE when they make none) */
-static boolean vr_arms_frame(
-	float const along[3],
-	float const off[3],
-	float axes[3][3])
+/* `v` less what of it is along `axis` (a unit's), as a unit */
+static boolean vr_arms_square_to(
+	float v[3],
+	float const axis[3])
 {
-	memcpy(axes[0], along, sizeof(axes[0]));
-	if (!vr_arms_normalize(axes[0]))
-		return FALSE;
-	vr_arms_cross(axes[0], off, axes[2]);
-	if (!vr_arms_normalize(axes[2]))
-		return FALSE;
-	vr_arms_cross(axes[2], axes[0], axes[1]);
-	return TRUE;
+	float along = vr_arms_dot(v, axis);
+	int k;
+
+	for (k = 0; k < 3; k++)
+		v[k] -= axis[k] * along;
+	return vr_arms_normalize(v);
 }
 
-/* the matrix's axes turned by `q` */
-static void vr_arms_turn(
-	real_matrix4x3 *matrix,
-	float const q[4])
+/* the share of the way to go in `seconds` to come there in about `ease` */
+static float vr_arms_share(
+	float seconds,
+	float ease)
 {
-	float turned[3];
-
-	vr_rotate(q, matrix->forward.n, turned);
-	memcpy(matrix->forward.n, turned, sizeof(turned));
-	vr_rotate(q, matrix->left.n, turned);
-	memcpy(matrix->left.n, turned, sizeof(turned));
-	vr_rotate(q, matrix->up.n, turned);
-	memcpy(matrix->up.n, turned, sizeof(turned));
+	return seconds > 0.0f ? 1.0f - (float)exp(-seconds / ease) : 0.0f;
 }
 
-/* the turn `q` taken `t` of the way from none (the shorter way round) */
-static void vr_arms_partial(
-	float const q[4],
-	float t,
-	float out[4])
-{
-	float sign = q[3] < 0.0f ? -1.0f : 1.0f, length;
-	int axis;
-
-	for (axis = 0; axis < 3; axis++)
-		out[axis] = q[axis] * sign * t;
-	out[3] = (1.0f - t) + q[3] * sign * t;
-	length = (float)sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2] + out[3] * out[3]);
-	for (axis = 0; axis < 4; axis++)
-		out[axis] /= length;
-}
-
-/* the nodes under `root` (it too) turned by `q` about `pivot` */
-static void vr_arms_turn_under(
-	real_matrix4x3 *matrices,
-	struct animation_graph *graph,
-	short count,
-	short root,
-	float const pivot[3],
-	float const q[4])
-{
-	short index;
-
-	for (index = 0; index < count; index++)
-	{
-		real_matrix4x3 *matrix = &matrices[index];
-		float offset[3], turned[3];
-		int axis;
-
-		if (!vr_arms_under(graph, index, root))
-			continue;
-		for (axis = 0; axis < 3; axis++)
-			offset[axis] = (float)matrix->position.n[axis] - pivot[axis];
-		vr_rotate(q, offset, turned);
-		for (axis = 0; axis < 3; axis++)
-			matrix->position.n[axis] = pivot[axis] + turned[axis];
-		vr_arms_turn(matrix, q);
-	}
-}
-
-/* the hand's own axes in the world: from its wrist to its middle finger's
-base, and across its knuckles from the index's to the pinky's */
-static boolean vr_arms_hand_axes(
-	real_matrix4x3 const *matrices,
-	short arm,
-	float axes[3][3])
-{
-	float along[3], across[3];
-
-	vr_arms_point_offset(&matrices[vr_arms.bones[arm][_vr_arm_wrist]].position,
-		&matrices[vr_arms.fingers[arm][_vr_finger_middle]].position, along);
-	vr_arms_point_offset(&matrices[vr_arms.fingers[arm][_vr_finger_index]].position,
-		&matrices[vr_arms.fingers[arm][_vr_finger_pinky]].position, across);
-	return vr_arms_frame(along, across, axes);
-}
-
-/* a grip's axes (forward, left, up), square */
-static boolean vr_arms_grip_axes(
-	real_vector3d const *forward,
-	real_vector3d const *up,
-	float axes[3][3])
+/* the matrix's axes: a mirrored arm's are a left hand's (its winding), which
+its left says */
+static float vr_arms_winding(
+	real_matrix4x3 const *matrix)
 {
 	float left[3];
 
-	/* (vr_arms_frame's z is then forward across left, up, and its y left) */
-	vr_arms_cross(up->n, forward->n, left);
-	return vr_arms_frame(forward->n, left, axes);
+	vr_arms_cross(matrix->up.n, matrix->forward.n, left);
+	return vr_arms_dot(left, matrix->left.n) < 0.0f ? -1.0f : 1.0f;
 }
 
-static void vr_arms_into(
-	float const axes[3][3],
-	float const v[3],
-	float out[3])
+/* the matrix's axes from its forward and an up off it */
+static boolean vr_arms_set_axes(
+	real_matrix4x3 *matrix,
+	float const forward[3],
+	float const up[3],
+	float winding)
 {
-	int axis;
+	float x[3], y[3], z[3];
+	int k;
 
-	for (axis = 0; axis < 3; axis++)
-		out[axis] = axes[axis][0] * v[0] + axes[axis][1] * v[1] + axes[axis][2] * v[2];
-}
-
-static void vr_arms_out_of(
-	float const axes[3][3],
-	float const v[3],
-	float out[3])
-{
-	int axis;
-
-	for (axis = 0; axis < 3; axis++)
-		out[axis] = axes[0][axis] * v[0] + axes[1][axis] * v[1] + axes[2][axis] * v[2];
-}
-
-/* the grip the other hand holds (world units): its controller's, or
-`support` of the way to the weapon's hand's grip beside it on the other
-hand's side, along that grip's axes (a pistol cupped); FALSE when the
-weapon's grip has no axes */
-static boolean vr_arms_off_grip(
-	struct vr_arms_pose const *pose,
-	float support,
-	real_point3d *grip,
-	real_vector3d *forward,
-	real_vector3d *up)
-{
-	float main_axes[3][3], beside[3];
-	float side = pose->main_left ? -1.0f : 1.0f;
-	int axis;
-
-	if (!vr_arms_grip_axes(&pose->main_forward, &pose->main_up, main_axes))
+	memcpy(x, forward, sizeof(x));
+	memcpy(z, up, sizeof(z));
+	if (!vr_arms_normalize(x) || !vr_arms_square_to(z, x))
 		return FALSE;
-	for (axis = 0; axis < 3; axis++)
+	vr_arms_cross(z, x, y);
+	for (k = 0; k < 3; k++)
 	{
-		beside[axis] = (float)pose->main_grip.n[axis] + (main_axes[0][axis] * VR_ARMS_SUPPORT_AHEAD +
-			main_axes[1][axis] * side * VR_ARMS_SUPPORT_SIDE + main_axes[2][axis] * VR_ARMS_SUPPORT_UP) *
-			VR_UNITS_PER_METRE;
-		grip->n[axis] = pose->off_grip.n[axis] + (beside[axis] - pose->off_grip.n[axis]) * support;
-		forward->n[axis] = pose->off_forward.n[axis] + (pose->main_forward.n[axis] - pose->off_forward.n[axis]) *
-			support;
-		up->n[axis] = pose->off_up.n[axis] + (pose->main_up.n[axis] - pose->off_up.n[axis]) * support;
+		matrix->forward.n[k] = x[k];
+		matrix->left.n[k] = y[k] * winding;
+		matrix->up.n[k] = z[k];
 	}
 	return TRUE;
 }
 
-/* where the other hand holds its grip (vr_arms_off_grip), as the weapon's
-hand holds the weapon's grip against the main controller, mirrored across
-the controller's upright plane: the turn of the other hand from its
-animated pose, and its wrist's place (FALSE when the hands have no axes) */
-static boolean vr_arms_free_hand(
-	real_matrix4x3 const *matrices,
-	struct vr_arms_pose const *pose,
-	float turn[4],
-	float wrist[3])
+static void vr_arms_vector_out(
+	real_matrix4x3 const *parent,
+	float const local[3],
+	float out[3])
 {
-	float main_axes[3][3], off_axes[3][3], hand[3][3], animated[3][3], wanted[3][3], columns[3][3];
-	float offset[3], local[3], along[3], across[3];
-	real_point3d off_grip;
-	real_vector3d off_forward, off_up;
+	int k;
+
+	for (k = 0; k < 3; k++)
+		out[k] = parent->forward.n[k] * local[0] + parent->left.n[k] * local[1] + parent->up.n[k] * local[2];
+}
+
+/* `local`, a matrix from `parent`'s, in the world */
+static void vr_arms_attach(
+	real_matrix4x3 const *parent,
+	real_matrix4x3 const *local,
+	real_matrix4x3 *out)
+{
+	float offset[3];
+	int k;
+
+	vr_arms_vector_out(parent, local->forward.n, out->forward.n);
+	vr_arms_vector_out(parent, local->left.n, out->left.n);
+	vr_arms_vector_out(parent, local->up.n, out->up.n);
+	vr_arms_vector_out(parent, local->position.n, offset);
+	for (k = 0; k < 3; k++)
+		out->position.n[k] = parent->position.n[k] + offset[k] * parent->scale;
+	out->scale = parent->scale * local->scale;
+}
+
+/* a world's matrix from `parent`'s (its axes square) */
+static void vr_arms_detach(
+	real_matrix4x3 const *parent,
+	real_matrix4x3 const *matrix,
+	real_matrix4x3 *local)
+{
+	float const *axes[3], *in[3];
+	float *out[3], offset[3], scale = parent->scale > 0.0f ? parent->scale : 1.0f;
 	int axis, k;
 
-	if (!vr_arms_off_grip(pose, vr_arms.off_support, &off_grip, &off_forward, &off_up) ||
-		!vr_arms_grip_axes(&pose->main_forward, &pose->main_up, main_axes) ||
-		!vr_arms_grip_axes(&off_forward, &off_up, off_axes) ||
-		!vr_arms_hand_axes(matrices, _vr_arm_weapon, hand) || !vr_arms_hand_axes(matrices, _vr_arm_off, animated))
-	{
-		return FALSE;
-	}
-	/* the weapon's hand against its grip, mirrored (the left axis turned
-	over), against the other grip */
-	vr_arms_point_offset(&pose->main_grip, &matrices[vr_arms.bones[_vr_arm_weapon][_vr_arm_wrist]].position, offset);
-	vr_arms_into(main_axes, offset, local);
-	local[1] = -local[1];
-	vr_arms_out_of(off_axes, local, offset);
-	for (axis = 0; axis < 3; axis++)
-		wrist[axis] = (float)off_grip.n[axis] + offset[axis];
-	vr_arms_into(main_axes, hand[0], local);
-	local[1] = -local[1];
-	vr_arms_out_of(off_axes, local, along);
-	/* (the knuckles' line, from the index to the pinky, mirrored too: the
-	other hand's runs the mirrored way) */
-	vr_arms_into(main_axes, hand[1], local);
-	local[1] = -local[1];
-	vr_arms_out_of(off_axes, local, across);
-	if (!vr_arms_frame(along, across, wanted))
-		return FALSE;
-	/* the turn from the animated hand's axes to the wanted's: its columns
-	are where it takes the world's axes */
+	axes[0] = parent->forward.n;
+	axes[1] = parent->left.n;
+	axes[2] = parent->up.n;
+	in[0] = matrix->forward.n;
+	in[1] = matrix->left.n;
+	in[2] = matrix->up.n;
+	out[0] = local->forward.n;
+	out[1] = local->left.n;
+	out[2] = local->up.n;
+	for (k = 0; k < 3; k++)
+		offset[k] = matrix->position.n[k] - parent->position.n[k];
 	for (axis = 0; axis < 3; axis++)
 	{
 		for (k = 0; k < 3; k++)
-		{
-			columns[axis][k] = wanted[0][k] * animated[0][axis] + wanted[1][k] * animated[1][axis] +
-				wanted[2][k] * animated[2][axis];
-		}
+			out[axis][k] = vr_arms_dot(in[axis], axes[k]);
+		local->position.n[axis] = vr_arms_dot(offset, axes[axis]) / scale;
 	}
-	vr_quaternion_from_axes(columns[0], columns[1], columns[2], turn);
-	return vr_finite(turn, 4) && vr_finite(wrist, 3);
+	local->scale = matrix->scale / scale;
 }
 
-/* the free hand's fingers closed `curl` (0 open, 1 a fist; the index's
-`index_curl`), `t` of the way from as they are; the hand is the player's
-right (as it is drawn: the arms mirrored or not) or left */
-static void vr_arms_fingers(
-	real_matrix4x3 *matrices,
-	struct animation_graph *graph,
-	short count,
-	short arm,
-	boolean right,
-	float index_curl,
-	float curl,
-	float t)
+/* the grip the other hand holds: its controller's, or `support` of the way
+to the weapon's hand's grip beside it on the other hand's side, along that
+grip's axes (a pistol cupped) */
+static void vr_arms_off_grip(
+	struct vr_arms_pose const *pose,
+	float support,
+	struct vr_arms_hand *hand)
 {
-	float hand[3][3], axis[3];
-	/* (the palm's side of the hand: the hand's z, along it across its
-	knuckles from the index to the pinky, on a right hand, its back on a
-	left; not where an animation curls a finger, which may be straight or
-	bent back) */
-	float palm = right ? 1.0f : -1.0f;
-	short finger;
+	struct vr_arms_hand const *main = &pose->main;
+	float left[3], side = pose->main_left ? -1.0f : 1.0f;
 	int k;
 
-	if (!(t > 0.0f) || !vr_arms_hand_axes(matrices, arm, hand))
+	*hand = pose->off;
+	if (!(support > 0.0f))
 		return;
-	/* (a turn about y by a positive angle takes x toward -z) */
+	vr_arms_cross(main->up.n, main->forward.n, left);
 	for (k = 0; k < 3; k++)
-		axis[k] = -palm * hand[1][k];
-	for (finger = 0; finger < NUMBER_OF_VR_BENT_FINGERS; finger++)
 	{
-		short const *joints = vr_arms.bent[arm][finger];
-		float closed = finger == _vr_bent_index ? index_curl : curl, angle = 0.0f;
-		short joint;
+		float beside = main->grip.n[k] + (main->forward.n[k] * VR_ARMS_SUPPORT_AHEAD + left[k] * side *
+			VR_ARMS_SUPPORT_SIDE + main->up.n[k] * VR_ARMS_SUPPORT_UP) * VR_UNITS_PER_METRE;
 
-		if (joints[0] == NONE)
+		hand->grip.n[k] += (beside - hand->grip.n[k]) * support;
+		hand->forward.n[k] += (main->forward.n[k] - hand->forward.n[k]) * support;
+		hand->up.n[k] += (main->up.n[k] - hand->up.n[k]) * support;
+	}
+}
+
+/* the middle of the arm's closed palm from its wrist, along the wrist's own
+axes (the model's right hand's palm to its left, its left hand's to its
+right) */
+static void vr_arms_palm(
+	struct vr_arms_skeleton const *skeleton,
+	short arm,
+	float palm[3])
+{
+	palm[0] = skeleton->bind[skeleton->fingers[arm][_vr_finger_middle][0]].position.x * VR_ARMS_PALM_ALONG;
+	palm[1] = (arm == _vr_arm_weapon ? 1.0f : -1.0f) * VR_ARMS_PALM_OFF * VR_UNITS_PER_METRE;
+	palm[2] = 0.0f;
+}
+
+/* the wrist of a hand about its controller: the grip pose's place in its
+palm, its fingers across the handle, the thumb's side the handle's forward
+(FALSE when the grip has no axes) */
+static boolean vr_arms_free_wrist(
+	struct vr_arms_skeleton const *skeleton,
+	short arm,
+	struct vr_arms_hand const *hand,
+	real_matrix4x3 *wrist)
+{
+	float along[3], thumb[3], palm[3], offset[3];
+	float lean = (float)sin(VR_ARMS_HANDLE_LEAN), square = (float)cos(VR_ARMS_HANDLE_LEAN);
+	real_matrix4x3 grip;
+	int k;
+
+	if (!vr_finite(hand->grip.n, 3) || !vr_finite(hand->forward.n, 3) || !vr_finite(hand->up.n, 3) ||
+		!vr_arms_set_axes(&grip, hand->forward.n, hand->up.n, 1.0f))
+	{
+		return FALSE;
+	}
+	for (k = 0; k < 3; k++)
+	{
+		along[k] = grip.forward.n[k] * lean - grip.up.n[k] * square;
+		thumb[k] = grip.forward.n[k] * square + grip.up.n[k] * lean;
+	}
+	if (!vr_arms_set_axes(wrist, along, thumb, vr_arms_winding(wrist)))
+		return FALSE;
+	vr_arms_palm(skeleton, arm, palm);
+	vr_arms_vector_out(wrist, palm, offset);
+	for (k = 0; k < 3; k++)
+		wrist->position.n[k] = hand->grip.n[k] - offset[k] * wrist->scale;
+	return TRUE;
+}
+
+/* a finger's node from its parent, closed `closed` (0 straight, 1 in a
+fist): bent toward the palm about its own up, the spread the hand is made
+with folded in as it closes */
+static void vr_arms_bend_finger(
+	real_matrix4x3 const *bind,
+	short joint,
+	float palm,
+	float closed,
+	real_matrix4x3 *local)
+{
+	static float const bends[NUMBER_OF_VR_FINGER_JOINTS] = { VR_ARMS_CURL_KNUCKLE, VR_ARMS_CURL_JOINT,
+		VR_ARMS_CURL_TIP };
+	float angle = bends[joint] * closed, cosine = (float)cos(angle), sine = (float)sin(angle) * palm;
+	float forward[3], up[3];
+	real_matrix4x3 straight = *bind;
+	int k;
+
+	for (k = 0; k < 3; k++)
+	{
+		forward[k] = bind->forward.n[k] * (1.0f - closed) + (k == 0 ? closed : 0.0f);
+		up[k] = bind->up.n[k] * (1.0f - closed) + (k == 2 ? closed : 0.0f);
+	}
+	vr_arms_set_axes(&straight, forward, up, 1.0f);
+	*local = straight;
+	for (k = 0; k < 3; k++)
+	{
+		local->forward.n[k] = straight.forward.n[k] * cosine + straight.left.n[k] * sine;
+		local->left.n[k] = straight.left.n[k] * cosine - straight.forward.n[k] * sine;
+	}
+}
+
+/* the thumb's node turned, in the hand, from as the hand is made to its way
+`closed` of the way from up to across the closed fingers */
+static void vr_arms_bend_thumb(
+	real_matrix4x3 const *wrist,
+	short joint,
+	float palm,
+	float closed,
+	real_matrix4x3 *matrix)
+{
+	/* (along the hand, off its palm, and to the thumb's side) */
+	static float const raised[NUMBER_OF_VR_FINGER_JOINTS][3] = { { 0.62f, 0.20f, 0.76f }, { 0.50f, 0.10f, 0.86f },
+		{ 0.38f, 0.02f, 0.92f } };
+	static float const across[NUMBER_OF_VR_FINGER_JOINTS][3] = { { 0.72f, 0.58f, 0.38f }, { 0.76f, 0.62f, -0.20f },
+		{ 0.62f, 0.35f, -0.70f } };
+	float way[3], was[3], now[3], turn[4], turned[3], winding = vr_arms_winding(matrix);
+	int k;
+
+	for (k = 0; k < 3; k++)
+		way[k] = raised[joint][k] + (across[joint][k] - raised[joint][k]) * closed;
+	way[1] *= palm;
+	vr_arms_vector_out(wrist, way, now);
+	memcpy(was, matrix->forward.n, sizeof(was));
+	if (!vr_arms_normalize(now))
+		return;
+	vr_quaternion_between(was, now, turn);
+	vr_rotate(turn, matrix->up.n, turned);
+	vr_arms_set_axes(matrix, now, turned, winding);
+}
+
+/* the arm's hand, all of it, at `wrist`: its fingers the player's */
+static void vr_arms_free_hand(
+	struct vr_arms_skeleton const *skeleton,
+	real_matrix4x3 const *animated,
+	short arm,
+	real_matrix4x3 const *wrist,
+	real squeeze,
+	real index_curl,
+	real thumb,
+	real_matrix4x3 *out)
+{
+	short root = skeleton->bones[arm][_vr_arm_wrist], index;
+	float palm = arm == _vr_arm_weapon ? 1.0f : -1.0f;
+
+	for (index = root; index < skeleton->count; index++)
+	{
+		short finger = skeleton->finger_of[index], joint = skeleton->joint_of[index];
+		real_matrix4x3 local;
+
+		if (skeleton->hand_of[index] != arm)
 			continue;
-		closed = VR_ARMS_CURL_RELAXED + (1.0f - VR_ARMS_CURL_RELAXED) * PIN(closed, 0.0f, 1.0f);
-		for (joint = 0; joint < 2; joint++)
+		if (index == root)
 		{
-			float was[3], now[3], bend[4], turn[4], partial[4], pivot[3];
+			out[index] = *wrist;
+		}
+		else if (finger == NONE)
+		{
+			/* (what an animation holds in the hand: as it holds it) */
+			vr_arms_detach(&animated[root], &animated[index], &local);
+			vr_arms_attach(&out[root], &local, &out[index]);
+		}
+		else if (finger == _vr_finger_thumb)
+		{
+			vr_arms_attach(&out[skeleton->parents[index]], &skeleton->bind[index], &out[index]);
+			vr_arms_bend_thumb(&out[root], joint, palm, thumb, &out[index]);
+		}
+		else
+		{
+			/* (the little finger rests more closed than the index) */
+			float closed = finger == _vr_finger_index ? index_curl : squeeze;
+			float relaxed = finger == _vr_finger_index ? 0.0f : VR_ARMS_CURL_RELAXED * (0.8f + 0.2f * finger);
 
-			angle += closed * (joint ? VR_ARMS_CURL_JOINT : VR_ARMS_CURL_KNUCKLE);
-			vr_arms_point_offset(&matrices[joints[joint]].position, &matrices[joints[joint + 1]].position, was);
-			if (!vr_arms_normalize(was))
-				break;
-			for (k = 0; k < 3; k++)
-				bend[k] = axis[k] * (float)sin(angle * 0.5f);
-			bend[3] = (float)cos(angle * 0.5f);
-			vr_rotate(bend, hand[0], now);
-			vr_quaternion_between(was, now, turn);
-			vr_arms_partial(turn, t, partial);
-			memcpy(pivot, matrices[joints[joint]].position.n, sizeof(pivot));
-			vr_arms_turn_under(matrices, graph, count, joints[joint], pivot, partial);
+			vr_arms_bend_finger(&skeleton->bind[index], joint, palm, relaxed + (1.0f - relaxed) * closed, &local);
+			vr_arms_attach(&out[skeleton->parents[index]], &local, &out[index]);
 		}
 	}
+}
+
+/* the arm's hand `t` of the way from as it is to `to` */
+static void vr_arms_blend_hand(
+	struct vr_arms_skeleton const *skeleton,
+	short arm,
+	real_matrix4x3 *matrices,
+	real_matrix4x3 const *to,
+	float t)
+{
+	short index;
+	int k;
+
+	for (index = skeleton->bones[arm][_vr_arm_wrist]; index < skeleton->count; index++)
+	{
+		real_matrix4x3 *matrix = &matrices[index];
+		float forward[3], up[3];
+
+		if (skeleton->hand_of[index] != arm)
+			continue;
+		if (t >= 1.0f)
+		{
+			*matrix = to[index];
+			continue;
+		}
+		for (k = 0; k < 3; k++)
+		{
+			forward[k] = matrix->forward.n[k] + (to[index].forward.n[k] - matrix->forward.n[k]) * t;
+			up[k] = matrix->up.n[k] + (to[index].up.n[k] - matrix->up.n[k]) * t;
+			matrix->position.n[k] += (to[index].position.n[k] - matrix->position.n[k]) * t;
+		}
+		/* (halfway between opposite ways: as it was) */
+		vr_arms_set_axes(matrix, forward, up, vr_arms_winding(matrix));
+	}
+}
+
+/* the hand's fingers this frame, on their way to its controller's */
+static void vr_arms_fingers_update(
+	struct vr_arms_side *side,
+	real squeeze,
+	real index,
+	real thumb,
+	real seconds)
+{
+	real share = side->fingers_valid ? vr_arms_share((float)seconds, VR_ARMS_FINGER_EASE) : 1.0f;
+
+	side->squeeze += (PIN(squeeze, 0.0f, 1.0f) - side->squeeze) * share;
+	side->index += (PIN(index, 0.0f, 1.0f) - side->index) * share;
+	side->thumb += (PIN(thumb, 0.0f, 1.0f) - side->thumb) * share;
+	side->fingers_valid = TRUE;
+}
+
+/* one arm from `shoulder` to where its wrist now is. `hanging` is the
+elbow's way at rest, `body` the body's forward, right and up */
+static void vr_arms_reach(
+	struct vr_arms_skeleton const *skeleton,
+	real_matrix4x3 *matrices,
+	short arm,
+	struct vr_arms_side *side,
+	float shoulder[3],
+	float const hanging[3],
+	float const body[3][3],
+	real seconds)
+{
+	short const *chain = skeleton->bones[arm];
+	real_matrix4x3 *upper = &matrices[chain[_vr_arm_upper]], *lower = &matrices[chain[_vr_arm_lower]];
+	real_matrix4x3 const *hand = &matrices[chain[_vr_arm_wrist]];
+	float upper_length = (float)fabs(skeleton->bind[chain[_vr_arm_lower]].position.x) * hand->scale;
+	float lower_length = (float)fabs(skeleton->bind[chain[_vr_arm_wrist]].position.x) * hand->scale;
+	float winding = vr_arms_winding(hand), share, bend[3], wrist[3], elbow[3], line[3], out[3], along[3], inside[3];
+	float thumb[3], turned[3], across[3], turn[4], angle, step;
+	int axis, k;
+
+	/* the elbow's way: down and out as it hangs, back from where the hand
+	points (the wrist then less bent), and away from the thumb's side (the
+	forearm then less wrung) */
+	for (axis = 0; axis < 3; axis++)
+	{
+		bend[axis] = 0.0f;
+		for (k = 0; k < 3; k++)
+		{
+			bend[axis] += body[axis][k] * (hanging[k] - hand->forward.n[k] * VR_ARMS_ELBOW_BENT -
+				hand->up.n[k] * VR_ARMS_ELBOW_WRUNG);
+		}
+	}
+	share = side->elbow_valid ? vr_arms_share((float)seconds, VR_ARMS_ELBOW_EASE) : 1.0f;
+	for (axis = 0; axis < 3; axis++)
+		side->elbow[axis] += (bend[axis] - side->elbow[axis]) * share;
+	side->elbow_valid = TRUE;
+	for (k = 0; k < 3; k++)
+		bend[k] = body[0][k] * side->elbow[0] + body[1][k] * side->elbow[1] + body[2][k] * side->elbow[2];
+	memcpy(wrist, hand->position.n, sizeof(wrist));
+	if (vr_arm_elbow(shoulder, wrist, upper_length, lower_length, bend, elbow) < 0)
+	{
+		side->elbow_valid = side->twist_valid = FALSE;
+		return;
+	}
+	/* (the elbow's way off the line of the arm: the crook's is the other) */
+	for (k = 0; k < 3; k++)
+	{
+		line[k] = wrist[k] - shoulder[k];
+		out[k] = elbow[k] - shoulder[k];
+	}
+	if (!vr_arms_normalize(line) || !vr_arms_square_to(out, line))
+		return;
+
+	/* the upper arm: from the shoulder to the elbow, its up in the crook */
+	for (k = 0; k < 3; k++)
+	{
+		along[k] = elbow[k] - shoulder[k];
+		inside[k] = -out[k];
+	}
+	if (!vr_arms_set_axes(upper, along, inside, winding))
+		return;
+	memcpy(upper->position.n, shoulder, sizeof(shoulder[0]) * 3);
+	upper->scale = hand->scale;
+
+	/* the forearm: from the elbow to the wrist. The hand, taken without its
+	bend at the wrist, is turned about it by so much from the crook */
+	for (k = 0; k < 3; k++)
+		along[k] = wrist[k] - elbow[k];
+	if (!vr_arms_normalize(along) || !vr_arms_square_to(inside, along))
+		return;
+	vr_quaternion_between(hand->forward.n, along, turn);
+	vr_rotate(turn, hand->up.n, thumb);
+	vr_arms_cross(along, inside, across);
+	angle = (float)atan2(vr_arms_dot(thumb, across), vr_arms_dot(thumb, inside));
+	if (side->twist_valid)
+	{
+		angle = (float)side->twist + vr_wrap_angle(angle - (float)side->twist);
+		/* (no arm turns so far: it came from elsewhere) */
+		if (fabs(angle) > VR_ARMS_TWIST_MOST)
+			angle = vr_wrap_angle(angle);
+	}
+	side->twist = angle;
+	share = side->twist_valid ? vr_arms_share((float)seconds, VR_ARMS_TWIST_EASE) : 1.0f;
+	step = (angle * VR_ARMS_TWIST_SHARE - (float)side->taken) * share;
+	if (side->twist_valid)
+	{
+		float most = seconds > 0.0f ? VR_ARMS_TWIST_SPEED * (float)seconds : 0.0f;
+
+		step = PIN(step, -most, most);
+	}
+	side->taken += step;
+	side->twist_valid = TRUE;
+	for (k = 0; k < 3; k++)
+		turned[k] = inside[k] * (float)cos(side->taken) + across[k] * (float)sin(side->taken);
+	if (!vr_arms_set_axes(lower, along, turned, winding))
+		return;
+	memcpy(lower->position.n, elbow, sizeof(elbow));
+	lower->scale = hand->scale;
+}
+
+/* `value` on its way to `target` (0 or 1), there in VR_ARMS_BLEND seconds */
+static real vr_arms_toward(
+	real value,
+	boolean target,
+	real seconds)
+{
+	real step = (seconds > 0.0f && seconds < 0.1f ? seconds : 0.1f) / VR_ARMS_BLEND;
+
+	return target ? MIN(1.0f, value + step) : MAX(0.0f, value - step);
+}
+
+/* a turn's start and end eased (the way between the hand's two places) */
+static float vr_arms_smooth(
+	real t)
+{
+	return (float)(t * t * (3.0f - 2.0f * t));
+}
+
+/* ---------- public code */
+
+void vr_arms_reset(
+	void)
+{
+	memset(vr_arms.sides, 0, sizeof(vr_arms.sides));
+	/* (another map's tags may lie where the last one's did) */
+	memset(vr_arms.skeletons, 0, sizeof(vr_arms.skeletons));
+	vr_arms.body_valid = FALSE;
+	vr_arms.off_on_weapon = 1.0f;
+	vr_arms.off_support = 0.0f;
+	vr_arms.main_free = 0.0f;
 }
 
 void vr_arms_body(
@@ -632,239 +965,158 @@ void vr_arms_body(
 	forward[2] = 0.0f;
 }
 
-/* one arm from `shoulder` to where its wrist now is: the upper arm and the
-forearm turned and moved there, the forearm then taking half of
-`hand_turn`'s twist about it (the hand's turn from its animated pose) */
-static void vr_arms_reach(
-	real_matrix4x3 *matrices,
-	real_matrix4x3 const *animated,
-	short arm,
-	float shoulder[3],
-	float const bend[3],
-	float const hand_turn[4])
-{
-	short const *chain = vr_arms.bones[arm];
-	real_matrix4x3 *upper = &matrices[chain[_vr_arm_upper]], *lower = &matrices[chain[_vr_arm_lower]];
-	float wrist[3], elbow[3], was[3], now[3], turn[4], residual[4], unturn[4], twist[4], upper_length, lower_length;
-	float angle;
-	int axis;
-
-	vr_arms_point_offset(&animated[chain[_vr_arm_upper]].position, &animated[chain[_vr_arm_lower]].position, was);
-	upper_length = vr_arms_length(was);
-	vr_arms_point_offset(&animated[chain[_vr_arm_lower]].position, &animated[chain[_vr_arm_wrist]].position, was);
-	lower_length = vr_arms_length(was);
-	memcpy(wrist, matrices[chain[_vr_arm_wrist]].position.n, sizeof(wrist));
-	if (vr_arm_elbow(shoulder, wrist, upper_length, lower_length, bend, elbow) < 0)
-		return;
-
-	/* the upper arm: from the shoulder, toward the elbow */
-	vr_arms_point_offset(&animated[chain[_vr_arm_upper]].position, &animated[chain[_vr_arm_lower]].position, was);
-	for (axis = 0; axis < 3; axis++)
-		now[axis] = elbow[axis] - shoulder[axis];
-	if (!vr_arms_normalize(was) || !vr_arms_normalize(now))
-		return;
-	vr_quaternion_between(was, now, turn);
-	vr_arms_turn(upper, turn);
-	memcpy(upper->position.n, shoulder, sizeof(shoulder[0]) * 3);
-
-	/* the forearm: from the elbow, toward the wrist */
-	vr_arms_point_offset(&animated[chain[_vr_arm_lower]].position, &animated[chain[_vr_arm_wrist]].position, was);
-	for (axis = 0; axis < 3; axis++)
-		now[axis] = wrist[axis] - elbow[axis];
-	if (!vr_arms_normalize(was) || !vr_arms_normalize(now))
-		return;
-	vr_quaternion_between(was, now, turn);
-	vr_arms_turn(lower, turn);
-	memcpy(lower->position.n, elbow, sizeof(elbow));
-	/* (the hand turned other than the forearm did: half of that, about the
-	forearm, is the forearm's) */
-	unturn[0] = -turn[0];
-	unturn[1] = -turn[1];
-	unturn[2] = -turn[2];
-	unturn[3] = turn[3];
-	vr_quaternion_multiply(hand_turn, unturn, residual);
-	angle = vr_twist_about(residual, now) * 0.5f;
-	for (axis = 0; axis < 3; axis++)
-		twist[axis] = now[axis] * (float)sin(angle * 0.5f);
-	twist[3] = (float)cos(angle * 0.5f);
-	vr_arms_turn(lower, twist);
-}
-
-/* ---------- public code */
-
-void vr_arms_reset(
-	void)
-{
-	vr_arms.body_valid = FALSE;
-	vr_arms.off_on_weapon = 1.0f;
-	vr_arms.off_support = 0.0f;
-}
-
-boolean vr_arms_weapon_wrist(
+boolean vr_arms_weapon_palm(
 	real_matrix4x3 const *matrices,
 	short count,
 	struct animation_graph *graph,
+	struct model *hands,
 	real_point3d *position)
 {
-	short wrist;
+	struct vr_arms_skeleton const *skeleton = graph ? vr_arms_skeleton_get(graph, hands, count) : NULL;
+	real_matrix4x3 const *wrist;
+	float palm[3], offset[3];
+	int k;
 
-	if (!graph || count <= 0 || count > MAXIMUM_NODES_PER_ANIMATION || count > graph->nodes.count)
+	if (!skeleton)
 		return FALSE;
-	if (graph != vr_arms.graph)
-		vr_arms_find_bones(graph, count);
-	if (!vr_arms.found)
-		return FALSE;
-	wrist = vr_arms.bones[_vr_arm_weapon][_vr_arm_wrist];
-	if (wrist >= count)
-		return FALSE;
-	*position = matrices[wrist].position;
+	wrist = &matrices[skeleton->bones[_vr_arm_weapon][_vr_arm_wrist]];
+	vr_arms_palm(skeleton, _vr_arm_weapon, palm);
+	vr_arms_vector_out(wrist, palm, offset);
+	for (k = 0; k < 3; k++)
+		position->n[k] = wrist->position.n[k] + offset[k] * wrist->scale;
 	return TRUE;
+}
+
+short vr_arms_neutral(
+	real_matrix4x3 *matrices,
+	struct model *hands)
+{
+	static real_matrix4x3 const origin = { 1.0f, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f },
+		{ 0.0f, 0.0f, 0.0f } };
+	struct vr_arms_skeleton const *skeleton = hands ? vr_arms_skeleton_get(NULL, hands, (short)hands->nodes.count) :
+		NULL;
+	short index;
+
+	if (!skeleton)
+		return 0;
+	for (index = 0; index < skeleton->count; index++)
+	{
+		vr_arms_attach(skeleton->parents[index] == NONE ? &origin : &matrices[skeleton->parents[index]],
+			&skeleton->bind[index], &matrices[index]);
+	}
+	return skeleton->count;
 }
 
 void vr_arms_pose(
 	real_matrix4x3 *matrices,
 	short count,
 	struct animation_graph *graph,
+	struct model *hands,
 	struct vr_arms_pose const *pose)
 {
-	static float const none[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-	real_matrix4x3 animated[MAXIMUM_NODES_PER_ANIMATION];
-	float forward[3], right[3], neck[3], shoulder[3], between[3], bend[3], free_turn[4], free_wrist[3], turn[4];
-	float target, step;
-	boolean free_hand;
-	short arm, index;
+	struct vr_arms_skeleton const *skeleton = vr_arms_skeleton_get(graph, hands, count);
+	real_matrix4x3 free_hand[MAXIMUM_NODES_PER_ANIMATION], wrist;
+	float body[3][3], neck[3], shoulder[3], between[3], hanging[3];
+	short arm;
 	int axis;
 
-	if (!graph || count <= 0 || count > MAXIMUM_NODES_PER_ANIMATION || count > graph->nodes.count)
+	if (!skeleton)
 		return;
-	if (graph != vr_arms.graph)
-		vr_arms_find_bones(graph, count);
-	if (!vr_arms.found)
-		return;
-	for (arm = 0; arm < NUMBER_OF_VR_ARMS; arm++)
-	{
-		for (index = 0; index < NUMBER_OF_VR_ARM_BONES; index++)
-		{
-			if (vr_arms.bones[arm][index] >= count)
-				return;
-		}
-		for (index = 0; index < NUMBER_OF_VR_FINGERS; index++)
-		{
-			if (vr_arms.fingers[arm][index] >= count)
-				return;
-		}
-	}
-	memcpy(animated, matrices, sizeof(*matrices) * count);
-
 	/* the other hand: on the weapon, at its controller, or between (none
 	while that arm is not drawn: as it was) */
 	if (!pose->off_hidden)
 	{
-		target = pose->off_on_weapon || !pose->main_valid || !pose->off_valid ? 1.0f : 0.0f;
-		step = pose->seconds > 0.0f && pose->seconds < 0.1f ? pose->seconds / VR_ARMS_BLEND : 0.1f / VR_ARMS_BLEND;
-		vr_arms.off_on_weapon = target > vr_arms.off_on_weapon ? MIN(target, vr_arms.off_on_weapon + step) :
-			MAX(target, vr_arms.off_on_weapon - step);
-		target = pose->off_supports ? 1.0f : 0.0f;
-		vr_arms.off_support = target > vr_arms.off_support ? MIN(target, vr_arms.off_support + step) :
-			MAX(target, vr_arms.off_support - step);
+		vr_arms.off_on_weapon = vr_arms_toward(vr_arms.off_on_weapon, pose->off_on_weapon || !pose->off.valid,
+			pose->seconds);
+		vr_arms.off_support = vr_arms_toward(vr_arms.off_support, pose->off_supports && pose->main.valid,
+			pose->seconds);
 	}
-	free_hand = !pose->off_hidden && vr_arms.off_on_weapon < 1.0f && pose->main_valid && pose->off_valid &&
-		vr_arms_free_hand(animated, pose, free_turn, free_wrist);
-	if (!free_hand)
-		memcpy(free_turn, none, sizeof(free_turn));
-	else
-	{
-		short wrist = vr_arms.bones[_vr_arm_off][_vr_arm_wrist];
-		real_point3d pivot = animated[wrist].position;
-		float place[3];
-
-		vr_arms_partial(free_turn, 1.0f - vr_arms.off_on_weapon, turn);
-		memcpy(free_turn, turn, sizeof(turn));
-		for (axis = 0; axis < 3; axis++)
-			place[axis] = free_wrist[axis] + ((float)pivot.n[axis] - free_wrist[axis]) * vr_arms.off_on_weapon;
-		/* (the hand, its fingers and what it holds, turned about the wrist and
-		moved with it) */
-		for (index = 0; index < count; index++)
-		{
-			real_matrix4x3 *matrix = &matrices[index];
-			float offset[3], turned[3];
-
-			if (!vr_arms_under(graph, index, wrist))
-				continue;
-			vr_arms_point_offset(&pivot, &animated[index].position, offset);
-			vr_rotate(free_turn, offset, turned);
-			for (axis = 0; axis < 3; axis++)
-				matrix->position.n[axis] = place[axis] + turned[axis];
-			vr_arms_turn(matrix, free_turn);
-		}
-		/* (closed about a pistol it cups) */
-		vr_arms_fingers(matrices, graph, count, _vr_arm_off, pose->main_left,
-			MAX(pose->off_trigger, vr_arms.off_support), MAX(pose->off_squeeze, vr_arms.off_support),
-			1.0f - vr_arms.off_on_weapon);
-	}
-	if (pose->main_bare)
-		vr_arms_fingers(matrices, graph, count, _vr_arm_weapon, !pose->main_left, pose->main_trigger, pose->main_squeeze, 1.0f);
+	/* (each hand holds a weapon: the two weapons' arms are posed one after
+	the other, neither hand bare) */
+	if (graph)
+		vr_arms.main_free = vr_arms_toward(vr_arms.main_free, pose->main_bare, pose->seconds);
 
 	/* the shoulders, either side of the neck */
 	for (axis = 0; axis < 3; axis++)
-		forward[axis] = (float)pose->body_forward.n[axis];
-	right[0] = forward[1];
-	right[1] = -forward[0];
-	right[2] = 0.0f;
+		body[0][axis] = pose->body_forward.n[axis];
+	body[1][0] = body[0][1];
+	body[1][1] = -body[0][0];
+	body[1][2] = 0.0f;
+	body[2][0] = body[2][1] = 0.0f;
+	body[2][2] = 1.0f;
 	for (axis = 0; axis < 3; axis++)
 	{
-		neck[axis] = (float)pose->head.n[axis] -
-			((float)pose->head_forward.n[axis] * VR_ARMS_NECK_BACK + (float)pose->head_up.n[axis] * VR_ARMS_NECK_DOWN) *
+		neck[axis] = pose->head.n[axis] - (pose->head_forward.n[axis] * VR_ARMS_NECK_BACK +
+			pose->head_up.n[axis] * VR_ARMS_NECK_DOWN) * VR_UNITS_PER_METRE;
+		between[axis] = neck[axis] - (body[0][axis] * VR_ARMS_SHOULDER_BACK + body[2][axis] * VR_ARMS_SHOULDER_DOWN) *
 			VR_UNITS_PER_METRE;
 	}
-	for (axis = 0; axis < 3; axis++)
-		between[axis] = neck[axis] - forward[axis] * VR_ARMS_SHOULDER_BACK * VR_UNITS_PER_METRE;
-	between[2] -= VR_ARMS_SHOULDER_DOWN * VR_UNITS_PER_METRE;
-	if (vr_arms.shoulders != NONE)
-		memcpy(matrices[vr_arms.shoulders].position.n, between, sizeof(between));
+	if (skeleton->shoulders != NONE)
+		memcpy(matrices[skeleton->shoulders].position.n, between, sizeof(between));
+
 	for (arm = 0; arm < NUMBER_OF_VR_ARMS; arm++)
 	{
 		/* (the weapon's arm on the weapon's hand's side) */
-		float side = (arm == _vr_arm_weapon) != (pose->main_left != FALSE) ? 1.0f : -1.0f;
+		boolean right = (arm == _vr_arm_weapon) != (pose->main_left != FALSE);
+		struct vr_arms_side *side = &vr_arms.sides[right ? _vr_side_right : _vr_side_left];
+		float outward = right ? 1.0f : -1.0f, on_weapon, support = 0.0f;
+		struct vr_arms_hand hand;
 
-		for (axis = 0; axis < 3; axis++)
-		{
-			shoulder[axis] = neck[axis] + (right[axis] * side * VR_ARMS_SHOULDER_SIDE - forward[axis] *
-				VR_ARMS_SHOULDER_BACK) * VR_UNITS_PER_METRE;
-			/* (the elbow down, out to the side and a little back) */
-			bend[axis] = right[axis] * side * 0.7f - forward[axis] * 0.2f;
-		}
-		shoulder[2] -= VR_ARMS_SHOULDER_DOWN * VR_UNITS_PER_METRE;
-		bend[2] -= 1.0f;
 		if (arm == _vr_arm_off && pose->off_hidden)
 			continue;
-		vr_arms_reach(matrices, animated, arm, shoulder, bend, arm == _vr_arm_off ? free_turn : none);
+		if (arm == _vr_arm_off)
+		{
+			on_weapon = graph ? vr_arms_smooth(vr_arms.off_on_weapon) : 0.0f;
+			support = vr_arms_smooth(vr_arms.off_support);
+			vr_arms_off_grip(pose, support, &hand);
+		}
+		else
+		{
+			on_weapon = graph ? 1.0f - vr_arms_smooth(vr_arms.main_free) : 0.0f;
+			hand = pose->main;
+		}
+		/* (closed about a pistol it cups) */
+		vr_arms_fingers_update(side, MAX(hand.squeeze, support), MAX(hand.index, support), MAX(hand.thumb, support),
+			pose->seconds);
+		wrist = matrices[skeleton->bones[arm][_vr_arm_wrist]];
+		if (on_weapon < 1.0f && hand.valid && vr_arms_free_wrist(skeleton, arm, &hand, &wrist))
+		{
+			vr_arms_free_hand(skeleton, matrices, arm, &wrist, side->squeeze, side->index, side->thumb, free_hand);
+			vr_arms_blend_hand(skeleton, arm, matrices, free_hand, 1.0f - on_weapon);
+		}
+		for (axis = 0; axis < 3; axis++)
+		{
+			shoulder[axis] = between[axis] + body[1][axis] * outward * VR_ARMS_SHOULDER_SIDE * VR_UNITS_PER_METRE;
+			/* (the elbow down, out to the side and a little back) */
+			hanging[axis] = body[1][axis] * outward * 0.56f - body[0][axis] * 0.16f - body[2][axis] * 0.81f;
+		}
+		vr_arms_reach(skeleton, matrices, arm, side, shoulder, hanging, body, pose->seconds);
 	}
 }
 
 void vr_arms_hide_other(
 	real_matrix4x3 *matrices,
 	short count,
-	struct animation_graph *graph)
+	struct animation_graph *graph,
+	struct model *hands)
 {
+	struct vr_arms_skeleton const *skeleton = graph ? vr_arms_skeleton_get(graph, hands, count) : NULL;
 	real_point3d at;
 	short upper, index;
+	boolean under[MAXIMUM_NODES_PER_ANIMATION];
 
-	if (!graph || count <= 0 || count > MAXIMUM_NODES_PER_ANIMATION || count > graph->nodes.count)
-		return;
-	if (graph != vr_arms.graph)
-		vr_arms_find_bones(graph, count);
-	if (!vr_arms.found)
-		return;
-	upper = vr_arms.bones[_vr_arm_off][_vr_arm_upper];
-	if (upper < 0 || upper >= count)
+	if (!skeleton)
 		return;
 	/* (every node of it gathered to a point at its shoulder, of no size:
 	its triangles have none) */
+	upper = skeleton->bones[_vr_arm_off][_vr_arm_upper];
 	at = matrices[upper].position;
 	for (index = 0; index < count; index++)
 	{
-		if (vr_arms_under(graph, index, upper))
+		short parent = skeleton->parents[index];
+
+		under[index] = index == upper || (parent != NONE && under[parent]);
+		if (under[index])
 		{
 			matrices[index].scale = 0.0f;
 			matrices[index].position = at;

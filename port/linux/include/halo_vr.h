@@ -79,6 +79,10 @@ struct vr_hand
 	poses: -z along the ray) */
 	struct vr_pose grip, aim;
 	float trigger, squeeze;
+	/* how far the index finger and the thumb are closed, from straight (0:
+	lifted off what they touch) to a fist's (1), as the controller feels them
+	(half way at rest, where it does not) */
+	float index, thumb;
 	/* the stick (or trackpad): +x right, +y forward, -1 to 1 */
 	float stick[2];
 	unsigned long buttons;
@@ -232,8 +236,9 @@ int vr_render_chase_level(short local_player_index);
 sideways push turns the facing, not the pad's left stick (vr_input.c) */
 int vr_render_drive(void);
 /* first_person_weapons.c: a driver's or a gunner's own weapon is not
-shown in the seat seen from it (the hands are on the controls) */
-int vr_render_seat_weapon_hidden(void);
+shown in the seat seen from it (the hands are on the controls), nor any in
+a cinematic the head looks around */
+int vr_render_weapon_hidden(void);
 /* first_person_legs.c: in an eye's pass, the headset's unit seated in a
 driver's or a gunner's seat seen from it, not a seat the game hides its
 occupant in: its body is drawn as the game seats it, the hands on the
@@ -261,10 +266,12 @@ int vr_render_bare_hands(void);
 /* vr_input.c: the weapon in the hand takes a magazine now (it has one to
 spare, its own is not full, it is not reloading) */
 int vr_render_can_reload(void);
+/* vr_input.c: the player has a grenade of the kind chosen */
+int vr_render_grenades(void);
 /* first_person_weapons.c: the headset's player, on foot with no weapon at
-all, holds up empty hands: `graph`'s nodes (the animations the hands were
-last drawn with) as posed this frame, into `matrices`; FALSE: none drawn */
-int vr_render_empty_hands(struct animation_graph *graph, struct real_matrix4x3 *matrices);
+all, holds up empty hands (as on a seat's controls): the hands' model's
+nodes as posed this frame, into `matrices`; FALSE: none drawn */
+int vr_render_empty_hands(struct real_matrix4x3 *matrices);
 /* vr_input.c: a weapon lies on the ground within the hand's (VR_HAND_*)
 reach, for its grip to take */
 int vr_render_grab_reach(int hand);
@@ -366,7 +373,7 @@ void vr_render_rumble_hands(float const body[2], float const weapon[2], float co
 #define vr_render_seat_view(local_player_index) 0
 #define vr_render_chase_level(local_player_index) 0
 #define vr_render_drive() 0
-#define vr_render_seat_weapon_hidden() 0
+#define vr_render_weapon_hidden() 0
 #define vr_render_seat_body(unit_index) 0
 #define vr_render_seat_switch() 0
 #define vr_render_room(offset) 0
@@ -375,7 +382,8 @@ void vr_render_rumble_hands(float const body[2], float const weapon[2], float co
 #define vr_render_pistol_grip() 0
 #define vr_render_bare_hands() 0
 #define vr_render_can_reload() 0
-#define vr_render_empty_hands(graph, matrices) ((void)(graph), (void)(matrices), 0)
+#define vr_render_grenades() 0
+#define vr_render_empty_hands(matrices) ((void)(matrices), 0)
 #define vr_render_grab_reach(hand) 0
 #define vr_render_pull_target(hand) 0
 #define vr_pull_node_matrices(object_index, nodes, frame) ((void)(object_index), (void)(frame), (nodes))

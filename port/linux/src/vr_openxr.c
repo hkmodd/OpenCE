@@ -179,6 +179,9 @@ enum
 	_vr_action_lower,
 	_vr_action_upper,
 	_vr_action_menu,
+	/* a finger on the trigger, and the thumb on anything */
+	_vr_action_index_touch,
+	_vr_action_thumb_touch,
 	VR_ACTION_COUNT
 };
 
@@ -1280,6 +1283,16 @@ static const struct vr_binding vr_touch_bindings[] =
 	{ _vr_action_upper, "/user/hand/left/input/y/click" },
 	{ _vr_action_upper, "/user/hand/right/input/b/click" },
 	{ _vr_action_menu, "/user/hand/left/input/menu/click" },
+	{ _vr_action_index_touch, "/user/hand/left/input/trigger/touch" },
+	{ _vr_action_index_touch, "/user/hand/right/input/trigger/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/left/input/thumbstick/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/right/input/thumbstick/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/left/input/x/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/right/input/a/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/left/input/y/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/right/input/b/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/left/input/thumbrest/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/right/input/thumbrest/touch" },
 };
 
 /* (the system buttons are the runtime's: a firm press of the left trackpad
@@ -1301,6 +1314,16 @@ static const struct vr_binding vr_index_bindings[] =
 	{ _vr_action_upper, "/user/hand/left/input/b/click" },
 	{ _vr_action_upper, "/user/hand/right/input/b/click" },
 	{ _vr_action_menu, "/user/hand/left/input/trackpad/force" },
+	{ _vr_action_index_touch, "/user/hand/left/input/trigger/touch" },
+	{ _vr_action_index_touch, "/user/hand/right/input/trigger/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/left/input/thumbstick/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/right/input/thumbstick/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/left/input/a/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/right/input/a/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/left/input/b/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/right/input/b/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/left/input/trackpad/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/right/input/trackpad/touch" },
 };
 
 /* (the trackpads stand for the sticks; there are no face buttons) */
@@ -1316,6 +1339,8 @@ static const struct vr_binding vr_vive_bindings[] =
 	{ _vr_action_stick, "/user/hand/right/input/trackpad" },
 	{ _vr_action_stick_click, "/user/hand/left/input/trackpad/click" },
 	{ _vr_action_stick_click, "/user/hand/right/input/trackpad/click" },
+	{ _vr_action_thumb_touch, "/user/hand/left/input/trackpad/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/right/input/trackpad/touch" },
 	{ _vr_action_menu, "/user/hand/left/input/menu/click" },
 	{ _vr_action_menu, "/user/hand/right/input/menu/click" },
 };
@@ -1335,6 +1360,8 @@ static const struct vr_binding vr_wmr_bindings[] =
 	{ _vr_action_stick_click, "/user/hand/right/input/thumbstick/click" },
 	{ _vr_action_lower, "/user/hand/left/input/trackpad/click" },
 	{ _vr_action_lower, "/user/hand/right/input/trackpad/click" },
+	{ _vr_action_thumb_touch, "/user/hand/left/input/trackpad/touch" },
+	{ _vr_action_thumb_touch, "/user/hand/right/input/trackpad/touch" },
 	{ _vr_action_menu, "/user/hand/left/input/menu/click" },
 	{ _vr_action_menu, "/user/hand/right/input/menu/click" },
 };
@@ -1392,7 +1419,7 @@ static int vr_create_actions(void)
 	XrActionSetCreateInfo set;
 	XrSessionActionSetsAttachInfo attach;
 	XrActionSpaceCreateInfo space;
-	XrActionSuggestedBinding suggested[32];
+	XrActionSuggestedBinding suggested[48];
 	XrInteractionProfileSuggestedBinding profile;
 	int index, binding, hand, ok = 1, profiles = 0;
 
@@ -1417,6 +1444,8 @@ static int vr_create_actions(void)
 	ok &= vr_create_action(_vr_action_upper, XR_ACTION_TYPE_BOOLEAN_INPUT, "upper_button",
 		"Upper button (action and reload, switch weapons)");
 	ok &= vr_create_action(_vr_action_menu, XR_ACTION_TYPE_BOOLEAN_INPUT, "menu", "Menu (pause; held, back)");
+	ok &= vr_create_action(_vr_action_index_touch, XR_ACTION_TYPE_BOOLEAN_INPUT, "index_touch", "Index finger resting");
+	ok &= vr_create_action(_vr_action_thumb_touch, XR_ACTION_TYPE_BOOLEAN_INPUT, "thumb_touch", "Thumb resting");
 	if (!ok)
 		return 0;
 	for (index = 0; index < (int)VR_COUNT(vr_profiles); index++)
@@ -1461,7 +1490,8 @@ static int vr_create_actions(void)
 	return ok;
 }
 
-static int vr_action_boolean(int action, int hand)
+/* on or off, or -1 where the controller has no such input */
+static int vr_action_sensed(int action, int hand)
 {
 	XrActionStateGetInfo get;
 	XrActionStateBoolean state;
@@ -1472,8 +1502,14 @@ static int vr_action_boolean(int action, int hand)
 	get.subactionPath = vr.hand_paths[hand];
 	memset(&state, 0, sizeof(state));
 	state.type = XR_TYPE_ACTION_STATE_BOOLEAN;
-	return XR_SUCCEEDED(xrGetActionStateBoolean(vr.session, &get, &state)) && state.isActive &&
-		state.currentState;
+	if (!XR_SUCCEEDED(xrGetActionStateBoolean(vr.session, &get, &state)) || !state.isActive)
+		return -1;
+	return state.currentState != XR_FALSE;
+}
+
+static int vr_action_boolean(int action, int hand)
+{
+	return vr_action_sensed(action, hand) > 0;
 }
 
 static float vr_action_float(int action, int hand)
@@ -1539,6 +1575,22 @@ static int vr_locate_hand(XrSpace space, XrTime time, struct vr_pose *out)
 	return 1;
 }
 
+/* how far the index finger and the thumb are closed: on the trigger with its
+pull, the thumb over what it touches; lifted off, straight; half way with
+the grip, where the controller does not feel them (`index_touch` and
+`thumb_touch` -1) */
+#define VR_INDEX_RESTS 0.3f
+#define VR_THUMB_RESTS 0.4f
+#define VR_THUMB_TOUCHES 0.75f
+
+static void vr_fingers(struct vr_hand *state, int index_touch, int thumb_touch)
+{
+	state->index = index_touch || state->trigger > 0.0f ? VR_INDEX_RESTS + (1.0f - VR_INDEX_RESTS) * state->trigger :
+		0.0f;
+	state->thumb = thumb_touch > 0 ? VR_THUMB_TOUCHES : !thumb_touch ? 0.0f :
+		VR_THUMB_RESTS + (1.0f - VR_THUMB_RESTS) * state->squeeze;
+}
+
 /* a trigger or grip held past its threshold, with some hysteresis */
 static int vr_pressed(float value, int was)
 {
@@ -1581,6 +1633,7 @@ static void vr_read_controllers(XrTime time)
 
 		state->buttons = 0;
 		state->trigger = state->squeeze = 0.0f;
+		vr_fingers(state, -1, -1);
 		state->stick[0] = state->stick[1] = 0.0f;
 		state->tracked = 0;
 	}
@@ -1608,6 +1661,8 @@ static void vr_read_controllers(XrTime time)
 
 		state->trigger = vr_action_float(_vr_action_trigger, hand);
 		state->squeeze = vr_action_float(_vr_action_squeeze, hand);
+		vr_fingers(state, vr_action_sensed(_vr_action_index_touch, hand),
+			vr_action_sensed(_vr_action_thumb_touch, hand));
 		vr_action_vector(_vr_action_stick, hand, state->stick);
 		if (vr_action_boolean(_vr_action_stick_click, hand))
 			state->buttons |= VR_BUTTON_STICK;
@@ -1799,16 +1854,21 @@ static int vr_simulate_create(void)
 	return 1;
 }
 
-/* a turn of `yaw` about +y, then `pitch` about +x (radians) */
-static void vr_simulate_turn(float yaw, float pitch, float out[4])
+/* a turn of `yaw` about +y, then `pitch` about +x, then `roll` about -z, its
+right side down (radians) */
+static void vr_simulate_turn(float yaw, float pitch, float roll, float out[4])
 {
 	float turn[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, tilt[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	float lean[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, both[4];
 
 	turn[1] = (float)sin(yaw * 0.5f);
 	turn[3] = (float)cos(yaw * 0.5f);
 	tilt[0] = (float)sin(pitch * 0.5f);
 	tilt[3] = (float)cos(pitch * 0.5f);
-	vr_quaternion_multiply(turn, tilt, out);
+	lean[2] = -(float)sin(roll * 0.5f);
+	lean[3] = (float)cos(roll * 0.5f);
+	vr_quaternion_multiply(turn, tilt, both);
+	vr_quaternion_multiply(both, lean, out);
 }
 
 /* the simulated hands, held before the body, pointing ahead (their grips
@@ -1816,14 +1876,16 @@ turned up as a Touch controller's: VR_SIMULATED_GRIP_TILT), and what
 debug.vr_simulate_input has them do: a list of FIRST[-LAST]:HAND.CONTROL
 or FIRST[-LAST]:HAND.CONTROL=VALUES (the frames, counted from 1; HAND left
 or right; CONTROL trigger, grip, stick=X,Y, click, lower, upper, menu,
-aim=YAW,PITCH in degrees, at=X,Y,Z in LOCAL metres), separated by spaces or
+index=TOUCH and thumb=TOUCH, 0 lifted, else as if not felt,
+aim=YAW,PITCH,ROLL in degrees, at=X,Y,Z in LOCAL metres), separated by spaces or
 semicolons; and head.at=X,Y,Z, the head's place (a hand not placed goes
 with it), and head.aim=YAW,PITCH, a turn of the head after the settings' */
 static void vr_simulate_hands(void)
 {
 	const char *at = config_string("debug.vr_simulate_input");
 	struct vr_hand head;
-	int placed[VR_HAND_COUNT] = { 0, 0 };
+	int placed[VR_HAND_COUNT] = { 0, 0 }, index_touch[VR_HAND_COUNT] = { -1, -1 };
+	int thumb_touch[VR_HAND_COUNT] = { -1, -1 };
 	int hand, axis;
 
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
@@ -1916,10 +1978,14 @@ static void vr_simulate_hands(void)
 			state->buttons |= VR_BUTTON_UPPER;
 		else if (length == 4 && !strncmp(control, "menu", 4))
 			state->buttons |= VR_BUTTON_MENU;
+		else if (length == 5 && !strncmp(control, "index", 5) && state != &head)
+			index_touch[state == &vr.frame.hand[VR_HAND_LEFT] ? VR_HAND_LEFT : VR_HAND_RIGHT] = values[0] != 0.0f;
+		else if (length == 5 && !strncmp(control, "thumb", 5) && state != &head)
+			thumb_touch[state == &vr.frame.hand[VR_HAND_LEFT] ? VR_HAND_LEFT : VR_HAND_RIGHT] = values[0] != 0.0f;
 		else if (length == 3 && !strncmp(control, "aim", 3))
 		{
 			vr_simulate_turn((float)(values[0] * VR_DEGREES), (float)(values[1] * VR_DEGREES),
-				state->grip.orientation);
+				(float)(values[2] * VR_DEGREES), state->grip.orientation);
 			memcpy(state->aim.orientation, state->grip.orientation, sizeof(state->aim.orientation));
 		}
 		else if (length == 2 && !strncmp(control, "at", 2))
@@ -1954,6 +2020,7 @@ static void vr_simulate_hands(void)
 		tilt[0] = sinf(VR_SIMULATED_GRIP_TILT * 0.5f);
 		tilt[3] = cosf(VR_SIMULATED_GRIP_TILT * 0.5f);
 		vr_quaternion_multiply(state->aim.orientation, tilt, state->grip.orientation);
+		vr_fingers(state, index_touch[hand], thumb_touch[hand]);
 		if (vr_pressed(state->trigger, (vr.held[hand] & VR_BUTTON_TRIGGER) != 0))
 			state->buttons |= VR_BUTTON_TRIGGER;
 		if (vr_pressed(state->squeeze, (vr.held[hand] & VR_BUTTON_GRIP) != 0))
