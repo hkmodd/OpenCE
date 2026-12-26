@@ -43,8 +43,15 @@ static int glCheckFramebufferStatus(int target) { status_checks++; return refuse
 #define glDisable(...) ((void)0)
 #define glBlitFramebuffer(...) (++blits)
 static int world_resolves, refuse_resolve;
-static int resolve_world_depth(int samples) { world_resolves++; return samples==8 && !refuse_resolve; }
+static int resolve_world_depth(int samples);
 #include "under_test.inc"
+static int resolve_world_depth(int samples)
+{
+    world_resolves++;
+    if (samples!=8 || refuse_resolve) return 0;
+    environment.checked_resolve=environment.destination;
+    return 1;
+}
 
 int main(void)
 {
@@ -62,44 +69,52 @@ int main(void)
     environment.copied=0; source_image=0;
     CHECK(environment_snapshot() && blits==1 && queries==5 && world_resolves==1,"mixed pixels use the level depth resolve");
     environment.verified_copy_source=1;
-    CHECK(environment_draw_receiver(0) && submitted==1 && queries==7,"validate first sun receiver");
-    CHECK(environment_draw_receiver(0) && submitted==2 && queries==7,"stable sun draw stays queued");
+    CHECK(environment_draw_receiver() && submitted==1 && queries==7,"validate first sun receiver");
+    CHECK(environment_draw_receiver() && submitted==2 && queries==7,"stable sun draw stays queued");
     environment.destination++; error=1;
-    CHECK(!environment_draw_receiver(0) && submitted==2,"rejected setup does not draw");
+    CHECK(!environment_draw_receiver() && submitted==2,"rejected setup does not draw");
     refuse_draw=1;
-    CHECK(!environment_draw_receiver(0) && submitted==3,"failed receiver uses fallback");
+    CHECK(!environment_draw_receiver() && submitted==3,"failed receiver uses fallback");
     refuse_draw=0;
-    CHECK(environment_draw_receiver(0) && submitted==4,"retry target after receiver failure");
+    CHECK(environment_draw_receiver() && submitted==4,"retry target after receiver failure");
     sun.projecting=0; refuse_draw=1;
-    CHECK(!environment_draw_receiver(0) && submitted==5,"per-object receiver retains per-draw checks");
+    CHECK(!environment_draw_receiver() && submitted==5,"the first object receiver is checked");
     refuse_draw=0;
     draws[0].nodes=3; draws[0].alpha=22;
-    CHECK(environment_draw_receiver(1),"first handoff succeeds");
+    CHECK(environment_draw_receiver(),"first handoff succeeds");
     { int after=queries;
-      CHECK(environment_draw_receiver(1) && queries==after,"verified handoff stays queued");
+      CHECK(environment_draw_receiver() && queries==after,"verified handoff stays queued");
       draws[0].alpha++; refuse_draw=1;
-      CHECK(!environment_draw_receiver(1) && queries==after+2,"new cutout is checked and may fail");
+      CHECK(!environment_draw_receiver() && queries==after+2,"new cutout is checked and may fail");
       refuse_draw=0;
-      CHECK(environment_draw_receiver(1) && queries==after+4,"retry rejected cutout");
+      CHECK(environment_draw_receiver() && queries==after+4,"retry rejected cutout");
       draws[0].nodes++;
-      CHECK(environment_draw_receiver(1) && queries==after+6,"new bone count is checked");
+      CHECK(environment_draw_receiver() && queries==after+6,"new bone count is checked");
       draws[1]=draws[0]; draws[1].mesh=1; draw_count=2;
-      CHECK(environment_draw_receiver(1) && queries==after+8,"new mesh in a family is checked");
+      CHECK(environment_draw_receiver() && queries==after+8,"new mesh in a family is checked");
       environment.destination++; draw_count=1;
-      CHECK(environment_draw_receiver(1) && queries==after+10,"changed destination is checked");
+      CHECK(environment_draw_receiver() && queries==after+10,"changed destination is checked");
       draws[0].mesh=1; error=1;
-      CHECK(!environment_draw_receiver(1) && queries==after+11,"other mesh rechecked on changed target");
+      CHECK(!environment_draw_receiver() && queries==after+11,"other mesh rechecked on changed target");
       environment.verified_copy_source=0; refuse_draw=1;
-      CHECK(!environment_draw_receiver(1),"multisample handoff retains ordinary fallback");
+      CHECK(!environment_draw_receiver(),"a depth copy that was not checked retains ordinary fallback");
+      refuse_draw=0; environment.checked_resolve=environment.destination; after=queries;
+      CHECK(environment_draw_receiver() && queries==after+2,"check the first receiver of a multisampled target");
+      CHECK(environment_draw_receiver() && queries==after+2,"a checked multisampled target stays queued");
+      environment.copied=0; source_image=0;
+      CHECK(environment_snapshot() && world_resolves==2 && environment_draw_receiver() && queries==after+4,"check the view's own target");
+      environment.copied=0;
+      CHECK(environment_snapshot() && world_resolves==3 && environment_draw_receiver() && queries==after+4,"its next view stays queued");
     }
     environment.copied=0; refuse_resolve=1;
-    CHECK(environment_snapshot() && world_resolves==2 && blits==2,"rejected multisample resolve blits this frame");
+    CHECK(environment_snapshot() && world_resolves==4 && blits==2,"rejected multisample resolve blits this frame");
     environment.copied=0;
-    CHECK(environment_snapshot() && world_resolves==2 && blits==3,"keep the working fallback on the same target");
+    CHECK(environment_snapshot() && world_resolves==4 && blits==3,"keep the working fallback on the same target");
+    CHECK(!environment.checked_resolve,"the fallback's receivers are checked again");
     CHECK(status_checks==2,"stable multisample and blit fallback share a validated destination");
     width/=2; refuse_resolve=0; refuse_status=1;
     CHECK(!environment_snapshot() && status_checks==3,"resize rejects an incomplete framebuffer");
     refuse_status=0;
-    CHECK(environment_snapshot() && world_resolves==3 && blits==3 && status_checks==4,"retry multisample resolve after resize");
+    CHECK(environment_snapshot() && world_resolves==5 && blits==3 && status_checks==4,"retry multisample resolve after resize");
     return 0;
 }

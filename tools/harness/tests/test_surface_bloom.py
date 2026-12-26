@@ -2,6 +2,15 @@
 from tools.harness import build, enum_with, function, read, run
 
 
+def test_surface_bloom_mask_is_checked_once():
+    source = read('port/linux/src/xgpu_post.c')
+    start = source.rindex('static struct', 0, source.index('} surface_bloom;'))
+    code = [source[start:source.index('} surface_bloom;') + len('} surface_bloom;')],
+        function(source, 'xgpu_post_surface_bloom_dispose'), function(source, 'xgpu_post_surface_bloom_begin')]
+    status, output = run(build('surface_bloom_mask', (('under_test.inc', '\n'.join(code)),)), 'all')
+    assert status == 0, output
+
+
 def test_surface_bloom_lightmaps():
     environment = read('source/rasterizer/xbox/rasterizer_xbox_environment.c')
     renderer = read('port/linux/src/d3d8_gl.c')

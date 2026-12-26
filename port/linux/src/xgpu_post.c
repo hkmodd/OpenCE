@@ -143,6 +143,8 @@ and black past the map's edges, as the game's blur reads */
 static struct
 {
 	GLuint texture, multisample, resolve, framebuffer;
+	/* the framebuffer found complete with the mask as it is now */
+	GLuint checked;
 	GLsizei width, height;
 	int samples;
 	BOOL ready;
@@ -1078,10 +1080,16 @@ BOOL xgpu_post_surface_bloom_begin(GLuint framebuffer, GLsizei width, GLsizei he
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, surface_bloom.multisample);
 	else
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, surface_bloom.texture, 0);
-	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+	/* Once for a framebuffer and mask: asking a threaded driver every frame
+	waits for all that is queued ahead of the lightmaps. */
+	if (surface_bloom.checked != framebuffer)
 	{
-		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, 0);
-		goto failed;
+		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+		{
+			glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, 0);
+			goto failed;
+		}
+		surface_bloom.checked = framebuffer;
 	}
 	surface_bloom.framebuffer = framebuffer;
 	glDrawBuffers(2, buffers);

@@ -23,6 +23,8 @@ static struct
     int order[SUN_DRAWS];
     struct environment_receiver_uniforms uniforms;
     GLuint destination, verified_copy_source, checked_handoff_target;
+    /* The multisampled target and depth view whose resolve was checked. */
+    GLuint checked_resolve, checked_resolve_depth;
     int viewport[4], multisampled_depth;
     float frame[16], radius, pixel_center[2];
 } environment;
@@ -515,7 +517,15 @@ static int resolve_world_depth(int samples)
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(GL_TRUE); glDepthRange(0,1);
     glUniform1f(environment.resolve_clear_depth,xgpu_reversed_depth?0.f:1.f);
     glBindVertexArray(vao); glDrawArrays(GL_TRIANGLES,0,3);
-    return glGetError()==GL_NO_ERROR;
+    /* The program, formats and sizes are fixed for this pair. Check its first
+       resolve only: an error query waits for the GL worker's whole queue. */
+    if (environment.checked_resolve == environment.destination && environment.checked_resolve_depth == depth) return 1;
+    sun.checked_receiver_target = environment.checked_handoff_target = 0;
+    environment.checked_resolve = 0;
+    if (glGetError()!=GL_NO_ERROR) return 0;
+    environment.checked_resolve = environment.destination;
+    environment.checked_resolve_depth = depth;
+    return 1;
 }
 
 static int environment_snapshot(void)
@@ -538,7 +548,7 @@ static int environment_snapshot(void)
         environment.scene_depth = 0;
         environment.scene_fbo_complete = 0;
         sun.checked_receiver_target = environment.checked_handoff_target = 0;
-        environment.verified_copy_source = 0;
+        environment.verified_copy_source = environment.checked_resolve = 0;
         environment.copied = 0;
         memcpy(environment.scene_size, size, sizeof(size));
         environment.scene_format = format;
@@ -575,7 +585,8 @@ static int environment_snapshot(void)
         }
         environment.verified_copy_source = 0;
     }
-    sun.checked_receiver_target = environment.checked_handoff_target = 0;
+    if (environment.checked_resolve != environment.destination)
+        sun.checked_receiver_target = environment.checked_handoff_target = 0;
     environment.verified_copy_source = 0;
     if (!environment.scene_fbo) return 0;
     glBindFramebuffer(GL_FRAMEBUFFER, environment.scene_fbo);
@@ -598,6 +609,7 @@ static int environment_snapshot(void)
         /* A driver may refuse the stencil view. Keep the original depth
            blit for this target and retry when the format or samples change. */
         environment.resolve_unavailable = 1;
+        environment.checked_resolve = 0;
         glGetError();
         glBindFramebuffer(GL_FRAMEBUFFER, environment.scene_fbo);
     }
@@ -813,16 +825,17 @@ static int environment_draw_depth(GLuint target)
     return success;
 }
 
-/* A sun handoff reuses the same single-sample receiver and immutable caster
-   meshes. Check new draw inputs and targets before leaving their repeat draws
-   queued. The ordinary per-object and multisample paths retain both checks. */
-static int environment_draw_receiver(int handoff)
+/* Every projection reuses the same receiver and immutable caster meshes.
+   Check new draw inputs and targets before leaving their repeat draws queued.
+   A depth copy that is not checked itself retains both checks. */
+static int environment_draw_receiver(void)
 {
-    GLuint target = environment.verified_copy_source ? environment.destination : 0;
+    GLuint target = environment.verified_copy_source || environment.checked_resolve == environment.destination ?
+        environment.destination : 0;
     int repeat = target && (sun.projecting ? target == sun.checked_receiver_target :
-        handoff && target == environment.checked_handoff_target);
+        target == environment.checked_handoff_target);
     int i;
-    if (handoff && target && target != environment.checked_handoff_target)
+    if (!sun.projecting && target && target != environment.checked_handoff_target)
         for (i = 0; i < mesh_count; i++) meshes[i].handoff_nodes = 0;
     if (repeat && !sun.projecting)
     {
@@ -836,13 +849,13 @@ static int environment_draw_receiver(int handoff)
             }
         }
     }
-    if (!repeat && handoff) environment.checked_handoff_target = 0;
+    if (!repeat && !sun.projecting) environment.checked_handoff_target = 0;
     if (!repeat && glGetError() != GL_NO_ERROR) return 0;
     glDrawArrays(GL_TRIANGLES, 0, sun.projecting ? 36 : 3);
     if (repeat) return 1;
     if (glGetError() != GL_NO_ERROR) return 0;
     if (sun.projecting) sun.checked_receiver_target = target;
-    else if (handoff && target)
+    else if (target)
     {
         environment.checked_handoff_target = target;
         for (i = 0; i < draw_count; i++)
@@ -935,7 +948,7 @@ int modern_environment_end(int complete, const float camera[16], const float pro
         glUniformMatrix4fv(u->camera,1,GL_FALSE,camera);
         glUniformMatrix4fv(u->projection,1,GL_FALSE,projection);
         glUniform1f(u->radius,environment.radius);
-        success = environment_draw_receiver(handoff);
+        success = environment_draw_receiver();
     }
     if (sun.projecting) glDisable(GL_DEPTH_CLAMP);
     glClipControl(GL_UPPER_LEFT,GL_ZERO_TO_ONE);

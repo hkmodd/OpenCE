@@ -108,6 +108,14 @@ def test_scene_depth_copy_validates_new_images_and_retains_msaa_fallback():
     assert status == 0, output
 
 
+def test_multisampled_depth_resolve_is_checked_once():
+    source = read('port/linux/src/modern_environment_gl.inl')
+    state = source[source.index('struct environment_receiver_uniforms'):source.index('static GLuint environment_program')]
+    code = (('under_test.inc', state + function(source, 'resolve_world_depth')),)
+    status, output = run(build('environment_resolve', code), 'all')
+    assert status == 0, output
+
+
 def test_world_stencil_state_and_stock_transitions():
     source = read('port/linux/src/d3d8_gl.c')
     code = '\n'.join(function(source, name) for name in
