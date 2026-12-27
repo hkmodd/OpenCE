@@ -8,14 +8,18 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure
 
-CASES = ["bounds", "pose", "helpers", "between", "axes", "steer", "heading", "throw", "elbow", "twist", "steady"]
+CASES = ["bounds", "pose", "scale", "helpers", "between", "axes", "steer", "heading", "throw", "elbow", "twist", "steady"]
 CONTROLS = {
     "bottom-is-top": (("bounds[2] = (float)tan(fov->down);", "bounds[2] = (float)tan(fov->up);"), "bounds"),
     "no-aspect": (("bounds[0] = (float)tan(fov->left) / aspect;", "bounds[0] = (float)tan(fov->left);"), "bounds"),
     "left-is-right": (("left = -local[0]", "left = local[0]"), "pose"),
     "heading-turned-back": (("out[1] = forward * sine + left * cosine;", "out[1] = -forward * sine + left * cosine;"),
                             "pose"),
-    "metres-as-units": (("turned[axis] * VR_UNITS_PER_METRE;", "turned[axis];"), "pose"),
+    "metres-as-units": (("turned[axis] * vr_player_metre;", "turned[axis];"), "pose"),
+    "scale-not-the-view's": (("turned[axis] * vr_player_metre;", "turned[axis] * VR_UNITS_PER_METRE;"), "scale"),
+    "scale-turned-over": (("VR_UNITS_PER_METRE / scale;", "VR_UNITS_PER_METRE * scale;"), "scale"),
+    "scale-unlimited": (("if (scale > VR_WORLD_SCALE_MOST)", "if (0)"), "scale"),
+    "scale-no-number": (("if (!(scale == scale))", "if (0)"), "scale"),
     "multiply-swapped": (("float x = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1];",
                           "float x = a[3] * b[0] + a[0] * b[3] - a[1] * b[2] + a[2] * b[1];"), "helpers"),
     "world-to-local-unturned": (("float forward = world[0] * cosine + world[1] * sine,",

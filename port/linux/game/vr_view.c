@@ -736,6 +736,17 @@ static void vr_settings_read(
 	vr_view.still_strength = (real)config_real("vr.still_edges");
 	vr_view.still_strength = PIN(vr_view.still_strength, 0.0f, 1.0f);
 	vr_view.still_quick = !strcmp(config_string("vr.still_change"), "quick");
+	if (vr_world_scale_set((float)config_real("vr.world_scale")))
+	{
+		/* (the seat's controls at the arms' new length, the Ghost's screen
+		fitted from there; the view's jump is not the player's move) */
+		vr_view.seat_closer_valid = FALSE;
+		vr_view.seat_moved = TRUE;
+		vr_view.screen_definition_index = NONE;
+		vr_view.screen_fits = FALSE;
+		vr_view.vignette_valid = FALSE;
+		platform_log("vr: the world %.0f%% as large, %.4f world units a metre", vr_world_scale * 100.0f, vr_player_metre);
+	}
 }
 
 static boolean vr_gunner_seat(long unit_index);
@@ -1419,13 +1430,13 @@ static boolean vr_sticks_place(
 		real_point3d const *place = &vr_view.stick_places[hand];
 		real_vector3d const *up = &vr_view.stick_ups[hand];
 
-		controls->stick[hand].place[0] = (middle.y - place->y) / VR_UNITS_PER_METRE;
-		controls->stick[hand].place[1] = (place->x - middle.x) / VR_UNITS_PER_METRE;
-		controls->stick[hand].place[2] = (place->z - middle.z) / VR_UNITS_PER_METRE;
+		controls->stick[hand].place[0] = (middle.y - place->y) / vr_player_metre;
+		controls->stick[hand].place[1] = (place->x - middle.x) / vr_player_metre;
+		controls->stick[hand].place[2] = (place->z - middle.z) / vr_player_metre;
 		controls->stick[hand].thumb[0] = -up->j;
 		controls->stick[hand].thumb[1] = up->i;
 		controls->stick[hand].thumb[2] = up->k;
-		controls->stick[hand].foot = vr_view.sticks_found ? vr_view.stick_feet[hand] : 0.0f;
+		controls->stick[hand].foot = vr_view.sticks_found ? vr_view.stick_feet[hand] * vr_world_scale : 0.0f;
 	}
 	return TRUE;
 }
@@ -1462,22 +1473,23 @@ static void vr_seat_closer(
 	if (vr_view.seat_closer_valid || !vr_view.seat_eye_valid)
 		return;
 	matrix4x3_inverse_transform_point(root, &vr_view.wheel_matrix.position, &controls);
-	drop = (vr_view.seat_unmoved.z - controls.z) / VR_UNITS_PER_METRE - VR_SEAT_SHOULDER_DROP;
+	drop = (vr_view.seat_unmoved.z - controls.z) / vr_player_metre - VR_SEAT_SHOULDER_DROP;
 	side -= VR_SEAT_SHOULDER_SIDE;
 	ahead = VR_SEAT_REACH * VR_SEAT_REACH - drop * drop - side * side;
 	ahead = (real)sqrt(MAX(ahead, 0.0f));
-	vr_view.seat_closer.i = PIN((controls.x - vr_view.seat_unmoved.x) / VR_UNITS_PER_METRE - ahead, 0.0f,
-		VR_SEAT_CLOSER) * VR_UNITS_PER_METRE;
-	vr_view.seat_closer.j = PIN((controls.y - vr_view.seat_unmoved.y) / VR_UNITS_PER_METRE, -VR_SEAT_ASIDE,
-		VR_SEAT_ASIDE) * VR_UNITS_PER_METRE;
+	/* (no further than the vehicle has room for: its own lengths) */
+	vr_view.seat_closer.i = PIN((controls.x - vr_view.seat_unmoved.x) / vr_player_metre - ahead, 0.0f,
+		VR_SEAT_CLOSER * vr_world_scale) * vr_player_metre;
+	vr_view.seat_closer.j = PIN((controls.y - vr_view.seat_unmoved.y) / vr_player_metre,
+		-VR_SEAT_ASIDE * vr_world_scale, VR_SEAT_ASIDE * vr_world_scale) * vr_player_metre;
 	vr_view.seat_closer_valid = TRUE;
 	vr_view.seat_moved = TRUE;
 	vr_blink(VR_SEAT_BLINK);
 	platform_log("vr: the seat %.0f cm closer to its controls and %.0f cm to the left: they are %.0f cm ahead of the eyes, "
-		"%.0f cm below", vr_view.seat_closer.i * 100.0f / VR_UNITS_PER_METRE,
-		vr_view.seat_closer.j * 100.0f / VR_UNITS_PER_METRE,
-		(controls.x - vr_view.seat_unmoved.x - vr_view.seat_closer.i) * 100.0f / VR_UNITS_PER_METRE,
-		(vr_view.seat_unmoved.z - controls.z) * 100.0f / VR_UNITS_PER_METRE);
+		"%.0f cm below", vr_view.seat_closer.i * 100.0f / vr_player_metre,
+		vr_view.seat_closer.j * 100.0f / vr_player_metre,
+		(controls.x - vr_view.seat_unmoved.x - vr_view.seat_closer.i) * 100.0f / vr_player_metre,
+		(vr_view.seat_unmoved.z - controls.z) * 100.0f / vr_player_metre);
 }
 
 /* a driver's hands on the wheel (a Warthog's) or the sticks (a Ghost's)
@@ -1524,7 +1536,7 @@ static boolean vr_seat_wheel_update(
 		;
 	else
 		return FALSE;
-	controls.radius = vr_view.wheel_radius / VR_UNITS_PER_METRE;
+	controls.radius = vr_view.wheel_radius / vr_player_metre;
 	controls.lock = !vr_view.steer_by_hands ? 0.0f :
 		VR_STEER_WHEEL_LOCK * (_pi / 180.0f);
 	controls.still = VR_STEER_STILL * (_pi / 180.0f);
@@ -1559,7 +1571,7 @@ static boolean vr_seat_wheel_update(
 		if (!vr_view.grip_valid[hand])
 			continue;
 		matrix4x3_inverse_transform_point(&vr_view.wheel_matrix, &grip->position, &place);
-		scale_vector3d((real_vector3d const *)&place, 1.0f / VR_UNITS_PER_METRE,
+		scale_vector3d((real_vector3d const *)&place, 1.0f / vr_player_metre,
 			(real_vector3d *)controls.hand[hand].place);
 		matrix4x3_inverse_transform_normal(&vr_view.wheel_matrix, &grip->forward,
 			(real_vector3d *)controls.hand[hand].thumb);
@@ -1575,13 +1587,13 @@ static boolean vr_seat_wheel_update(
 		room[1] = frame->hand[hand].grip.position[1] - vr_view.room_body_height;
 		room[2] = frame->hand[hand].grip.position[2] - vr_view.room_body[1];
 		vr_local_to_world(room, vr_view.frame_heading, world);
-		from.i = world[0] * VR_UNITS_PER_METRE;
-		from.j = world[1] * VR_UNITS_PER_METRE;
-		from.k = world[2] * VR_UNITS_PER_METRE;
+		from.i = world[0] * vr_player_metre;
+		from.j = world[1] * vr_player_metre;
+		from.k = world[2] * vr_player_metre;
 		vr_carried_by(root, yaw, &from, &from);
 		point_from_line3d(&vr_view.frame_anchor, &from, 1.0f, &carried);
 		matrix4x3_inverse_transform_point(&vr_view.wheel_matrix, &carried, &place);
-		scale_vector3d((real_vector3d const *)&place, 1.0f / VR_UNITS_PER_METRE,
+		scale_vector3d((real_vector3d const *)&place, 1.0f / vr_player_metre,
 			(real_vector3d *)controls.hand[hand].carried);
 		vr_carried_by(root, yaw, &grip->forward, &thumb);
 		matrix4x3_inverse_transform_normal(&vr_view.wheel_matrix, &thumb,
@@ -1858,7 +1870,7 @@ static void vr_let_fall(
 	float place[3] = { 0.0f, 0.0f, 0.0f };
 
 	vr_local_to_world(local, vr_view.frame_heading, velocity.n);
-	scale_vector3d(&velocity, VR_UNITS_PER_METRE / 30.0f, &velocity);
+	scale_vector3d(&velocity, vr_player_metre / 30.0f, &velocity);
 	network_vr_drop(unit->unit.player_index, &velocity, slot);
 	vr_haptic(hand, 0.3f, 0.04f);
 	if (hand >= 0 && hand < VR_HAND_COUNT)
@@ -1892,7 +1904,8 @@ static void vr_throw(
 	for (axis = 0; axis < 3; axis++)
 		local[axis] = place[axis] - frame->head.position[axis];
 	vr_local_to_world(local, vr_view.frame_heading, offset.n);
-	scale_vector3d(&offset, VR_UNITS_PER_METRE, &offset);
+	scale_vector3d(&offset, vr_player_metre, &offset);
+	/* (as far in the game, however large the world looks) */
 	vr_throw_lift(velocity);
 	vr_local_to_world(velocity, vr_view.frame_heading, world_velocity.n);
 	scale_vector3d(&world_velocity, VR_UNITS_PER_METRE / (real)TICKS_PER_SECOND, &world_velocity);
@@ -2077,7 +2090,7 @@ static void vr_flight_begin(
 	if (!vr_on_ground(weapon_index) || !vr_view.grip_valid[hand])
 		return;
 	object_get_world_matrix(weapon_index, &vr_view.flight_from);
-	metres = distance3d(&vr_view.flight_from.position, &vr_view.grips[hand].position) / VR_UNITS_PER_METRE;
+	metres = distance3d(&vr_view.flight_from.position, &vr_view.grips[hand].position) / vr_player_metre;
 	vr_view.flight_weapon = weapon_index;
 	vr_view.flight_hand = hand;
 	vr_view.flight_seconds = 0.0f;
@@ -2210,7 +2223,7 @@ static void vr_pull_targets(
 	struct object_iterator iterator;
 	long chosen[VR_HAND_COUNT], kept[VR_HAND_COUNT];
 	real best[VR_HAND_COUNT];
-	real reach = VR_PULL_REACH * VR_UNITS_PER_METRE;
+	real reach = VR_PULL_REACH * vr_player_metre;
 	int hand, ring = -1, axis, asked_hand, asked_pulled;
 	boolean asked = vr_input_grab_request(&asked_hand, &asked_pulled) != vr_view.grab_requests && asked_pulled;
 
@@ -2260,7 +2273,7 @@ static void vr_pull_targets(
 				keep = iterator.index == vr_view.pull_target[hand] ? VR_PULL_KEEP : 1.0f;
 				if (off > along * VR_PULL_CONE * keep + MIN(item->object.bounding_sphere_radius, along * VR_PULL_SIZE))
 					continue;
-				score = off / along / keep + VR_PULL_FARTHER * along / VR_UNITS_PER_METRE;
+				score = off / along / keep + VR_PULL_FARTHER * along / vr_player_metre;
 				if (score < best[hand])
 				{
 					best[hand] = score;
@@ -2272,7 +2285,7 @@ static void vr_pull_targets(
 		{
 			if (kept[hand] != NONE && vr_on_ground(kept[hand]) && vr_view.weapon_places.slot[hand] == NONE &&
 				distance3d(&vr_view.head_camera.position, &object_get(kept[hand])->object.bounding_sphere_center) <=
-				VR_PULL_KEPT_REACH * VR_UNITS_PER_METRE)
+				VR_PULL_KEPT_REACH * vr_player_metre)
 			{
 				chosen[hand] = kept[hand];
 			}
@@ -2299,7 +2312,7 @@ static void vr_pull_targets(
 		float world[3], local[3], position[3];
 
 		for (axis = 0; axis < 3; axis++)
-			world[axis] = (weapon->object.bounding_sphere_center.n[axis] - anchor->n[axis]) / VR_UNITS_PER_METRE;
+			world[axis] = (weapon->object.bounding_sphere_center.n[axis] - anchor->n[axis]) / vr_player_metre;
 		vr_world_to_local(world, heading, local);
 		for (axis = 0; axis < 3; axis++)
 			position[axis] = frame->head.position[axis] - head[axis] + local[axis];
@@ -2552,7 +2565,7 @@ static void vr_grab_reach(
 {
 	struct unit_datum *unit = unit_try_and_get(vr_view.unit_index);
 	struct object_iterator iterator;
-	real reach = VR_GRAB_REACH * VR_UNITS_PER_METRE;
+	real reach = VR_GRAB_REACH * vr_player_metre;
 	real nearest[VR_HAND_COUNT];
 	boolean was[VR_HAND_COUNT];
 	int hand;
@@ -2696,6 +2709,17 @@ static void vr_weapon_held_grip(
 		grip[0] = 2.0f * fit->muzzle[0] - grip[0];
 }
 
+/* a length of the weapon's model in the player's metres: the model is as
+large as the world looks (vr.world_scale) */
+static void vr_weapon_scaled(
+	float offset[3])
+{
+	int axis;
+
+	for (axis = 0; axis < 3; axis++)
+		offset[axis] *= vr_world_scale;
+}
+
 /* the weapon as the hand holds it (LOCAL space): `model`, the aim turned so
 that the first-person model's barrel lies along the aim, and the muzzle's
 offset from the grip (vr_weapon_muzzle, until the model's is learnt); `left`,
@@ -2717,6 +2741,7 @@ static void vr_weapon_in_hand(
 	{
 		memcpy(model, aim, sizeof(float) * 4);
 		vr_rotate(aim, vr_weapon_muzzle, muzzle);
+		vr_weapon_scaled(muzzle);
 		return;
 	}
 	vr_quaternion_between(fit->forward, local_forward, turn);
@@ -2727,6 +2752,7 @@ static void vr_weapon_in_hand(
 	for (axis = 0; axis < 3; axis++)
 		from_grip[axis] = fit->muzzle[axis] - grip[axis];
 	vr_rotate(model, from_grip, muzzle);
+	vr_weapon_scaled(muzzle);
 }
 
 /* the camera's offset to the grip of the weapon as `model` turns it */
@@ -2742,6 +2768,7 @@ static void vr_weapon_grip_turned(
 	if (fit)
 		vr_weapon_held_grip(fit, left, held);
 	vr_rotate(model, fit ? held : vr_weapon_grip, grip);
+	vr_weapon_scaled(grip);
 }
 
 /* ---------- the eyes */
@@ -2817,8 +2844,8 @@ static float vr_room_follow(
 		moved.k = 0.0f;
 		if (magnitude_squared3d(&moved) < VR_ROOM_JUMP * VR_ROOM_JUMP)
 		{
-			world[0] = (float)(moved.i / VR_UNITS_PER_METRE);
-			world[1] = (float)(moved.j / VR_UNITS_PER_METRE);
+			world[0] = (float)(moved.i / vr_player_metre);
+			world[1] = (float)(moved.j / vr_player_metre);
 			world[2] = 0.0f;
 			vr_world_to_local(world, heading, local);
 			vr_view.room_body[0] += local[0];
@@ -2892,9 +2919,9 @@ static void vr_head_offset(
 		vr_limit_reach(offset, reach);
 	}
 	vr_local_to_world(offset, heading, world);
-	vector.i = world[0] * VR_UNITS_PER_METRE;
-	vector.j = world[1] * VR_UNITS_PER_METRE;
-	vector.k = world[2] * VR_UNITS_PER_METRE;
+	vector.i = world[0] * vr_player_metre;
+	vector.j = world[1] * vr_player_metre;
+	vector.k = world[2] * vr_player_metre;
 	length = magnitude3d(&vector);
 	if (length < 1e-4f)
 		return;
@@ -2974,15 +3001,15 @@ static void vr_eye_height(
 		/* (world units: how far the unit's crouch has lowered the camera,
 		and how far the head is below its highest) */
 		lowered = definition->biped.standing_camera_height - height;
-		ducked = (vr_view.head_top - frame->head.position[1]) * VR_UNITS_PER_METRE;
-		anchor->z += lowered - (ducked > lowered ? ducked : lowered) - vr_view.head_top * VR_UNITS_PER_METRE;
+		ducked = (vr_view.head_top - frame->head.position[1]) * vr_player_metre;
+		anchor->z += lowered - (ducked > lowered ? ducked : lowered) - vr_view.head_top * vr_player_metre;
 		return;
 	}
 	/* (in metres: how far the unit's crouch lowers the player's eyes, and
 	how far the head is below where it stood as the runtime last centred) */
 	lowered = frame->floor_height * (1.0f - height / definition->biped.standing_camera_height);
 	ducked = frame->head.position[1] < 0.0f ? -frame->head.position[1] : 0.0f;
-	anchor->z += (frame->floor_height - (lowered > ducked ? lowered - ducked : 0.0f)) * VR_UNITS_PER_METRE - height;
+	anchor->z += (frame->floor_height - (lowered > ducked ? lowered - ducked : 0.0f)) * vr_player_metre - height;
 }
 
 /* a view from `pose` (its offset taken as `offset` from the anchor) */
@@ -3290,22 +3317,22 @@ static void vr_turret_places(
 		if (vr_view.turret_found)
 			matrix4x3_transform_point(gun, &vr_view.turret_places[hand], &vr_view.turret_seen[hand]);
 		matrix4x3_inverse_transform_point(root, &vr_view.turret_seen[hand], &place);
-		place.x = (place.x - axis.x) / VR_UNITS_PER_METRE;
-		place.y = (place.y - axis.y) / VR_UNITS_PER_METRE;
+		place.x = (place.x - axis.x) / vr_player_metre;
+		place.y = (place.y - axis.y) / vr_player_metre;
 		vr_view.turret_handle[hand][0] = PIN(place.x * cosine + place.y * sine, -VR_TURRET_FAR, VR_TURRET_FAR);
 		vr_view.turret_handle[hand][1] = place.y * cosine - place.x * sine;
 		if (vr_view.grip_valid[hand] && (vr_view.turret_found || !gun))
 		{
 			vr_view.turret_distance[hand] =
-				(real)distance3d(&vr_view.grips[hand].position, &vr_view.turret_seen[hand]) / VR_UNITS_PER_METRE;
+				(real)distance3d(&vr_view.grips[hand].position, &vr_view.turret_seen[hand]) / vr_player_metre;
 		}
 	}
 	if (vr_view.turret_found && !vr_view.seat_closer_valid)
 	{
 		vr_view.seat_eye.x = ((vr_view.turret_handle[VR_HAND_LEFT][0] + vr_view.turret_handle[VR_HAND_RIGHT][0]) * 0.5f -
-			VR_TURRET_ARMS) * VR_UNITS_PER_METRE;
+			VR_TURRET_ARMS) * vr_player_metre;
 		vr_view.seat_eye.y = (vr_view.turret_handle[VR_HAND_LEFT][1] + vr_view.turret_handle[VR_HAND_RIGHT][1]) * 0.5f *
-			VR_UNITS_PER_METRE;
+			vr_player_metre;
 		vr_view.seat_closer_valid = TRUE;
 		vr_blink(VR_SEAT_BLINK);
 	}
@@ -3365,7 +3392,7 @@ static void vr_seat_hands_update(
 			!TEST_FLAG(seat->flags, _unit_seat_invisible_bit) && vr_seat_hand_place(vr_view.unit_index, hand, &place))
 		{
 			vector_from_points3d(&vr_view.grips[hand].position, &place, &to);
-			distance = (real)magnitude3d(&to) / VR_UNITS_PER_METRE;
+			distance = (real)magnitude3d(&to) / vr_player_metre;
 		}
 		vr_view.seat_held[hand] = vr_seat_near(held, distance);
 		vr_view.seat_hold[hand] = vr_seat_hold_eased(vr_view.seat_hold[hand], vr_view.seat_held[hand],
@@ -3410,7 +3437,7 @@ static void vr_reticle_along(
 	else
 		point_from_line3d(origin, forward, 128.0f, &target);
 	for (axis = 0; axis < 3; axis++)
-		world[axis] = (target.n[axis] - anchor->n[axis]) / VR_UNITS_PER_METRE;
+		world[axis] = (target.n[axis] - anchor->n[axis]) / vr_player_metre;
 	vr_world_to_local(world, heading, local);
 	for (axis = 0; axis < 3; axis++)
 		position[axis] = frame->head.position[axis] - head[axis] + local[axis];
@@ -3479,7 +3506,8 @@ static float vr_scope_from_grip(
 		middle[1] = vr_weapon_muzzle[1] + VR_SCOPE_ABOVE;
 		middle[2] = -VR_SCOPE_AHEAD;
 		vr_rotate(model, middle, from_grip);
-		return width;
+		vr_weapon_scaled(from_grip);
+		return width * vr_world_scale;
 	}
 	middle[0] = fit->muzzle[0];
 	middle[1] = fit->muzzle[1] + VR_SCOPE_ABOVE;
@@ -3497,7 +3525,8 @@ static float vr_scope_from_grip(
 	for (axis = 0; axis < 3; axis++)
 		middle[axis] -= grip[axis];
 	vr_rotate(model, middle, from_grip);
-	return width;
+	vr_weapon_scaled(from_grip);
+	return width * vr_world_scale;
 }
 
 /* the scope's window, while the aiming hand's weapon is zoomed: from its
@@ -3606,7 +3635,7 @@ static void vr_comfort(
 	/* (a recentre moves LOCAL's origin: not the view's own move) */
 	if (vr_view.vignette_valid && vr_view.vignette_recentres == frame->recentres)
 	{
-		real moved = distance3d(&origin.position, &vr_view.vignette_origin) / VR_UNITS_PER_METRE;
+		real moved = distance3d(&origin.position, &vr_view.vignette_origin) / vr_player_metre;
 		real turned = vr_wrap_angle(heading - vr_view.vignette_heading);
 
 		if (moved < VR_VIGNETTE_JUMP && (real)fabs(turned) < VR_VIGNETTE_SNAP)
@@ -4132,7 +4161,7 @@ void vr_render_window_end(
 
 		clip[0] = global_window_parameters.frustum.projection_matrix[2][2] /
 			global_window_parameters.frustum.projection_matrix[2][3];
-		clip[1] = global_window_parameters.frustum.projection_matrix[3][2] / VR_UNITS_PER_METRE;
+		clip[1] = global_window_parameters.frustum.projection_matrix[3][2] / vr_player_metre;
 		halo_vr_hidden_area(-1);
 		halo_vr_resolve_eye(vr_render_pass == _vr_render_pass_right_eye, clip);
 	}
@@ -4386,7 +4415,7 @@ static void vr_arms_hand_get(
 	{
 		real_vector3d place;
 
-		scale_vector3d((real_vector3d const *)vr_view.wheel_result.hand[hand].place, VR_UNITS_PER_METRE, &place);
+		scale_vector3d((real_vector3d const *)vr_view.wheel_result.hand[hand].place, vr_player_metre, &place);
 		matrix4x3_transform_point(&vr_view.wheel_matrix, (real_point3d const *)&place, &out->grip);
 		matrix4x3_transform_normal(&vr_view.wheel_matrix, (real_vector3d const *)vr_view.wheel_result.hand[hand].thumb,
 			&out->forward);

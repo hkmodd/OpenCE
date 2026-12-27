@@ -714,11 +714,15 @@ SCREENS["vr_setup/comfort"] = {
 }
 SCREENS["vr_setup/body"] = {
     "screen": "vr_body_settings_screen", "header": _vr_header, "spacing": 30,
+    "help_top": 372, "help_height": 40,
     "categories": [("BUTTONS:", "vr_setup/buttons",
                     "What the controllers' face buttons and the\nsticks pressed do.", "vr")],
     "rows": [
         ("EYE HEIGHT:", "vr.eye_height", [("CHIEF", "chief"), ("PLAYER", "player")],
          "CHIEF: the Master Chief's eyes, 1.89 m, as high\nas the head stands. PLAYER: the player's own.", "vr"),
+        ("WORLD SIZE:", "vr.world_scale",
+         [(f"{value}%", f"{value / 100}") for value in (75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 130, 140, 150)],
+         "How large the world looks. Larger, your steps\nand your reach are shorter in it.", "vr"),
         ("ARMS:", "vr.arms", [("FREE", "free"), ("ON WEAPON", "weapon")],
          "FREE: each arm its own, the other hand free\nuntil it holds the weapon. ON WEAPON: the game's.",
          "vr"),

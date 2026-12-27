@@ -22,8 +22,19 @@ struct vr_fov
 	float left, right, up, down;
 };
 
-/* the game's world units in a metre (one unit is 10 feet) */
+/* the game's world units in a metre (one unit is 10 feet): the models'
+lengths */
 #define VR_UNITS_PER_METRE 0.32808399f
+/* how large the world looks to the player (vr.world_scale; 1: as it is), and
+the world units in one of the player's metres, the runtime's: what the head,
+the hands and the room measure. At 1 exactly the models' */
+#define VR_WORLD_SCALE_LEAST 0.75f
+#define VR_WORLD_SCALE_MOST 1.5f
+extern float vr_world_scale;
+extern float vr_player_metre;
+/* sets both, `scale` held to its limits (1 for what is no number); returns
+whether they changed */
+int vr_world_scale_set(float scale);
 
 /* q turning v */
 void vr_rotate(const float q[4], const float v[3], float out[3]);

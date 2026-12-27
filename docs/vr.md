@@ -95,6 +95,14 @@ What sets the size the world is seen at, each measured or derived:
   the head has gone down already (checked in a simulated game: 1.632,
   0.922, 0.922 and, the head 0.9 m down, 0.732 m). On foot the body
   follows the head across the room, not up and down.
+- The world's size (`vr.world_scale`, 0.75 to 1.5). The runtime measures the
+  head and the hands in the player's metres, the game its models in world
+  units: 0.328 of them a metre. `vr_player_metre` is that over the setting,
+  for whatever goes between the room and the world (`vr_pose_view`, so the
+  eyes' distance too; the walk, the reaches, the hands on a wheel). What is
+  measured on a model (a weapon's grip and muzzle, a wheel's rim, a Ghost's
+  sticks, the arms) keeps `VR_UNITS_PER_METRE` and is multiplied by
+  `vr_world_scale` where it meets a hand. At 1 both are the same number.
 - The legs (`display.first_person_legs`) are drawn under the head, facing
   as the body the arms hang from does (`first_person_legs.c`,
   `vr_render_legs`): not set back from the eye, which looks about on its

@@ -9,19 +9,20 @@
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/header_vr_setup" controller="1" left="35" top="11" width="605" height="59" bitmap="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_setup">
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/help" type="text" controller="1" left="68" top="350" width="482" height="60" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/help_strings" font="ui\large_ui" color="#FFFFFFFF">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/help" type="text" controller="1" left="68" top="372" width="482" height="40" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/help_strings" font="ui\large_ui" color="#FFFFFFFF">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/options_menu" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children" description="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/help">
 		<data input="port settings help"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_eye_height" x="54" y="73" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_arms" x="54" y="103" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_aim_pitch" x="54" y="133" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_gestures" x="54" y="163" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_hands" x="54" y="193" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_grip_toggle" x="54" y="223" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_reload_gesture" x="54" y="253" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_throw_gesture" x="54" y="283" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_buttons" x="54" y="313" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_world_scale" x="54" y="103" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_arms" x="54" y="133" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_aim_pitch" x="54" y="163" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_gestures" x="54" y="193" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_hands" x="54" y="223" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_grip_toggle" x="54" y="253" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_reload_gesture" x="54" y="283" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_throw_gesture" x="54" y="313" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_buttons" x="54" y="343" platform="vr"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/button_bar" y="414"/>
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
@@ -38,11 +39,20 @@
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/eye_height_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="CHIEF|PLAYER" setting="vr.eye_height" values="chief|player" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
 	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_world_scale" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/world_scale_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/world_scale_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/world_scale_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="1" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/world_scale_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="75%|80%|85%|90%|95%|100%|105%|110%|115%|120%|130%|140%|150%" setting="vr.world_scale" values="0.75|0.8|0.85|0.9|0.95|1.0|1.05|1.1|1.15|1.2|1.3|1.4|1.5" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/op_arms" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/arms_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/arms_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/arms_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="1" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/arms_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="2" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/arms_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="FREE|ON WEAPON" setting="vr.arms" values="free|weapon" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
@@ -51,7 +61,7 @@
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/aim_pitch_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/aim_pitch_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/aim_pitch_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="2" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/aim_pitch_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="3" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/aim_pitch_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-20|-15|-10|-5|0|5|10|15|20" setting="vr.aim_pitch" values="-20|-15|-10|-5|0|5|10|15|20" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
@@ -60,7 +70,7 @@
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/gestures_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/gestures_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/gestures_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="3" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/gestures_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="4" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/gestures_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|OFF" setting="vr.gestures" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
@@ -69,7 +79,7 @@
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/hands_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/hands_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/hands_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="4" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/hands_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="5" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/hands_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="PHYSICAL|GAME" setting="vr.hands" values="physical|game" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
@@ -78,7 +88,7 @@
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/grip_toggle_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/grip_toggle_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/grip_toggle_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="5" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/grip_toggle_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="6" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/grip_toggle_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="HOLD|TOGGLE" setting="vr.grip_toggle" values="false|true" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
@@ -87,7 +97,7 @@
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/reload_gesture_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/reload_gesture_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/reload_gesture_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="6" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/reload_gesture_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="7" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/reload_gesture_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="BY HAND|BUTTON" setting="vr.reload_gesture" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
@@ -96,7 +106,7 @@
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/throw_gesture_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/throw_gesture_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/throw_gesture_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="7" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/throw_gesture_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="8" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/throw_gesture_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="THROWN|BUTTON" setting="vr.throw_gesture" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
@@ -107,7 +117,7 @@
 		<on event="left_mouse" run="mouse emit accept event"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/buttons_label"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/buttons_label" type="text" controller="1" width="512" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="8" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/buttons_label" type="text" controller="1" width="512" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels" string_index="9" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/button_defaults" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" string_list="strings/common_button_captions" string_index="3" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
 		<on event="a" run="port settings defaults"/>
@@ -121,6 +131,7 @@
 	</widget>
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/labels">
 		<string text="EYE HEIGHT:"/>
+		<string text="WORLD SIZE:"/>
 		<string text="ARMS:"/>
 		<string text="AIM ANGLE:"/>
 		<string text="GESTURES:"/>
@@ -133,6 +144,7 @@
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/help_strings">
 		<string text=""/>
 		<string text="CHIEF: the Master Chief's eyes, 1.89 m, as high\nas the head stands. PLAYER: the player's own."/>
+		<string text="How large the world looks. Larger, your steps\nand your reach are shorter in it."/>
 		<string text="FREE: each arm its own, the other hand free\nuntil it holds the weapon. ON WEAPON: the game's."/>
 		<string text="The barrel from where the hand points, degrees\nup: raise it if shots go lower than it points."/>
 		<string text="A punch strikes, a grip at the visor is the\nflashlight, over the shoulder it holsters."/>

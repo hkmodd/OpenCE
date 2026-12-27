@@ -464,6 +464,11 @@ static const struct config_setting config_settings[] =
 		"as high over the ground as the player's are over the floor (where the\n"
 		"runtime knows the floor). The game's own view and shots are the same\n"
 		"either way." },
+	{ "vr.world_scale", _config_real, "1.0", "HALO_VR_WORLD_SCALE", _environment_value, _platform_desktop,
+		"With display.vr, how large the world looks, 0.75 to 1.5: larger, the\n"
+		"player is smaller in it, a step or a reach of the hand going less far;\n"
+		"smaller, the reverse. The game and the other machines are unchanged.\n"
+		"Applied at once." },
 	{ "vr.arms", _config_string, "\"free\"", "HALO_VR_ARMS", _environment_value, _platform_desktop,
 		"With display.vr and the weapon in the hand: \"free\", each arm its own,\n"
 		"from the shoulder, the other hand at its controller until it holds the\n"

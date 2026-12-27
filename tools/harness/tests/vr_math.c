@@ -218,6 +218,23 @@ int main(int argc, char **argv)
         }
         CHECK(close_to(VR_UNITS_PER_METRE * 3.048f, 1, 1e-6f), "a unit is 10 feet");
     }
+    CASE("scale") {
+        struct vr_pose pose;
+        float zero[3] = {0, 0, 0}, position[3], forward[3], up[3], none = 0.0f;
+        memset(&pose, 0, sizeof(pose));
+        pose.orientation[3] = 1;
+        pose.position[0] = -0.032f; pose.position[2] = -1;
+        CHECK(vr_player_metre == VR_UNITS_PER_METRE && vr_world_scale == 1.0f, "the models' metre until set");
+        CHECK(!vr_world_scale_set(1.0f) && vr_player_metre == VR_UNITS_PER_METRE, "at 1 nothing changes, to the bit");
+        CHECK(vr_world_scale_set(1.25f) && !vr_world_scale_set(1.25f), "told once");
+        vr_pose_view(&pose, zero, zero, 0, position, forward, up);
+        CHECK(same3(position, VR_UNITS_PER_METRE / 1.25f, 0.032f * VR_UNITS_PER_METRE / 1.25f, 0),
+            "a world a quarter larger: the eyes nearer each other in it, a step shorter");
+        CHECK(vr_world_scale_set(1.0f) && vr_player_metre == VR_UNITS_PER_METRE, "back at 1, to the bit");
+        CHECK(vr_world_scale_set(9.0f) && vr_world_scale == VR_WORLD_SCALE_MOST, "no larger than the most");
+        CHECK(vr_world_scale_set(0.0f) && vr_world_scale == VR_WORLD_SCALE_LEAST, "nor smaller than the least");
+        CHECK(vr_world_scale_set(none / none) && vr_world_scale == 1.0f, "what is no number is 1");
+    }
     CASE("helpers") {
         float a[4] = {0.1f, 0.3f, -0.2f, 0.9273618f}, b[4] = {-0.3f, 0.2f, 0.4f, 0.8426150f}, ab[4];
         float local[3] = {0.3f, -0.2f, -1.5f}, world[3], back[3];

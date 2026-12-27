@@ -168,6 +168,24 @@ void vr_world_to_local(const float world[3], float yaw, float out[3])
 	out[2] = -forward;
 }
 
+float vr_world_scale = 1.0f;
+float vr_player_metre = VR_UNITS_PER_METRE;
+
+int vr_world_scale_set(float scale)
+{
+	if (!(scale == scale))
+		scale = 1.0f;
+	if (scale < VR_WORLD_SCALE_LEAST)
+		scale = VR_WORLD_SCALE_LEAST;
+	if (scale > VR_WORLD_SCALE_MOST)
+		scale = VR_WORLD_SCALE_MOST;
+	if (scale == vr_world_scale)
+		return 0;
+	vr_world_scale = scale;
+	vr_player_metre = VR_UNITS_PER_METRE / scale;
+	return 1;
+}
+
 void vr_pose_view(const struct vr_pose *pose, const float origin[3], const float anchor[3], float yaw,
 	float out_position[3], float out_forward[3], float out_up[3])
 {
@@ -180,7 +198,7 @@ void vr_pose_view(const struct vr_pose *pose, const float origin[3], const float
 		offset[axis] = pose->position[axis] - origin[axis];
 	vr_local_to_world(offset, yaw, turned);
 	for (axis = 0; axis < 3; axis++)
-		out_position[axis] = anchor[axis] + turned[axis] * VR_UNITS_PER_METRE;
+		out_position[axis] = anchor[axis] + turned[axis] * vr_player_metre;
 	vr_rotate(pose->orientation, local_forward, turned);
 	vr_local_to_world(turned, yaw, out_forward);
 	vr_rotate(pose->orientation, local_up, turned);
