@@ -416,6 +416,16 @@ What sets the size the world is seen at, each measured or derived:
   to any server, so no message or rule goes with it, and the game takes the
   time it always does. The hand then holds the weapon, if the grip stays
   held.
+- The empty weapon (`vr.empty_reload`): the game reloads a weapon by itself
+  as it runs out, which would leave the gesture nothing to do. With `"hand"`
+  it does not (`network_vr_reload_waits`, asked in `weapon_update`), for a
+  player on foot whose weapons are in their places, and who can always use
+  the button instead. The trigger pulled on it is felt as a click, and the
+  message that tells the gesture comes at once, and again. The host and the
+  other machines must agree, so the player's pose says that the weapon waits
+  (`_network_vr_pose_reload_waits_bit`, VR revision 9); one that has sent no
+  pose for a while gets the game's reload, and so does everybody on a server
+  that is not a VR server.
 - The reload of a weapon held in one hand (`vr_reload_flicks`), for a player
   with one in each and no hand free: flicked sideways about its barrel, at
   8 rad/s at least and half a radian on from there, the hand moving slower

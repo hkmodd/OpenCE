@@ -388,6 +388,9 @@ int vr_render_dual_wield(void);
 weapons, each in its place (two hands, two shoulders: by a VR server's
 rules, the hands as they hold; vr_places.c) */
 int vr_render_carries_four(long unit_index);
+/* network_vr.c: the unit is the headset's player's, whose empty weapon
+waits for the hand's magazine (vr.empty_reload) */
+int vr_render_reload_waits(long unit_index);
 /* ui_widget.c: the headset was taken off, or its runtime's own menu opened
 (vr_input.c), since this last said so or was asked with it worn: once */
 int vr_input_left_off(void);
@@ -491,6 +494,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_other_hand_muzzle(unit_index, origin, forward) 0
 #define vr_render_dual_wield() 0
 #define vr_render_carries_four(unit_index) 0
+#define vr_render_reload_waits(unit_index) 0
 #define vr_input_left_off() 0
 #define vr_prompts() 0
 #define vr_prompt_label(icon, label, size) 0

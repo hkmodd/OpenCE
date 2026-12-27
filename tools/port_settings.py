@@ -665,9 +665,9 @@ _vr_actions = [("JUMP", "jump"), ("ACTION", "action"), ("MELEE", "melee"), ("NEX
                ("ZOOM", "zoom"), ("SCORES", "scoreboard"), ("TALK", "talk"), ("RECENTRE", "recentre"),
                ("NOTHING", "none")]
 SCREENS["vr_setup"] = {
-    "screen": "vr_settings_screen", "header": _vr_header, "spacing": 30,
-    # (every row above the help, its two lines lower)
-    "help_top": 372, "help_height": 40,
+    "screen": "vr_settings_screen", "header": _vr_header, "spacing": 27,
+    # (every row above the help, its two lines above the panel's edge)
+    "help_top": 354, "help_height": 54,
     "rows": [
         ("VR HEADSET:", "display.vr", ON_OFF,
          "Play in an OpenXR headset (Oculus, SteamVR,\nMonado). From the next start.", None),
@@ -715,7 +715,7 @@ SCREENS["vr_setup/comfort"] = {
 }
 SCREENS["vr_setup/body"] = {
     "screen": "vr_body_settings_screen", "header": _vr_header, "spacing": 27,
-    "help_top": 372, "help_height": 40,
+    "help_top": 354, "help_height": 54,
     "categories": [("GESTURES:", "vr_setup/gestures",
                     "The punch, the grip, the holsters, the reload and\nthe grenades by hand.", "vr"),
                    ("BUTTONS:", "vr_setup/buttons",
@@ -749,13 +749,15 @@ SCREENS["vr_setup/gestures"] = {
          "SHOULDERS: weapons over them, magazines at the hip.\nHIPS: weapons there, magazines over the shoulders.", "vr"),
         ("RELOAD:", "vr.reload_gesture", [("BY HAND", "true"), ("BUTTON", "false")],
          "BY HAND: bring a magazine to the weapon, or flick\na weapon held in one hand. The button works too.", "vr"),
+        ("EMPTY WEAPON:", "vr.empty_reload", [("WAITS", "hand"), ("RELOADS", "game")],
+         "WAITS: an empty weapon waits for your magazine or\nbutton. RELOADS: the game reloads it by itself.", "vr"),
         ("GRENADES:", "vr.throw_gesture", [("THROWN", "true"), ("BUTTON", "false")],
          "THROWN: hold the trigger, throw with the arm.\nBUTTON: the trigger throws at once.", "vr"),
     ],
 }
 SCREENS["vr_setup/buttons"] = {
     "screen": "vr_buttons_settings_screen", "header": _vr_header, "spacing": 27,
-    "help_top": 372, "help_height": 40,
+    "help_top": 354, "help_height": 54,
     "rows": [
         ("MOVE WITH:", "vr.move_stick", [("OFF HAND", "off"), ("LEFT STICK", "left"), ("RIGHT STICK", "right")],
          "The stick that moves, the other turns. OFF HAND:\nthe hand's that does not hold the weapon.", "vr"),
@@ -793,7 +795,7 @@ SCREENS["vr_setup/vehicles"] = {
 }
 SCREENS["vr_setup/display"] = {
     "screen": "vr_display_settings_screen", "header": _vr_header, "spacing": 27,
-    "help_top": 372, "help_height": 40,
+    "help_top": 354, "help_height": 54,
     "rows": [
         ("HUD:", "vr.hud", [("HELMET", "helmet"), ("PANEL", "panel")],
          "HELMET: shield, ammo and radar at the edges, as on\na visor. PANEL: all on a flat panel ahead.", "vr"),

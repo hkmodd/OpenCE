@@ -93,6 +93,9 @@ static short dropped_slot = NONE;
 /* this machine's headset's player carries four */
 static boolean headset_four;
 static int vr_render_carries_four(long unit_index){(void)unit_index;return headset_four;}
+/* ... and its empty weapon waits for the hand */
+static boolean headset_waits;
+static int vr_render_reload_waits(long unit_index){(void)unit_index;return headset_waits;}
 /* a local game's server, which takes no one else (vr_rules_active) */
 static boolean server_alone;
 static int vr_rules_active(void){return server_alone;}
@@ -498,6 +501,40 @@ int main(int argc,char **argv)
   CHECK(!network_vr_carries_four(0),"this machine's player not by the rules: two");
   headset_four=TRUE;
   CHECK(network_vr_carries_four(0),"this machine's headset's player: four");
+ } else CASE("waits") {
+  struct network_vr_pose pose=pose_of();
+  struct distributed_vr_pose entry;
+  connection=_game_connection_network_server;
+  players();
+  unit_data[0].unit.player_index=distributed_player_from_byte(0);local[0]=TRUE;
+  unit_data[1].unit.player_index=distributed_player_from_byte(1);
+  unit_data[2].unit.player_index=NONE;
+  unit_data[0].object.parent_object_index=unit_data[1].object.parent_object_index=unit_data[2].object.parent_object_index=NONE;
+  game.cooperative_flags=FLAG(_network_game_port_vr_rules_bit);
+  CHECK(!network_vr_reload_waits(1),"a player with no pose: the game's reload");
+  pose.flags|=FLAG(_network_vr_pose_places_bit);
+  entry=entry_of(1,&pose);
+  network_vr_handle_up(2,now,&entry,1);
+  CHECK(!network_vr_reload_waits(1),"a pose that does not say it: the game's reload");
+  pose.flags|=FLAG(_network_vr_pose_reload_waits_bit);
+  entry=entry_of(1,&pose);
+  TICK_PASSED(1);
+  network_vr_handle_up(2,now+1,&entry,1);
+  CHECK(network_vr_reload_waits(1),"a pose that says it: the weapon waits");
+  unit_data[1].object.parent_object_index=0;
+  CHECK(!network_vr_reload_waits(1),"in a seat: the game's reload");
+  unit_data[1].object.parent_object_index=NONE;
+  game.cooperative_flags=0;
+  CHECK(!network_vr_reload_waits(1),"an ordinary server's: the game's reload");
+  game.cooperative_flags=FLAG(_network_game_port_vr_rules_bit);
+  now+=NETWORK_VR_POSE_TICKS+2;
+  CHECK(!network_vr_reload_waits(1),"a pose no longer coming: the game's reload");
+  CHECK(!network_vr_reload_waits(2),"a unit no player's: the game's reload");
+  CHECK(!network_vr_reload_waits(0),"this machine's player, on a screen: the game's reload");
+  headset_waits=TRUE;
+  CHECK(network_vr_reload_waits(0),"this machine's headset's player: the weapon waits");
+  unit_data[0].object.parent_object_index=1;
+  CHECK(!network_vr_reload_waits(0),"in a seat: the game's reload");
  } else CASE("melee") {
   /* another machine's headset's player strikes through the hand of its
   pose farther ahead of the head; none without a pose, nor for this

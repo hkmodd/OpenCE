@@ -29,5 +29,8 @@ struct vr_hints
 /* a frame's: wanted has a bit for each gesture that the moment asks for and
 the player does not make; the one to tell now, or VR_HINT_NONE */
 int vr_hints_update(struct vr_hints *hints, unsigned int wanted, float seconds);
+/* the player needs the gesture now: told at the next frame that wants it, or
+again if it was (once the message before it has been read) */
+void vr_hints_remind(struct vr_hints *hints, int hint);
 
 #endif

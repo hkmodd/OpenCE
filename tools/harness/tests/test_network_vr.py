@@ -43,8 +43,8 @@ def generated(fault=None):
     return (('enums.inc', enums), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['wire', 'valid', 'host', 'send', 'client', 'drop', 'four', 'throw', 'melee',
-                                  'grab'])
+@pytest.mark.parametrize('case', ['wire', 'valid', 'host', 'send', 'client', 'drop', 'four', 'waits', 'throw',
+                                  'melee', 'grab'])
 def test_case(case):
     status, output = run(build('network_vr', generated()), case)
     assert status == 0, output
@@ -136,6 +136,14 @@ def test_case(case):
       'TRUE;'), 'four'),
     (('\tif (distributed_player_is_local(unit->unit.player_index))\n\t\treturn vr_render_carries_four(unit_index);\n', ''),
      'four'),
+    (('if (!unit || unit->unit.player_index == NONE || unit->object.parent_object_index != NONE)',
+      'if (!unit || unit->unit.player_index == NONE)'), 'waits'),
+    (('->flags, _network_vr_pose_reload_waits_bit);', '->flags, _network_vr_pose_places_bit);'), 'waits'),
+    (('return network_vr_server() && network_vr_pose_get(unit->unit.player_index) != NULL &&\n'
+      '\t\tTEST_FLAG(network_vr_pose_get(unit->unit.player_index)->flags, _network_vr_pose_reload_waits_bit);',
+      'return network_vr_pose_get(unit->unit.player_index) != NULL &&\n'
+      '\t\tTEST_FLAG(network_vr_pose_get(unit->unit.player_index)->flags, _network_vr_pose_reload_waits_bit);'), 'waits'),
+    (('\t\treturn vr_render_reload_waits(unit_index);\n', '\t\treturn FALSE;\n'), 'waits'),
     (('if (!unit || unit->object.parent_object_index != NONE ||', 'if (!unit ||'), 'drop'),
     (('now - network_vr_drop_times[player_index] < NETWORK_VR_DROP_TICKS', 'FALSE'), 'drop'),
     (('if (!(speed <= NETWORK_VR_DROP_SPEED))', 'if (0)'), 'drop'),

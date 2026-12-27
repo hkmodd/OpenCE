@@ -41,3 +41,11 @@ int vr_hints_update(
 	}
 	return told;
 }
+
+void vr_hints_remind(
+	struct vr_hints *hints,
+	int hint)
+{
+	hints->told &= ~(1u << hint);
+	hints->waited[hint] = vr_hint_patience[hint];
+}

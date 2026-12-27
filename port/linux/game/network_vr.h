@@ -24,6 +24,9 @@ enum
 	_network_vr_pose_places_bit,
 	/* the weapon in the other hand is to reload (it alone) */
 	_network_vr_pose_off_reload_bit,
+	/* an empty weapon waits for the player's hand to reload it
+	(vr.empty_reload) */
+	_network_vr_pose_reload_waits_bit,
 	NUMBER_OF_NETWORK_VR_POSE_BITS
 };
 
@@ -108,6 +111,9 @@ alone (the game's action takes none): this machine's headset's player's by
 a VR server's rules (or in a game with no network) with the weapons in
 their places, or a VR server's player whose pose says so */
 boolean network_vr_carries_four(long unit_index);
+/* (weapons.c) an empty weapon of the unit's is not reloaded by the game but
+by the player's hand (or button), as said above: a unit on foot */
+boolean network_vr_reload_waits(long unit_index);
 /* (a headset's player's machine, the weapons in their places) the weapon
 on the ground taken by the player's hand (0 the left, 1 the right), within
 its reach or pulled from afar, added as the game adds one, readied by

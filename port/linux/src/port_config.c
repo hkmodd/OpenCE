@@ -619,6 +619,11 @@ static const struct config_setting config_settings[] =
 		"weapon held in one hand is also reloaded by a quick flick sideways and,\n"
 		"with one in each hand, pointed at the floor for a moment. The button\n"
 		"works too." },
+	{ "vr.empty_reload", _config_string, "\"hand\"", "HALO_VR_EMPTY_RELOAD", _environment_value, _platform_desktop,
+		"An empty weapon, with vr.reload_gesture. \"hand\": it waits for the\n"
+		"magazine that the player's hand brings, or for the button (on an\n"
+		"ordinary server, and in a vehicle, the game reloads it). \"game\": the\n"
+		"game reloads it by itself, as on a screen." },
 	{ "vr.holsters", _config_string, "\"shoulders\"", "HALO_VR_HOLSTERS", _environment_value, _platform_desktop,
 		"With display.vr and vr.gestures, where the weapons are kept:\n"
 		"\"shoulders\", over them, the magazines at the hip; or \"hips\", at them\n"

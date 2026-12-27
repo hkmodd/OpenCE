@@ -658,6 +658,19 @@ boolean network_vr_carries_four(long unit_index)
 		TEST_FLAG(network_vr_pose_get(unit->unit.player_index)->flags, _network_vr_pose_places_bit);
 }
 
+boolean network_vr_reload_waits(long unit_index)
+{
+	struct unit_datum *unit = unit_try_and_get(unit_index);
+
+	/* (in a seat the hands are on the vehicle) */
+	if (!unit || unit->unit.player_index == NONE || unit->object.parent_object_index != NONE)
+		return FALSE;
+	if (distributed_player_is_local(unit->unit.player_index))
+		return vr_render_reload_waits(unit_index);
+	return network_vr_server() && network_vr_pose_get(unit->unit.player_index) != NULL &&
+		TEST_FLAG(network_vr_pose_get(unit->unit.player_index)->flags, _network_vr_pose_reload_waits_bit);
+}
+
 /* ---------- the weapon taken with the hand */
 
 /* players.c's _network_pickup_weapon: what a client's player picked up,

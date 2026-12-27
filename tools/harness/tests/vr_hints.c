@@ -55,6 +55,17 @@ int main(int argc, char **argv)
 		after = until(draw | reload, 20.0f, &hint);
 		CHECK(hint == VR_HINT_RELOAD, "the other told after it");
 		CHECK(after > 7.0f && after < 9.0f, "the second once the first has been read");
+	} else CASE("remind") {
+		vr_hints_remind(&hints, VR_HINT_RELOAD);
+		CHECK(until(0, 30.0f, &hint) < 0.0f, "not told unwanted");
+		vr_hints_remind(&hints, VR_HINT_RELOAD);
+		CHECK(vr_hints_update(&hints, reload, 1.0f / 90.0f) == VR_HINT_RELOAD, "told at once");
+		CHECK(until(reload, 60.0f, &hint) < 0.0f, "and once");
+		vr_hints_remind(&hints, VR_HINT_RELOAD);
+		CHECK(vr_hints_update(&hints, reload, 1.0f / 90.0f) == VR_HINT_RELOAD, "told again");
+		vr_hints_remind(&hints, VR_HINT_RELOAD);
+		after = until(reload, 20.0f, &hint);
+		CHECK(after > 7.0f && after < 9.0f, "but once the one before has been read");
 	} else return 2;
 	return 0;
 }

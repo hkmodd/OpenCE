@@ -12,6 +12,8 @@ CONTROLS = {
     "at-once": (("hints->waited[hint] >= vr_hint_patience[hint]", "1"), "patience"),
     "breaks-ignored": (("\t\t\thints->waited[hint] = 0.0f;\n", ""), "break"),
     "again": (("\t\t\thints->told |= 1u << hint;\n", ""), "once"),
+    "reminded-late": (("	hints->waited[hint] = vr_hint_patience[hint];\n", ""), "remind"),
+    "reminded-once": (("	hints->told &= ~(1u << hint);\n", ""), "remind"),
     "together": (("hints->quiet = VR_HINT_QUIET;", "hints->quiet = 0.0f;"), "apart"),
 }
 
@@ -22,7 +24,7 @@ def generated(fault=None):
             ("under_test.inc", mutated(code, *fault) if fault else code))
 
 
-@pytest.mark.parametrize("case", ["patience", "break", "once", "apart"])
+@pytest.mark.parametrize("case", ["patience", "break", "once", "apart", "remind"])
 def test_case(case):
     status, output = run(build("vr_hints", generated()), case)
     assert status == 0, output

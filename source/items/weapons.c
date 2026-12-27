@@ -240,6 +240,7 @@ symbols in this file:
 #include "dual_wield.h" /* port: port/linux/game/dual_wield.c */
 #include "game/player_rumble.h" /* port: rumble_set_impulse_hand */
 #include "mcc_projectiles.h" /* port: port/linux/game/mcc_projectiles.c */
+#include "network_vr.h" /* port: port/linux/game/network_vr.c */
 
 #ifdef HALO_PORT_MAXIMUM_NETWORK_PLAYERS
 #include "bitmaps/bitmap_group.h"
@@ -3406,7 +3407,10 @@ boolean weapon_update(
 				if (magazine &&
 					((magazine->rounds_loaded<trigger_definition->rounds_per_shot && !TEST_FLAG(trigger_definition->flags, _weapon_trigger_can_fire_with_partial_ammunition_bit)) ||
 					magazine->rounds_loaded<trigger_definition->minimum_rounds_loaded_per_shot ||
-					magazine->rounds_loaded==0))
+					magazine->rounds_loaded==0) &&
+					/* port: not for a headset's player, whose hand reloads it
+					(vr.empty_reload): the reload control's magazine alone */
+					(trigger_definition->magazine_index!=0 || !network_vr_reload_waits(weapon->object.parent_object_index)))
 				{
 					weapon_magazine_start_reload(weapon_index, trigger_definition->magazine_index, TRUE);
 				}

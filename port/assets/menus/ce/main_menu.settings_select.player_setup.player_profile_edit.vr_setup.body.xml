@@ -9,7 +9,7 @@
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/header_vr_setup" controller="1" left="35" top="11" width="605" height="59" bitmap="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_setup">
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/help" type="text" controller="1" left="68" top="372" width="482" height="40" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/help_strings" font="ui\large_ui" color="#FFFFFFFF">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/help" type="text" controller="1" left="68" top="354" width="482" height="54" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/help_strings" font="ui\large_ui" color="#FFFFFFFF">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/options_menu" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children" description="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/body/help">
 		<data input="port settings help"/>

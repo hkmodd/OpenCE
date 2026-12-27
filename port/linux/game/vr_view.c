@@ -721,8 +721,10 @@ static struct
 	real cinematic_yaw;
 
 	/* the gestures told to the player (vr_hints.c) */
-	boolean hints_on, reload_by_hand, hip_holsters;
+	boolean hints_on, reload_by_hand, reload_waits, hip_holsters;
 	struct vr_hints hints;
+	/* the hands whose trigger was held, a frame ago */
+	boolean trigger_held[VR_HAND_COUNT];
 } vr_view;
 
 static void vr_settings_read(
@@ -746,6 +748,7 @@ static void vr_settings_read(
 	vr_view.hands_physical = strcmp(config_string("vr.hands"), "game") != 0 && config_boolean("vr.gestures");
 	vr_view.hints_on = config_boolean("vr.hints");
 	vr_view.reload_by_hand = config_boolean("vr.reload_gesture");
+	vr_view.reload_waits = strcmp(config_string("vr.empty_reload"), "game") != 0;
 	vr_view.hip_holsters = strcmp(config_string("vr.holsters"), "hips") == 0;
 	vr_view.aim_pitch = (real)config_real("vr.aim_pitch");
 	vr_view.aim_pitch = PIN(vr_view.aim_pitch, -45.0f, 45.0f) * (_pi / 180.0f);
@@ -3868,6 +3871,7 @@ static void vr_pose_send(
 	SET_FLAG(pose.flags, _network_vr_pose_left_handed_bit, vr_view.main_hand == VR_HAND_LEFT);
 	SET_FLAG(pose.flags, _network_vr_pose_bare_bit, vr_view.bare);
 	SET_FLAG(pose.flags, _network_vr_pose_places_bit, vr_render_carries_four(vr_view.unit_index));
+	SET_FLAG(pose.flags, _network_vr_pose_reload_waits_bit, vr_render_reload_waits(vr_view.unit_index));
 	pose.off_slot = dual_wield_slot(vr_view.unit_index);
 	vr_input_off_holding(&side, &trigger, &transfers);
 	pose.off_trigger = pose.off_slot != NONE ? PIN(trigger, 0.0f, 1.0f) : 0.0f;
@@ -4950,6 +4954,37 @@ static boolean vr_weapon_low(
 	return magazine && magazine->rounds_loaded * 4 <= most;
 }
 
+/* the trigger of an empty weapon that waits for its magazine was pulled: the
+hand feels it click */
+static boolean vr_trigger_dry(
+	void)
+{
+	struct vr_frame const *frame = vr_frame_get();
+	boolean dry = FALSE;
+	short most;
+	int hand;
+
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		int role = hand == vr_view.main_hand ? VR_ROLE_MAIN : VR_ROLE_OFF;
+		boolean held = frame->hand[hand].tracked && (frame->hand[hand].buttons & VR_BUTTON_TRIGGER) != 0;
+		boolean pulled = held && !vr_view.trigger_held[hand];
+		struct weapon_magazine const *magazine;
+
+		vr_view.trigger_held[hand] = held;
+		if (!pulled || !vr_render_reload_waits(vr_view.unit_index) || !vr_render_can_reload(role))
+			continue;
+		magazine = vr_weapon_magazine(role == VR_ROLE_MAIN ? vr_held_weapon() : dual_wield_weapon(vr_view.unit_index), &most);
+		if (magazine && magazine->rounds_loaded == 0)
+		{
+			vr_haptic(hand, 0.3f, 0.02f);
+			platform_log("vr: the %s hand's trigger pulled on an empty weapon", hand == VR_HAND_LEFT ? "left" : "right");
+			dry = TRUE;
+		}
+	}
+	return dry;
+}
+
 /* the gestures that the moment asks for and the player does not make
 (vr_hints.c), told as the game's own messages are */
 static void vr_hints_tell(
@@ -4972,7 +5007,7 @@ static void vr_hints_tell(
 	unsigned long transfers;
 	float trigger;
 	int side, hint;
-	boolean two;
+	boolean two, dry = vr_trigger_dry();
 
 	if (!vr_view.hints_on || !unit)
 		return;
@@ -4991,9 +5026,14 @@ static void vr_hints_tell(
 		{
 			wanted |= 1u << VR_HINT_DRAW;
 		}
-		/* (a quarter of the magazine left: empty, the game reloads it) */
+		/* (a quarter of the magazine left; and an empty weapon that waits,
+		its trigger pulled: told now, and again) */
 		if (vr_view.reload_by_hand && (vr_weapon_low(VR_ROLE_MAIN) || (two && vr_weapon_low(VR_ROLE_OFF))))
+		{
 			wanted |= 1u << (two ? VR_HINT_RELOAD_TWO : VR_HINT_RELOAD);
+			if (dry)
+				vr_hints_remind(&vr_view.hints, two ? VR_HINT_RELOAD_TWO : VR_HINT_RELOAD);
+		}
 	}
 	hint = vr_hints_update(&vr_view.hints, wanted, seconds);
 	if (hint != VR_HINT_NONE)
@@ -5565,6 +5605,15 @@ int vr_render_carries_four(
 	long unit_index)
 {
 	return vr_render_dual_wield() && vr_view.places && unit_index != NONE && unit_index == vr_view.places_unit;
+}
+
+/* (the weapons in their places: the hands reload them, on this rules' game.
+A weapon let go empty is not reloaded by it either. A session that ended
+leaves the player a screen, and the game's own reload) */
+int vr_render_reload_waits(
+	long unit_index)
+{
+	return vr_view.reload_waits && vr_view.reload_by_hand && vr_active() && vr_render_carries_four(unit_index);
 }
 
 int vr_render_off_hand_grip(
