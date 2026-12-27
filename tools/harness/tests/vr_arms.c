@@ -1,5 +1,5 @@
-/* the first-person arms in the headset (port/linux/game/vr_arms.c), all of it, on a made-up model of two arms and
-an animation graph that holds a gun */
+/* the first-person arms in the headset (port/linux/game/vr_arms.c) and the magazine in the free hand
+(vr_magazine.c), all of them, on a made-up model of two arms and an animation graph that holds a gun */
 #include "harness.h"
 #include <math.h>
 
@@ -15,10 +15,19 @@ typedef union { real n[3]; struct { real i, j, k; }; } test_vector3d;
 #define real_point3d test_point3d
 #define real_vector3d test_vector3d
 typedef struct { real n[4]; } real_quaternion;
-typedef struct { real scale; real_vector3d forward, left, up; real_point3d position; } real_matrix4x3;
+/* (its axes in a union, as the engine's: an initializer that names them one by one fills the first only) */
+typedef struct
+{
+    real scale;
+    union { real n[4][3]; struct { real_vector3d forward, left, up; real_point3d position; }; };
+} real_matrix4x3;
+static real_matrix4x3 const identity = { 1.0f, { { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } } } };
+static real_matrix4x3 const *global_identity4x3 = &identity;
 typedef struct { real_quaternion rotation; real_point3d translation; real scale; } real_orientation;
 struct tag_block { long count; void *address; };
 struct animation_graph { struct tag_block nodes; };
+enum { _animation_base };
+struct animation { short type, frame_count, node_count; short carried; };
 struct model { struct tag_block nodes; };
 struct model_node
 {
@@ -37,8 +46,9 @@ static void matrix4x3_from_orientation(real_matrix4x3 *matrix, real_orientation 
     matrix->position = orientation->translation;
 }
 
-/* (the engine's vectors are unions: their initializers leave the inner braces out) */
-#pragma clang diagnostic ignored "-Wmissing-braces"
+static void animation_get_node_orientations(struct model const *of, struct animation const *animation, short frame,
+    real_orientation *orientations);
+
 #include "under_test.inc"
 
 /* ---------- the model: a root, two arms, a gun in the graph's right hand */
@@ -53,7 +63,7 @@ static struct model_node model_nodes[MAXIMUM_NODES_PER_ANIMATION];
 static struct vr_arms_node graph_nodes[MAXIMUM_NODES_PER_ANIMATION];
 static struct model model = { { 0, model_nodes } };
 static struct animation_graph graph = { { 0, graph_nodes } };
-static short root, uppers[2], lowers[2], wrists[2], tips[2][5], gun;
+static short root, uppers[2], lowers[2], wrists[2], tips[2][5], gun, magazine, bolt, shell;
 
 static short node(char const *name, short parent, real x, real y, real z, boolean in_model)
 {
@@ -107,6 +117,10 @@ static void make(boolean root_is_its_own)
         }
     }
     gun = node("frame gun", wrists[0], 0.03f, 0.005f, 0, FALSE);
+    magazine = node("frame magazine", gun, 0, 0, 0, FALSE);
+    bolt = node("frame bolt", gun, 0, 0, 0, FALSE);
+    node("frame round", magazine, 0, 0, 0, FALSE);
+    shell = node("frame bullet", gun, 0, 0, 0, FALSE);
     if (root_is_its_own)
         graph_nodes[root].parent_node_index = root;
 }
@@ -139,6 +153,53 @@ static void about(real_vector3d *v, real x, real y, real z, real degrees)
     memcpy(v->n, turned, sizeof(turned));
 }
 
+/* the magazine in the gun and the round on it; where the hand has the magazine in the reload; how far back the bolt */
+static real_orientation const in_gun = { { { 0, 0, 0, 1 } }, { { 0.02f, 0, -0.02f } }, 1.0f };
+static real_orientation const on_top = { { { 0, 0, 0, 1 } }, { { 0, 0, 0.004f } }, 1.0f };
+static real const in_hand[3] = { 0.030f, -0.010f, 0.012f };
+static real bolt_back;
+
+/* the reload: the hand comes to the magazine, still for a while with that in the gun (frames 5 to 9), carries it off
+(10 to 14, slipping but from 11 to 12), and holds still while it lies far away (20 to 24) */
+static void animation_get_node_orientations(struct model const *of, struct animation const *animation, short frame,
+    real_orientation *orientations)
+{
+    static real const slips[5] = { 0.0f, 0.0008f, 0.0008f, 0.0f, 0.0008f };
+    real hand[3], place[3], wrist[3];
+    short index;
+    int k;
+
+    (void)of;
+    for (index = 0; index < graph.nodes.count; index++)
+    {
+        memset(&orientations[index], 0, sizeof(orientations[index]));
+        orientations[index].rotation.n[3] = orientations[index].scale = 1.0f;
+        if (index < gun)
+            orientations[index].translation = model_nodes[index].default_translation;
+    }
+    orientations[gun].translation.x = 0.03f;
+    orientations[magazine] = orientations[shell] = in_gun;
+    orientations[magazine + 2] = on_top;
+    memset(hand, 0, sizeof(hand));
+    hand[0] = -0.01f * (frame < 5 ? 5 - frame : frame < 10 ? 0 : frame < 20 ? frame - 9 : 4);
+    hand[2] = -0.02f * (frame < 10 ? 0 : frame < 20 ? frame - 9 : 4);
+    for (k = 0; k < 3; k++)
+    {
+        orientations[wrists[1]].translation.n[k] += hand[k];
+        wrist[k] = (k == 0 ? UPPER + LOWER : k == 1 ? 0.05f : 0.0f) + hand[k];
+        place[k] = (k == 0 ? UPPER + LOWER + 0.03f : k == 1 ? -0.05f : 0.0f);
+    }
+    if (animation->carried != NONE && frame >= 10 && frame < 15)
+    {
+        for (k = 0; k < 3; k++)
+            orientations[animation->carried].translation.n[k] = wrist[k] + in_hand[k] - place[k] + (k == 0 ? slips[frame - 10] : 0.0f);
+    }
+    else if (frame >= 15)
+    {
+        orientations[magazine].translation.z = orientations[shell].translation.z = -1.0f;
+    }
+}
+
 /* the model as an animation has it: the gun held ahead, both wrists turned by `turned` */
 static void animate(real_matrix4x3 *matrices, real turned)
 {
@@ -151,6 +212,17 @@ static void animate(real_matrix4x3 *matrices, real turned)
         about(&matrices[wrists[index]].left, 0, 0, 1, turned);
     }
     matrices[gun] = matrices[wrists[0]];
+    {
+        real_matrix4x3 place;
+
+        matrix4x3_from_orientation(&place, &in_gun);
+        vr_arms_attach(&matrices[gun], &place, &matrices[magazine]);
+        matrices[shell] = matrices[magazine];
+        place.position.z = 0.01f + bolt_back;
+        vr_arms_attach(&matrices[gun], &place, &matrices[bolt]);
+        matrix4x3_from_orientation(&place, &on_top);
+        vr_arms_attach(&matrices[magazine], &place, &matrices[magazine + 2]);
+    }
     for (index = 0; index < graph.nodes.count; index++)
     {
         matrices[index].position.x += 0.02f;
@@ -217,8 +289,34 @@ static void mirror(real_matrix4x3 *matrices, int count)
     }
 }
 
+/* one frame of a weapon with a magazine, as vr_view.c has it: posed by the game turned by `turned`, then the arms */
+static void magazine_frame(real_matrix4x3 *matrices, struct vr_magazine_frame *frame, struct vr_arms_pose *pose, real turned,
+    boolean mirrored)
+{
+    short count = (short)graph.nodes.count;
+
+    animate(matrices, turned);
+    vr_magazine_weapon(matrices, count, frame);
+    if (mirrored)
+    {
+        real_matrix4x3 kept[5];
+
+        memcpy(kept, &matrices[gun], sizeof(kept));
+        mirror(matrices, count);
+        memcpy(&matrices[gun], kept, sizeof(kept));
+    }
+    pose->main_left = mirrored;
+    pose->hold = vr_magazine_hold();
+    pose->off_holds = frame->held;
+    pose->off_on_weapon = frame->reloading && !vr_magazine_by_hand();
+    vr_arms_pose(matrices, count, &graph, &model, pose);
+    vr_magazine_place(matrices, count);
+}
+
 int main(int argc, char **argv)
 {
+    static struct animation carried = { _animation_base, 30 }, uncarried = { _animation_base, 30 };
+    struct vr_magazine_frame weapon;
     char const *case_name = argc > 1 ? argv[1] : "";
     static real_matrix4x3 matrices[MAXIMUM_NODES_PER_ANIMATION], other[MAXIMUM_NODES_PER_ANIMATION];
     struct vr_arms_pose pose;
@@ -227,8 +325,164 @@ int main(int argc, char **argv)
 
     make(TRUE);
     vr_arms_reset();
+    vr_magazine_reset();
     pose_of(&pose);
-    CASE("turn")
+    carried.node_count = uncarried.node_count = (short)graph.nodes.count;
+    carried.carried = magazine;
+    uncarried.carried = NONE;
+    memset(&weapon, 0, sizeof(weapon));
+    weapon.weapon_index = 7;
+    weapon.graph = &graph;
+    weapon.hands = &model;
+    weapon.animations[0] = &uncarried;
+    weapon.animations[1] = &carried;
+    weapon.camera.scale = weapon.camera.forward.i = weapon.camera.left.j = weapon.camera.up.k = 1.0f;
+    weapon.idle = TRUE;
+    weapon.seconds = SECONDS;
+    CASE("magazine-held")
+    {
+        /* the magazine in the free hand is where the reload has it in the hand, wherever that is; not in the gun too */
+        real_matrix4x3 const *drawn;
+        real expected[3];
+
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(!vr_magazine_drawn() && matrices[magazine].scale == 1.0f, "a magazine in the hand before one is taken");
+        CHECK(vr_magazine_hold() != NULL, "no hold found in the reload");
+        weapon.held = TRUE;
+        about(&pose.off.forward, 0, 1, 0, 50);
+        about(&pose.off.up, 0, 1, 0, 50);
+        for (step = 0; step < 30; step++)
+            magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        drawn = vr_magazine_drawn();
+        CHECK(drawn != NULL, "no magazine in the hand");
+        for (axis = 0; axis < 3; axis++)
+        {
+            real_matrix4x3 const *wrist = &matrices[wrists[1]];
+
+            expected[axis] = wrist->position.n[axis] + wrist->forward.n[axis] * (in_hand[0] + 0.0008f) +
+                wrist->left.n[axis] * in_hand[1] + wrist->up.n[axis] * in_hand[2];
+        }
+        CHECK(length_of(drawn[magazine].position.n, expected) < 1e-4f, "the magazine %f from its place in the hand",
+            length_of(drawn[magazine].position.n, expected));
+        CHECK(drawn[magazine].scale == 1.0f && drawn[magazine + 2].scale == 1.0f, "the magazine not drawn whole");
+        CHECK(fabs(length_of(drawn[magazine + 2].position.n, drawn[magazine].position.n) - 0.004f) < 1e-5f, "its round not on it");
+        CHECK(drawn[gun].scale == 0.0f && drawn[bolt].scale == 0.0f && drawn[wrists[1]].scale == 0.0f, "more than it drawn");
+        CHECK(matrices[magazine].scale == 0.0f && matrices[magazine + 2].scale == 0.0f && matrices[gun].scale == 1.0f &&
+            matrices[bolt].scale == 1.0f, "the gun still has it, or lost more");
+        /* (the fingers the reload's: straight there) */
+        CHECK(angle_of(&matrices[tips[1][1]].forward, &matrices[wrists[1]].forward) < 0.5f, "the fingers not closed about it");
+        weapon.held = FALSE;
+        for (step = 0; step < 30; step++)
+            magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(!vr_magazine_drawn() && matrices[magazine].scale == 1.0f, "a magazine let go of is still held");
+        CHECK(angle_of(&matrices[tips[1][1]].forward, &matrices[wrists[1]].forward) > 5.0f, "the fingers still about it");
+    }
+    else CASE("magazine-mirrored")
+    {
+        /* in the right hand of a left-handed player: at the other side, itself not mirrored */
+        struct vr_arms_pose left = pose;
+        real_matrix4x3 right_hand[MAXIMUM_NODES_PER_ANIMATION];
+
+        weapon.held = TRUE;
+        for (step = 0; step < 30; step++)
+            magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        memcpy(right_hand, vr_magazine_drawn(), sizeof(right_hand[0]) * graph.nodes.count);
+        vr_arms_reset();
+        left.main.grip.y *= -1.0f;
+        left.off.grip.y *= -1.0f;
+        for (step = 0; step < 30; step++)
+            magazine_frame(matrices, &weapon, &left, 0, TRUE);
+        right_hand[magazine].position.y *= -1.0f;
+        CHECK(length_of(vr_magazine_drawn()[magazine].position.n, right_hand[magazine].position.n) < 1e-4f,
+            "not where the other hand has it");
+        CHECK(vr_arms_winding(&vr_magazine_drawn()[magazine]) > 0.0f && vr_arms_winding(&vr_magazine_drawn()[magazine + 2]) > 0.0f,
+            "the magazine is mirrored");
+    }
+    else CASE("magazine-in")
+    {
+        /* brought to the gun: from the hand into its place; the gun and the free hand the player's while the game reloads, its
+        bolt the animation's */
+        real_matrix4x3 rest[MAXIMUM_NODES_PER_ANIMATION];
+        real before, last, held[3];
+
+        /* (the hand off the gun, where it begins) */
+        for (step = 0; step < 30; step++)
+            magazine_frame(rest, &weapon, &pose, 0, FALSE);
+        weapon.held = TRUE;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        memcpy(held, vr_magazine_drawn()[magazine].position.n, sizeof(held));
+        weapon.held = FALSE;
+        weapon.reloads++;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(vr_magazine_by_hand() && !vr_magazine_drawn(), "not a reload by hand");
+        CHECK(length_of(matrices[magazine].position.n, held) < 1e-4f && matrices[magazine].scale == 1.0f,
+            "the magazine jumped by %f", length_of(matrices[magazine].position.n, held));
+        weapon.idle = FALSE;
+        weapon.reloading = TRUE;
+        bolt_back = 0.005f;
+        last = length_of(held, rest[magazine].position.n);
+        before = last;
+        for (step = 0; step < 30; step++)
+        {
+            real left;
+
+            magazine_frame(matrices, &weapon, &pose, 40, FALSE);
+            left = length_of(matrices[magazine].position.n, rest[magazine].position.n);
+            CHECK(left <= last + 1e-5f, "frame %d: the magazine goes back", step);
+            CHECK(last - left < before * 0.25f, "frame %d: it jumps by %f of %f", step, last - left, before);
+            last = left;
+            CHECK(length_of(matrices[gun].position.n, rest[gun].position.n) < 1e-5f && angle_of(&matrices[gun].forward,
+                &rest[gun].forward) < 0.2f, "the gun turned with the animation");
+            palm_at(&matrices[wrists[1]], TRUE, palm);
+            CHECK(length_of(palm, pose.off.grip.n) < 1e-4f, "the free hand taken by the animation");
+        }
+        CHECK(last < 1e-5f, "the magazine never in its place: %f", last);
+        CHECK(fabs(length_of(matrices[bolt].position.n, rest[bolt].position.n) - 0.005f) < 1e-5f, "the bolt not drawn back");
+        weapon.idle = TRUE;
+        weapon.reloading = FALSE;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(!vr_magazine_by_hand(), "the reload by hand never ends");
+        /* (a reload at the button after it is the game's) */
+        weapon.idle = FALSE;
+        weapon.reloading = TRUE;
+        for (step = 0; step < 30; step++)
+            magazine_frame(matrices, &weapon, &pose, 40, FALSE);
+        CHECK(angle_of(&matrices[gun].forward, &rest[gun].forward) > 30.0f, "the button's reload is not animated");
+        palm_at(&matrices[wrists[1]], TRUE, palm);
+        CHECK(length_of(palm, pose.off.grip.n) > 0.005f, "the button's reload without the hand");
+        /* (a gesture the game does nothing at: over soon) */
+        weapon.idle = TRUE;
+        weapon.reloading = FALSE;
+        weapon.reloads++;
+        for (step = 0; step < 60; step++)
+            magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(!vr_magazine_by_hand(), "waiting for ever for the game to reload");
+    }
+    else CASE("magazine-none")
+    {
+        /* no hold in the reload: nothing in the hand, and the reload the game's. A shell: in the hand, the gun as it was, its
+        reload the game's */
+        weapon.animations[1] = NULL;
+        weapon.held = TRUE;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(!vr_magazine_hold() && !vr_magazine_drawn() && matrices[magazine].scale == 1.0f, "a magazine held out of nothing");
+        weapon.held = FALSE;
+        weapon.reloads++;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(!vr_magazine_by_hand(), "a reload by hand of nothing");
+        weapon.animations[1] = &carried;
+        weapon.one_round = weapon.held = TRUE;
+        carried.carried = shell;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(vr_magazine_drawn() && vr_magazine_drawn()[shell].scale == 1.0f &&
+            vr_magazine_drawn()[magazine].scale == 0.0f, "no shell in the hand");
+        CHECK(matrices[magazine].scale == 1.0f && matrices[shell].scale == 1.0f, "the gun lost its tube");
+        weapon.held = FALSE;
+        weapon.reloads++;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(!vr_magazine_by_hand(), "the shells after the first have no hand");
+    }
+    else CASE("turn")
     {
         /* a hand turned about any axis of its controller's turns about its palm, which stays where the controller is */
         real behind = (real)sqrt(KNUCKLE * VR_ARMS_PALM_ALONG * KNUCKLE * VR_ARMS_PALM_ALONG +

@@ -407,6 +407,11 @@ static void first_person_weapon_draw_empty_hands(
 /* port: a weapon in hand or in the other hand drawn, posed, updated */
 static void first_person_weapon_draw_weapon(
 	short index);
+static void first_person_weapon_draw_magazine(
+	struct first_person_weapon *first_person_weapon,
+	real const *weapon_functions,
+	struct render_lighting *lighting,
+	struct render_model_effect *model_effect);
 static void first_person_weapon_other_hand_render_update(
 	short local_player_index);
 static void first_person_weapon_other_hand_update(
@@ -518,6 +523,42 @@ void first_person_weapon_draw(
 	return;
 }
 
+/* port: the magazine in a headset's free hand: the weapon's model again,
+nothing else of it (port/linux/game/vr_magazine.c) */
+static void first_person_weapon_draw_magazine(
+	struct first_person_weapon *first_person_weapon,
+	real const *weapon_functions,
+	struct render_lighting *lighting,
+	struct render_model_effect *model_effect)
+{
+	struct real_matrix4x3 model_node_matrices[MAXIMUM_NODES_PER_ANIMATION];
+	struct weapon_datum *weapon= weapon_get(first_person_weapon->weapon_index);
+	struct weapon_definition *weapon_definition= weapon_definition_get(weapon->definition_index);
+
+	model_remap_node_matrices_to_match_animation_graph(
+		weapon_definition->weapon.interface_definition.first_person_model.index,
+		model_node_matrices,
+		weapon_definition->weapon.interface_definition.first_person_animations.index,
+		vr_render_magazine(),
+		first_person_weapon->weapon_node_remapping_table);
+	render_model(
+		weapon_definition->weapon.interface_definition.first_person_model.index,
+		0.0f,
+		model_node_matrices,
+		NULL,
+		weapon->object.outgoing_change_colors,
+		weapon_functions,
+		lighting,
+		&render.camera.position,
+		0.0f,
+		model_effect,
+		first_person_weapon->weapon_index,
+		0,
+		FLAG(_render_model_first_person_bit));
+
+	return;
+}
+
 /* port: first_person_weapon_draw's, for a local player's weapon in hand or
 in the other hand */
 static void first_person_weapon_draw_weapon(
@@ -612,6 +653,9 @@ static void first_person_weapon_draw_weapon(
 							FLAG(_render_model_first_person_bit) |
 							/* port: only the held flag, never the hands */
 							model_flag_team_flags(weapon->definition_index, &weapon->object));
+						/* port: and the magazine on its way to the weapon in hand */
+						if (index<FIRST_PERSON_WEAPON_OTHER_HAND && vr_render_magazine())
+							first_person_weapon_draw_magazine(first_person_weapon, weapon_functions, lighting, &model_effect);
 					}
 
 					if (first_person_weapon->hands_node_remapping_table_valid &&
@@ -881,6 +925,33 @@ struct animation_graph *first_person_weapon_get_animation_graph(
 		return NULL;
 	}
 	return animation_graph_definition_get(weapon_definition->weapon.interface_definition.first_person_animations.index);
+}
+
+/* port: the animation the weapon drawn is reloaded in, empty or not, or NULL:
+the headset looks in it for how the hand holds the magazine
+(port/linux/game/vr_magazine.c) */
+struct animation *first_person_weapon_get_reload_animation(
+	short local_player_index,
+	boolean full)
+{
+	struct animation_graph *animation_graph= first_person_weapon_get_animation_graph(local_player_index);
+	struct animation_graph_first_person_weapon_animations *weapon_animations;
+	short reload= full ? _first_person_weapon_animation_reload_while_full : _first_person_weapon_animation_reload_while_empty;
+	short animation_index;
+
+	if (!animation_graph || animation_graph->first_person_weapon_animations.count<=0)
+	{
+		return NULL;
+	}
+	weapon_animations= TAG_BLOCK_GET_ELEMENT(
+		&animation_graph->first_person_weapon_animations,
+		0,
+		struct animation_graph_first_person_weapon_animations);
+	animation_index= VALID_INDEX(reload, weapon_animations->animations.count) ?
+		animation_graph_animation_index_get(&weapon_animations->animations)[reload].animation_index : NONE;
+
+	return VALID_INDEX(animation_index, animation_graph->animations.count) ?
+		TAG_BLOCK_GET_ELEMENT(&animation_graph->animations, animation_index, struct animation) : NULL;
 }
 
 /* port: the off hand reloads the weapon in an animation: the headset holds

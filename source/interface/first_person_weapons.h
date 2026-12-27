@@ -105,6 +105,9 @@ struct real_matrix4x3 *first_person_weapon_get_node_matrices(
 	short *node_count);
 /* port: the first-person animations those matrices were posed with, or NULL
 (port/linux/game/vr_arms.c) */
+struct animation *first_person_weapon_get_reload_animation(
+	short local_player_index,
+	boolean full);
 struct animation_graph *first_person_weapon_get_animation_graph(
 	short local_player_index);
 /* port: an animation of the off hand's own plays: the weapon readied or put

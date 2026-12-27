@@ -2165,6 +2165,13 @@ int vr_input_grenade_held(int hand)
 	return vr_active() && vr_input_state.grenade_held[hand];
 }
 
+int vr_input_magazine_held(unsigned long *reloads)
+{
+	if (reloads)
+		*reloads = vr_input_state.reloads;
+	return vr_active() && vr_input_state.magazine;
+}
+
 int vr_input_move_hand(void)
 {
 	struct vr_input_settings settings;

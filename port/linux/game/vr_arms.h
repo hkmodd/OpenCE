@@ -45,6 +45,10 @@ struct vr_arms_pose
 	/* the other hand cups a pistol held with both hands: at the weapon's
 	hand, beside it, not at its controller */
 	boolean off_supports;
+	/* the other hand holds a magazine: its nodes from its wrist, closed about
+	it (vr_magazine_hold), or NULL */
+	real_matrix4x3 const *hold;
+	boolean off_holds;
 	/* the other arm is not drawn (vr_arms_hide_other: the other hand holds a
 	weapon of its own, dual_wield.c): it is left as it is */
 	boolean off_hidden;
@@ -73,6 +77,20 @@ boolean vr_arms_weapon_palm(real_matrix4x3 const *matrices, short count, struct 
 follows the head once that has turned more than VR_ARMS_BODY_TURN from it
 (vr_view.c, once a frame: the arms and the legs face it) */
 void vr_arms_body(real_vector3d const *head_forward, real heading, real seconds, float forward[3]);
+/* the graph's hand that does not hold the weapon: its wrist (NONE: the graph
+has no such arms), which nodes are of it (the wrist and all under it), and
+each node's parent, always before it (vr_magazine.c) */
+short vr_arms_off_hand(struct animation_graph *graph, struct model *hands, short count, boolean *of_hand,
+	short *parents);
+char const *vr_arms_graph_node_name(struct animation_graph *graph, short index);
+/* `local`, a matrix from `parent`'s, in the world; and the other way (the
+parent's axes square) */
+void vr_arms_attach(real_matrix4x3 const *parent, real_matrix4x3 const *local, real_matrix4x3 *out);
+void vr_arms_detach(real_matrix4x3 const *parent, real_matrix4x3 const *matrix, real_matrix4x3 *local);
+/* the matrix's axes from its forward and an up off it (FALSE: they are
+along one another), and its winding: -1 for a mirrored arm's */
+boolean vr_arms_set_axes(real_matrix4x3 *matrix, float const forward[3], float const up[3], float winding);
+float vr_arms_winding(real_matrix4x3 const *matrix);
 /* a new map, a new view: the body faces the head again */
 void vr_arms_reset(void);
 /* the first-person weapon's other arm (the one not holding the weapon) not

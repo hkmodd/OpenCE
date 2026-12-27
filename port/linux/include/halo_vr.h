@@ -223,6 +223,10 @@ void vr_render_weapon_posed(void);
 /* the first-person weapon's drawing begins (TRUE) or ends: the arms'
 backs drawn too (viewmodel_projection_begin, view_fov.c) */
 void vr_render_weapon_drawing(int drawing);
+/* first_person_weapons.c: the weapon's node matrices with nothing of it but
+the magazine the free hand holds (vr_magazine.c), or NULL: the weapon in
+hand's model is drawn with them too */
+struct real_matrix4x3 const *vr_render_magazine(void);
 /* first_person_weapons.c: the first-person arms' drawing begins (TRUE) or
 ends, those of a first-person weapon (its index: the weapon in hand's or
 the other hand's, first_person_weapons.h): mirrored in the left hand, their
@@ -425,6 +429,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_weapon_camera(camera) ((void)0)
 #define vr_render_weapon_posed() ((void)0)
 #define vr_render_weapon_drawing(drawing) ((void)0)
+#define vr_render_magazine() NULL
 #define vr_render_hands_drawing(drawing, weapon) ((void)0)
 #define vr_render_other_hand_camera(unit_index, camera) 0
 #define vr_render_hud_begin() ((void)0)

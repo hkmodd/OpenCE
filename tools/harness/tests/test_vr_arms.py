@@ -1,5 +1,5 @@
 """The first-person arms in the headset (port/linux/game/vr_arms.c): a hand turns about its controller, free of the
-weapon's animation, and the arm reaches it with its own bones."""
+weapon's animation, and the arm reaches it with its own bones; and the magazine in the free hand (vr_magazine.c)."""
 import re
 import sys
 from pathlib import Path
@@ -9,7 +9,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
-CASES = ["turn", "free", "weapon", "mirror", "lengths", "twist", "fingers", "nodes"]
+CASES = ["turn", "free", "weapon", "mirror", "lengths", "twist", "fingers", "nodes", "magazine-held",
+         "magazine-mirrored", "magazine-in", "magazine-none"]
 CONTROLS = {
     "wrist-at-the-controller": (("wrist->position.n[k] = hand->grip.n[k] - offset[k] * wrist->scale;",
                                  "wrist->position.n[k] = hand->grip.n[k];"), "turn"),
@@ -32,12 +33,30 @@ CONTROLS = {
     "index-squeezed": (("float closed = finger == _vr_finger_index ? index_curl : squeeze;", "float closed = squeeze;"),
                        "fingers"),
     "root-refused": (("if (parent == index)\n\t\t\tparent = NONE;", ""), "nodes"),
+    "hold-in-the-gun": (("rest.position.n) > VR_MAGAZINE_AWAY * VR_UNITS_PER_METRE", "rest.position.n) > -1.0f"),
+                        "magazine-held"),
+    "root-squashed": (("vr_magazine.parents[index] == NONE ? global_identity4x3",
+                       "vr_magazine.parents[index] == NONE ? &(real_matrix4x3){ 1.0f, { { { 1.0f, 0.0f, 0.0f } } } }"),
+                      "magazine-held"),
+    "hold-far-off": (("VR_MAGAZINE_REACH * VR_UNITS_PER_METRE)", "100.0f)"), "magazine-held"),
+    "magazine-twice": (("index < count && !vr_magazine.one_round; index++", "index < 0; index++"), "magazine-held"),
+    "gun-in-the-hand": (("vr_magazine.drawn[index].scale = 0.0f;", ";"), "magazine-held"),
+    "fingers-as-before": (("vr_arms_blend_hand(skeleton, arm, free_hand, closed, vr_arms_smooth(vr_arms.off_holds));", ";"),
+                          "magazine-held"),
+    "magazine-turned-inside-out": (("across->n[k] = -across->n[k];", ";"), "magazine-mirrored"),
+    "magazine-jumps-in": (("vr_magazine.settle = vr_magazine.held ? 1.0f : 0.0f;", "vr_magazine.settle = 0.0f;"), "magazine-in"),
+    "gun-animated": (("vr_magazine_rest(matrices, &frame->camera);", ";"), "magazine-in"),
+    "bolt-still": (("(parent == vr_magazine.gun || part[parent])", "0"), "magazine-in"),
+    "by-hand-for-ever": (("(vr_magazine.begun || vr_magazine.waited > VR_MAGAZINE_WAIT)", "0"), "magazine-in"),
+    "by-hand-never-given-up": (("(vr_magazine.begun || vr_magazine.waited > VR_MAGAZINE_WAIT)", "vr_magazine.begun"), "magazine-in"),
+    "shells-by-hand": (("if (brought && !frame->one_round && ", "if (brought && "), "magazine-none"),
+    "tube-gone": (("index < count && !vr_magazine.one_round; index++", "index < count; index++"), "magazine-none"),
     "order-unchecked": (("if (parent < NONE || parent >= index)\n\t\t\treturn;", ""), "nodes"),
 }
 
 
 def generated(control=None):
-    code = read("port/linux/game/vr_arms.h") + "\n" + read("port/linux/game/vr_arms.c")
+    code = "\n".join(read(f"port/linux/game/{name}") for name in ("vr_arms.h", "vr_magazine.h", "vr_arms.c", "vr_magazine.c"))
     if control:
         code = mutated(code, *CONTROLS[control][0])
     code = read("port/linux/include/vr_math.h") + "\n" + read("port/linux/game/vr_math.c") + "\n" + code

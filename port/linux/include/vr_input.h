@@ -525,6 +525,9 @@ void vr_input_drop_velocity(float velocity[3]);
 /* vr_view.c: the hand (VR_HAND_LEFT or VR_HAND_RIGHT) holds a grenade
 (vr.throw_gesture) */
 int vr_input_grenade_held(int hand);
+/* the free hand holds a magazine, and how many it has brought to a weapon
+(unless NULL), for vr_view.c */
+int vr_input_magazine_held(unsigned long *reloads);
 /* vr_view.c: the grenades thrown with the arm (vr.throw_gesture), how many,
 and the last's velocity (metres a second, LOCAL's axes), the place of the
 hand as it let go (LOCAL's) and the hand */

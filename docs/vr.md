@@ -401,8 +401,24 @@ What sets the size the world is seen at, each measured or derived:
   from the weapon, takes a magazine if the weapon has one to take
   (`vr_render_can_reload`), and brought to the weapon, where both hands
   would hold it, it presses the reload button. It is a press of the button
-  to any server, so no message or rule goes with it, and the game's own
-  animation plays. The hand then holds the weapon, if the grip stays held.
+  to any server, so no message or rule goes with it, and the game takes the
+  time it always does. The hand then holds the weapon, if the grip stays
+  held.
+- The magazine in that hand (`port/linux/game/vr_magazine.c`) is the
+  weapon's own: its model drawn once more with every node but the magazine's
+  gathered to a point, and the weapon drawn without it. How the hand holds
+  it is looked for once a weapon in the game's reload animations: the frame
+  where the magazine, at least 6 cm from its place in the weapon and within
+  45 cm of the wrist, moves least in the hand from the frame before (4 mm at
+  most). The magazine and the fingers are then where that frame has them from
+  the wrist. The assault rifle, the pistol, the sniper rifle, the rocket
+  launcher (its tubes) and the shotgun (a shell) have such a frame; the
+  needler's and the flamethrower's magazines are only felt. Brought to the
+  weapon, it goes into its place over 0.12 s, and until the game has
+  reloaded the arms and the weapon are the player's, not the animation's,
+  whose hands would do it a second time; the weapon's other parts move as
+  animated. The shotgun, loaded shell after shell, is reloaded in its
+  animation.
 - The holsters (`vr.holsters`): with `"hips"` the weapons' places and the
   magazines' change over (`vr_at_holster`). A weapon's place is then at a
   hip: as low and as near as the magazines' was, 12 cm to a side of the

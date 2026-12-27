@@ -33,6 +33,8 @@ model's node matrices, once posed, are posed again, arm by arm:
   controller, but at the weapon's hand's grip, beside it on its own side
   (VR_ARMS_SUPPORT_*), its fingers closed about it; it follows the weapon,
   not its controller, blended there and back as on the weapon.
+- A hand that holds a magazine (vr_magazine.c) is at its controller, its
+  fingers closed about it as the weapon's reload has them.
 - Each arm reaches from its shoulder to its wrist with its own bones'
   lengths (vr_arm_elbow). The headset does not know the elbow: it hangs
   down and out, drawn to where the hand is least bent at the wrist and
@@ -239,6 +241,8 @@ static struct
 	real off_on_weapon;
 	real off_support;
 	real main_free;
+	/* how far it is closed about a magazine (0 as the controller's fingers) */
+	real off_holds;
 } vr_arms;
 
 /* ---------- private code */
@@ -480,7 +484,7 @@ static float vr_arms_share(
 
 /* the matrix's axes: a mirrored arm's are a left hand's (its winding), which
 its left says */
-static float vr_arms_winding(
+float vr_arms_winding(
 	real_matrix4x3 const *matrix)
 {
 	float left[3];
@@ -490,7 +494,7 @@ static float vr_arms_winding(
 }
 
 /* the matrix's axes from its forward and an up off it */
-static boolean vr_arms_set_axes(
+boolean vr_arms_set_axes(
 	real_matrix4x3 *matrix,
 	float const forward[3],
 	float const up[3],
@@ -525,7 +529,7 @@ static void vr_arms_vector_out(
 }
 
 /* `local`, a matrix from `parent`'s, in the world */
-static void vr_arms_attach(
+void vr_arms_attach(
 	real_matrix4x3 const *parent,
 	real_matrix4x3 const *local,
 	real_matrix4x3 *out)
@@ -543,7 +547,7 @@ static void vr_arms_attach(
 }
 
 /* a world's matrix from `parent`'s (its axes square) */
-static void vr_arms_detach(
+void vr_arms_detach(
 	real_matrix4x3 const *parent,
 	real_matrix4x3 const *matrix,
 	real_matrix4x3 *local)
@@ -934,6 +938,7 @@ void vr_arms_reset(
 	vr_arms.off_on_weapon = 1.0f;
 	vr_arms.off_support = 0.0f;
 	vr_arms.main_free = 0.0f;
+	vr_arms.off_holds = 0.0f;
 }
 
 void vr_arms_body(
@@ -991,8 +996,6 @@ short vr_arms_neutral(
 	real_matrix4x3 *matrices,
 	struct model *hands)
 {
-	static real_matrix4x3 const origin = { 1.0f, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f },
-		{ 0.0f, 0.0f, 0.0f } };
 	struct vr_arms_skeleton const *skeleton = hands ? vr_arms_skeleton_get(NULL, hands, (short)hands->nodes.count) :
 		NULL;
 	short index;
@@ -1001,7 +1004,7 @@ short vr_arms_neutral(
 		return 0;
 	for (index = 0; index < skeleton->count; index++)
 	{
-		vr_arms_attach(skeleton->parents[index] == NONE ? &origin : &matrices[skeleton->parents[index]],
+		vr_arms_attach(skeleton->parents[index] == NONE ? global_identity4x3 : &matrices[skeleton->parents[index]],
 			&skeleton->bind[index], &matrices[index]);
 	}
 	return skeleton->count;
@@ -1030,6 +1033,7 @@ void vr_arms_pose(
 			pose->seconds);
 		vr_arms.off_support = vr_arms_toward(vr_arms.off_support, pose->off_supports && pose->main.valid,
 			pose->seconds);
+		vr_arms.off_holds = pose->hold ? vr_arms_toward(vr_arms.off_holds, pose->off_holds, pose->seconds) : 0.0f;
 	}
 	/* (each hand holds a weapon: the two weapons' arms are posed one after
 	the other, neither hand bare) */
@@ -1082,6 +1086,18 @@ void vr_arms_pose(
 		if (on_weapon < 1.0f && hand.valid && vr_arms_free_wrist(skeleton, arm, &hand, &wrist))
 		{
 			vr_arms_free_hand(skeleton, matrices, arm, &wrist, side->squeeze, side->index, side->thumb, free_hand);
+			if (arm == _vr_arm_off && vr_arms.off_holds > 0.0f)
+			{
+				real_matrix4x3 closed[MAXIMUM_NODES_PER_ANIMATION];
+				short index;
+
+				for (index = 0; index < skeleton->count; index++)
+				{
+					if (skeleton->hand_of[index] == arm)
+						vr_arms_attach(&wrist, &pose->hold[index], &closed[index]);
+				}
+				vr_arms_blend_hand(skeleton, arm, free_hand, closed, vr_arms_smooth(vr_arms.off_holds));
+			}
 			vr_arms_blend_hand(skeleton, arm, matrices, free_hand, 1.0f - on_weapon);
 		}
 		for (axis = 0; axis < 3; axis++)
@@ -1092,6 +1108,33 @@ void vr_arms_pose(
 		}
 		vr_arms_reach(skeleton, matrices, arm, side, shoulder, hanging, body, pose->seconds);
 	}
+}
+
+short vr_arms_off_hand(
+	struct animation_graph *graph,
+	struct model *hands,
+	short count,
+	boolean *of_hand,
+	short *parents)
+{
+	struct vr_arms_skeleton const *skeleton = graph ? vr_arms_skeleton_get(graph, hands, count) : NULL;
+	short index;
+
+	if (!skeleton)
+		return NONE;
+	for (index = 0; index < count; index++)
+	{
+		of_hand[index] = skeleton->hand_of[index] == _vr_arm_off;
+		parents[index] = skeleton->parents[index];
+	}
+	return skeleton->bones[_vr_arm_off][_vr_arm_wrist];
+}
+
+char const *vr_arms_graph_node_name(
+	struct animation_graph *graph,
+	short index)
+{
+	return vr_arms_node_get(graph, index)->name;
 }
 
 void vr_arms_hide_other(

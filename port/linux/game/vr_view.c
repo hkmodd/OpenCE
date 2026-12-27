@@ -56,6 +56,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 
 #include "cseries.h"
 #include "vr_arms.h"
+#include "vr_magazine.h"
 #include "vr_input.h"
 #include "camera/director.h"
 #include "cutscene/cinematics.h"
@@ -4482,10 +4483,14 @@ static void vr_arms_update(
 		vr_two_handed(frame, pose.main_left, vr_view.pistol_grip, vr_view.aim_pitch, orientation) == VR_HELD_SUPPORT;
 	pose.off_on_weapon = graph && !other_drawn && ((!vr_view.bare && !vr_view.pistol_grip &&
 		vr_two_handed(frame, pose.main_left, vr_view.pistol_grip, vr_view.aim_pitch, orientation)) ||
-		first_person_weapon_off_hand_busy(render.local_player_index));
+		(first_person_weapon_off_hand_busy(render.local_player_index) && !vr_magazine_by_hand()));
+	pose.hold = graph && !other_drawn ? vr_magazine_hold() : NULL;
+	pose.off_holds = vr_input_magazine_held(NULL);
 	pose.main_bare = !graph || (!other && vr_view.bare);
 	pose.seconds = frame->display_period;
 	vr_arms_pose(matrices, count, graph, hands, &pose);
+	if (graph && !other)
+		vr_magazine_place(matrices, count);
 	if (other_drawn)
 		vr_arms_hide_other(matrices, count, graph, hands);
 }
@@ -4535,6 +4540,46 @@ static void vr_other_hand_posed(
 	vr_arms_update(graph, matrices, count, TRUE);
 }
 
+/* the weapon in hand, before its arms are posed: its magazine and the
+reload by hand (vr_magazine.c); not with a weapon in the other hand too, nor
+with the hands bare or the arms the game's */
+static void vr_magazine_update(
+	struct animation_graph *graph,
+	real_matrix4x3 *matrices,
+	short count)
+{
+	struct weapon_datum *weapon = weapon_try_and_get(vr_held_weapon());
+	struct weapon_definition *definition = weapon ? weapon_definition_get(weapon->definition_index) : NULL;
+	struct vr_magazine_frame frame;
+
+	if (!definition || definition->weapon.magazines.count <= 0 || vr_view.bare || !vr_view.arms_free ||
+		first_person_weapon_get_animation_graph(render.local_player_index + FIRST_PERSON_WEAPON_OTHER_HAND))
+	{
+		vr_magazine_none();
+		return;
+	}
+	frame.weapon_index = vr_held_weapon();
+	frame.graph = graph;
+	frame.hands = vr_hands_model();
+	frame.animations[0] = first_person_weapon_get_reload_animation(render.local_player_index, FALSE);
+	frame.animations[1] = first_person_weapon_get_reload_animation(render.local_player_index, TRUE);
+	matrix4x3_from_point_and_vectors(&frame.camera, &vr_view.weapon_camera.position, &vr_view.weapon_camera.forward,
+		&vr_view.weapon_camera.up);
+	frame.one_round = TAG_BLOCK_GET_ELEMENT(&definition->weapon.magazines, 0,
+		struct weapon_magazine_definition)->rounds_reloaded == 1;
+	frame.idle = first_person_weapon_idle(render.local_player_index);
+	frame.reloading = first_person_weapon_off_hand_busy(render.local_player_index);
+	frame.held = vr_input_magazine_held(&frame.reloads);
+	frame.seconds = vr_frame_get()->display_period;
+	vr_magazine_weapon(matrices, count, &frame);
+}
+
+real_matrix4x3 const *vr_render_magazine(
+	void)
+{
+	return vr_view.stereo && vr_view.weapon_in_hand ? vr_magazine_drawn() : NULL;
+}
+
 void vr_render_weapon_posed(
 	void)
 {
@@ -4548,6 +4593,7 @@ void vr_render_weapon_posed(
 		return;
 	if (vr_view.seat_hands)
 	{
+		vr_magazine_none();
 		vr_empty_hands_update();
 		return;
 	}
@@ -4555,9 +4601,11 @@ void vr_render_weapon_posed(
 	matrices = first_person_weapon_get_node_matrices(render.local_player_index, &count);
 	if (!graph || count <= 0 || count > MAXIMUM_NODES_PER_ANIMATION)
 	{
+		vr_magazine_none();
 		vr_empty_hands_update();
 		return;
 	}
+	vr_magazine_update(graph, matrices, count);
 	vr_weapon_learn(render.local_player_index, &vr_view.weapon_camera, vr_held_weapon());
 	if (vr_view.main_hand == VR_HAND_LEFT)
 	{
@@ -5428,6 +5476,7 @@ void vr_view_reset(
 	vr_view.vignette_valid = FALSE;
 	vr_view.cinematic = FALSE;
 	vr_arms_reset();
+	vr_magazine_reset();
 	vr_view.room = FALSE;
 	vr_view.room_valid = FALSE;
 	vr_view.room_anchor_valid = FALSE;
