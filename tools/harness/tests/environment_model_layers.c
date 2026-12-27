@@ -5,6 +5,7 @@ enum { GL_ARRAY_BUFFER, GL_ELEMENT_ARRAY_BUFFER, GL_TRIANGLES, GL_UNSIGNED_SHORT
 /* Reads each record as the layered vertex shader does (LAYERED_POSITION). */
 static int unit, texture, used_program, target, viewport, state_set, alpha_sampler=7;
 static int glGetError(void) { int error=caster_gl_error; caster_gl_error=0; return error; }
+static void platform_log(const char *format,...) {}
 static void glActiveTexture(int value) { unit=value-GL_TEXTURE0; }
 static void glBindTexture(GLenum t,GLuint value) {
     if(t==GL_TEXTURE_2D) { CHECK(unit==9,"masks are bound where they are sampled");texture=value; }

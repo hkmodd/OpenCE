@@ -11,7 +11,7 @@ typedef unsigned int GLuint, GLenum, GLbitfield;
 typedef int GLint, GLsizeiptr, GLintptr;
 typedef struct caster_gl_fence { int draws; } *GLsync;
 enum { GL_COPY_WRITE_BUFFER = 9000, GL_DRAW_INDIRECT_BUFFER, GL_TEXTURE_BUFFER, GL_STATIC_DRAW, GL_INT,
-    GL_RGBA32F, GL_MAX_TEXTURE_BUFFER_SIZE, GL_SYNC_GPU_COMMANDS_COMPLETE, GL_SYNC_FLUSH_COMMANDS_BIT = 1,
+    GL_RGBA32F, GL_MAX_TEXTURE_BUFFER_SIZE, GL_SYNC_GPU_COMMANDS_COMPLETE, GL_TIMEOUT_EXPIRED = 0x911B, GL_SYNC_FLUSH_COMMANDS_BIT = 1,
     GL_MAP_WRITE_BIT = 2, GL_MAP_PERSISTENT_BIT = 64, GL_MAP_COHERENT_BIT = 128 };
 
 struct caster_gl_command { GLuint count, instances, first_index; GLint first_vertex; GLuint pose; };
@@ -129,7 +129,7 @@ static GLsync glFenceSync(GLenum condition, GLbitfield flags)
 static GLenum glClientWaitSync(GLsync fence, GLbitfield flags, unsigned long long limit)
 {
     CHECK(fence && flags == GL_SYNC_FLUSH_COMMANDS_BIT && limit, "a wait that can end");
-    caster_gl_waits++;
+    if (++caster_gl_waits % 3 == 0) return GL_TIMEOUT_EXPIRED; /* a stalled card: nothing is done yet */
     caster_gl_retire(fence->draws);
     return 0;
 }

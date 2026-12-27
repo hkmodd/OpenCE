@@ -1511,6 +1511,7 @@ static int environment_model_storage(int pairs)
     GLenum none = GL_NONE;
     GLuint maps, framebuffer;
     int i, side = environment_model.size, kept = environment_model.allocated;
+    forget_gl_errors();
     glGenTextures(1, &maps);
     glActiveTexture(GL_TEXTURE9);
     glBindTexture(GL_TEXTURE_2D_ARRAY, maps);
@@ -1713,7 +1714,8 @@ static int environment_model_resources(void)
 }
 
 /* All that the queued draws' depth depends on, or 0 when that is not known:
-   a cutout whose pixels have no revision, or more bones than a key holds. */
+   a cutout whose pixels have no revision, or more bones than a key holds.
+   The parts of one model share its pose, which is there once. */
 static int environment_model_key(int mask, unsigned int *key)
 {
     int i, words = 0;
@@ -1722,10 +1724,12 @@ static int environment_model_key(int mask, unsigned int *key)
     memcpy(key + words, environment_model.frames, sizeof(environment_model.frames)); words += 32;
     for (i = 0; i < draw_count; i++)
     {
-        int matrices = draws[i].nodes * 16;
-        if (words + 13 + matrices > MODEL_KEY_WORDS || (draws[i].alpha && !draws[i].revision)) return 0;
+        int shared = i && draws[i].pose == draws[i - 1].pose;
+        int matrices = shared ? 0 : draws[i].nodes * 16;
+        if (words + 14 + matrices > MODEL_KEY_WORDS || (draws[i].alpha && !draws[i].revision)) return 0;
         key[words++] = draws[i].mesh;
         key[words++] = draws[i].nodes;
+        key[words++] = shared;
         key[words++] = draws[i].alpha;
         key[words++] = draws[i].alpha ? draws[i].revision : 0;
         memcpy(key + words, &draws[i].camouflage, sizeof(float)); words++;

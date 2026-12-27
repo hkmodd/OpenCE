@@ -104,7 +104,8 @@ static void reserve_stream(struct caster_stream *stream, int count)
 		fence = &stream->fences[stream->turn];
 		if (*fence)
 		{
-			glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ull);
+			/* (however long a stalled card takes: it still reads the section) */
+			while (glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ull) == GL_TIMEOUT_EXPIRED) ;
 			glDeleteSync(*fence);
 			*fence = 0;
 		}
@@ -141,7 +142,11 @@ static int create_casters(void)
 	int i;
 	if (casters.array) return 1;
 	glGetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &texels);
-	if (texels < 4 * POSE_STREAM) return 0;
+	if (texels < 4 * POSE_STREAM)
+	{
+		platform_log("GPU: modern shadows need buffer textures of %d texels; the driver allows %d", 4 * POSE_STREAM, texels);
+		return 0;
+	}
 	if (!create_stream(&casters.poses, POSE_SECTION, sizeof(poses[0])) ||
 		!create_stream(&casters.commands, COMMAND_SECTION, sizeof(struct caster_command)))
 	{
@@ -162,6 +167,14 @@ static int create_casters(void)
 	glVertexAttribIPointer(4, 1, GL_INT, 0, NULL);
 	glVertexAttribDivisor(4, 1);
 	return 1;
+}
+
+/* An error of an earlier call is not the coming allocation's. (No more than a
+   few: a lost context reports one each time.) */
+static void forget_gl_errors(void)
+{
+	int i;
+	for (i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) ;
 }
 
 /* Make room for more items. The buffer and the meshes in it stay as they
@@ -198,7 +211,9 @@ static int append_caster_mesh(struct shadow_mesh *mesh, const struct modern_shad
 	int vertex_count, const unsigned short *indices, int index_count)
 {
 	enum { STRIDE = sizeof(struct modern_shadow_vertex) };
-	int reserved = reserve_caster_items(&casters.vertices, vertex_count, STRIDE) &&
+	int reserved;
+	forget_gl_errors();
+	reserved = reserve_caster_items(&casters.vertices, vertex_count, STRIDE) &&
 		reserve_caster_items(&casters.indices, index_count, sizeof(*indices));
 	/* Without a buffer there is no mesh yet, so nothing to draw either. */
 	if (!casters.vertices.buffer || !casters.indices.buffer) return 0;

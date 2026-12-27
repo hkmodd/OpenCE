@@ -183,9 +183,9 @@ def test_casters_are_drawn_together_with_their_own_pose_and_state():
 
 def test_caster_streams_wait_for_the_draws_that_read_them():
     code = caster_code()
-    wait = 'glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ull);'
+    wait = 'glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ull)'
     assert code.count(wait) == 1
-    status, output = run(build('modern_casters', (('under_test.inc', code.replace(wait, 'caster_gl_waits++;')),)), 'all')
+    status, output = run(build('modern_casters', (('under_test.inc', code.replace(wait, '(caster_gl_waits++, 0)')),)), 'all')
     assert status == CHECK_FAILED and 'written over' in output, output
 
 

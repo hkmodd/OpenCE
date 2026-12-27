@@ -157,6 +157,23 @@ static void model_reuse(void)
  CHECK(model_family(1,1,3)==2,"another map's meshes never meet the old keys");
  fail_draw=1;poses[1][12]=2;model_family(1,1,3);fail_draw=0;
  CHECK(!modern_environment_model_active() && model_family(1,1,3)==2,"a failed depth pass is not kept");
+ {
+  /* a large family: its parts share a pose, which the key holds once */
+  static unsigned int key[MODEL_KEY_WORDS], other[MODEL_KEY_WORDS];
+  int words;
+  for(i=0;i<500;i++) { memset(&draws[i],0,sizeof(draws[i]));draws[i].nodes=2;draws[i].mesh=i+1; }
+  draw_count=500;words=environment_model_key(3,key);
+  CHECK(words>0,"a family of many parts has a key");
+  poses[1][12]+=1;CHECK(environment_model_key(3,other)==words && memcmp(key,other,words*4),"with every bone of the pose");
+  poses[1][12]-=1;CHECK(environment_model_key(3,other)==words && !memcmp(key,other,words*4),"and nothing else");
+  draws[1].nodes=1;draws[1].pose=1;draw_count=2;
+  words=environment_model_key(3,key);poses[1][13]+=1;
+  CHECK(environment_model_key(3,other)==words && memcmp(key,other,words*4),"a part with a pose of its own has it in the key");
+  poses[1][13]-=1;memset(draws,0,sizeof(draws));
+ }
+ next_error=GL_NO_ERROR+1;
+ CHECK((environment_model_release(),environment_model.allocated)==0 && model_family(1,1,3)==2 && environment_model.allocated==4,
+       "an earlier call's error is not the allocation's");
 
  /* more families than maps: the ones that fit stay */
  modern_environment_dispose();

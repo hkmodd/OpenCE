@@ -5,6 +5,7 @@ enum { GL_ARRAY_BUFFER, GL_ELEMENT_ARRAY_BUFFER, GL_TRIANGLES, GL_UNSIGNED_SHORT
 static int unit, texture, tested, pose_unit_bound, sampler_units[2];
 static float fade, transform[8];
 static int glGetError(void) { int error=caster_gl_error; caster_gl_error=0; return error; }
+static void platform_log(const char *format,...) {}
 static void glActiveTexture(int value) { unit=value-GL_TEXTURE0; }
 static void glBindTexture(GLenum target,GLuint value) {
     if(target==GL_TEXTURE_BUFFER) { CHECK(unit==16,"poses have a unit of their own"); pose_unit_bound=value==400; }
@@ -74,6 +75,7 @@ static void check_meshes(void)
     CHECK(!append(5,30,60) && !caster_gl_attributes[0].buffer,"no buffer, no mesh, nothing to point at");
     caster_gl_no_memory=caster_gl_error=0;
     for(;mesh_count<4;mesh_count++) {
+        caster_gl_error=1;  /* an earlier call's, not this mesh's */
         CHECK(append(1000*mesh_count,sizes[mesh_count][0],sizes[mesh_count][1]),"mesh %d is kept",mesh_count);
         meshes[mesh_count].count=sizes[mesh_count][1];
     }

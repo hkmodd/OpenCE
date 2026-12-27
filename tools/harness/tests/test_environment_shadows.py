@@ -86,6 +86,7 @@ def test_environmental_model_gpu_resource_lifecycle():
     code += enum_with(source, 'POSED_WIDE') + '\n'
     code += function(read('port/linux/src/modern_shadows_gl.c'), 'shadow_draw_order')
     code += source[source.index('struct sun_caster_pose'):source.index('static unsigned int sun_unchanged_object_tiles')]
+    code += function(read('port/linux/src/modern_casters_gl.inl'), 'forget_gl_errors') + '\n'
     code += '\n'.join(function(source, n) for n in (
         'modern_environment_window', 'sun_release_far', 'environment_model_forget', 'environment_model_release', 'modern_environment_dispose',
         'environment_resize_texture', 'sun_prepare_static_detail', 'sun_prepare_detail_range', 'sun_depth_resources', 'sun_prepare_far', 'modern_environment_sun_outer_radius', 'modern_environment_sun_detail_radius', 'modern_environment_sun_interior',
