@@ -372,6 +372,10 @@ static struct
 	/* the heading: the yaw the headset's forward has in the world */
 	boolean heading_valid;
 	real heading;
+	/* ... the way the head last looked with it, and the recentres then: LOCAL
+	turned under the player, who still looks the same way */
+	real looked_yaw;
+	unsigned long looked_recentres;
 	/* until a player aims (the main menu's scene, a game's first frame): the
 	head's yaw as the view began, and the recentre it was taken at */
 	boolean unaimed_valid;
@@ -3626,7 +3630,7 @@ static void vr_reticle(
 	long weapon_index = vr_aimed_weapon();
 	struct unit_datum *unit = unit_try_and_get(vr_view.unit_index);
 
-	if (weapon_index == NONE)
+	if (weapon_index == NONE || !config_boolean("vr.crosshair"))
 		return;
 	if (vr_render_shot_from_hand(vr_view.unit_index))
 	{
@@ -5057,10 +5061,14 @@ static void vr_face_player(
 		}
 		else
 		{
+			if (vr_view.looked_recentres != frame->recentres)
+				vr_view.heading = vr_wrap_angle(vr_view.looked_yaw - vr_yaw_of(forward, 0.0f));
 			vr_view.heading = vr_wrap_angle(vr_view.heading + vr_wrap_angle(before.yaw - vr_view.set_yaw));
 		}
 		vr_view.heading = vr_wrap_angle(vr_view.heading + stick_turn);
 	}
+	vr_view.looked_yaw = vr_wrap_angle(vr_view.heading + vr_yaw_of(forward, 0.0f));
+	vr_view.looked_recentres = frame->recentres;
 	hand = vr_aiming_hand(frame, local_player_index);
 	if (hand)
 	{
@@ -5487,6 +5495,14 @@ int vr_render_on_foot(
 	struct unit_datum *unit = unit_try_and_get(vr_view.unit_index);
 
 	return vr_view.stereo && vr_view.hand_aiming && unit && unit->object.parent_object_index == NONE;
+}
+
+int vr_render_walking(
+	void)
+{
+	struct unit_datum *unit = unit_try_and_get(vr_view.unit_index);
+
+	return vr_view.stereo && unit && unit->object.parent_object_index == NONE;
 }
 
 int vr_render_seated(

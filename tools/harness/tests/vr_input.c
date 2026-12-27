@@ -22,6 +22,10 @@ static struct vr_input_settings settings_of(int left_handed, float snap_angle, i
     settings.turn_rate = 2.0f;
     settings.gestures = gestures;
     settings.move_turn = 0;
+    settings.move_toward = VR_MOVE_HEAD;
+    settings.walking = 1;
+    settings.crouch_toggle = 0;
+    settings.punch_speed = VR_PUNCH_SPEED;
     settings.seat_stick = 0;
     settings.drive = 0;
     settings.handles = 0;
@@ -173,6 +177,139 @@ int main(int argc, char **argv)
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(abs(pad.thumb[0]) <= 1 && pad.thumb[1] == 32767, "right of the head is the game's forward (%d, %d)",
             pad.thumb[0], pad.thumb[1]);
+        return 0;
+    }
+    CASE("move-toward") {
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        frame_of(&frame);
+        /* the head looks ahead, the weapon a quarter turn right of it, the stick's hand an eighth left of the head */
+        settings.move_turn = 1.5707963f;
+        frame.hand[VR_HAND_LEFT].stick[1] = 1.0f;
+        yawed(0.7853982f, frame.hand[VR_HAND_LEFT].aim.orientation);
+        yawed(-1.5707963f, frame.hand[VR_HAND_RIGHT].aim.orientation);
+        settings.move_toward = VR_MOVE_WEAPON;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.thumb[0] == 0 && pad.thumb[1] == 32767, "toward the weapon: the game's own ahead (%d, %d)", pad.thumb[0],
+            pad.thumb[1]);
+        settings.move_toward = VR_MOVE_HAND;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(abs(pad.thumb[0] + 23170) < 20 && abs(pad.thumb[1] + 23170) < 20,
+            "toward the hand, 135 degrees left of the weapon (%d, %d)", pad.thumb[0], pad.thumb[1]);
+        /* the head turns with nothing else: the hand still leads the same way (move_turn is the head's from the weapon) */
+        yawed(0.5f, frame.head.orientation);
+        settings.move_turn = 2.0707963f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(abs(pad.thumb[0] + 23170) < 20 && abs(pad.thumb[1] + 23170) < 20, "wherever the head looks (%d, %d)",
+            pad.thumb[0], pad.thumb[1]);
+        /* hanging straight down it points nowhere: as it last did */
+        frame.hand[VR_HAND_LEFT].aim.orientation[0] = -0.7071068f;
+        frame.hand[VR_HAND_LEFT].aim.orientation[1] = frame.hand[VR_HAND_LEFT].aim.orientation[2] = 0.0f;
+        frame.hand[VR_HAND_LEFT].aim.orientation[3] = 0.7071068f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(abs(pad.thumb[0] + 23170) < 20 && abs(pad.thumb[1] + 23170) < 20, "pointing down, as before (%d, %d)",
+            pad.thumb[0], pad.thumb[1]);
+        /* ... till a recentre: another space's, so the head's until it points again */
+        frame.recentres++;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(abs(pad.thumb[0] - vr_thumb(-sinf(settings.move_turn))) < 20, "recentred, the head's (%d)", pad.thumb[0]);
+        /* in a seat, and walking after the head, the head's as ever */
+        yawed(0.7853982f, frame.hand[VR_HAND_LEFT].aim.orientation);
+        settings.walking = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(abs(pad.thumb[0] - vr_thumb(-sinf(settings.move_turn))) < 20, "a seat's is the head's (%d)", pad.thumb[0]);
+        settings.walking = 1;
+        settings.move_toward = VR_MOVE_WEAPON;
+        frame.hand[VR_HAND_LEFT].stick[1] = 0.0f;
+        yawed(0.0f, frame.head.orientation);
+        settings.move_turn = 1.5707963f;
+        settings.room = 1;
+        settings.room_offset[1] = -0.6f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.thumb[0] < -9000 && abs(pad.thumb[1]) < 20, "the body goes after the head (%d, %d)", pad.thumb[0],
+            pad.thumb[1]);
+        return 0;
+    }
+    CASE("crouch-toggle") {
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        settings.crouch_toggle = 1;
+        frame_of(&frame);
+        for (index = 0; index < 60; index++)
+        {
+            /* pressed at 5 to 15, and at 30 to 40 */
+            frame.hand[VR_HAND_LEFT].buttons = (index >= 5 && index < 15) || (index >= 30 && index < 40) ? VR_BUTTON_STICK : 0;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(((pad.buttons & VR_PAD_LEFT_THUMB) != 0) == (index >= 5 && index < 30),
+                "a press crouches till another (frame %d: %x)", index, pad.buttons);
+        }
+        /* in a seat the button is the button, and out of it the player stands */
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_STICK;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.buttons & VR_PAD_LEFT_THUMB, "crouched again");
+        frame.hand[VR_HAND_LEFT].buttons = 0;
+        settings.walking = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!(pad.buttons & VR_PAD_LEFT_THUMB), "not in a seat");
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_STICK;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.buttons & VR_PAD_LEFT_THUMB, "a seat's button is held");
+        frame.hand[VR_HAND_LEFT].buttons = 0;
+        settings.walking = 1;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!(pad.buttons & VR_PAD_LEFT_THUMB), "standing, out of it");
+        return 0;
+    }
+    CASE("recentre") {
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        CHECK(vr_input_bindings_parse("off.lower=recentre", settings.bindings) == 0, "recentre is an action");
+        frame_of(&frame);
+        for (index = 0; index < 20; index++)
+        {
+            frame.hand[VR_HAND_LEFT].buttons = index >= 5 && index < 15 ? VR_BUTTON_LOWER : 0;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(input.recentre_presses == (index >= 5 ? 1u : 0u), "a press is one recentre (frame %d: %lu)", index,
+                input.recentre_presses);
+            CHECK(!pad.buttons && !pad.analog[VR_PAD_BLACK] && !pad.analog[VR_PAD_WHITE], "and presses nothing");
+        }
+        /* the space turned round and moved under still hands: no punch */
+        frame.recentres++;
+        frame.hand[VR_HAND_RIGHT].grip.position[2] -= 2.0f;
+        for (index = 0; index < 10; index++)
+        {
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(pad.analog[VR_PAD_B] == 0 && vr_distance(input.hand_velocity[VR_HAND_RIGHT], frame.head.position) < 0.01f,
+                "a hand in another space has not moved");
+        }
+        return 0;
+    }
+    CASE("punch-speed") {
+        static struct { float setting, speed; int strikes; } const punches[] =
+        {
+            { VR_PUNCH_LIGHT, 1.4f, 0 }, { VR_PUNCH_LIGHT, 2.1f, 1 }, { VR_PUNCH_SPEED, 2.1f, 0 }, { VR_PUNCH_SPEED, 3.0f, 1 },
+            { VR_PUNCH_HARD, 3.0f, 0 }, { VR_PUNCH_HARD, 4.2f, 1 }
+        };
+        int punch;
+
+        for (punch = 0; punch < 6; punch++)
+        {
+            int struck = 0;
+
+            memset(&input, 0, sizeof(input));
+            settings = settings_of(0, 0.5f, 1);
+            settings.punch_speed = punches[punch].setting;
+            frame_of(&frame);
+            for (index = 0; index < 20; index++)
+            {
+                if (index >= 2 && index < 16)
+                    frame.hand[VR_HAND_RIGHT].grip.position[2] -= punches[punch].speed * SECONDS;
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                struck |= pad.analog[VR_PAD_B] == 255;
+            }
+            CHECK(struck == punches[punch].strikes, "%.1f m/s with %.1f set (%d)", punches[punch].speed,
+                punches[punch].setting, struck);
+        }
         return 0;
     }
     CASE("menus") {

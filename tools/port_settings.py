@@ -662,7 +662,8 @@ SCREENS["network_setup/in_game"] = {
 _vr_header = ("header_vr_setup", f"{PE}/vr_setup/header_vr_setup")
 _vr_actions = [("JUMP", "jump"), ("ACTION", "action"), ("MELEE", "melee"), ("NEXT WEAPON", "switch_weapon"),
                ("NEXT GRENADE", "switch_grenade"), ("FLASHLIGHT", "flashlight"), ("CROUCH", "crouch"),
-               ("ZOOM", "zoom"), ("SCORES", "scoreboard"), ("TALK", "talk"), ("NOTHING", "none")]
+               ("ZOOM", "zoom"), ("SCORES", "scoreboard"), ("TALK", "talk"), ("RECENTRE", "recentre"),
+               ("NOTHING", "none")]
 SCREENS["vr_setup"] = {
     "screen": "vr_settings_screen", "header": _vr_header, "spacing": 30,
     # (every row above the help, its two lines lower)
@@ -715,7 +716,9 @@ SCREENS["vr_setup/comfort"] = {
 SCREENS["vr_setup/body"] = {
     "screen": "vr_body_settings_screen", "header": _vr_header, "spacing": 27,
     "help_top": 372, "help_height": 40,
-    "categories": [("BUTTONS:", "vr_setup/buttons",
+    "categories": [("GESTURES:", "vr_setup/gestures",
+                    "The punch, the grip, the holsters, the reload and\nthe grenades by hand.", "vr"),
+                   ("BUTTONS:", "vr_setup/buttons",
                     "What the controllers' face buttons and the\nsticks pressed do.", "vr")],
     "rows": [
         ("EYE HEIGHT:", "vr.eye_height", [("CHIEF", "chief"), ("PLAYER", "player")],
@@ -729,10 +732,17 @@ SCREENS["vr_setup/body"] = {
         ("AIM ANGLE:", "vr.aim_pitch", [(f"{value}", f"{value}") for value in range(-20, 25, 5)],
          "The barrel from where the hand points, degrees\nup: raise it if shots go lower than it points.",
          "vr"),
-        ("GESTURES:", "vr.gestures", ON_OFF,
-         "A punch strikes, a grip at the visor is the\nflashlight, at a holster it draws or puts away.", "vr"),
         ("HANDS:", "vr.hands", [("PHYSICAL", "physical"), ("GAME", "game")],
          "PHYSICAL: hold the weapon by the grip, let go\nto put it back. GAME: always in the hand.", "vr"),
+    ],
+}
+SCREENS["vr_setup/gestures"] = {
+    "screen": "vr_gestures_settings_screen", "header": _vr_header, "spacing": 30,
+    "rows": [
+        ("GESTURES:", "vr.gestures", ON_OFF,
+         "A punch strikes, a grip at the visor is the\nflashlight, at a holster it draws or puts away.", "vr"),
+        ("PUNCH:", "vr.punch", [("LIGHT", "light"), ("NORMAL", "normal"), ("HARD", "hard")],
+         "How fast a punch must be to strike. HARD, if moving\nthe arms strikes by accident.", "vr"),
         ("GRIP:", "vr.grip_toggle", [("HOLD", "false"), ("TOGGLE", "true")],
          "HOLD: the grip held holds the weapon. TOGGLE:\na press holds it, another lets go.", "vr"),
         ("HOLSTERS:", "vr.holsters", [("SHOULDERS", "shoulders"), ("HIPS", "hips")],
@@ -744,10 +754,13 @@ SCREENS["vr_setup/body"] = {
     ],
 }
 SCREENS["vr_setup/buttons"] = {
-    "screen": "vr_buttons_settings_screen", "header": _vr_header, "spacing": 30,
+    "screen": "vr_buttons_settings_screen", "header": _vr_header, "spacing": 27,
+    "help_top": 372, "help_height": 40,
     "rows": [
         ("MOVE WITH:", "vr.move_stick", [("OFF HAND", "off"), ("LEFT STICK", "left"), ("RIGHT STICK", "right")],
          "The stick that moves, the other turns. OFF HAND:\nthe hand's that does not hold the weapon.", "vr"),
+        ("MOVE TOWARD:", "vr.move_toward", [("HEAD", "head"), ("STICK HAND", "hand"), ("WEAPON", "weapon")],
+         "Where the stick pushed ahead goes: where you look,\nwhere that hand points, or where the weapon aims.", "vr"),
         ("AIM HAND LOWER:", "vr.main_lower", _vr_actions,
          "The lower face button of the weapon hand's\ncontroller: A, for the right-handed.", "vr"),
         ("AIM HAND UPPER:", "vr.main_upper", _vr_actions,
@@ -760,6 +773,8 @@ SCREENS["vr_setup/buttons"] = {
          "The upper face button of the other hand's\ncontroller: Y, for the right-handed.", "vr"),
         ("MOVE STICK CLICK:", "vr.off_click", _vr_actions,
          "The stick that moves, pressed.", "vr"),
+        ("CROUCH:", "vr.crouch_toggle", [("HOLD", "false"), ("TOGGLE", "true")],
+         "HOLD: crouched while the button is held. TOGGLE:\na press crouches, another stands up.", "vr"),
     ],
 }
 SCREENS["vr_setup/vehicles"] = {
@@ -777,7 +792,8 @@ SCREENS["vr_setup/vehicles"] = {
     ],
 }
 SCREENS["vr_setup/display"] = {
-    "screen": "vr_display_settings_screen", "header": _vr_header, "spacing": 30,
+    "screen": "vr_display_settings_screen", "header": _vr_header, "spacing": 27,
+    "help_top": 372, "help_height": 40,
     "rows": [
         ("HUD:", "vr.hud", [("HELMET", "helmet"), ("PANEL", "panel")],
          "HELMET: shield, ammo and radar at the edges, as on\na visor. PANEL: all on a flat panel ahead.", "vr"),
@@ -787,6 +803,8 @@ SCREENS["vr_setup/display"] = {
          "How much of the view the HUD fills, at any\ndistance: 100% is 37 degrees across.", "vr"),
         ("HUD DISTANCE:", "vr.hud_distance", [("2 M", "2"), ("5 M", "5"), ("10 M", "10"), ("15 M", "15"), ("30 M", "30")],
          "How far ahead the messages and marks seem to float.\nNearer than what you look at, they double.", "vr"),
+        ("CROSSHAIR:", "vr.crosshair", ON_OFF,
+         "The weapon's crosshair where its shot lands. OFF:\naim by the weapon itself; a scope keeps its own.", "vr"),
         ("MENU SIZE:", "vr.screen_width", [("1.8 M", "1.8"), ("2.4 M", "2.4"), ("3.0 M", "3"), ("3.6 M", "3.6")],
          "The width of the panel of the menus, loading\nscreens and cutscenes on a screen.", "vr"),
         ("MENU DISTANCE:", "vr.screen_distance", [("1.5 M", "1.5"), ("2 M", "2"), ("3 M", "3"), ("4 M", "4")],

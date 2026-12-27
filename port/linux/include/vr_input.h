@@ -71,7 +71,17 @@ enum
 	VR_BIND_SCOREBOARD,
 	/* (no pad button: the microphone, vr_input_talking) */
 	VR_BIND_TALK,
+	/* (nor this: the player faces ahead anew, vr_recentre) */
+	VR_BIND_RECENTRE,
 	VR_BIND_COUNT
+};
+
+/* which way the moving stick's push goes (vr.move_toward) */
+enum
+{
+	VR_MOVE_HEAD,
+	VR_MOVE_HAND,
+	VR_MOVE_WEAPON
 };
 
 /* the buttons bound, of each hand: the trigger, the grip, the lower and
@@ -127,6 +137,16 @@ struct vr_input_settings
 	/* the head's yaw from the aiming hand's (radians to the left): the off
 	stick moves where the head faces, the game's facing being the hand's */
 	float move_turn;
+	/* which way the moving stick's push goes (vr.move_toward): where the
+	head faces, where the hand on that stick points, or where the weapon
+	does, the game's own facing */
+	int move_toward;
+	/* the player's own body stands in the world, in no seat (vr_view.c), and
+	a press of the crouch's button crouches till another (vr.crouch_toggle) */
+	int walking;
+	int crouch_toggle;
+	/* how fast a hand must punch, metres a second (vr.punch) */
+	float punch_speed;
 	/* in a seat (vr.vehicle_aim "stick"): the main hand's stick is the
 	pad's right stick, not a turn */
 	int seat_stick;
@@ -227,6 +247,17 @@ struct vr_input
 	float start_seconds;
 	/* the stick pushed far enough to snap, not yet let back */
 	int snapped;
+	/* the crouch's button left it crouched (the settings' crouch_toggle) */
+	int crouch_on;
+	/* the presses of the recentre's button */
+	unsigned long recentre_presses;
+	/* the yaw the moving hand last pointed at, LOCAL's (it points up or down:
+	kept), and whether it has */
+	float move_yaw;
+	int move_yaw_valid;
+	/* the frame's recentres as last seen: the hands' places before another
+	are in another space */
+	unsigned long places_recentres;
 	/* this frame's turn, radians to the left */
 	float turn;
 	/* the melee's press and the time until another, the press of the off

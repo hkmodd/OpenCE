@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "feel", "ray",
-         "bindings", "labels", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm", "hips", "flick", "board"]
+         "bindings", "labels", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm", "hips", "flick", "board", "move-toward", "crouch-toggle", "recentre", "punch-speed"]
 CONTROLS = {
     "pad-slides": (("	if (was)\n		return was;\n	return y >", "	return y >"), "trackpad"),
     "pad-upside-down": (("y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_UPPER", "y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_LOWER"), "trackpad"),
@@ -84,7 +84,7 @@ CONTROLS = {
                                       "if (input->off_holding &&"), "places"),
     "places-transfer-gripped": (("input->gripped = settings->places ? input->off_gripped : 1;", "input->gripped = 1;"),
                                 "places"),
-    "places-switch-presses": (("\t\t\t\t\thand_bindings[hand][control] = VR_BIND_NONE;\n", ""), "places"),
+    "places-switch-presses": (("\t\t\t\t\t\tcontinue;\n\t\t\t\t\thand_bindings[hand][control] = VR_BIND_NONE;\n", "\t\t\t\t\t\tcontinue;\n"), "places"),
     "places-off-take-gripped": (("input->off_gripped = vr_gripping(input, input->left_handed ? VR_HAND_RIGHT : VR_HAND_LEFT);",
                                  "input->off_gripped = 1;"), "places"),
     "places-taken-not-gripped": (("\t\tinput->gripped = vr_gripping(input, hand);\n", ""), "places"),
@@ -101,6 +101,20 @@ CONTROLS = {
                              "move_index = off_index;"), "layout"),
     "turn-follows-weapon": (("vr_stick_turn(input, settings, frame->hand[turn_index].stick[0], seconds)",
                              "vr_stick_turn(input, settings, frame->hand[main_index].stick[0], seconds)"), "layout"),
+    "toward-ignored": (("|| settings->move_toward == VR_MOVE_HEAD)", "|| 1)"), "move-toward"),
+    "toward-weapon-is-the-hand": (("\tif (settings->move_toward == VR_MOVE_WEAPON)\n\t\treturn 0.0f;\n", ""), "move-toward"),
+    "toward-hand-by-the-head": ((" - atan2f(-head[0], -head[2]);", ";"), "move-toward"),
+    "toward-hand-mirrored": (("input->move_yaw = atan2f(-pointing[0], -pointing[2]);", "input->move_yaw = atan2f(pointing[0], -pointing[2]);"), "move-toward"),
+    "toward-hand-down": (("> VR_MOVE_LEVEL * VR_MOVE_LEVEL)", "> -1.0f)"), "move-toward"),
+    "toward-old-space": (("\t\tinput->move_yaw_valid = 0;\n", ""), "move-toward"),
+    "toward-in-a-seat": (("if (input->room_walking || !settings->walking ||", "if (input->room_walking ||"), "move-toward"),
+    "toward-walks-the-room": (("if (input->room_walking || !settings->walking ||", "if (!settings->walking ||"), "move-toward"),
+    "crouch-held-only": (("settings->crouch_toggle && settings->walking &&\n", "0 &&\n"), "crouch-toggle"),
+    "crouch-every-frame": (("\t\t\t\t\tif (pressed & ~input->held[hand])\n\t\t\t\t\t\tinput->crouch_on", "\t\t\t\t\tif (pressed)\n\t\t\t\t\t\tinput->crouch_on"), "crouch-toggle"),
+    "crouch-out-of-a-seat": (("if (!settings->crouch_toggle || !settings->walking)", "if (!settings->crouch_toggle)"), "crouch-toggle"),
+    "recentre-while-held": (("VR_BIND_RECENTRE && (pressed & ~input->held[hand]))", "VR_BIND_RECENTRE && pressed)"), "recentre"),
+    "recentre-punches": (("if (input->places_recentres != frame->recentres)", "if (0)"), "recentre"),
+    "punch-one-speed": (("return speed > settings->punch_speed &&", "return speed > VR_PUNCH_SPEED &&"), "punch-speed"),
     "move-turned-back": (("move[0] * cosine - move[1] * sine", "move[0] * cosine + move[1] * sine"), "move"),
     "room-no-hysteresis": (("input->room_walking ? VR_ROOM_STOP : VR_ROOM_START", "VR_ROOM_START"), "room"),
     "room-head-ignored": (("move[0] = (-room[0] * forward[2] + room[1] * forward[0]) * push;",
@@ -290,7 +304,7 @@ CONTROLS = {
     "throw-after-menus": (("\t\tvr_grenades_kept(input);\n\t\tinput->punch_calm = 0.0f;", "\t\tinput->punch_calm = 0.0f;"), "throw"),
     "punch-while-grenade": (("\t\tinput->melee_wait <= 0.0f && input->punch_calm <= 0.0f;", "\t\tinput->melee_wait <= 0.0f;"), "throw"),
     "punch-as-hurled": (("\tinput->shoulder_grabs++;\n\tinput->punch_calm = VR_PUNCH_CALM;\n", "\tinput->shoulder_grabs++;\n"), "calm"),
-    "punch-by-a-jump": ((" && vr_distance(input->hand_velocity[hand], still) > VR_PUNCH_SMOOTHED &&", " &&"), "calm"),
+    "punch-by-a-jump": ((" &&\n\t\tvr_distance(input->hand_velocity[hand], still) > settings->punch_speed * VR_PUNCH_SMOOTHED &&", " &&"), "calm"),
     "punch-out-of-a-seat": (("\tif (!settings->on_foot)\n\t\tinput->punch_calm = VR_PUNCH_CALM;\n", ""), "calm"),
     "slack-falls-at-once": (("\t\tinput->let_go_wait[hand] = VR_LET_GO_SECONDS;\n\t\treturn 0;", "\t\treturn released;"), "calm"),
     "slack-never-falls": (("return input->let_go_wait[hand] > 0.0f ? 0 : VR_BUTTON_GRIP;", "return 0;"), "calm"),

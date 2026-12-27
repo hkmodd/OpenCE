@@ -137,6 +137,14 @@ What sets the size the world is seen at, each measured or derived:
   no player aiming (the main menu's scene) it is the game camera's less
   the head's yaw as the view began, so that the head turns about the
   scene.
+- The button bound to `recentre` (`vr_recentre`) places LOCAL anew between
+  two frames, before anything of the next is located: a second LOCAL space
+  whose origin is the head's place and yaw in the runtime's, so the floor
+  is measured again and everything that follows the runtime's own recentre
+  (`recentres`) follows this one. The runtime's own takes its place. On foot
+  the heading is then set for the head to look where it looked
+  (`looked_yaw`), after either; and the hands' places before are forgotten,
+  so that no hand seems to have punched, thrown or flicked.
 - Room scale (`vr.roomscale`, `vr_room_follow`): the body's place in the
   room is set under the head as the player stands up, sits, dies or a
   cinematic's shot begins. On foot, with the off stick still, the unit
@@ -218,7 +226,11 @@ What sets the size the world is seen at, each measured or derived:
   action pressing the standard preset's button for it. The sticks and the
   face buttons are each
   controller's, by `vr.left_handed`'s layout (the sticks and their clicks by
-  `vr.move_stick`); the trigger and the grip are
+  `vr.move_stick`). On foot the push goes where `vr.move_toward` says
+  (`vr_move_turn`): the head's way, the way the hand on the stick points
+  (as it last pointed while it hangs or stands within 17 degrees of the
+  upright), or the weapon's, which is the game's own; the walk after the
+  head, below, is always the head's. The trigger and the grip are
   the weapon's hand's or the other's, so a weapon passed to the other
   hand fires from it and nothing else moves. With the gestures (a punch,
   none while a grenade is held or for half a second after; the off grip

@@ -501,6 +501,9 @@ static const struct config_setting config_settings[] =
 	{ "vr.hud_distance", _config_real, "15.0", "HALO_VR_HUD_DISTANCE", _environment_value, _platform_desktop,
 		"How far ahead of the head the HUD's panel is held, in metres (0.5 to\n"
 		"100). It fills as much of the view at any distance." },
+	{ "vr.crosshair", _config_boolean, "true", "HALO_VR_CROSSHAIR", _environment_value, _platform_desktop,
+		"With display.vr, the weapon's crosshair where its shot lands. false: aim\n"
+		"by the weapon itself; a scope keeps its own." },
 	{ "vr.hud_width", _config_real, "10.0", "HALO_VR_HUD_WIDTH", _environment_value, _platform_desktop,
 		"The HUD panel's width as it would be at 15 m, in metres (0.2 to 100):\n"
 		"10 is about 37 degrees across." },
@@ -520,6 +523,14 @@ static const struct config_setting config_settings[] =
 		"With display.vr, the stick that moves: \"off\", the hand's that does not\n"
 		"aim (vr.left_handed), or always the \"left\" or the \"right\". The other\n"
 		"turns. Each takes what its click does along; the face buttons stay." },
+	{ "vr.move_toward", _config_string, "\"head\"", "HALO_VR_MOVE_TOWARD", _environment_value, _platform_desktop,
+		"With display.vr, on foot, where the moving stick pushed ahead goes: \"head\",\n"
+		"where the player looks; \"hand\", where the hand on that stick points; or\n"
+		"\"weapon\", where the weapon aims, as with a gamepad." },
+	{ "vr.crouch_toggle", _config_boolean, "false", "HALO_VR_CROUCH_TOGGLE", _environment_value, _platform_desktop,
+		"With display.vr, a press of the crouch's button crouches and another\n"
+		"stands up; false, it crouches while it is held. The player's own crouch\n"
+		"counts either way." },
 	{ "vr.aim", _config_string, "\"hand\"", "HALO_VR_AIM", _environment_value, _platform_desktop,
 		"With display.vr, what aims on foot: \"hand\", the aiming controller\n"
 		"(the weapon held in it, the crosshair where its shot lands), or\n"
@@ -587,6 +598,10 @@ static const struct config_setting config_settings[] =
 		"ground takes it, into that hand; an empty hand's grip, reaching out to\n"
 		"a vehicle's wheel, its gun or a seat, gets in; the head lowered\n"
 		"crouches." },
+	{ "vr.punch", _config_string, "\"normal\"", "HALO_VR_PUNCH", _environment_value, _platform_desktop,
+		"With display.vr and vr.gestures, how fast a punch must be to strike:\n"
+		"\"light\" (1.7 m/s), \"normal\" (2.5) or \"hard\" (3.5, if moving the arms\n"
+		"strikes by accident)." },
 	{ "vr.hands", _config_string, "\"physical\"", "HALO_VR_HANDS", _environment_value, _platform_desktop,
 		"With display.vr and vr.gestures, how the hands hold the weapon:\n"
 		"\"physical\", by its grip (let go at a shoulder, it is kept there; let\n"
@@ -655,7 +670,8 @@ static const struct config_setting config_settings[] =
 		"settings above have, as \"main.trigger=fire off.click=none\": the hand (main, the one\n"
 		"that aims, or off), the button (trigger, grip, lower, upper, click) and\n"
 		"the action (fire, throw_grenade, jump, action, melee, switch_weapon,\n"
-		"switch_grenade, flashlight, crouch, zoom, scoreboard, talk, none)." },
+		"switch_grenade, flashlight, crouch, zoom, scoreboard, talk, recentre,\n"
+		"none). recentre: the player faces ahead anew, in a seat too." },
 #endif
 
 	{ "audio.enabled", _config_boolean, "true", "HALO_NO_AUDIO", _environment_set_is_false, _platform_all,

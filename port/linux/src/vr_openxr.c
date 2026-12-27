@@ -213,6 +213,10 @@ static struct
 	XrSystemId system;
 	XrSession session;
 	XrSpace local, view;
+	/* the runtime's LOCAL, which `local` is until vr_recentre moves it; the
+	recentre asked for, and whether `local` is moved */
+	XrSpace runtime_local;
+	int recentre, recentred;
 	/* the floor's space (STAGE), where the runtime has one */
 	XrSpace stage;
 
@@ -1181,6 +1185,25 @@ static double vr_eyes_size(long *width, long *height)
 
 static int vr_create_drawing(long width, long height);
 static int vr_create_actions(void);
+
+/* LOCAL, with its origin at `origin` in the runtime's; 0, and as it was, if
+the runtime does not make it */
+static int vr_local_create(XrPosef const *origin)
+{
+	XrReferenceSpaceCreateInfo create;
+	XrSpace space;
+
+	memset(&create, 0, sizeof(create));
+	create.type = XR_TYPE_REFERENCE_SPACE_CREATE_INFO;
+	create.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
+	create.poseInReferenceSpace = *origin;
+	if (!vr_check(xrCreateReferenceSpace(vr.session, &create, &space), "placing the LOCAL space"))
+		return 0;
+	if (vr.local != XR_NULL_HANDLE)
+		xrDestroySpace(vr.local);
+	vr.local = space;
+	return 1;
+}
 static void vr_locate_floor(XrTime time);
 static void vr_log_eyes(void);
 static void vr_draw_picture(GLuint source, GLuint destination, GLsizei width, GLsizei height);
@@ -1255,8 +1278,11 @@ static int vr_create_session(void)
 	space.type = XR_TYPE_REFERENCE_SPACE_CREATE_INFO;
 	space.poseInReferenceSpace.orientation.w = 1.0f;
 	space.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
-	if (!vr_check(xrCreateReferenceSpace(vr.session, &space, &vr.local), "creating the LOCAL space"))
+	if (!vr_check(xrCreateReferenceSpace(vr.session, &space, &vr.runtime_local), "creating the LOCAL space") ||
+		!vr_local_create(&space.poseInReferenceSpace))
+	{
 		return 0;
+	}
 	space.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW;
 	if (!vr_check(xrCreateReferenceSpace(vr.session, &space, &vr.view), "creating the VIEW space"))
 		return 0;
@@ -2448,6 +2474,8 @@ void vr_dispose(void)
 			xrDestroySwapchain(vr.beam.handle);
 		if (vr.local != XR_NULL_HANDLE)
 			xrDestroySpace(vr.local);
+		if (vr.runtime_local != XR_NULL_HANDLE)
+			xrDestroySpace(vr.runtime_local);
 		if (vr.view != XR_NULL_HANDLE)
 			xrDestroySpace(vr.view);
 		if (vr.stage != XR_NULL_HANDLE)
@@ -2579,6 +2607,14 @@ static void vr_poll_events(void)
 			if (((const XrEventDataReferenceSpaceChangePending *)&event)->referenceSpaceType ==
 				XR_REFERENCE_SPACE_TYPE_LOCAL)
 			{
+				/* (the runtime's own takes the place of the button's) */
+				vr.recentre = 0;
+				if (vr.recentred)
+				{
+					static const XrPosef origin = { { 0.0f, 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 0.0f } };
+
+					vr.recentred = !vr_local_create(&origin);
+				}
 				vr.frame.recentres++;
 				platform_log("vr: recentred");
 			}
@@ -2723,6 +2759,49 @@ static void vr_end_frame(const XrCompositionLayerBaseHeader *const *layers, uint
 	vr.frame_begun = 0;
 }
 
+void vr_recentre(void)
+{
+	vr.recentre = 1;
+}
+
+/* the recentre asked for: LOCAL from the head's place, ahead where it faces,
+level. Between the frames: everything this one locates is in the new one */
+static void vr_recentre_now(XrTime time)
+{
+	XrSpaceLocation head;
+	XrSpaceLocationFlags valid = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT;
+	XrPosef origin;
+	float length;
+
+	if (!vr.recentre)
+		return;
+	memset(&head, 0, sizeof(head));
+	head.type = XR_TYPE_SPACE_LOCATION;
+	/* (not tracked just now: at the next frame) */
+	if (!XR_SUCCEEDED(xrLocateSpace(vr.view, vr.runtime_local, time, &head)) || (head.locationFlags & valid) != valid ||
+		!vr_finite(&head.pose.position.x, 3) || !vr_finite(&head.pose.orientation.x, 4))
+	{
+		return;
+	}
+	/* (the turn about the upright alone: the orientation's y and w) */
+	origin = head.pose;
+	origin.orientation.x = origin.orientation.z = 0.0f;
+	length = (float)sqrt(origin.orientation.y * origin.orientation.y + origin.orientation.w * origin.orientation.w);
+	/* (the head hangs upside down) */
+	if (!(length > 0.1f))
+		return;
+	origin.orientation.y /= length;
+	origin.orientation.w /= length;
+	vr.recentre = 0;
+	if (!vr_local_create(&origin))
+		return;
+	vr.recentred = 1;
+	vr.frame.recentres++;
+	platform_log("vr: recentred by the button, %.2f %.2f %.2f m and %.0f degrees from the runtime's",
+		(double)origin.position.x, (double)origin.position.y, (double)origin.position.z,
+		2.0 * atan2(origin.orientation.y, origin.orientation.w) * 57.29578);
+}
+
 int vr_frame_begin(void)
 {
 	XrFrameWaitInfo wait;
@@ -2812,6 +2891,7 @@ int vr_frame_begin(void)
 	vr.last_display_time = vr.frame_state.predictedDisplayTime;
 	vr.frame.display_period = (float)((double)vr.frame_state.predictedDisplayPeriod * 1e-9);
 	vr.frame.focused = vr.state == XR_SESSION_STATE_FOCUSED;
+	vr_recentre_now(vr.frame_state.predictedDisplayTime);
 	/* (the menus' frames too, which draw no eyes) */
 	vr_read_controllers(vr.frame_state.predictedDisplayTime);
 	if (!vr.frame_state.shouldRender)

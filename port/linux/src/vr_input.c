@@ -126,15 +126,20 @@ recovery nor a pose lost on the way to the host swallows it */
 second before the next */
 #define VR_SNAP_PUSH 0.7f
 #define VR_SNAP_RELEASE 0.3f
+/* a hand points a way to go while its forward is this much level (17
+degrees from straight up or down) */
+#define VR_MOVE_LEVEL 0.3f
 /* the smooth turn's dead zone */
 #define VR_TURN_DEAD_ZONE 0.15f
 /* a punch: the main hand's speed (metres a second), mostly along the
-head's forward, and the time before another */
+head's forward, and the time before another; vr.punch's light and hard */
 #define VR_PUNCH_SPEED 2.5f
+#define VR_PUNCH_LIGHT 1.7f
+#define VR_PUNCH_HARD 3.5f
 #define VR_PUNCH_ALONG 0.5f
-/* ... and so for more than a frame: its smoothed speed too (a place that
-jumps as the tracking finds the hand again is no punch) */
-#define VR_PUNCH_SMOOTHED 1.5f
+/* ... and so for more than a frame: its smoothed speed too, this much of it
+(a place that jumps as the tracking finds the hand again is no punch) */
+#define VR_PUNCH_SMOOTHED 0.6f
 #define VR_PUNCH_WAIT 0.5f
 /* a grip within this of the head (metres), before the face and not at a
 shoulder, is the flashlight (the visor touched) */
@@ -242,7 +247,7 @@ rest before the belly is at none) */
 static char const *const vr_binding_names[VR_BIND_COUNT] =
 {
 	"none", "fire", "throw_grenade", "jump", "action", "melee", "switch_weapon", "switch_grenade", "flashlight",
-	"crouch", "zoom", "scoreboard", "talk"
+	"crouch", "zoom", "scoreboard", "talk", "recentre"
 };
 static char const *const vr_control_names[VR_CONTROL_COUNT] = { "trigger", "grip", "lower", "upper", "click" };
 static char const *const vr_role_names[VR_ROLE_COUNT] = { "main", "off" };
@@ -512,6 +517,32 @@ static int vr_room_walk(struct vr_input const *input, struct vr_frame const *fra
 	return 1;
 }
 
+/* how far to the left of the game's facing the stick's push goes: ahead of
+the head, or on foot of what vr.move_toward says. A walk after the head is
+the head's always */
+static float vr_move_turn(struct vr_input *input, struct vr_frame const *frame, struct vr_input_settings const *settings,
+	int hand)
+{
+	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f };
+	float head[3], pointing[3];
+
+	if (input->room_walking || !settings->walking || settings->move_toward == VR_MOVE_HEAD)
+		return settings->move_turn;
+	if (settings->move_toward == VR_MOVE_WEAPON)
+		return 0.0f;
+	vr_rotate(frame->head.orientation, local_forward, head);
+	vr_rotate(frame->hand[hand].aim.orientation, local_forward, pointing);
+	/* (LOCAL's yaw, to the left: a hand near straight up or down has none) */
+	if (frame->hand[hand].tracked && pointing[0] * pointing[0] + pointing[2] * pointing[2] > VR_MOVE_LEVEL * VR_MOVE_LEVEL)
+	{
+		input->move_yaw = atan2f(-pointing[0], -pointing[2]);
+		input->move_yaw_valid = 1;
+	}
+	if (!input->move_yaw_valid)
+		return settings->move_turn;
+	return settings->move_turn + input->move_yaw - atan2f(-head[0], -head[2]);
+}
+
 /* a walk's push as the game's stick reads it: past its dead range, or a step
 of less than about 17 cm would not move the unit at all */
 static short vr_thumb_past_dead_range(short thumb)
@@ -522,14 +553,16 @@ static short vr_thumb_past_dead_range(short thumb)
 }
 
 /* the hand punched forward this frame */
-static int vr_punched(struct vr_input const *input, struct vr_frame const *frame, int hand)
+static int vr_punched(struct vr_input const *input, struct vr_frame const *frame, struct vr_input_settings const *settings,
+	int hand)
 {
 	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f }, still[3] = { 0.0f, 0.0f, 0.0f };
 	float const *velocity = input->hand_moving[hand];
 	float forward[3], speed = vr_distance(velocity, still);
 
 	vr_rotate(frame->head.orientation, local_forward, forward);
-	return speed > VR_PUNCH_SPEED && vr_distance(input->hand_velocity[hand], still) > VR_PUNCH_SMOOTHED &&
+	return speed > settings->punch_speed &&
+		vr_distance(input->hand_velocity[hand], still) > settings->punch_speed * VR_PUNCH_SMOOTHED &&
 		velocity[0] * forward[0] + velocity[1] * forward[1] + velocity[2] * forward[2] > VR_PUNCH_ALONG * speed &&
 		input->melee_wait <= 0.0f && input->punch_calm <= 0.0f;
 }
@@ -1251,6 +1284,14 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		input->gripped = input->supporting = input->off_at_weapon = input->off_holding = input->off_gripped = 0;
 	}
 	input->stick_moving = 0;
+	/* (recentred: the hands' places before are in another space, no motion) */
+	if (input->places_recentres != frame->recentres)
+	{
+		for (hand = 0; hand < VR_HAND_COUNT; hand++)
+			input->hand_place_valid[hand] = input->flick_valid[hand] = input->throw_from_valid[hand] = 0;
+		input->move_yaw_valid = 0;
+		input->places_recentres = frame->recentres;
+	}
 	vr_support_kept = settings->pistol_grip && vr_two_handed(frame, input->left_handed, settings->pistol_grip,
 		settings->aim_pitch, kept_orientation) == VR_HELD_SUPPORT;
 	vr_hand_velocities(input, frame, menus ? 0.0f : seconds);
@@ -1490,13 +1531,26 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		{
 			for (control = 0; control < VR_CONTROL_COUNT; control++)
 			{
-				if (hand_bindings[hand][control] == VR_BIND_TALK &&
-					(frame->hand[hand].buttons & vr_control_buttons[control]))
-				{
+				unsigned long pressed = frame->hand[hand].buttons & vr_control_buttons[control];
+
+				if (hand_bindings[hand][control] == VR_BIND_TALK && pressed)
 					input->talking = 1;
+				if (hand_bindings[hand][control] == VR_BIND_RECENTRE && (pressed & ~input->held[hand]))
+					input->recentre_presses++;
+				/* (a press crouches till another; the grips' are held) */
+				if (hand_bindings[hand][control] == VR_BIND_CROUCH && settings->crouch_toggle && settings->walking &&
+					control != VR_CONTROL_GRIP)
+				{
+					hand_bindings[hand][control] = VR_BIND_NONE;
+					if (pressed & ~input->held[hand])
+						input->crouch_on = !input->crouch_on;
 				}
 			}
 		}
+		if (!settings->crouch_toggle || !settings->walking)
+			input->crouch_on = 0;
+		if (input->crouch_on)
+			vr_bind(pad, VR_BIND_CROUCH, 1.0f);
 		/* (in a seat with a view behind it the move hand's click switches the
 		view, vr_view.c, and presses nothing: a seated player's crouch only
 		moves the chase camera) */
@@ -1546,7 +1600,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			}
 		}
 		{
-			float cosine = cosf(settings->move_turn), sine = sinf(settings->move_turn);
+			float toward, cosine, sine;
 			float move[2];
 
 			move[0] = frame->hand[move_index].stick[0];
@@ -1556,7 +1610,10 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			input->stick_moving = move[0] * move[0] + move[1] * move[1] >= VR_ROOM_STILL * VR_ROOM_STILL;
 			input->room_walking = settings->room && !input->stick_moving &&
 				vr_room_walk(input, frame, settings->room_offset, move);
-			/* (turned to the left by move_turn: ahead of the head; driving,
+			toward = vr_move_turn(input, frame, settings, move_index);
+			cosine = cosf(toward);
+			sine = sinf(toward);
+			/* (turned to the left by that: ahead of the head; driving,
 			the throttle alone, but with the hands on a vehicle's sticks, which
 			goes to the sides) */
 			if (settings->drive && !settings->sticks)
@@ -1600,9 +1657,9 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			held or just thrown, nor by an empty hand that reaches for a
 			vehicle) */
 			int main_punched = !(input->physical && !input->holding && settings->board_reach[main_index]) &&
-				vr_punched(input, frame, main_index);
+				vr_punched(input, frame, settings, main_index);
 			int off_punched = input->physical && !input->supporting &&
-				(input->off_holding || !settings->board_reach[off_index]) && vr_punched(input, frame, off_index);
+				(input->off_holding || !settings->board_reach[off_index]) && vr_punched(input, frame, settings, off_index);
 
 			if (main_punched || off_punched)
 			{
@@ -2032,6 +2089,12 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->grenades = vr_render_grenades();
 	settings->talk_gesture = settings->gestures && !strcmp(config_string("audio.voice_chat"), "push_to_talk");
 	settings->move_turn = vr_input_move_turn;
+	settings->move_toward = !strcmp(config_string("vr.move_toward"), "hand") ? VR_MOVE_HAND :
+		!strcmp(config_string("vr.move_toward"), "weapon") ? VR_MOVE_WEAPON : VR_MOVE_HEAD;
+	settings->walking = vr_render_walking();
+	settings->crouch_toggle = config_boolean("vr.crouch_toggle");
+	settings->punch_speed = !strcmp(config_string("vr.punch"), "light") ? VR_PUNCH_LIGHT :
+		!strcmp(config_string("vr.punch"), "hard") ? VR_PUNCH_HARD : VR_PUNCH_SPEED;
 	settings->seat_stick = vr_render_seat_stick();
 	settings->drive = vr_render_drive();
 	settings->handles = vr_render_handles();
@@ -2082,8 +2145,11 @@ int vr_input_gamepad(struct vr_pad *pad, int menus)
 	{
 		int supported = vr_support_kept;
 		int talked = vr_input_state.talking;
+		unsigned long recentred = vr_input_state.recentre_presses;
 
 		vr_input_update(&vr_input_state, frame, &settings, menus != 0, elapsed < 0.1 ? (float)elapsed : 0.1f, pad);
+		if (vr_input_state.recentre_presses != recentred)
+			vr_recentre();
 		/* (the microphone opens: felt in the hand that talks, and told) */
 		if (vr_input_state.talking && !talked)
 		{

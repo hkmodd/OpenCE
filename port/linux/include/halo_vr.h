@@ -103,7 +103,7 @@ struct vr_frame
 	struct vr_pose head;
 	struct vr_pose eye[2];
 	struct vr_fov fov[2];
-	/* counts the runtime's recentres (its LOCAL space moved) */
+	/* counts the recentres, the runtime's and vr_recentre's (LOCAL moved) */
 	unsigned long recentres;
 	/* how high LOCAL's origin is over the floor, in metres (the runtime's
 	STAGE space), once `floor_known` */
@@ -132,6 +132,9 @@ void vr_try_again(void);
 void vr_dispose(void);
 /* the session is running: the game's frames are the headset's */
 int vr_active(void);
+/* the player faces ahead anew, from where the head is and faces at the next
+frame (the recentre's button) */
+void vr_recentre(void);
 /* the headset's frame, at the top of each pass of the main loop: waits for
 the runtime's frame (which paces the game), begins it and takes the poses
 for its display time; whether the eyes are to be drawn */
@@ -348,6 +351,8 @@ long vr_pull_flying_weapon(void);
 int vr_render_shoulder_full(int side);
 /* vr_input.c: the player is on foot, the weapon in the hand */
 int vr_render_on_foot(void);
+/* the player's body is in the world and in no seat, whatever aims */
+int vr_render_walking(void);
 /* vr_input.c: the player sits in a vehicle's seat (seen from it or not) */
 int vr_render_seated(void);
 /* the headset's player plays by a VR server's rules: in a game with no
@@ -476,6 +481,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_pull_flying_weapon() NONE
 #define vr_render_shoulder_full(side) 0
 #define vr_render_on_foot() 0
+#define vr_render_walking() 0
 #define vr_render_seated() 0
 #define vr_rules_active() 0
 #define vr_render_legs(under, forward) 0
