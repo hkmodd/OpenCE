@@ -99,6 +99,10 @@ struct vr_input_settings
 	/* the left hand aims and fires, and the right moves (until the hands
 	swap the weapon) */
 	int left_handed;
+	/* the stick that moves (vr.move_stick): 0 the hand's that does not aim, or
+	1 plus a hand (VR_HAND_); the other's turns, and each takes its click
+	along, not the face buttons */
+	int move_stick;
 	/* each hand's buttons' actions (vr_input_bindings_parse) */
 	unsigned char bindings[VR_ROLE_COUNT][VR_CONTROL_COUNT];
 	/* the free hand takes a magazine at the hip and brings it to the weapon
@@ -495,8 +499,8 @@ int vr_input_grenade_held(int hand);
 and the last's velocity (metres a second, LOCAL's axes), the place of the
 hand as it let go (LOCAL's) and the hand */
 unsigned long vr_input_throw(float velocity[3], float place[3], int *hand);
-/* vr_view.c: the hand whose stick moves (the setting's: its buttons stay on
-their controllers whichever hand holds the weapon) */
+/* vr_view.c: the hand whose stick moves (the settings': it stays
+there whichever hand holds the weapon) */
 int vr_input_move_hand(void);
 /* vr_view.c: the hand whose punch strikes now (until another may: the
 melee's key frame comes after the punch), -1 for none (no punch, the

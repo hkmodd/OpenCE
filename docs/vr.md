@@ -209,7 +209,8 @@ What sets the size the world is seen at, each measured or derived:
   (`vr.bindings` binds them otherwise, to `talk` too, the microphone), the
   action pressing the standard preset's button for it. The sticks and the
   face buttons are each
-  controller's, by `vr.left_handed`'s layout; the trigger and the grip are
+  controller's, by `vr.left_handed`'s layout (the sticks and their clicks by
+  `vr.move_stick`); the trigger and the grip are
   the weapon's hand's or the other's, so a weapon passed to the other
   hand fires from it and nothing else moves. With the gestures (a punch,
   none while a grenade is held or for half a second after; the off grip

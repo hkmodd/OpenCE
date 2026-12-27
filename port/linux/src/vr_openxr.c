@@ -1521,7 +1521,9 @@ static const struct vr_binding vr_index_bindings[] =
 	{ _vr_action_lower, "/user/hand/right/input/a/click" },
 	{ _vr_action_upper, "/user/hand/left/input/b/click" },
 	{ _vr_action_upper, "/user/hand/right/input/b/click" },
+	/* (no menu button of its own: either trackpad pressed hard) */
 	{ _vr_action_menu, "/user/hand/left/input/trackpad/force" },
+	{ _vr_action_menu, "/user/hand/right/input/trackpad/force" },
 	{ _vr_action_index_touch, "/user/hand/left/input/trigger/touch" },
 	{ _vr_action_index_touch, "/user/hand/right/input/trigger/touch" },
 	{ _vr_action_thumb_touch, "/user/hand/left/input/thumbstick/touch" },

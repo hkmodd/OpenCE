@@ -12,11 +12,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "ray",
-         "bindings", "labels", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "refresh-rate", "trackpad", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm"]
+         "bindings", "labels", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm"]
 CONTROLS = {
     "pad-slides": (("	if (was)\n		return was;\n	return y >", "	return y >"), "trackpad"),
     "pad-upside-down": (("y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_UPPER", "y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_LOWER"), "trackpad"),
     "pad-sticks": (("	if (!pressed)\n		return 0;\n	if (was)", "	if (was)"), "trackpad"),
+    "stick-setting-ignored": (("	if (settings->move_stick)\n		return settings->move_stick - 1;\n", ""), "move-stick"),
+    "click-stays": (("			hand_bindings[hand][VR_CONTROL_CLICK] = bindings[stick][VR_CONTROL_CLICK];\n", ""), "move-stick"),
+    "face-buttons-follow": (("layout_index = settings->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT;", "layout_index = !vr_move_index(settings);"), "move-stick"),
     "rate-first": (("if (!index || fabsf(rates[index] - wanted) < fabsf(nearest - wanted))", "if (!index)"), "refresh-rate"),
     "rate-always-asks": (("\tif (!(wanted > 0.0f))\n\t\treturn 0.0f;\n", ""), "refresh-rate"),
     "reload-anywhere": (("!input->off_at_weapon && vr_at_hip(frame, off) &&", "!input->off_at_weapon &&"), "reload"),
@@ -69,12 +72,12 @@ CONTROLS = {
                              "main_index = VR_HAND_RIGHT;"), "gameplay"),
     "grenade-on-fire": (("vr_bind_hand(pad, off_hand, hand_bindings[off_index],",
                          "vr_bind_hand(pad, main_hand, hand_bindings[off_index],"), "gameplay"),
-    "buttons-follow-weapon": (("int layout = hand == turn_index ? VR_ROLE_MAIN : VR_ROLE_OFF;",
-                               "int layout = hand == main_index ? VR_ROLE_MAIN : VR_ROLE_OFF;"), "layout"),
+    "buttons-follow-weapon": (("layout_index = settings->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT;",
+                               "layout_index = main_index;"), "layout"),
     "trigger-stays-on-controller": (("hand_bindings[hand][VR_CONTROL_TRIGGER] = bindings[weapon][VR_CONTROL_TRIGGER];",
                                      "hand_bindings[hand][VR_CONTROL_TRIGGER] = bindings[layout][VR_CONTROL_TRIGGER];"),
                                     "layout"),
-    "move-follows-weapon": (("move_index = turn_index == VR_HAND_LEFT ? VR_HAND_RIGHT : VR_HAND_LEFT;",
+    "move-follows-weapon": (("move_index = vr_move_index(settings);",
                              "move_index = off_index;"), "layout"),
     "turn-follows-weapon": (("vr_stick_turn(input, settings, frame->hand[turn_index].stick[0], seconds)",
                              "vr_stick_turn(input, settings, frame->hand[main_index].stick[0], seconds)"), "layout"),
@@ -205,8 +208,8 @@ CONTROLS = {
                           "vr_bind(pad, vr_default_bindings[VR_ROLE_MAIN][VR_CONTROL_LOWER],"), "bindings"),
     "labels-of-the-defaults": (("if (settings->bindings[role][control] != action)",
                                 "if (vr_default_bindings[role][control] != action)"), "labels"),
-    "labels-one-hand": (("int hand = control == VR_CONTROL_TRIGGER || control == VR_CONTROL_GRIP ? weapon_hand : turn_hand;",
-                         "int hand = turn_hand;"), "labels"),
+    "labels-one-hand": (("control == VR_CONTROL_TRIGGER || control == VR_CONTROL_GRIP ? weapon_hand :",
+                         "0 ? weapon_hand :"), "labels"),
     "labels-both-lettered": (("\t\t\t\tif (lettered)\n", "\t\t\t\tif (1)\n"), "labels"),
     "labels-no-punch": (("if (action == VR_BIND_MELEE && settings->gestures)", "if (0)"), "labels"),
     "bad-items-uncounted": (("\t\t\tbad++;\n", "\t\t\t;\n"), "bindings"),

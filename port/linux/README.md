@@ -636,6 +636,7 @@ the setting for one start of the game. It has priority over the file.
 | `vr.vehicle_steering` | `"hands"` | `HALO_VR_VEHICLE_STEERING` | With `display.vr`, how a Warthog's or a Ghost's driver steers: `"hands"`, seen from the seat (with `vr.arms` not `"weapon"`) a grip pressed at the Warthog's wheel or at the Ghost's stick on its side takes hold there, and holds, however far the hand strays, till the grip lets go; the seat is moved to where an arm reaches them. The wheel drawn turns one to one with the hands, from hand to hand as far as its lock, a quarter turn; a hand that takes hold or lets go never turns it, and a holding hand's trigger is a pedal: the right's the throttle, the left's the brake and backward. The Ghost's two are flight sticks, each its own: the moving hand's (the left) moved or tilted goes that way, forward, back and sideways; the aiming hand's (the right) commands the view: moved, tilted or twisted to a side it turns, and moved back or its wrist raised it aims the guns up (with `vr.vehicle_aim` `"head"`, the head does). One hand alone on the moving stick turns by twisting it. Either trigger fires. The sticks drawn tilt with the hands. While no hand holds, and seen from behind, the other controller's stick steers as with `"drive"`; `"drive"`, that stick alone (sideways turns the wheels as far as it is pushed, mirrored backing, as a car's; forward and back are the throttle; the Ghost does not strafe), the hands on the wheel only carried by it; or `"aim"`, toward where `vr.vehicle_aim` aims, as the game does. From behind, the view turns with the steering. |
 | `vr.vehicle_screen` | `true` | `HALO_VR_VEHICLE_SCREEN` | With `display.vr`, seen from a Ghost's driver's seat, the inside of its hood is a screen: what is ahead is seen through it, with a compass, a level line that stays with the world and the speed. `false`: the hood, as the model has it, which hides what is ahead. |
 | `vr.left_handed` | `false` | `HALO_VR_LEFT_HANDED` | With `display.vr`, the controllers' layouts swap: the left stick turns and the right moves, the left's face buttons are the right's, and the weapon starts in the left hand. In play the weapon passes from hand to hand; the sticks and the face buttons stay, the trigger and the grip go with the weapon. The weapon is never mirrored. |
+| `vr.move_stick` | `"off"` | `HALO_VR_MOVE_STICK` | With `display.vr`, the stick that moves: `"off"`, the hand's that does not aim (`vr.left_handed`), or always the `"left"` or the `"right"`; the other turns. Each takes what its click does along; the face buttons stay. Settings > VR SETUP > HANDS AND BODY > BUTTONS. |
 | `vr.turning` | `"snap"` | `HALO_VR_TURNING` | With `display.vr`, how the aiming hand's stick turns: `"snap"`, each push at once by `vr.snap_turn`, or `"smooth"`, while it is pushed, at `vr.smooth_turn_speed`. |
 | `vr.snap_turn` | `30.0` | `HALO_VR_SNAP_TURN` | With `vr.turning` `"snap"`, how far each push of the stick turns, in degrees. |
 | `vr.smooth_turn_speed` | `120.0` | `HALO_VR_SMOOTH_TURN_SPEED` | With `vr.turning` `"smooth"`, the stick's turn at full push, in degrees a second. |
@@ -1139,7 +1140,7 @@ screen, with the cause in the log.
   assist is off.
 - The controllers (Touch, Index, Vive, Windows Mixed Reality, or any the
   runtime maps to a simple controller), for the right-handed
-  (`vr.left_handed` swaps the layouts):
+  (`vr.left_handed` swaps the layouts, `vr.move_stick` the sticks alone):
 
   | Right hand | | Left hand | |
   | --- | --- | --- | --- |
@@ -1149,7 +1150,7 @@ screen, with the cause in the log.
   | grip | melee (or a punch) | grip at the visor | flashlight |
   | stick | turn | stick | move |
   | stick click | zoom | stick click | crouch (or lower the head); in a vehicle, the seat's view or the one behind |
-  | | | menu | pause; held a second, the scores |
+  | | | menu (Index: either trackpad pressed hard) | pause; held a second, the scores |
 
   They press the gamepad's buttons for those actions in the standard
   preset, so a player's own preset applies to them too; `vr.bindings` binds

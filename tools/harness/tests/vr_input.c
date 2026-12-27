@@ -16,6 +16,7 @@ static struct vr_input_settings settings_of(int left_handed, float snap_angle, i
 {
     struct vr_input_settings settings;
 
+    memset(&settings, 0, sizeof(settings));
     settings.left_handed = left_handed;
     settings.snap_angle = snap_angle;
     settings.turn_rate = 2.0f;
@@ -846,7 +847,7 @@ int main(int argc, char **argv)
 #define LABEL(weapon_hand, lettered, icon, text) \
         CHECK(vr_input_label(&settings, weapon_hand, lettered, icon, label, sizeof(label)) && !strcmp(label, text), text)
         CHECK(vr_input_bindings_parse("", settings.bindings) == 0, "the defaults");
-        settings.left_handed = 0;
+        settings.left_handed = settings.move_stick = 0;
         settings.gestures = 1;
         LABEL(VR_HAND_RIGHT, 1, 18, "B");
         LABEL(VR_HAND_RIGHT, 1, 22, "A");
@@ -2315,6 +2316,31 @@ int main(int argc, char **argv)
         /* no preference, and a headset that lists none: the runtime's own */
         CHECK(vr_nearest_refresh_rate(rates, 4, 0.0f) == 0.0f, "no preference");
         CHECK(vr_nearest_refresh_rate(rates, 0, 90.0f) == 0.0f, "no rates");
+        return 0;
+    }
+    CASE("move-stick") {
+        /* the right-handed moving with the right stick: the left turns, each stick's click goes with it (the turning
+        one's zooms, the moving one's crouches) and A still jumps */
+        char label[32];
+
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 0);
+        settings.move_stick = 1 + VR_HAND_RIGHT;
+        frame_of(&frame);
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        frame.hand[VR_HAND_RIGHT].stick[1] = 1.0f;
+        frame.hand[VR_HAND_LEFT].stick[0] = 1.0f;
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_STICK;
+        frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_LOWER;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.thumb[1] > 32000 && pad.thumb[0] == 0, "the right stick moves (%d %d)", pad.thumb[0], pad.thumb[1]);
+        CHECK(input.turn < 0.0f, "the left turns to the right (%f)", input.turn);
+        CHECK((pad.buttons & VR_PAD_RIGHT_THUMB) && !(pad.buttons & VR_PAD_LEFT_THUMB), "its click zooms (%x)", pad.buttons);
+        CHECK(pad.analog[VR_PAD_A] == 255, "A jumps");
+        CHECK(vr_input_label(&settings, VR_HAND_RIGHT, 1, 15, label, sizeof(label)) && !strcmp(label, "L Stick"),
+            "the prompt for the zoom says so (%s)", label);
+        CHECK(vr_input_label(&settings, VR_HAND_RIGHT, 1, 0, label, sizeof(label)) && !strcmp(label, "A"),
+            "and the jump's is A (%s)", label);
         return 0;
     }
     CASE("trackpad") {

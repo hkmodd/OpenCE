@@ -511,6 +511,10 @@ static const struct config_setting config_settings[] =
 		"weapon starts in the left hand. In play the weapon passes from hand to\n"
 		"hand; the sticks and the face buttons stay, the trigger and the grip\n"
 		"go with the weapon. The weapon is never mirrored." },
+	{ "vr.move_stick", _config_string, "\"off\"", "HALO_VR_MOVE_STICK", _environment_value, _platform_desktop,
+		"With display.vr, the stick that moves: \"off\", the hand's that does not\n"
+		"aim (vr.left_handed), or always the \"left\" or the \"right\". The other\n"
+		"turns. Each takes what its click does along; the face buttons stay." },
 	{ "vr.aim", _config_string, "\"hand\"", "HALO_VR_AIM", _environment_value, _platform_desktop,
 		"With display.vr, what aims on foot: \"hand\", the aiming controller\n"
 		"(the weapon held in it, the crosshair where its shot lands), or\n"

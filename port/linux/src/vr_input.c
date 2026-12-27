@@ -280,6 +280,13 @@ int vr_input_bindings_parse(char const *text, unsigned char bindings[VR_ROLE_COU
 	return bad;
 }
 
+static int vr_move_index(struct vr_input_settings const *settings)
+{
+	if (settings->move_stick)
+		return settings->move_stick - 1;
+	return settings->left_handed ? VR_HAND_RIGHT : VR_HAND_LEFT;
+}
+
 int vr_input_label(struct vr_input_settings const *settings, int weapon_hand, int lettered, int icon, char *label,
 	unsigned int size)
 {
@@ -296,7 +303,8 @@ int vr_input_label(struct vr_input_settings const *settings, int weapon_hand, in
 		{ VR_CONTROL_LOWER, VR_CONTROL_UPPER, VR_CONTROL_CLICK, VR_CONTROL_TRIGGER, VR_CONTROL_GRIP };
 	static char const *const letters[VR_HAND_COUNT][2] = { { "X", "Y" }, { "A", "B" } };
 	static char const *const sides[VR_HAND_COUNT] = { "L", "R" };
-	int turn_hand = settings->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT;
+	int turn_hand = !vr_move_index(settings);
+	int layout_hand = settings->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT;
 	int index, role, action;
 
 	if (icon == 12)
@@ -316,7 +324,8 @@ int vr_input_label(struct vr_input_settings const *settings, int weapon_hand, in
 
 		for (role = 0; role < VR_ROLE_COUNT; role++)
 		{
-			int hand = control == VR_CONTROL_TRIGGER || control == VR_CONTROL_GRIP ? weapon_hand : turn_hand;
+			int hand = control == VR_CONTROL_TRIGGER || control == VR_CONTROL_GRIP ? weapon_hand :
+				control == VR_CONTROL_CLICK ? turn_hand : layout_hand;
 
 			if (settings->bindings[role][control] != action)
 				continue;
@@ -1029,7 +1038,7 @@ static int vr_crouching(struct vr_input *input, struct vr_frame const *frame)
 void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struct vr_input_settings const *settings,
 	int menus, float seconds, struct vr_pad *pad)
 {
-	int main_index, off_index, menu_held, hand, move_index, turn_index;
+	int main_index, off_index, menu_held, hand, move_index, turn_index, layout_index;
 	struct vr_hand const *main_hand, *off_hand;
 	unsigned long off_pressed, main_pressed;
 	unsigned char bindings[VR_ROLE_COUNT][VR_CONTROL_COUNT], gesture_bindings[VR_ROLE_COUNT][VR_CONTROL_COUNT];
@@ -1107,8 +1116,9 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 	/* (the buttons stay on their controllers, the setting's: the weapon
 	passing to the other hand takes its trigger and grip along, not the
 	sticks nor the face buttons) */
-	turn_index = settings->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT;
-	move_index = turn_index == VR_HAND_LEFT ? VR_HAND_RIGHT : VR_HAND_LEFT;
+	layout_index = settings->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT;
+	move_index = vr_move_index(settings);
+	turn_index = !move_index;
 	off_pressed = off_hand->buttons & ~input->held[off_index];
 	main_pressed = main_hand->buttons & ~input->held[main_index];
 	memset(pad, 0, sizeof(*pad));
@@ -1254,15 +1264,19 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			bindings[VR_ROLE_MAIN][VR_CONTROL_TRIGGER] = VR_BIND_FIRE;
 		if ((settings->sticks | settings->turret) & (1 << !main_index))
 			bindings[VR_ROLE_OFF][VR_CONTROL_TRIGGER] = VR_BIND_FIRE;
-		/* (each controller's buttons its role's, the setting's; the trigger
-		and the grip the role's of the weapon's hand or the other's) */
+		/* (each controller's face buttons its role's, the setting's; a
+		stick's click the stick's; the trigger and the grip the role's of the
+		weapon's hand or the other's) */
 		for (hand = 0; hand < VR_HAND_COUNT; hand++)
 		{
-			int layout = hand == turn_index ? VR_ROLE_MAIN : VR_ROLE_OFF;
+			int layout = hand == layout_index ? VR_ROLE_MAIN : VR_ROLE_OFF;
+			int stick = hand == turn_index ? VR_ROLE_MAIN : VR_ROLE_OFF;
 			int weapon = hand == main_index ? VR_ROLE_MAIN : VR_ROLE_OFF;
 
 			memcpy(hand_bindings[hand], bindings[layout], sizeof(hand_bindings[hand]));
 			memcpy(hand_gestures[hand], gesture_bindings[layout], sizeof(hand_gestures[hand]));
+			hand_bindings[hand][VR_CONTROL_CLICK] = bindings[stick][VR_CONTROL_CLICK];
+			hand_gestures[hand][VR_CONTROL_CLICK] = gesture_bindings[stick][VR_CONTROL_CLICK];
 			hand_bindings[hand][VR_CONTROL_TRIGGER] = bindings[weapon][VR_CONTROL_TRIGGER];
 			hand_bindings[hand][VR_CONTROL_GRIP] = bindings[weapon][VR_CONTROL_GRIP];
 			hand_gestures[hand][VR_CONTROL_TRIGGER] = gesture_bindings[weapon][VR_CONTROL_TRIGGER];
@@ -1710,6 +1724,15 @@ static int vr_input_both_hands;
 
 void platform_log(char const *format, ...);
 
+/* which hand aims, and whose stick moves */
+static void vr_sticks_read(struct vr_input_settings *settings)
+{
+	char const *stick = config_string("vr.move_stick");
+
+	settings->left_handed = config_boolean("vr.left_handed");
+	settings->move_stick = !strcmp(stick, "left") ? 1 + VR_HAND_LEFT : !strcmp(stick, "right") ? 1 + VR_HAND_RIGHT : 0;
+}
+
 /* the buttons' settings alone: their actions, hands and gestures */
 static void vr_input_bindings_read(struct vr_input_settings *settings)
 {
@@ -1726,7 +1749,7 @@ static void vr_input_bindings_read(struct vr_input_settings *settings)
 		vr_input_bindings_valid = 1;
 	}
 	memcpy(settings->bindings, vr_input_bindings, sizeof(vr_input_bindings));
-	settings->left_handed = config_boolean("vr.left_handed");
+	vr_sticks_read(settings);
 	settings->gestures = config_boolean("vr.gestures");
 }
 
@@ -2019,7 +2042,10 @@ int vr_input_grenade_held(int hand)
 
 int vr_input_move_hand(void)
 {
-	return config_boolean("vr.left_handed") ? VR_HAND_RIGHT : VR_HAND_LEFT;
+	struct vr_input_settings settings;
+
+	vr_sticks_read(&settings);
+	return vr_move_index(&settings);
 }
 
 int vr_input_physical(void)
