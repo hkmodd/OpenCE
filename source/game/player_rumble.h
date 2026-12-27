@@ -85,5 +85,14 @@ void rumble_update(
 _rumble_hand_*: weapons.c, about a shot's own damage effect) */
 void rumble_set_impulse_hand(
 	short hand);
+/* port: a shot's own damage effect shakes the camera so far (world units,
+radians) for so long (seconds): a headset's view is spared it, and the hand
+that holds the weapon feels it (player_effects.c). Nothing but for a shot in
+a headset */
+void rumble_player_kick(
+	short local_player_index,
+	real translation,
+	real rotation,
+	real seconds);
 
 #endif // __PLAYER_RUMBLE_H

@@ -3721,7 +3721,7 @@ short vr_render_windows(
 		vr_view.turret_held = 0;
 		vr_grips_kept(0);
 		vr_comfort_none();
-		vr_input_weapon_hands(FALSE);
+		vr_input_weapon_hands(0);
 		return window_count;
 	}
 	player = windows[0];
@@ -3858,10 +3858,18 @@ short vr_render_windows(
 	{
 		float both[4];
 
-		/* (not with a weapon of the off hand's own in it, dual_wield.c) */
-		vr_input_weapon_hands(vr_view.weapon_in_hand && !vr_view.bare &&
-			dual_wield_weapon(vr_view.unit_index) == NONE &&
-			vr_two_handed(frame, vr_view.main_hand == VR_HAND_LEFT, vr_view.pistol_grip, vr_view.aim_pitch, both));
+		/* (a mounted gun's grips and a vehicle's controls shake in the
+		hands on them; on foot, not with a weapon of the off hand's own in
+		it, dual_wield.c) */
+		if (vr_gunner_seat(vr_view.unit_index))
+			vr_input_weapon_hands(vr_view.turret_held);
+		else if (vr_view.wheel_valid)
+			vr_input_weapon_hands(vr_view.wheel_result.held);
+		else
+			vr_input_weapon_hands(vr_view.weapon_in_hand && !vr_view.bare &&
+				dual_wield_weapon(vr_view.unit_index) == NONE &&
+				vr_two_handed(frame, vr_view.main_hand == VR_HAND_LEFT, vr_view.pistol_grip, vr_view.aim_pitch, both) ?
+				(1 << VR_HAND_LEFT) | (1 << VR_HAND_RIGHT) : 0);
 	}
 	if (vr_view.weapon_in_hand)
 	{
@@ -4952,6 +4960,15 @@ void vr_render_rumble_hands(
 	float hands[2])
 {
 	vr_input_rumble_hands(body, weapon, other, hands);
+}
+
+void vr_render_kick(
+	int other,
+	float translation,
+	float rotation,
+	float seconds)
+{
+	vr_input_kick(other, translation, rotation, seconds);
 }
 
 int vr_render_reticle(

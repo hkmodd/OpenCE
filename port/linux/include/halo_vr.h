@@ -406,6 +406,10 @@ for the motors' speeds (0 to 1, the left and the right) of the body's
 impulses (hits, blasts), of the weapon in hand's shots and of the other
 hand's weapon's (vr_input.c's vr_rumble_hands) */
 void vr_render_rumble_hands(float const body[2], float const weapon[2], float const other[2], float hands[2]);
+/* player_rumble.c: a shot of the weapon in hand (0) or the other hand's (1)
+that shakes the camera so far (world units, radians) for so long (seconds)
+kicks the hand: the view is spared the shake (vr_input.c's vr_kick_start) */
+void vr_render_kick(int other, float translation, float rotation, float seconds);
 
 #else
 
@@ -474,6 +478,7 @@ void vr_render_rumble_hands(float const body[2], float const weapon[2], float co
 #define vr_render_melee_point(unit_index, point) 0
 #define vr_render_off_hand_strike(unit_index) 0
 #define vr_render_rumble_hands(body, weapon, other, hands) ((void)0)
+#define vr_render_kick(other, translation, rotation, seconds) ((void)0)
 #define vr_frame_begin() 0
 #define vr_frame_finish() ((void)0)
 #define vr_frame_seconds(seconds) 0

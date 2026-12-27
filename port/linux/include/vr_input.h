@@ -447,13 +447,34 @@ enum
 int vr_two_handed(struct vr_frame const *frame, int left_handed, int pistol_grip, float pitch,
 	float orientation[4]);
 
-/* each hand's vibration (0 to 1) for the game's motors (0 to 1): the
-body's (hits, blasts) the weapon's hand feels both, the other the left
-(heavy) and, while it holds the weapon too, the right (light); the weapon
-in hand's shots its hand feels, and the other while it holds it too; the
-other hand's weapon's shots that hand */
-void vr_rumble_hands(float const body[2], float weapon, float other, int left_handed, int both,
-	float amplitude[VR_HAND_COUNT]);
+/* each hand's motors (0 to 1: the left, heavy, and the right, light) for
+the game's: `held` has a bit for each hand that holds the weapon (0: the
+weapon's hand alone). The body's (hits, blasts) a hand on the weapon feels
+both, a free one the heavy; the weapon in hand's shots the hands on it
+feel; the other hand's weapon's shots that hand */
+void vr_rumble_hands(float const body[2], float const weapon[2], float const other[2], int left_handed, int held,
+	float motors[VR_HAND_COUNT][2]);
+
+/* a controller has one motor: as strong as the stronger of the two, and
+as low as the heavy one's share of them (Hz). Fading from `previous` (the
+tick before's stronger motor), it fades faster than they do, so that an
+automatic weapon's shots are felt one by one */
+void vr_rumble_feel(float const motors[2], float previous, float *amplitude, float *frequency);
+
+/* a shot's kick, felt in the hand for the camera's that a headset's view
+is spared: its strength when it starts and how long it lasts (seconds) */
+struct vr_kick
+{
+	float strength;
+	float seconds;
+	float elapsed;
+};
+
+/* a kick for a shot whose damage effect shakes the camera so far (world
+units, radians) for so long: a stronger one still felt is kept */
+void vr_kick_start(struct vr_kick *kick, float translation, float rotation, float seconds);
+/* this tick's strength (0 to 1), and on to the next */
+float vr_kick_next(struct vr_kick *kick);
 
 /* where a hand's ray (its aim pose, -z along the ray) meets a panel (width
 by height metres, centred on `panel`, its face toward +z), as fractions of
@@ -476,13 +497,19 @@ void vr_input_rumble(float left, float right);
 /* vr_view.c (player_rumble.c's): the left and the right controllers'
 vibration for the game's motors' speeds (the left and the right, 0 to 1)
 of the body's impulses, of the weapon in hand's shots and of the other
-hand's weapon's, as this frame holds the weapons (vr_rumble_hands) */
+hand's weapon's, as this frame holds the weapons (vr_rumble_hands), once a
+tick */
 void vr_input_rumble_hands(float const body[2], float const weapon[2], float const other[2], float hands[2]);
+/* vr_view.c (player_rumble.c's): a shot of the weapon in hand (0) or the
+other hand's (1) kicks (vr_kick_start) */
+void vr_input_kick(int other, float translation, float rotation, float seconds);
 /* vr_view.c: the left hand holds the weapon and aims (vr.left_handed, or
 the weapon passed to it) */
 int vr_input_left_handed(void);
-/* vr_view.c: the weapon is held with both hands this frame (the rumble) */
-void vr_input_weapon_hands(int both);
+/* vr_view.c: the hands that hold the weapon that fires, a bit for each (a
+mounted gun's grips and a vehicle's sticks too), 0 the weapon's hand alone
+(the rumble) */
+void vr_input_weapon_hands(int hands);
 /* vr_view.c: what grips did at the shoulders (vr.gestures), how many
 times, and the last's: its shoulder (VR_HAND_LEFT or VR_HAND_RIGHT; -1 for a
 weapon let go at none) and kind (VR_SHOULDER_*) */
@@ -575,6 +602,8 @@ LOCAL space, and its size in metres; 0 if none */
 int vr_panel_pose(struct vr_pose *pose, float *width, float *height);
 /* vr_openxr.c: a hand's vibration (0 to 1) for a time */
 void vr_haptic(int hand, float amplitude, float seconds);
+/* and as low or high as this (Hz; 0: as the runtime sees fit) */
+void vr_haptic_pitched(int hand, float amplitude, float seconds, float frequency);
 
 /* the hands that hold something they should not drop for a slack finger, a
 bit for each: their grip counts as pressed till it is all but let go

@@ -644,6 +644,7 @@ the setting for one start of the game. It has priority over the file.
 | `vr.hands` | `"physical"` | `HALO_VR_HANDS` | With `display.vr` and `vr.gestures`, how the hands hold the weapon: `"physical"`, by its grip (let go at a shoulder it is kept there, let go elsewhere it goes back to its own, the hands bare; held by the other hand too, it is handed over to it; an empty hand's grip at a shoulder draws the weapon kept there into that hand), a trigger firing in the hand that holds the weapon and taking a grenade in an empty one, a punch of either hand striking; `"game"`, always in the aiming hand, its grip a melee attack. |
 | `vr.grip_toggle` | `false` | `HALO_VR_GRIP_TOGGLE` | With `vr.hands` `"physical"`, a press of the grip holds the weapon and another lets go; `false`, the grip held holds it. |
 | `vr.reload_gesture` | `true` | `HALO_VR_RELOAD_GESTURE` | With `display.vr` and `vr.hands` `"physical"`, the free hand's grip pressed at the hip takes a magazine, felt in the hand, if the weapon has one to take, and brought to the weapon it presses the reload button, so any server takes it. The button works too. |
+| `vr.vibration_pitch` | `true` | `HALO_VR_VIBRATION_PITCH` | With `display.vr`, the controllers vibrate lower for a heavy weapon's shot than for a light one's (110 to 300 Hz, by the share of the gamepad's heavy motor in it). `false` leaves the pitch to the headset's runtime, for a controller that does not vibrate well at the game's. |
 | `vr.hints` | `true` | `HALO_VR_HINTS` | With `display.vr`, a gesture that the moment asks for and the player has not made for some seconds (a weapon drawn from the shoulder, the reload by hand, a wheel's, a Ghost's and a mounted gun's grips) is told in a message, once each until the game is closed. In-game: VR SETUP > HUD AND DISPLAY, HINTS. |
 | `vr.throw_gesture` | `true` | `HALO_VR_THROW_GESTURE` | With `display.vr`, a grenade is thrown with the arm: its button (the other hand's trigger) held takes one, let go in a throwing swing (1.8 m/s and 10 cm of way at least; 3.5 m/s steeply downward, where a hand is lowered) it leaves the hand the way the hand threw it, a firm throw (7.5 m/s) as far as the game's own and a softer or harder one shorter or further; let go without one, the grenade is kept. With both hands on the weapon the button throws at once, where the weapon points. `false`: the button always throws so, as a gamepad's does. In a vehicle's seat the button is the seat's secondary trigger (the Scorpion's machine gun, the Banshee's fuel rod), held as a gamepad's. |
 | `vr.aim_pitch` | `0.0` | `HALO_VR_AIM_PITCH` | With `display.vr`, the weapon's barrel from where the hand points, in degrees up, from `-45` to `45`. The hand points along its controller's aim pose, the pointing ray the runtime gives it. Raise it if shots go lower than the hand seems to point, lower it if they go higher. |
@@ -1200,7 +1201,10 @@ screen, with the cause in the log.
   secondary trigger (the Scorpion's machine gun, the Banshee's fuel rod).
   While both hold it, both feel its shots. Index's A and B stand in
   for the face buttons, and so do Vive's and Windows Mixed Reality's
-  trackpads, pressed at the top (upper) or the bottom (lower). The game's rumble is felt in the hands. In the menus either
+  trackpads, pressed at the top (upper) or the bottom (lower). The game's rumble is felt in the hands: a shot in those that hold the
+  weapon (a mounted gun's grips and a vehicle's sticks too), each one apart,
+  lower for a heavy weapon, with a kick for those whose shot shakes the
+  camera on a flat screen. In the menus either
   hand's lower button is A and its upper B, either stick moves about them,
   and a hand points at the panel, a beam from it, and its trigger clicks:
   the hand whose trigger was pressed last points.

@@ -695,40 +695,106 @@ int main(int argc, char **argv)
             close_to(forward[2], -cosf(0.5f), 1e-4f), "the aim's -z turned 0.5 up (%f, %f, %f)", (double)forward[0],
             (double)forward[1], (double)forward[2]);
 
-        /* the rumble: the body's, the weapon's hand feels both motors, the other the left, and the right while it
-        holds it too; each weapon's shots the hand that holds it, the weapon in hand's both while both hold it */
+        /* the rumble: the body's, a hand on the weapon feels both motors, a free one the heavy; each weapon's shots
+        the hands that hold it */
         {
-            float amplitude[VR_HAND_COUNT];
-            float const body[2] = { 0.2f, 0.9f }, still[2] = { 0.0f, 0.0f };
+            float motors[VR_HAND_COUNT][2];
+            float const body[2] = { 0.2f, 0.9f }, still[2] = { 0.0f, 0.0f }, shot[2] = { 0.3f, 0.7f },
+                second[2] = { 0.6f, 0.1f }, stronger[2] = { 0.1f, 0.95f };
+            int const left = 1 << VR_HAND_LEFT, right = 1 << VR_HAND_RIGHT;
 
-            vr_rumble_hands(body, 0.0f, 0.0f, 0, 0, amplitude);
-            CHECK(close_to(amplitude[VR_HAND_RIGHT], 0.9f, 1e-6f) && close_to(amplitude[VR_HAND_LEFT], 0.2f, 1e-6f),
-                "one hand: the weapon's feels the light motor, the other the heavy (%f, %f)",
-                (double)amplitude[VR_HAND_LEFT], (double)amplitude[VR_HAND_RIGHT]);
-            vr_rumble_hands(body, 0.0f, 0.0f, 0, 1, amplitude);
-            CHECK(close_to(amplitude[VR_HAND_LEFT], 0.9f, 1e-6f) && close_to(amplitude[VR_HAND_RIGHT], 0.9f, 1e-6f),
-                "both hands on it: both feel the light motor");
-            vr_rumble_hands(body, 0.0f, 0.0f, 1, 0, amplitude);
-            CHECK(close_to(amplitude[VR_HAND_LEFT], 0.9f, 1e-6f) && close_to(amplitude[VR_HAND_RIGHT], 0.2f, 1e-6f),
-                "left-handed: mirrored");
-            vr_rumble_hands(still, 0.7f, 0.0f, 0, 0, amplitude);
-            CHECK(close_to(amplitude[VR_HAND_RIGHT], 0.7f, 1e-6f) && amplitude[VR_HAND_LEFT] == 0.0f,
-                "the weapon in hand's shot: its hand only (%f, %f)",
-                (double)amplitude[VR_HAND_LEFT], (double)amplitude[VR_HAND_RIGHT]);
-            vr_rumble_hands(still, 0.7f, 0.0f, 0, 1, amplitude);
-            CHECK(close_to(amplitude[VR_HAND_LEFT], 0.7f, 1e-6f) && close_to(amplitude[VR_HAND_RIGHT], 0.7f, 1e-6f),
-                "held with both hands: both");
-            vr_rumble_hands(still, 0.0f, 0.6f, 0, 0, amplitude);
-            CHECK(close_to(amplitude[VR_HAND_LEFT], 0.6f, 1e-6f) && amplitude[VR_HAND_RIGHT] == 0.0f,
-                "the other hand's weapon's shot: that hand only (%f, %f)",
-                (double)amplitude[VR_HAND_LEFT], (double)amplitude[VR_HAND_RIGHT]);
-            vr_rumble_hands(still, 0.0f, 0.6f, 1, 0, amplitude);
-            CHECK(close_to(amplitude[VR_HAND_RIGHT], 0.6f, 1e-6f) && amplitude[VR_HAND_LEFT] == 0.0f,
-                "left-handed: the other hand the right");
-            vr_rumble_hands(body, 0.95f, 0.5f, 0, 0, amplitude);
-            CHECK(close_to(amplitude[VR_HAND_RIGHT], 0.95f, 1e-6f) && close_to(amplitude[VR_HAND_LEFT], 0.5f, 1e-6f),
+#define MOTORS(hand, heavy, light) (close_to(motors[hand][0], heavy, 1e-6f) && close_to(motors[hand][1], light, 1e-6f))
+            vr_rumble_hands(body, still, still, 0, 0, motors);
+            CHECK(MOTORS(VR_HAND_RIGHT, 0.2f, 0.9f) && MOTORS(VR_HAND_LEFT, 0.2f, 0.0f),
+                "one hand: the weapon's feels both motors, the other the heavy");
+            vr_rumble_hands(body, still, still, 0, left | right, motors);
+            CHECK(MOTORS(VR_HAND_RIGHT, 0.2f, 0.9f) && MOTORS(VR_HAND_LEFT, 0.2f, 0.9f), "both hands on it: both feel both");
+            vr_rumble_hands(body, still, still, 1, 0, motors);
+            CHECK(MOTORS(VR_HAND_LEFT, 0.2f, 0.9f) && MOTORS(VR_HAND_RIGHT, 0.2f, 0.0f), "left-handed: mirrored");
+            vr_rumble_hands(still, shot, still, 0, 0, motors);
+            CHECK(MOTORS(VR_HAND_RIGHT, 0.3f, 0.7f) && MOTORS(VR_HAND_LEFT, 0.0f, 0.0f), "the weapon in hand's shot: its hand only");
+            vr_rumble_hands(still, shot, still, 0, left | right, motors);
+            CHECK(MOTORS(VR_HAND_RIGHT, 0.3f, 0.7f) && MOTORS(VR_HAND_LEFT, 0.3f, 0.7f), "held with both hands: both");
+            vr_rumble_hands(still, shot, still, 0, left, motors);
+            CHECK(MOTORS(VR_HAND_LEFT, 0.3f, 0.7f) && MOTORS(VR_HAND_RIGHT, 0.0f, 0.0f),
+                "a mounted gun held by the left grip: the left hand only");
+            vr_rumble_hands(still, still, second, 0, 0, motors);
+            CHECK(MOTORS(VR_HAND_LEFT, 0.6f, 0.1f) && MOTORS(VR_HAND_RIGHT, 0.0f, 0.0f),
+                "the other hand's weapon's shot: that hand only");
+            vr_rumble_hands(still, still, second, 1, 0, motors);
+            CHECK(MOTORS(VR_HAND_RIGHT, 0.6f, 0.1f) && MOTORS(VR_HAND_LEFT, 0.0f, 0.0f), "left-handed: the other hand the right");
+            vr_rumble_hands(body, stronger, second, 0, 0, motors);
+            CHECK(MOTORS(VR_HAND_RIGHT, 0.2f, 0.95f) && MOTORS(VR_HAND_LEFT, 0.6f, 0.1f),
                 "all at once: each hand the strongest of its own");
+#undef MOTORS
         }
+        return 0;
+    }
+    CASE("feel") {
+        /* a shot as the controllers feel it: how strong, how low, and its kick (the values are the tags') */
+        float const light[2] = { 0.0f, 0.75f }, heavy[2] = { 0.8f, 0.0f }, even[2] = { 0.5f, 0.5f }, none[2] = { 0.0f, 0.0f };
+        float amplitude, low, high, middle, peak, trough;
+        struct vr_kick kick;
+        int tick;
+
+        vr_rumble_feel(light, 0.0f, &amplitude, &high);
+        CHECK(close_to(amplitude, 0.75f, 1e-6f), "a new shot as strong as its motor (%f)", (double)amplitude);
+        vr_rumble_feel(heavy, 0.0f, &amplitude, &low);
+        CHECK(close_to(amplitude, 0.8f, 1e-6f), "the heavy motor as well (%f)", (double)amplitude);
+        vr_rumble_feel(even, 0.0f, &amplitude, &middle);
+        CHECK(low >= 80.0f && low < middle && middle < high && high <= 320.0f, "the heavy motor's the lower (%f %f %f Hz)",
+            (double)low, (double)middle, (double)high);
+        vr_rumble_feel(none, 0.5f, &amplitude, &low);
+        CHECK(amplitude == 0.0f && low == 0.0f, "no motor, nothing (%f)", (double)amplitude);
+        vr_rumble_feel(even, 0.5f, &amplitude, &low);
+        CHECK(close_to(amplitude, 0.5f, 1e-6f), "one that lasts stays as strong (%f)", (double)amplitude);
+
+        /* the assault rifle: a shot every second tick, 0.75 fading out in 0.1 s, on what is left of the last one */
+        {
+            float previous = 0.0f;
+
+            peak = trough = 0.0f;
+            for (tick = 0; tick < 12; tick++)
+            {
+                float motors[2] = { 0.0f, 0.0f };
+
+                motors[1] = tick % 2 ? 0.5f : 0.75f + (tick ? 0.25f : 0.0f);
+                vr_rumble_feel(motors, previous, &amplitude, &high);
+                previous = motors[1];
+                if (tick % 2)
+                    trough = amplitude;
+                else
+                    peak = amplitude;
+            }
+            CHECK(peak >= 3.0f * trough && trough > 0.0f, "an automatic weapon's shots are felt apart (%f, %f)", (double)peak,
+                (double)trough);
+        }
+
+        /* the kick: the sniper rifle's shake (0.025 units, 0.2 s) a strong one, over within 0.15 s */
+        memset(&kick, 0, sizeof(kick));
+        CHECK(vr_kick_next(&kick) == 0.0f, "no shot, no kick");
+        vr_kick_start(&kick, 0.025f, 0.0f, 0.2f);
+        amplitude = vr_kick_next(&kick);
+        CHECK(amplitude > 0.8f && amplitude < 0.9f, "the sniper rifle's kick (%f)", (double)amplitude);
+        for (tick = 1; tick < 5; tick++)
+        {
+            float next = vr_kick_next(&kick);
+
+            CHECK(next < amplitude, "it fades (%d: %f, %f)", tick, (double)amplitude, (double)next);
+            amplitude = next;
+        }
+        CHECK(vr_kick_next(&kick) == 0.0f, "and is over");
+        vr_kick_start(&kick, 0.0f, 0.009f, 0.05f);
+        amplitude = vr_kick_next(&kick);
+        CHECK(amplitude > 0.2f && amplitude < 0.3f, "the assault rifle's a light one, of its turn (%f)", (double)amplitude);
+        vr_kick_start(&kick, 0.05f, 0.017f, 0.5f);
+        CHECK(vr_kick_next(&kick) == 1.0f, "the Scorpion's no stronger than the motor");
+        vr_kick_start(&kick, 0.0f, 0.009f, 0.05f);
+        CHECK(vr_kick_next(&kick) > 0.7f, "a light one leaves a stronger one its own");
+        memset(&kick, 0, sizeof(kick));
+        vr_kick_start(&kick, 0.0f, 0.0f, 0.2f);
+        vr_kick_start(&kick, 0.03f, 0.0f, 0.0f);
+        CHECK(vr_kick_next(&kick) == 0.0f, "a shot that does not shake the camera does not kick");
         return 0;
     }
     CASE("ray") {

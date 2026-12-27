@@ -55,6 +55,16 @@ def test_negative_control(before, after, case):
     assert status == CHECK_FAILED, output
 
 
+def test_a_shot_kicks_the_hand():
+    # The camera's shake of a shot's damage effect goes to the hand, only of a shot and only in a headset.
+    effects = read('source/effects/player_effects.c').replace('\r\n', '\n')
+    at = effects.index('rumble_player_kick(')
+    assert effects.rindex('rumble_player_impulse(', 0, at) > at - 300
+    kick = function(read('source/game/player_rumble.c'), 'rumble_player_kick')
+    assert 'rumble_impulse_hand != _rumble_hand_body && vr_render_rumble(local_player_index)' in kick
+    assert 'vr_render_kick(rumble_impulse_hand == _rumble_hand_other,' in kick
+
+
 def test_shots_say_their_hand():
     # A shot's own damage effect is felt in the hand that holds its weapon, and what follows in the body again.
     weapons = read('source/items/weapons.c').replace('\r\n', '\n')
@@ -68,3 +78,6 @@ def test_shots_say_their_hand():
     assert 'rumble_calculate(player, NONE)' in update
     assert update.index('rumble_hands(player, (short)controller_index, &motors);') < \
         update.index('input_set_gamepad_rumbler_state(')
+    # A new impulse's first tick, its strongest, is the hands' too: the time goes on after them.
+    assert update.index('rumble_hands(player, (short)controller_index, &motors);') < \
+        update.index('player->impulse_time[impulse_index] += 1.0f / 30.0f;')

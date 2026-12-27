@@ -395,6 +395,19 @@ What sets the size the world is seen at, each measured or derived:
   would hold it, it presses the reload button. It is a press of the button
   to any server, so no message or rule goes with it, and the game's own
   animation plays. The hand then holds the weapon, if the grip stays held.
+- The controllers' vibration is the game's rumble, made for a hand
+  (`player_rumble.c`, `vr_input.c`). A gamepad has a heavy and a light
+  motor, a controller one: it is as strong as the stronger of the two, and
+  its pitch is the heavy one's share of them (110 to 300 Hz;
+  `vr.vibration_pitch`), so the assault rifle, the light motor's alone,
+  does not feel as the shotgun does. The shake of the camera of a shot's
+  damage effect, which a headset's view is spared, is a kick of the heavy
+  motor's instead, 0.15 s at most: the sniper rifle's and the rocket
+  launcher's own rumble is weaker than the assault rifle's (0.4 and 0.3 of
+  a motor, to 0.75), their weight is all in the camera's. The motors change
+  once a tick, so a pulse is sent once a tick and lasts 50 ms, and one that
+  fades does so faster than the motor: a pulse of 100 ms sent each frame ran
+  an automatic weapon's shots, 67 ms apart, into each other.
 - The gestures are told to a player who has not found them (`vr.hints`,
   `vr_hints.c`): the draw from the shoulder, the reload at a quarter of the
   magazine, the grips of a wheel, of a Ghost's sticks and of a mounted

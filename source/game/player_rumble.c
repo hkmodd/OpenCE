@@ -300,13 +300,6 @@ void rumble_update(
 		struct rumble_motor_values motors = rumble_calculate(player, NONE);
 		long player_index;
 
-		for (impulse_index = 0;
-			impulse_index < MAXIMUM_RUMBLE_IMPULSES;
-			impulse_index++)
-		{
-			player->impulse_time[impulse_index] += 1.0f / 30.0f;
-		}
-
 		player_index = local_player_get_player_index(local_player_index);
 		if (player_index != NONE)
 		{
@@ -339,6 +332,15 @@ void rumble_update(
 		{
 			input_set_gamepad_rumbler_state(local_player_index, 0, 0);
 		}
+
+		/* port: moved after rumble_hands, which feels the impulses as this
+		tick's motors do: a new one at its full strength */
+		for (impulse_index = 0;
+			impulse_index < MAXIMUM_RUMBLE_IMPULSES;
+			impulse_index++)
+		{
+			player->impulse_time[impulse_index] += 1.0f / 30.0f;
+		}
 	}
 
 	return;
@@ -349,6 +351,21 @@ void rumble_set_impulse_hand(
 	short hand)
 {
 	rumble_impulse_hand = hand;
+
+	return;
+}
+
+/* port: player_effects.c's, beside the impulse of the same effect */
+void rumble_player_kick(
+	short local_player_index,
+	real translation,
+	real rotation,
+	real seconds)
+{
+	if (rumble_impulse_hand != _rumble_hand_body && vr_render_rumble(local_player_index))
+	{
+		vr_render_kick(rumble_impulse_hand == _rumble_hand_other, translation, rotation, seconds);
+	}
 
 	return;
 }

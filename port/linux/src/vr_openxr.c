@@ -1953,6 +1953,11 @@ static void vr_log_profiles(void)
 
 void vr_haptic(int hand, float amplitude, float seconds)
 {
+	vr_haptic_pitched(hand, amplitude, seconds, XR_FREQUENCY_UNSPECIFIED);
+}
+
+void vr_haptic_pitched(int hand, float amplitude, float seconds, float frequency)
+{
 	XrHapticActionInfo info;
 	XrHapticVibration vibration;
 
@@ -1968,7 +1973,7 @@ void vr_haptic(int hand, float amplitude, float seconds)
 	memset(&vibration, 0, sizeof(vibration));
 	vibration.type = XR_TYPE_HAPTIC_VIBRATION;
 	vibration.duration = (XrDuration)(seconds * 1e9);
-	vibration.frequency = XR_FREQUENCY_UNSPECIFIED;
+	vibration.frequency = frequency;
 	vibration.amplitude = amplitude > 1.0f ? 1.0f : amplitude;
 	xrApplyHapticFeedback(vr.session, &info, (const XrHapticBaseHeader *)&vibration);
 }

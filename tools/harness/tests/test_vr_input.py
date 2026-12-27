@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
-CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "ray",
+CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "feel", "ray",
          "bindings", "labels", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm"]
 CONTROLS = {
     "pad-slides": (("	if (was)\n		return was;\n	return y >", "	return y >"), "trackpad"),
@@ -200,10 +200,14 @@ CONTROLS = {
                                  "input->melee_hand = main_index;"), "physical"),
     "strike-always-off-hand": (("input->melee_hand = main_punched ? main_index : off_index;",
                                 "input->melee_hand = off_index;"), "gestures"),
-    "rumble-shots-in-free-hand": (("float spare = both ? held : body[0];", "float spare = held;"), "hands"),
-    "rumble-weapon-in-free-hand": (("\tif (both && weapon > spare)\n", "\tif (weapon > spare)\n"), "hands"),
-    "rumble-other-in-weapon-hand": (("\tamplitude[main_index] = held;", "\tamplitude[main_index] = held > other ? held : other;"),
-                                    "hands"),
+    "rumble-light-in-free-hand": (("motors[hand][1] = holds ? body[1] : 0.0f;", "motors[hand][1] = body[1];"), "hands"),
+    "rumble-weapon-in-free-hand": (("if (holds && weapon[motor]", "if (weapon[motor]"), "hands"),
+    "rumble-other-in-weapon-hand": (("if (hand != main_index && other[motor]", "if (other[motor]"), "hands"),
+    "feel-one-pitch": (("(VR_RUMBLE_HEAVY - VR_RUMBLE_LIGHT) * motors[0]", "0.0f * motors[0]"), "feel"),
+    "feel-shots-run-together": (("strongest < previous ? strongest * strongest / previous : strongest;", "strongest;"), "feel"),
+    "feel-kick-forever": (("\tkick->elapsed += VR_KICK_TICK;\n", ""), "feel"),
+    "feel-kick-as-long-as-the-shake": (("seconds < VR_KICK_SECONDS ? seconds : VR_KICK_SECONDS;", "seconds;"), "feel"),
+    "feel-weaker-kick-over-stronger": (("|| !(strength > vr_kick_now(kick))", "|| !(strength > 0.0f)"), "feel"),
     "bindings-ignored": (("vr_bind(pad, bindings[VR_CONTROL_LOWER],",
                           "vr_bind(pad, vr_default_bindings[VR_ROLE_MAIN][VR_CONTROL_LOWER],"), "bindings"),
     "labels-of-the-defaults": (("if (settings->bindings[role][control] != action)",

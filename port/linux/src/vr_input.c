@@ -1645,21 +1645,82 @@ int vr_two_handed(struct vr_frame const *frame, int left_handed, int pistol_grip
 	return vr_two_handed_place(frame, left_handed, pistol_grip, pitch, orientation);
 }
 
-void vr_rumble_hands(float const body[2], float weapon, float other, int left_handed, int both,
-	float amplitude[VR_HAND_COUNT])
+void vr_rumble_hands(float const body[2], float const weapon[2], float const other[2], int left_handed, int held,
+	float motors[VR_HAND_COUNT][2])
 {
 	int main_index = left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT;
-	float held = body[0] > body[1] ? body[0] : body[1];
-	float spare = both ? held : body[0];
+	int hand, motor;
 
-	if (weapon > held)
-		held = weapon;
-	if (both && weapon > spare)
-		spare = weapon;
-	if (other > spare)
-		spare = other;
-	amplitude[main_index] = held;
-	amplitude[!main_index] = spare;
+	if (!held)
+		held = 1 << main_index;
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		int holds = (held & (1 << hand)) != 0;
+
+		motors[hand][0] = body[0];
+		motors[hand][1] = holds ? body[1] : 0.0f;
+		for (motor = 0; motor < 2; motor++)
+		{
+			if (holds && weapon[motor] > motors[hand][motor])
+				motors[hand][motor] = weapon[motor];
+			if (hand != main_index && other[motor] > motors[hand][motor])
+				motors[hand][motor] = other[motor];
+		}
+	}
+}
+
+/* the pitch of the light motor alone and of the heavy one alone (Hz):
+inside what the controllers play (a Rift's 160 and 320, wider the later
+ones), and a runtime brings another to what its own plays */
+#define VR_RUMBLE_LIGHT 300.0f
+#define VR_RUMBLE_HEAVY 110.0f
+
+void vr_rumble_feel(float const motors[2], float previous, float *amplitude, float *frequency)
+{
+	float strongest = motors[0] > motors[1] ? motors[0] : motors[1];
+
+	*amplitude = 0.0f;
+	*frequency = 0.0f;
+	if (!(strongest > 0.0f))
+		return;
+	*amplitude = strongest < previous ? strongest * strongest / previous : strongest;
+	*frequency = VR_RUMBLE_LIGHT + (VR_RUMBLE_HEAVY - VR_RUMBLE_LIGHT) * motors[0] / (motors[0] + motors[1]);
+}
+
+/* the shake of the camera whose kick is the strongest: the rocket
+launcher's (world units, radians). The longest kick, however long the
+camera shakes: the weapon's own rumble is the rest of it. A tick */
+#define VR_KICK_TRANSLATION 0.03f
+#define VR_KICK_ROTATION 0.035f
+#define VR_KICK_SECONDS 0.15f
+#define VR_KICK_TICK (1.0f / 30.0f)
+
+static float vr_kick_now(struct vr_kick const *kick)
+{
+	return kick->elapsed < kick->seconds ? kick->strength * (1.0f - kick->elapsed / kick->seconds) : 0.0f;
+}
+
+void vr_kick_start(struct vr_kick *kick, float translation, float rotation, float seconds)
+{
+	float strength = translation / VR_KICK_TRANSLATION, turned = rotation / VR_KICK_ROTATION;
+
+	if (turned > strength)
+		strength = turned;
+	if (strength > 1.0f)
+		strength = 1.0f;
+	if (!(seconds > 0.0f) || !(strength > vr_kick_now(kick)))
+		return;
+	kick->strength = strength;
+	kick->seconds = seconds < VR_KICK_SECONDS ? seconds : VR_KICK_SECONDS;
+	kick->elapsed = 0.0f;
+}
+
+float vr_kick_next(struct vr_kick *kick)
+{
+	float now = vr_kick_now(kick);
+
+	kick->elapsed += VR_KICK_TICK;
+	return now;
 }
 
 int vr_ray_panel(struct vr_pose const *aim, struct vr_pose const *panel, float width, float height, float *u,
@@ -1720,7 +1781,17 @@ static unsigned long vr_input_bindings_read_at;
 static int vr_input_bindings_valid;
 static unsigned long vr_input_swaps, vr_input_throws, vr_input_aimed_throws, vr_input_grenades;
 /* the weapon is held with both hands (vr_view.c) */
-static int vr_input_both_hands;
+static int vr_input_held_hands;
+/* the vibration: the kicks of the weapon in hand's shots and of the other
+hand's, each hand's strongest motor and its pitch at the last tick, and
+whether that tick is still to be felt */
+static struct
+{
+	struct vr_kick kicks[2];
+	float strongest[VR_HAND_COUNT];
+	float frequency[VR_HAND_COUNT];
+	int fresh;
+} vr_input_felt;
 
 void platform_log(char const *format, ...);
 
@@ -1919,27 +1990,50 @@ int vr_input_left_handed(void)
 	return vr_input_state.left_handed_valid ? vr_input_state.left_handed : config_boolean("vr.left_handed");
 }
 
-/* (the game sets the motors every frame: each pulse lasts a little longer,
-as the SDL controllers' do, xinput_sdl.c) */
+/* (the game sets the motors every frame, but they change once a tick: a
+pulse a tick, that lasts till a late frame's next one. A pulse again each
+frame, or a longer one, runs the shots into each other) */
+#define VR_RUMBLE_SECONDS 0.05f
+
 void vr_input_rumble(float left, float right)
 {
-	vr_haptic(VR_HAND_LEFT, left, 0.1f);
-	vr_haptic(VR_HAND_RIGHT, right, 0.1f);
+	if (!vr_input_felt.fresh)
+		return;
+	vr_input_felt.fresh = 0;
+	vr_haptic_pitched(VR_HAND_LEFT, left, VR_RUMBLE_SECONDS, vr_input_felt.frequency[VR_HAND_LEFT]);
+	vr_haptic_pitched(VR_HAND_RIGHT, right, VR_RUMBLE_SECONDS, vr_input_felt.frequency[VR_HAND_RIGHT]);
 }
 
 void vr_input_rumble_hands(float const body[2], float const weapon[2], float const other[2], float hands[2])
 {
-	float amplitude[VR_HAND_COUNT];
+	float motors[VR_HAND_COUNT][2], shots[2][2];
+	int pitched = config_boolean("vr.vibration_pitch");
+	int hand;
 
-	vr_rumble_hands(body, weapon[0] > weapon[1] ? weapon[0] : weapon[1], other[0] > other[1] ? other[0] : other[1],
-		vr_input_left_handed(), vr_input_both_hands, amplitude);
-	hands[0] = amplitude[VR_HAND_LEFT];
-	hands[1] = amplitude[VR_HAND_RIGHT];
+	/* (a kick is the heavy motor's) */
+	shots[0][0] = weapon[0] + vr_kick_next(&vr_input_felt.kicks[0]);
+	shots[0][1] = weapon[1];
+	shots[1][0] = other[0] + vr_kick_next(&vr_input_felt.kicks[1]);
+	shots[1][1] = other[1];
+	vr_rumble_hands(body, shots[0], shots[1], vr_input_left_handed(), vr_input_held_hands, motors);
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		vr_rumble_feel(motors[hand], vr_input_felt.strongest[hand], &hands[hand], &vr_input_felt.frequency[hand]);
+		vr_input_felt.strongest[hand] = motors[hand][0] > motors[hand][1] ? motors[hand][0] : motors[hand][1];
+		if (!pitched)
+			vr_input_felt.frequency[hand] = 0.0f;
+	}
+	vr_input_felt.fresh = 1;
 }
 
-void vr_input_weapon_hands(int both)
+void vr_input_kick(int other, float translation, float rotation, float seconds)
 {
-	vr_input_both_hands = both != 0;
+	vr_kick_start(&vr_input_felt.kicks[other != 0], translation, rotation, seconds);
+}
+
+void vr_input_weapon_hands(int hands)
+{
+	vr_input_held_hands = hands;
 }
 
 unsigned long vr_input_shoulder_grabs(int *side, int *kind)

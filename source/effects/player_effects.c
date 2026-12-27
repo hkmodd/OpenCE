@@ -1321,6 +1321,14 @@ void player_effect_start(
 			(struct rumble_definition *)&definition->vibrate,
 			scale,
 			1.0f);
+		/* port: a shot's shake of the camera, felt in the hand in a headset */
+		rumble_player_kick(
+			local_player_index,
+			scale * MAX(definition->camera_shake.random_translation_magnitude,
+				definition->camera_impulse.temporary_translation),
+			scale * MAX(definition->camera_shake.random_rotation_magnitude,
+				definition->camera_impulse.temporary_rotation),
+			MAX(definition->camera_shake.duration, definition->camera_impulse.temporary_duration));
 
 		if (definition->sound.index != NONE)
 			unspatialized_impulse_sound_new(definition->sound.index, 1.0f);
