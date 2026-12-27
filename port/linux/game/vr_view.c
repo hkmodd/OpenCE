@@ -70,6 +70,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "models/model_animation_definitions.h"
 #include "objects/objects.h"
 #include "interface/hud_definitions.h"
+#include "interface/hud_messaging.h"
 #include "interface/hud_weapon.h"
 #include "physics/collisions.h"
 #include "rasterizer/rasterizer.h"
@@ -91,6 +92,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_places.h"
 #include "vr_wheel.h"
 #include "vr_turret.h"
+#include "vr_hints.h"
 #include "vr_screen.h"
 #include "vr_screen_gl.h"
 #include "object_mesh.h"
@@ -698,6 +700,10 @@ static struct
 	real cinematic_head_yaw;
 	real_point3d cinematic_position;
 	real cinematic_yaw;
+
+	/* the gestures told to the player (vr_hints.c) */
+	boolean hints_on, reload_by_hand;
+	struct vr_hints hints;
 } vr_view;
 
 static void vr_settings_read(
@@ -719,6 +725,8 @@ static void vr_settings_read(
 	vr_view.eye_height_player = strcmp(config_string("vr.eye_height"), "player") == 0;
 	vr_view.arms_free = strcmp(config_string("vr.arms"), "weapon") != 0;
 	vr_view.hands_physical = strcmp(config_string("vr.hands"), "game") != 0 && config_boolean("vr.gestures");
+	vr_view.hints_on = config_boolean("vr.hints");
+	vr_view.reload_by_hand = config_boolean("vr.reload_gesture");
 	vr_view.aim_pitch = (real)config_real("vr.aim_pitch");
 	vr_view.aim_pitch = PIN(vr_view.aim_pitch, -45.0f, 45.0f) * (_pi / 180.0f);
 	if (!(vr_view.aim_pitch == vr_view.aim_pitch))
@@ -4663,7 +4671,72 @@ int vr_render_hud_marks(
 
 /* ---------- aiming */
 
-void vr_player_control_facing(
+/* the gestures that the moment asks for and the player does not make
+(vr_hints.c), told as the game's own messages are */
+static void vr_hints_tell(
+	short local_player_index,
+	float seconds)
+{
+	/* (a message holds 62 letters) */
+	static wchar_t const *const texts[VR_HINT_COUNT] =
+	{
+		L"Take a weapon: grip over your shoulder",
+		L"Reload: grip at your hip, then bring it to the weapon",
+		L"Steer by hand: hold the wheel with your grips",
+		L"Drive by hand: hold the two sticks with your grips",
+		L"Aim by hand: hold the gun's two handles with your grips",
+	};
+	long unit_index = player_control_get_unit_index(local_player_index);
+	struct unit_datum *unit = unit_try_and_get(unit_index);
+	struct weapon_datum *weapon = weapon_try_and_get(vr_held_weapon());
+	unsigned int wanted = 0;
+	unsigned long transfers;
+	float trigger;
+	int side, hint;
+
+	if (!vr_view.hints_on || !unit)
+		return;
+	if (unit->object.parent_object_index != NONE)
+	{
+		if (vr_view.wheel_valid && vr_view.steer_by_hands && !vr_view.wheel_result.held)
+			wanted |= 1u << (vr_view.wheel_sticks ? VR_HINT_STICKS : VR_HINT_WHEEL);
+		if (vr_gunner_seat(unit_index) && vr_view.turret_found && !vr_view.turret_held)
+			wanted |= 1u << VR_HINT_GUN;
+	}
+	else if (vr_view.hands_physical)
+	{
+		if (!vr_input_holding() && !vr_input_off_holding(&side, &trigger, &transfers) &&
+			(vr_render_shoulder_full(VR_HAND_LEFT) || vr_render_shoulder_full(VR_HAND_RIGHT)))
+		{
+			wanted |= 1u << VR_HINT_DRAW;
+		}
+		/* (a quarter of the magazine left: empty, the game reloads it) */
+		if (vr_view.reload_by_hand && weapon && vr_render_can_reload() &&
+			weapon->weapon.magazines[0].rounds_loaded * 4 <= TAG_BLOCK_GET_ELEMENT(
+				&weapon_definition_get(weapon->definition_index)->weapon.magazines, 0,
+				struct weapon_magazine_definition)->rounds_loaded_maximum)
+		{
+			wanted |= 1u << VR_HINT_RELOAD;
+		}
+	}
+	hint = vr_hints_update(&vr_view.hints, wanted, seconds);
+	if (hint != VR_HINT_NONE)
+	{
+		platform_log("vr: the player is told a gesture (%d)", hint);
+		hud_print_message(local_player_index, texts[hint]);
+	}
+}
+
+/* the player the headset is: the first local player alone (in a cinematic
+the scripts' facing is kept, and turns the heading after it) */
+static boolean vr_faces_player(
+	short local_player_index)
+{
+	return vr_frame_get()->stereo && local_player_index == local_player_get_next(NONE) &&
+		local_player_get_player_index(local_player_index) != NONE && !cinematic_in_progress();
+}
+
+static void vr_face_player(
 	short local_player_index)
 {
 	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f };
@@ -4682,13 +4755,8 @@ void vr_player_control_facing(
 	vr_view.seat_stick = FALSE;
 	vr_view.seat_aiming = FALSE;
 	vr_view.seat_switch = FALSE;
-	/* (the first local player's alone: the headset is one; in a cinematic
-	the scripts' facing is kept, and turns the heading after it) */
-	if (!frame->stereo || local_player_index != local_player_get_next(NONE) ||
-		local_player_get_player_index(local_player_index) == NONE || cinematic_in_progress())
-	{
+	if (!vr_faces_player(local_player_index))
 		return;
-	}
 	angles = player_control_get_facing_angles(local_player_index);
 	before = *angles;
 	vr_rotate(frame->head.orientation, local_forward, head);
@@ -4818,6 +4886,15 @@ void vr_player_control_facing(
 		turn.pitch = 0.0f;
 	if (turn.yaw != 0.0f || turn.pitch != 0.0f)
 		player_control_action_test_note(0, &turn, &still, 0.0f);
+}
+
+void vr_player_control_facing(
+	short local_player_index)
+{
+	vr_face_player(local_player_index);
+	/* (after it: the hints ask what the hands and the seat are at now) */
+	if (vr_faces_player(local_player_index))
+		vr_hints_tell(local_player_index, vr_frame_get()->display_period);
 }
 
 int vr_render_aiming(

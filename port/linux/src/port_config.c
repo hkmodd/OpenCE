@@ -595,6 +595,11 @@ static const struct config_setting config_settings[] =
 		"With display.vr and vr.hands \"physical\", the free hand's grip pressed\n"
 		"at the hip takes a magazine, and brought to the weapon, it reloads. The\n"
 		"button works too." },
+	{ "vr.hints", _config_boolean, "true", "HALO_VR_HINTS", _environment_value, _platform_desktop,
+		"With display.vr, a gesture that the moment asks for and the player has\n"
+		"not made for some seconds (a weapon drawn from the shoulder, the reload,\n"
+		"a wheel's, a Ghost's and a mounted gun's grips) is told in a message,\n"
+		"once each until the game is closed." },
 	{ "vr.throw_gesture", _config_boolean, "true", "HALO_VR_THROW_GESTURE", _environment_value, _platform_desktop,
 		"With display.vr, a grenade is thrown with the arm: its button (the\n"
 		"off trigger) held takes one, and let go in a throwing swing (1.8 m/s\n"

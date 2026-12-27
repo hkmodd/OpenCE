@@ -395,6 +395,13 @@ What sets the size the world is seen at, each measured or derived:
   would hold it, it presses the reload button. It is a press of the button
   to any server, so no message or rule goes with it, and the game's own
   animation plays. The hand then holds the weapon, if the grip stays held.
+- The gestures are told to a player who has not found them (`vr.hints`,
+  `vr_hints.c`): the draw from the shoulder, the reload at a quarter of the
+  magazine, the grips of a wheel, of a Ghost's sticks and of a mounted
+  gun's handles. Each is a message of the game's own (`hud_print_message`)
+  once the moment has asked for it for 4 or 5 seconds, so that who makes
+  the gesture never reads of it; once each until the game is closed, 8
+  seconds apart at least.
 - A vehicle's seat is seen from it (`vr.vehicle_view`, astromaddie's
   seat view): `director_choose_game_perspective` takes the first person's
   camera there for the local view only (`director_camera_deterministic`,

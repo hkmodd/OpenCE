@@ -788,6 +788,8 @@ SCREENS["vr_setup/display"] = {
         ("REFRESH RATE:", "vr.refresh_rate",
          [("AUTOMATIC", "0.0"), ("72 HZ", "72.0"), ("80 HZ", "80.0"), ("90 HZ", "90.0"), ("120 HZ", "120.0")],
          "The nearest the headset has, if its runtime can\nchange it. Applied at once.", "vr"),
+        ("HINTS:", "vr.hints", ON_OFF,
+         "A gesture you have not found is told in a message\nwhen you need it, once each.", "vr"),
     ],
 }
 SCREENS["gamepad_setup"]["categories"] += [
