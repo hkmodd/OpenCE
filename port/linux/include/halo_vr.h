@@ -327,6 +327,13 @@ int vr_render_empty_hands(struct real_matrix4x3 *matrices);
 /* vr_input.c: a weapon lies on the ground within the hand's (VR_HAND_*)
 reach, for its grip to take */
 int vr_render_grab_reach(int hand);
+/* vr_input.c: the controls or the seat of a vehicle that the player may get
+in lie within the hand's (VR_HAND_*) reach, for its grip to take */
+int vr_render_board_reach(int hand);
+/* units.c: the distance of a seat from the unit, by which it takes the
+nearest: next to none for the headset's player's own where a hand reaches
+the seat's wheel, gun or middle, and the machine decides */
+float vr_board_distance(long unit_index, long vehicle_index, short seat_index, float distance);
 /* vr_input.c: the hand (VR_HAND_*), empty, points at a weapon on the ground
 further off, for its grip and a flick to pull */
 int vr_render_pull_target(int hand);
@@ -462,6 +469,8 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_grenades() 0
 #define vr_render_empty_hands(matrices) ((void)(matrices), 0)
 #define vr_render_grab_reach(hand) 0
+#define vr_render_board_reach(hand) 0
+#define vr_board_distance(unit_index, vehicle_index, seat_index, distance) (distance)
 #define vr_render_pull_target(hand) 0
 #define vr_render_node_matrices(object_index, nodes, frame) ((void)(object_index), (void)(frame), (nodes))
 #define vr_pull_flying_weapon() NONE

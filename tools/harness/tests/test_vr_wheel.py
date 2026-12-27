@@ -9,13 +9,16 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
-CASES = ["take", "reach", "turn", "bumps", "still", "two", "feed", "lock", "middle", "keep", "back", "drawn", "face", "carried",
+CASES = ["take", "reach", "boarded", "turn", "bumps", "still", "two", "feed", "lock", "middle", "keep", "back", "drawn", "face", "carried",
          "sticks", "sticks-push", "sticks-turn", "sticks-jumped", "sticks-bumps", "sticks-let-go", "stick-grip", "stick-tilt",
          "stick-piece", "toggle"]
 CONTROLS = {
     "taken-by-resting": (("int press = state->pressed && !wheel->hand[hand].pressed;", "int press = 1;"), "take"),
     "press-forgotten": (("state->pressed || controls->toggle ? wheel->hand[hand].wanted - seconds : 0.0f", "0.0f"), "reach"),
     "press-kept": (("wheel->hand[hand].wanted - seconds : 0.0f", "wheel->hand[hand].wanted : 0.0f"), "reach"),
+    "boarded-forgotten": (("press || (state->boarded && state->pressed)", "press"), "boarded"),
+    "boarded-from-near": (("(state->boarded ? VR_WHEEL_BOARD_REACH : reach)", "reach"), "boarded"),
+    "boarded-from-anywhere": (("#define VR_WHEEL_BOARD_REACH 0.25f", "#define VR_WHEEL_BOARD_REACH 2.0f"), "boarded"),
     "middle-taken": (("if (out < VR_WHEEL_MIDDLE)\n\t\treturn VR_WHEEL_FAR;\n", ""), "reach"),
     "steer-mirrored": (("wheel->turn > 0.0f ? -turn : turn", "wheel->turn > 0.0f ? turn : -turn"), "turn"),
     "bumps-steer": (("state->carried[axis] + wheel->hand[hand].offset[axis]", "state->place[axis]"), "bumps"),

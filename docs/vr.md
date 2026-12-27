@@ -458,6 +458,20 @@ What sets the size the world is seen at, each measured or derived:
   once the moment has asked for it for 4 or 5 seconds, so that who makes
   the gesture never reads of it; once each until the game is closed, 8
   seconds apart at least.
+- A vehicle is got in by hand (`vr.gestures`; `vr_board_reach`): the grip of
+  an empty hand (with `vr.hands` `"game"`, of the moving hand's too)
+  at a seat's handhold is the game's action, held until the player sits. The
+  handhold is the model's steering node (the driver), its gun's node (the
+  gunner) or the seat's marker, where the game puts a body's middle. The
+  hand is within 45 cm of it, or stretched out over it as the player sees
+  it: 35 cm or more from the eyes along the line to it, 20 cm off that line
+  at most, 2 m from it at most. The body stops at the vehicle's side, in
+  the simulator 1.5 m from a Warthog's wheel, which no arm reaches. The
+  seat is the game's own choice (`unit_find_nearby_seat`), in which a seat
+  a hand reaches for comes first (`vr_board_distance`) where this machine
+  decides; a server's client gets the seat its host chooses. A grip still
+  held as the player sits takes hold of the wheel from 25 cm
+  (`VR_WHEEL_BOARD_REACH`). `tools/harness/tests/test_vr_board.py`.
 - A vehicle's seat is seen from it (`vr.vehicle_view`, astromaddie's
   seat view): `director_choose_game_perspective` takes the first person's
   camera there for the local view only (`director_camera_deterministic`,

@@ -744,7 +744,7 @@ static void vr_magazine(struct vr_input *input, struct vr_frame const *frame,
 	}
 	else if ((off->buttons & ~input->held[off_index] & VR_BUTTON_GRIP) && apart > VR_SUPPORT_KEEP &&
 		!input->off_at_weapon && (settings->hip_holsters ? vr_at_shoulder(frame, off) >= 0 : vr_at_hip(frame, off)) &&
-		!settings->grab_reach[off_index] &&
+		!settings->grab_reach[off_index] && !settings->board_reach[off_index] &&
 		!settings->pull_target[off_index])
 	{
 		input->magazine = 1;
@@ -786,6 +786,9 @@ static void vr_swap_hands(struct vr_input *input)
 }
 
 static void vr_grab(struct vr_input *input, int hand);
+static int vr_boards(struct vr_input const *input, struct vr_frame const *frame,
+	struct vr_input_settings const *settings, int hand);
+static void vr_board(struct vr_input *input, int hand);
 static void vr_pull_arm(struct vr_input *input, struct vr_frame const *frame, int hand);
 /* the other hand supported a pistol at the last frame (vr_input_update) */
 static int vr_support_kept;
@@ -939,6 +942,13 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 			input->off_gripped = 1;
 			continue;
 		}
+		/* (an empty hand on a vehicle's wheel or seat, which may be at the
+		player's hip: that comes first) */
+		if (vr_boards(input, frame, settings, hand))
+		{
+			vr_board(input, hand);
+			continue;
+		}
 		/* (crouched, a hip is by the ground: the weapon in reach there, which
 		the player sees marked, comes first) */
 		side = settings->hip_holsters && settings->grab_reach[hand] ? -1 : vr_at_holster(frame, settings, state);
@@ -987,6 +997,29 @@ static void vr_grab(struct vr_input *input, int hand)
 	input->grab_seconds[hand] = 0.0f;
 	input->grab_hand = hand;
 	input->grab_pending = VR_GRAB_SECONDS + 0.5f;
+}
+
+/* the hand's grip, pressed now, is on a vehicle's controls or seat: not at
+the helmet, whose lamp it is, nor by the weapon that the other hand holds,
+which it supports */
+static int vr_boards(struct vr_input const *input, struct vr_frame const *frame,
+	struct vr_input_settings const *settings, int hand)
+{
+	float orientation[4];
+
+	return settings->board_reach[hand] && !vr_at_head(frame, &frame->hand[hand]) &&
+		!((hand == VR_HAND_LEFT) != (input->left_handed != 0) && (!input->physical || input->holding) &&
+			vr_two_handed_place(frame, input->left_handed, settings->pistol_grip, settings->aim_pitch, orientation) !=
+				VR_HELD_ONE);
+}
+
+/* it gets in: the action held while the grip is, until the player sits (to
+VR_GRAB_SECONDS) */
+static void vr_board(struct vr_input *input, int hand)
+{
+	input->grabbing[hand] = 1;
+	input->grab_seconds[hand] = 0.0f;
+	input->boarding[hand] = 1;
 }
 
 /* the hand's pointing's pitch (radians, up positive) */
@@ -1335,7 +1368,11 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			int side = settings->hip_holsters && settings->grab_reach[main_index] ? -1 :
 				vr_at_holster(frame, settings, main_hand);
 
-			if (side >= 0)
+			if (vr_boards(input, frame, settings, main_index))
+			{
+				vr_board(input, main_index);
+			}
+			else if (side >= 0)
 			{
 				input->holster = 1;
 				vr_shoulder(input, VR_SHOULDER_PRESS, side);
@@ -1560,9 +1597,12 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		{
 			/* (with the hands as they hold, the other hand's punch too, but
 			while it holds the weapon with the main; none while a grenade is
-			held or just thrown) */
-			int main_punched = vr_punched(input, frame, main_index);
-			int off_punched = input->physical && !input->supporting && vr_punched(input, frame, off_index);
+			held or just thrown, nor by an empty hand that reaches for a
+			vehicle) */
+			int main_punched = !(input->physical && !input->holding && settings->board_reach[main_index]) &&
+				vr_punched(input, frame, main_index);
+			int off_punched = input->physical && !input->supporting &&
+				(input->off_holding || !settings->board_reach[off_index]) && vr_punched(input, frame, off_index);
 
 			if (main_punched || off_punched)
 			{
@@ -1576,7 +1616,11 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			hold) */
 			if ((off_pressed & VR_BUTTON_GRIP) && off_hand->tracked && !input->physical && !settings->handles)
 			{
-				if (vr_at_head(frame, off_hand))
+				if (vr_boards(input, frame, settings, off_index))
+				{
+					vr_board(input, off_index);
+				}
+				else if (vr_at_head(frame, off_hand))
 				{
 					input->tap_seconds = VR_PRESS_SECONDS;
 				}
@@ -1593,7 +1637,8 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 					vr_grab(input, off_index);
 				}
 			}
-			/* (a weapon taken: the action held while the grip is, there) */
+			/* (a weapon or a vehicle taken: the action held while the grip is,
+			there; once in the seat no more, where it would get out) */
 			for (hand = 0; hand < VR_HAND_COUNT; hand++)
 			{
 				if (!(frame->hand[hand].buttons & VR_BUTTON_GRIP))
@@ -1601,7 +1646,8 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 				if (input->grabbing[hand])
 				{
 					input->grab_seconds[hand] += seconds;
-					if (input->grab_seconds[hand] <= VR_GRAB_SECONDS && settings->grab_reach[hand])
+					if (input->grab_seconds[hand] <= VR_GRAB_SECONDS &&
+						(settings->board_reach[hand] || (settings->grab_reach[hand] && !input->places)))
 						vr_bind(pad, VR_BIND_ACTION, 1.0f);
 				}
 			}
@@ -1659,6 +1705,11 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			vr_bind(pad, VR_BIND_THROW_GRENADE, 1.0f);
 			input->throw_seconds -= seconds;
 		}
+	}
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		if (!(frame->hand[hand].buttons & VR_BUTTON_GRIP))
+			input->boarding[hand] = 0;
 	}
 	input->menus = menus;
 	input->held[VR_HAND_LEFT] = frame->hand[VR_HAND_LEFT].buttons;
@@ -1993,6 +2044,8 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->pistol_grip = vr_render_pistol_grip();
 	settings->throw_gesture = config_boolean("vr.throw_gesture");
 	settings->bare_hands = vr_render_bare_hands();
+	settings->board_reach[VR_HAND_LEFT] = vr_render_board_reach(VR_HAND_LEFT);
+	settings->board_reach[VR_HAND_RIGHT] = vr_render_board_reach(VR_HAND_RIGHT);
 	settings->grab_reach[VR_HAND_LEFT] = vr_render_grab_reach(VR_HAND_LEFT);
 	settings->grab_reach[VR_HAND_RIGHT] = vr_render_grab_reach(VR_HAND_RIGHT);
 	settings->pull_target[VR_HAND_LEFT] = vr_render_pull_target(VR_HAND_LEFT);
@@ -2313,6 +2366,11 @@ int vr_input_move_hand(void)
 int vr_input_physical(void)
 {
 	return vr_input_state.physical;
+}
+
+int vr_input_boarding(int hand)
+{
+	return vr_input_state.boarding[hand];
 }
 
 int vr_input_holding(void)

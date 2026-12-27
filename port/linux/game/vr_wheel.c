@@ -41,6 +41,9 @@ game's own once they have let go.
 #define VR_WHEEL_REACH 0.13f
 /* ... or that reaches it this soon after (seconds) */
 #define VR_WHEEL_WANTED 0.25f
+/* the hand that got in by its grip, still closed, has no such time, and
+holds from this far, where it finds itself in the seat */
+#define VR_WHEEL_BOARD_REACH 0.25f
 /* a controller neither tracked nor gripped (it is off, or its battery is
 flat) keeps its hold this long (seconds) */
 #define VR_WHEEL_LOST 2.0f
@@ -475,9 +478,9 @@ void vr_wheel_update(
 			}
 			continue;
 		}
-		wheel->hand[hand].wanted = press ? VR_WHEEL_WANTED :
+		wheel->hand[hand].wanted = press || (state->boarded && state->pressed) ? VR_WHEEL_WANTED :
 			state->pressed || controls->toggle ? wheel->hand[hand].wanted - seconds : 0.0f;
-		if (wheel->hand[hand].wanted > 0.0f && distance < reach)
+		if (wheel->hand[hand].wanted > 0.0f && distance < (state->boarded ? VR_WHEEL_BOARD_REACH : reach))
 		{
 			float angle = (float)atan2(state->place[1], state->place[0]);
 			float place[3], thumb[3], wrist[3], base[3], away[3];

@@ -646,6 +646,7 @@ symbols in this file:
 #include "cseries.h"
 #include "infection.h" /* port: port/linux/game/infection.c */
 #include "dual_wield.h" /* port: port/linux/game/dual_wield.c */
+#include "halo_vr.h" /* port: port/linux/game/vr_view.c */
 #include "units.h"
 
 #include "bipeds.h"
@@ -5319,6 +5320,9 @@ short unit_find_nearby_seat(
 							_unit_seat_driver_bit);
 						real distance_scale = 1.f;
 
+						/* port: a seat a headset's player's hand reaches for
+						comes first (port/linux/game/vr_view.c) */
+						distance = vr_board_distance(unit_index, target_unit_index, seat_index, distance);
 						if (best_seat_is_driver && !seat_is_driver)
 							distance_scale = 1.5f;
 

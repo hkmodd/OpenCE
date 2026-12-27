@@ -584,7 +584,9 @@ static const struct config_setting config_settings[] =
 		"aiming hand's grip at a shoulder (beside the head, by the ear or over\n"
 		"the shoulder) puts the weapon away there (the hands bare, which strike)\n"
 		"or draws the one kept there; either hand's grip at a weapon on the\n"
-		"ground takes it, into that hand; the head lowered crouches." },
+		"ground takes it, into that hand; an empty hand's grip, reaching out to\n"
+		"a vehicle's wheel, its gun or a seat, gets in; the head lowered\n"
+		"crouches." },
 	{ "vr.hands", _config_string, "\"physical\"", "HALO_VR_HANDS", _environment_value, _platform_desktop,
 		"With display.vr and vr.gestures, how the hands hold the weapon:\n"
 		"\"physical\", by its grip (let go at a shoulder, it is kept there; let\n"

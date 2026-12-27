@@ -184,6 +184,26 @@ int main(int argc, char **argv)
         CHECK(!result.held, "the middle is no rim");
         return 0;
     }
+    CASE("boarded") {
+        /* the hand that got in by its grip, still closed: whenever it comes to the wheel, from further off */
+        start();
+        hand_at(LEFT, 180.0f, 0.18f, 0.40f);
+        controls.hand[LEFT].pressed = controls.hand[LEFT].boarded = 1;
+        steps(180);
+        CHECK(!result.held, "not from anywhere");
+        hand_at(LEFT, 180.0f, 0.18f, 0.20f);
+        step();
+        CHECK(result.held == 1 << LEFT && result.took == 1 << LEFT, "held where it finds itself");
+        steps(5);
+        CHECK(near_to(result.turned, 0.0f, 0.001f), "the wheel does not jump (%.3f)", result.turned);
+        controls.hand[LEFT].pressed = controls.hand[LEFT].boarded = 0;
+        step();
+        CHECK(!result.held, "let go with the grip");
+        controls.hand[LEFT].pressed = 1;
+        step();
+        CHECK(!result.held, "a press later: the reach of any other");
+        return 0;
+    }
     CASE("turn") {
         /* one to one, either hand, left positive as it is drawn and negative as it steers */
         for (index = 0; index < 2; index++)

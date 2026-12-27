@@ -37,6 +37,7 @@ static struct vr_input_settings settings_of(int left_handed, float snap_angle, i
     settings.grenades = 1;
     settings.bare_hands = 0;
     settings.grab_reach[VR_HAND_LEFT] = settings.grab_reach[VR_HAND_RIGHT] = 0;
+    settings.board_reach[VR_HAND_LEFT] = settings.board_reach[VR_HAND_RIGHT] = 0;
     settings.physical = 0;
     settings.grip_toggle = 0;
     settings.on_foot = 1;
@@ -1618,6 +1619,66 @@ hand's velocity is the grip's); STARTED counts the frames that began a reload of
         frame.hand[VR_HAND_LEFT].trigger = 0.0f;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(input.throws == 0 && pad.analog[VR_PAD_LEFT_TRIGGER] == 0, "none thrown as it leaves the weapon");
+        return 0;
+    }
+    CASE("board") {
+        int held = 0, physical;
+
+        for (physical = 0; physical < 2; physical++)
+        {
+            /* the empty hand's grip on a vehicle holds the action until the player sits, by a VR server's rules too */
+            memset(&input, 0, sizeof(input));
+            settings = settings_of(0, 0.5f, 1);
+            settings.physical = settings.places = physical;
+            frame_of(&frame);
+            frame.hand[VR_HAND_LEFT].grip.position[0] = -0.6f;
+            settings.board_reach[VR_HAND_LEFT] = settings.board_reach[VR_HAND_RIGHT] = 1;
+            settings.shoulder_full[VR_HAND_LEFT] = 1;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(pad.analog[VR_PAD_X] == 0, "a hand there alone gets in nothing");
+            frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(pad.analog[VR_PAD_X] == 255 && input.boarding[VR_HAND_LEFT], "the grip gets in at once (%d)", physical);
+            CHECK(!input.magazine && !input.shoulder_grabs, "and takes nothing else");
+            settings.board_reach[VR_HAND_LEFT] = 0;
+            settings.on_foot = 0;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(pad.analog[VR_PAD_X] == 0, "seated, it does not get out again");
+            CHECK(input.boarding[VR_HAND_LEFT], "held on for the wheel");
+            frame.hand[VR_HAND_LEFT].buttons = 0;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(!input.boarding[VR_HAND_LEFT], "to the grip's end");
+            /* a seat that never comes: 0.6 s */
+            settings.on_foot = settings.board_reach[VR_HAND_LEFT] = 1;
+            frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
+            for (held = index = 0; index < 90; index++)
+            {
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                held += pad.analog[VR_PAD_X] == 255;
+            }
+            CHECK(held >= 53 && held <= 55, "the action held 0.6 s (%d frames)", held);
+            /* at the helmet the lamp, and by the other hand's weapon its support */
+            frame.hand[VR_HAND_LEFT].buttons = 0;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            memcpy(frame.hand[VR_HAND_LEFT].grip.position, frame.head.position, sizeof(frame.head.position));
+            frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(!input.boarding[VR_HAND_LEFT], "at the helmet it is the lamp's");
+        }
+        /* the weapon's hand, its grip closed about it all along, gets in nothing */
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        settings.physical = settings.places = 1;
+        frame_of(&frame);
+        settings.on_foot = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        settings.on_foot = 1;
+        frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;
+        for (index = 0; index < 10; index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        settings.board_reach[VR_HAND_RIGHT] = 1;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.holding && pad.analog[VR_PAD_X] == 0 && !input.boarding[VR_HAND_RIGHT], "the hand with the weapon");
         return 0;
     }
     CASE("grab") {

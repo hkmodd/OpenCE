@@ -172,6 +172,9 @@ struct vr_input_settings
 	/* a weapon lies within each hand's reach (vr_view.c): the hand's grip
 	pressed there takes it */
 	int grab_reach[VR_HAND_COUNT];
+	/* a vehicle's wheel, handles or seat, which the player may take, lies
+	within each hand's reach (vr_view.c): the hand's grip there gets in */
+	int board_reach[VR_HAND_COUNT];
 	/* ... or, the weapons in their places, each empty hand points at one
 	further off (vr_view.c): its grip pressed then the hand flicked takes
 	it, pulled (vr_input_grab_request) */
@@ -280,6 +283,9 @@ struct vr_input
 	float grab_seconds[VR_HAND_COUNT];
 	int grab_hand;
 	float grab_pending;
+	/* each hand's grip pressed to get in a vehicle, held on since: it takes
+	hold of the wheel once there (vr_wheel.c) */
+	int boarding[VR_HAND_COUNT];
 	/* the weapons in their places (the settings' places, as last updated):
 	the weapons asked for by a hand's grip, and the last one's hand; the
 	switch button's presses */
@@ -596,6 +602,8 @@ unsigned long vr_input_weapon_switches(void);
 /* vr_view.c: the hands hold as hands do (vr.hands "physical"), and whether
 a hand holds the weapon */
 int vr_input_physical(void);
+/* ... and whether a hand's grip got in the vehicle and is held on since */
+int vr_input_boarding(int hand);
 int vr_input_holding(void);
 /* vr_view.c: a weapon came to the player's hand (vr_input_weapon_taken) */
 void vr_input_weapon_came(void);

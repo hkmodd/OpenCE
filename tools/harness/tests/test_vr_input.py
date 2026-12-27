@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "feel", "ray",
-         "bindings", "labels", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm", "hips", "flick"]
+         "bindings", "labels", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm", "hips", "flick", "board"]
 CONTROLS = {
     "pad-slides": (("	if (was)\n		return was;\n	return y >", "	return y >"), "trackpad"),
     "pad-upside-down": (("y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_UPPER", "y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_LOWER"), "trackpad"),
@@ -48,7 +48,7 @@ CONTROLS = {
     "button-one-weapon": (("if (input->off_holding && pad->analog[VR_PAD_X])", "if (0)"), "flick"),
     "reload-kept-let-go": (("!off->tracked || !frame->hand[main_index].tracked || !(off->buttons & VR_BUTTON_GRIP))", "!off->tracked || !frame->hand[main_index].tracked)"), "reload"),
     "reload-nothing-to-take": (("if (!settings->reload_gesture || !settings->can_reload[VR_ROLE_MAIN] ||", "if (!settings->reload_gesture ||"), "reload"),
-    "reload-over-a-weapon": (("!settings->grab_reach[off_index] &&\n", "\n"), "reload"),
+    "reload-over-a-weapon": (("!settings->grab_reach[off_index] && ", ""), "reload"),
     "reload-setting-ignored": (("if (!settings->reload_gesture || !settings->can_reload[VR_ROLE_MAIN] ||", "if (!settings->can_reload[VR_ROLE_MAIN] ||"), "reload"),
     "talk-wind-up": (("(off_pressed & VR_BUTTON_TRIGGER) && !input->off_holding && vr_at_head(frame, off_hand)",
                       "(off_hand->buttons & VR_BUTTON_TRIGGER) && !input->off_holding && vr_at_head(frame, off_hand)"), "talk"),
@@ -143,8 +143,14 @@ CONTROLS = {
                           "hands"),
     "grab-strikes": (("input->holster || input->grabbing[main_index] || settings->handles ? VR_BIND_NONE :",
                       "input->holster || settings->handles ? VR_BIND_NONE :"), "grab"),
-    "grab-held-on": (("input->grab_seconds[hand] <= VR_GRAB_SECONDS && ", ""), "grab"),
-    "grab-out-of-reach": ((" && settings->grab_reach[hand])\n", ")\n"), "grab"),
+    "board-out-of-reach": (("(settings->board_reach[hand] || (settings->grab_reach[hand] && !input->places))", "1"), "board"),
+    "board-not-places": (("(settings->board_reach[hand] || (settings->grab_reach[hand] && !input->places))",
+                          "(!input->places && (settings->board_reach[hand] || settings->grab_reach[hand]))"), "board"),
+    "board-at-the-helmet": (("settings->board_reach[hand] && !vr_at_head(frame, &frame->hand[hand])", "settings->board_reach[hand]"),
+                            "board"),
+    "board-forgotten": (("\t\t\tinput->boarding[hand] = 0;\n", "\t\t\t;\n"), "board"),
+    "grab-held-on": (("input->grab_seconds[hand] <= VR_GRAB_SECONDS &&", ""), "grab"),
+    "grab-out-of-reach": ((" &&\n\t\t\t\t\t\t(settings->board_reach[hand] || (settings->grab_reach[hand] && !input->places)))\n", ")\n"), "grab"),
     "taken-stays": (("if (input->grab_pending > 0.0f && (input->grab_hand == VR_HAND_LEFT) != (input->left_handed != 0))",
                      "if (0)"), "grab"),
     "taken-any-time": (("\tif (input->grab_pending > 0.0f)\n\t\tinput->grab_pending -= seconds;\n", ""), "grab"),

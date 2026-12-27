@@ -29,6 +29,7 @@ struct vr_wheel_hand
 {
 	int tracked;
 	int pressed; /* its grip */
+	int boarded; /* ... pressed on the vehicle to get in, and held on since */
 	float place[3];
 	float thumb[3];
 	float wrist[3];

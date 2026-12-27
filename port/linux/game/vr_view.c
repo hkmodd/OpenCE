@@ -145,6 +145,17 @@ this long (seconds) */
 /* a weapon on the ground within this of a hand's grip (along its length,
 metres) is in its reach, for the grip to take */
 #define VR_GRAB_REACH 0.25f
+/* a vehicle got in by hand (vr_board_miss, metres): the hand this near its
+handhold; or stretched out this far from the eyes, no further off the line
+from them to it, and no further from it; of two on that line, the nearer (a
+part of how far the hand is) */
+#define VR_BOARD_REACH 0.45f
+#define VR_BOARD_STRETCH 0.35f
+#define VR_BOARD_OFF 0.2f
+#define VR_BOARD_FAR 2.0f
+#define VR_BOARD_NEARER 0.1f
+/* a seat that a hand reaches comes before any by its distance (within 1) */
+#define VR_BOARD_FIRST 0.001f
 /* the pull: a weapon on the ground no further than this from the eyes
 (metres), within this of the hand's pointing (its middle's offset from the
 ray over its distance along it, past its size: about 10 degrees), the one
@@ -464,6 +475,9 @@ static struct
 	long held_weapon;
 	boolean grab_reach[VR_HAND_COUNT];
 	long grab_target[VR_HAND_COUNT];
+	/* the vehicle's controls or seat within each hand's reach, on foot
+	(vr_board_reach) */
+	boolean board_reach[VR_HAND_COUNT];
 	/* the weapon on the ground each empty hand points at further off, to
 	pull (vr_pull_targets; NONE: none); a weapon pulled to a hand, flying
 	(NONE: none), the hand, where it left from (its world matrix), the
@@ -1570,6 +1584,7 @@ static boolean vr_seat_wheel_update(
 
 		controls.hand[hand].tracked = vr_view.grip_valid[hand];
 		controls.hand[hand].pressed = (frame->hand[hand].buttons & VR_BUTTON_GRIP) != 0;
+		controls.hand[hand].boarded = vr_input_boarding(hand);
 		if (!vr_view.grip_valid[hand])
 			continue;
 		matrix4x3_inverse_transform_point(&vr_view.wheel_matrix, &grip->position, &place);
@@ -2620,6 +2635,151 @@ static void vr_grab_reach(
 		{
 			vr_haptic(hand, 0.15f, 0.02f);
 		}
+	}
+}
+
+/* where a hand takes hold of a vehicle to get in a seat: the driver's wheel or
+sticks, the gunner's gun, else the middle of who would sit there. FALSE: the
+seat has no place of its own */
+static boolean vr_seat_handhold(
+	long vehicle_index,
+	short seat_index,
+	real_point3d *place)
+{
+	long definition_index = object_get(vehicle_index)->definition_index;
+	struct unit_seat *seat = TAG_BLOCK_GET_ELEMENT(&unit_definition_get(definition_index)->unit.seats, seat_index,
+		struct unit_seat);
+	long model_index = object_definition_get(definition_index)->object.model.index;
+	struct model const *model = model_index == NONE ? NULL : model_definition_get(model_index);
+	struct object_marker marker;
+	short index;
+
+	for (index = 0; model && index < model->nodes.count; index++)
+	{
+		char const *name = TAG_BLOCK_GET_ELEMENT(&model->nodes, index, struct model_node)->name;
+		size_t length = strlen(name);
+
+		if (TEST_FLAG(seat->flags, _unit_seat_driver_bit) ? strstr(name, "steering") != NULL :
+			TEST_FLAG(seat->flags, _unit_seat_gunner_bit) && length >= 3 && !strcmp(name + length - 3, "gun"))
+		{
+			*place = object_get_node_matrix(vehicle_index, index)->position;
+			return TRUE;
+		}
+	}
+	if (object_get_marker_by_name(vehicle_index, seat->marker_name, &marker, 1) <= 0)
+		return FALSE;
+	/* (the game seats a body with its middle there) */
+	*place = marker.matrix.position;
+	return TRUE;
+}
+
+/* how far the hand is from taking hold there (world units, the more the worse
+of two), or -1 out of its reach: near it, or stretched out toward it, over it as the player sees them.
+A body stops at the vehicle's side, from where a wheel is further than any
+arm */
+static real vr_board_miss(
+	short hand,
+	real_point3d const *place)
+{
+	real_point3d const *grip = &vr_view.grips[hand].position;
+	real_point3d const *eyes = &vr_view.head_camera.position;
+	real_vector3d to_place, to_hand;
+	real apart, along, far, off;
+
+	if (!vr_view.grip_valid[hand])
+		return -1.0f;
+	apart = distance3d(grip, place);
+	if (apart < VR_BOARD_REACH * vr_player_metre)
+		return apart * VR_BOARD_NEARER;
+	vector_from_points3d(eyes, place, &to_place);
+	vector_from_points3d(eyes, grip, &to_hand);
+	far = normalize3d(&to_place);
+	along = dot_product3d(&to_hand, &to_place);
+	if (far <= 0.0f || along < VR_BOARD_STRETCH * vr_player_metre || along > far ||
+		apart > VR_BOARD_FAR * vr_player_metre)
+	{
+		return -1.0f;
+	}
+	off = (real)sqrt(MAX(dot_product3d(&to_hand, &to_hand) - along * along, 0.0f));
+	return off < VR_BOARD_OFF * vr_player_metre ? off + apart * VR_BOARD_NEARER : -1.0f;
+}
+
+/* the hand holds no weapon */
+static boolean vr_board_hand_empty(
+	short hand)
+{
+	int side;
+	float trigger;
+	unsigned long transfers;
+
+	return hand == vr_view.main_hand ? vr_input_physical() && !vr_input_holding() :
+		!vr_input_off_holding(&side, &trigger, &transfers);
+}
+
+real vr_board_distance(
+	long unit_index,
+	long vehicle_index,
+	short seat_index,
+	real distance)
+{
+	real_point3d place;
+	short hand;
+
+	/* (a client's host chooses the seat itself, from where the player stands) */
+	if (!vr_view.stereo || unit_index != vr_view.unit_index || !vr_view.hand_aiming || !config_boolean("vr.gestures") ||
+		network_game_distributed_client() || !vr_seat_handhold(vehicle_index, seat_index, &place))
+	{
+		return distance;
+	}
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		real miss = vr_board_hand_empty(hand) ? vr_board_miss(hand, &place) : -1.0f;
+
+		if (miss >= 0.0f)
+			distance = MIN(distance, miss * VR_BOARD_FIRST);
+	}
+	return distance;
+}
+
+/* whether each hand reaches the seat that the action would take, on foot
+(player_examine_nearby_vehicle's choice, by vr_board_distance the hand's own
+where this machine decides), so that the grip there is a press of the action
+to any server. An empty hand feels it come within its reach, lightly */
+static void vr_board_reach(
+	void)
+{
+	struct unit_datum *unit = unit_try_and_get(vr_view.unit_index);
+	struct unit_datum *vehicle;
+	struct player_datum *player;
+	real_point3d place;
+	boolean was;
+	boolean near_seat = FALSE;
+	short hand;
+
+	if (unit && unit->object.parent_object_index == NONE && unit->unit.player_index != NONE && vr_view.hand_aiming &&
+		!vr_view.cinematic && config_boolean("vr.gestures"))
+	{
+		player = player_get(unit->unit.player_index);
+		if (player->action_result == _player_action_result_enter_vehicle ||
+			player->action_result == _player_action_result_evict_from_vehicle)
+		{
+			vehicle = (struct unit_datum *)object_try_and_get_and_verify_type(player->action_object_index,
+				_object_mask_vehicle);
+			near_seat = vehicle && player->action_seat_index >= 0 &&
+				player->action_seat_index < unit_definition_get(vehicle->definition_index)->unit.seats.count &&
+				vr_seat_handhold(player->action_object_index, player->action_seat_index, &place);
+		}
+	}
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		was = vr_view.board_reach[hand];
+		/* (a weapon in the hand's reach comes before a seat that it only
+		stretches toward) */
+		vr_view.board_reach[hand] = near_seat && vr_board_miss(hand, &place) >= 0.0f &&
+			(!vr_view.grab_reach[hand] ||
+				distance3d(&vr_view.grips[hand].position, &place) < VR_BOARD_REACH * vr_player_metre);
+		if (vr_view.board_reach[hand] && !was && vr_board_hand_empty(hand))
+			vr_haptic(hand, 0.15f, 0.02f);
 	}
 }
 
@@ -3862,6 +4022,7 @@ short vr_render_windows(
 			frame->display_period > 0.0f ? frame->display_period : 1.0f / 90.0f;
 	}
 	vr_grab_reach();
+	vr_board_reach();
 	vr_pull_targets(frame, &anchor, heading, head);
 	vr_shoulders();
 	if (vr_view.places)
@@ -5213,6 +5374,12 @@ int vr_render_grab_reach(
 	return vr_view.stereo && hand >= 0 && hand < VR_HAND_COUNT && vr_view.grab_reach[hand];
 }
 
+int vr_render_board_reach(
+	int hand)
+{
+	return vr_view.stereo && hand >= 0 && hand < VR_HAND_COUNT && vr_view.board_reach[hand];
+}
+
 int vr_render_pull_target(
 	int hand)
 {
@@ -5490,6 +5657,7 @@ void vr_view_reset(
 	vr_view.places_unit = NONE;
 	vr_view.held_weapon = NONE;
 	vr_view.grab_reach[VR_HAND_LEFT] = vr_view.grab_reach[VR_HAND_RIGHT] = FALSE;
+	vr_view.board_reach[VR_HAND_LEFT] = vr_view.board_reach[VR_HAND_RIGHT] = FALSE;
 	vr_view.grab_target[VR_HAND_LEFT] = vr_view.grab_target[VR_HAND_RIGHT] = NONE;
 	vr_view.pull_target[VR_HAND_LEFT] = vr_view.pull_target[VR_HAND_RIGHT] = NONE;
 	vr_view.flight_weapon = NONE;
