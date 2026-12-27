@@ -768,7 +768,7 @@ SCREENS["vr_setup/vehicles"] = {
         ("VEHICLE VIEW:", "vr.vehicle_view", [("SEAT", "first_person"), ("CHASE", "chase")],
          "Ride in the seat, the view level with the\nvehicle, or behind it as the game does.", "vr"),
         ("VEHICLE AIM:", "vr.vehicle_aim", [("HAND", "hand"), ("STICK", "stick"), ("HEAD", "head")],
-         "What aims guns and flies a Banshee in a seat:\nthe controller, its stick or the head.", "vr"),
+         "A mounted gun by its handles, a tank's and a\nBanshee by pointing; or the stick or the head.", "vr"),
         ("STEERING:", "vr.vehicle_steering", [("HANDS", "hands"), ("STICK", "drive"), ("AIM", "aim")],
          "Grip the wheel or the Ghost's sticks, the other\nthumbstick, or toward the aim as the game does.",
          "vr"),

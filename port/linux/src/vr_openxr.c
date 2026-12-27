@@ -1182,6 +1182,7 @@ static double vr_eyes_size(long *width, long *height)
 static int vr_create_drawing(long width, long height);
 static int vr_create_actions(void);
 static void vr_locate_floor(XrTime time);
+static void vr_log_eyes(void);
 static void vr_draw_picture(GLuint source, GLuint destination, GLsizei width, GLsizei height);
 static void vr_pose_of(const XrPosef *pose, struct vr_pose *out);
 
@@ -2875,7 +2876,30 @@ int vr_frame_begin(void)
 	vr.stereo_frames++;
 	vr.frame.index = vr.stereo_frames;
 	vr.dumping = vr_dump_due();
+	if (vr.stereo_frames == 1)
+		vr_log_eyes();
 	return 1;
+}
+
+/* once, what each eye sees and how far apart the eyes are: a player's log
+says how much of the view the still edges and the HUD have on that headset */
+static void vr_log_eyes(void)
+{
+	float const degrees = 57.29578f;
+	float apart[3];
+	short axis, eye;
+
+	for (axis = 0; axis < 3; axis++)
+		apart[axis] = vr.frame.eye[1].position[axis] - vr.frame.eye[0].position[axis];
+	for (eye = 0; eye < 2; eye++)
+	{
+		struct vr_fov const *fov = &vr.frame.fov[eye];
+
+		platform_log("vr: the %s eye sees %.1f degrees left, %.1f right, %.1f up, %.1f down", eye ? "right" : "left",
+			-fov->left * degrees, fov->right * degrees, fov->up * degrees, -fov->down * degrees);
+	}
+	platform_log("vr: the eyes %.1f mm apart",
+		1000.0 * sqrt(apart[0] * apart[0] + apart[1] * apart[1] + apart[2] * apart[2]));
 }
 
 /* the floor under LOCAL's origin (the last known while the runtime loses
