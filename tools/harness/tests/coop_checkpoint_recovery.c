@@ -148,7 +148,7 @@ static long last_hit_target=NONE;
 static struct distributed_hit_report damage_reports[MAXIMUM_HIT_REPORTS_PER_TICK];
 static struct {
     long definition_indices[MAXIMUM_RECENT_WEAPONS],unarmed_melee_damage_index;
-    long throw_times[MAXIMUM_GRENADE_THROWS],driven_time;
+    long throw_times[MAXIMUM_GRENADE_THROWS],driven_time,dual_time;
     struct {long time;} stuck[MAXIMUM_STUCK_PROJECTILES];
     real hit_seconds;
 } damage_players[MAXIMUM_TRACKED_PLAYERS];

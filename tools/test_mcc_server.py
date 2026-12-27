@@ -1,7 +1,7 @@
 """Dedicated MCC resolution uses its own real header reader and namespace."""
 from pathlib import Path
 import subprocess
-from harness import function
+from harness import enum_with, function
 from mcc_test_support import compile_tool
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -111,19 +111,21 @@ def test_listing_title_keeps_join_identity_and_legacy_labels(tmp_path):
     server = (ROOT / "source/networking/network_server_manager.c").read_text()
     lobby = (ROOT / "port/linux/src/p2p_lobby.c").read_text()
     network_lobby = (ROOT / "port/linux/game/network_lobby.c").read_text()
-    code = r'''
+    manager = (ROOT / "source/networking/network_game_manager.h").read_text()
+    code = enum_with(manager, "_network_game_port_vr_rules_bit =") + r'''
 #include "halo_port_limits.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
 #define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
+#define TEST_FLAG(flags,bit) (((flags)>>(bit))&1)
 typedef int boolean;
 enum {_network_game_server_state_pregame, _network_game_server_state_ingame};
 struct variant {wchar_t human_readable_game_description[16]; int game_engine_index;
     struct {int teams;} universal_variant;};
 struct network_game {wchar_t name[16]; struct {char name[128];} map;
-    struct variant variant; int variant_options, difficulty;};
+    struct variant variant; int variant_options, difficulty; unsigned char cooperative_flags;};
 struct network_game_server {struct network_game game;};
 static wchar_t const *title=L"Abyss";
 static char published[64];
@@ -154,9 +156,11 @@ void p2p_set_game_listing(char const *n,char const *m,int format,char const *g,i
 ''' + function(network_lobby, "network_lobby_map_format") + '\n' + function(lobby, "network_version_advertised") + '\n' + function(server, "listing_text") + '\n' + \
         function(server, "network_game_server_advertised_version") + '\n' + function(server, "network_game_server_list") + r'''
 static unsigned int expected_version = 44;
+static unsigned char flags;
 static void check(char const *level,char const *expected,int format){
     struct network_game_server s;
     memset(&s,0,sizeof(s));s.game.variant.game_engine_index=1;
+    s.game.cooperative_flags=flags;
     strcpy(s.game.map.name,level);network_game_server_list(&s);
     assert(published_version==expected_version);
     assert(published_format==format);
@@ -177,6 +181,12 @@ int main(void){
     advertised=0;check("custom_maps\\arena","arena",P2P_MAP_CE);
     advertised=45;check("custom_maps\\arena","arena",P2P_MAP_CE);
     expected_version=46;advertised=46;check("custom_maps\\arena","arena",P2P_MAP_CE);
+    /* (every other switch of the game's leaves it so; a VR server's own is
+    this version and the VR bit, whatever is advertised) */
+    flags=(unsigned char)~(1<<_network_game_port_vr_rules_bit);check("custom_maps\\arena","arena",P2P_MAP_CE);
+    flags=1<<_network_game_port_vr_rules_bit;expected_version=HALO_PORT_NETWORK_VERSION|HALO_PORT_NETWORK_VR_SERVER_BIT;
+    check("custom_maps\\arena","arena",P2P_MAP_CE);
+    advertised=43;check("levels\\a10\\a10","a10",P2P_MAP_XBOX);
     return 0;
 }
 '''
