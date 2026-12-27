@@ -16,7 +16,8 @@ enum { VR_TOUCH_NONE, VR_TOUCH_ANY, VR_TOUCH_FOE };
 enum { _collision_result_none, _collision_result_structure, _collision_result_object };
 enum { _object_type_biped, _object_type_vehicle, _object_type_weapon, _object_type_scenery, _object_type_machine };
 enum { _object_dead_bit = 2, _machine_opened_by_melee_attack_bit = 3, _animation_base = 0 };
-static unsigned long const _collision_test_for_projectiles_flags = 1;
+enum { _collision_test_objects_weapons_bit = 10, _collision_test_objects_all_types_flags = 0x7ff00,
+	_collision_test_for_projectiles_flags = 0x1000E9 };
 typedef struct { real scale; real_point3d position; } real_matrix4x3;
 struct model { int unused; };
 struct animation { short type, frame_count, node_count, private_key_frame_index; real_point3d wrist[8]; };
@@ -33,7 +34,7 @@ static struct object_datum player;
 static struct object_datum *object_get(long index){return index == PLAYER ? &player : &balls[index].object;}
 static struct object_datum *object_try_and_get(long index){return index == PLAYER || balls[index].here ? object_get(index) : NULL;}
 static struct machine_datum *machine_get(long index){return &balls[index].machine;}
-static real_point3d *object_get_origin(long index, real_point3d *origin){*origin = balls[index].at; return origin;}
+static void object_get_origin(long index, real_point3d *origin){*origin = balls[index].at;}
 static boolean game_team_is_enemy(short a, short b){return a != b;}
 static boolean infection_melee_rider_target(long attacker, long target){(void)attacker;(void)target;return FALSE;}
 static real dot_product3d(real_vector3d const *a, real_vector3d const *b){return a->i * b->i + a->j * b->j + a->k * b->k;}
@@ -70,12 +71,13 @@ static boolean collision_test_vector(unsigned long flags, real_point3d const *fr
 	real best = 2.0f;
 	short index;
 
-	(void)flags; (void)ignore;
+	if (ignore != PLAYER)
+		exit(3);
 	memset(collision, 0, sizeof(*collision));
 	collision->object_index = NONE;
-	if (wall > 0.0f && ray->i > wall)
+	if (wall > 0.0f && from->x < wall && from->x + ray->i > wall)
 	{
-		best = wall / ray->i;
+		best = (wall - from->x) / ray->i;
 		collision->type = _collision_result_structure;
 		collision->flags = glass ? 1 << 3 : 0;
 	}
@@ -84,8 +86,12 @@ static boolean collision_test_vector(unsigned long flags, real_point3d const *fr
 		real_vector3d to;
 		real a = dot_product3d(ray, ray), b, c, d, t;
 
-		if (!balls[index].here)
+		/* (no type named: every type, as the game has it) */
+		if (!balls[index].here || (balls[index].object.object.type == _object_type_weapon &&
+			(flags & _collision_test_objects_all_types_flags) && !TEST_FLAG(flags, _collision_test_objects_weapons_bit)))
+		{
 			continue;
+		}
 		vector_from_points3d(from, &balls[index].at, &to);
 		b = dot_product3d(ray, &to);
 		c = dot_product3d(&to, &to) - balls[index].radius * balls[index].radius;
@@ -124,12 +130,14 @@ static void ball(short index, short type, short team, real x, real y, real z, re
 	balls[index].object.object.owner_team_index = team;
 	balls[index].object.object.parent_object_index = NONE;
 }
+/* the body's head: at the eyes, but where a case moves it */
+static real_point3d head;
 static struct vr_melee_touch touched(struct vr_melee_hand const *hand)
 {
 	real_point3d eyes = { 0.0f, 0.0f, 0.0f };
 	struct vr_melee_touch touch;
 
-	vr_melee_touch(PLAYER, &eyes, hand, METRE, &touch);
+	vr_melee_touch(PLAYER, &eyes, &head, hand, METRE, &touch);
 	return touch;
 }
 
@@ -193,7 +201,32 @@ int main(int argc, char **argv)
 		glass = TRUE;
 		touch = touched(&fist);
 		CHECK(touch.kind == VR_TOUCH_ANY && touch.object_index == NONE, "glass that breaks");
-		CHECK(vr_melee_place(&touch, &point) && fabsf(point.x - wall) < 0.001f, "its place in the world (%.3f)", point.x);
+		vr_melee_place(&touch, &point);
+		CHECK(fabsf(point.x - wall) < 0.001f, "its place in the world (%.3f)", point.x);
+	}
+	else CASE("blow") {
+		/* the game's blow leaves the body's head, not the eyes: what it does not land on is not touched */
+		ball(0, _object_type_biped, 2, 0.8f, -0.3f, -0.3f, 0.2f);
+		head = at(-0.3f, 0.2f, 0.0f);
+		CHECK(touched(&fist).kind == VR_TOUCH_FOE, "the head a little behind the eyes");
+		head = at(-2.2f, 0.0f, 0.0f);
+		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "too far behind for the blow");
+		/* another, between the head and the foe, out of the eyes' lines */
+		head = at(0.8f, 1.2f, -0.3f);
+		CHECK(touched(&fist).kind == VR_TOUCH_FOE, "the head beside the foe");
+		ball(1, _object_type_biped, 1, 0.8f, 0.6f, -0.3f, 0.25f);
+		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "a friend between the head and the foe");
+		balls[1].here = FALSE;
+		/* glass that the hand breaks, the head already past it */
+		balls[0].here = FALSE;
+		wall = 0.3f * METRE;
+		glass = TRUE;
+		head = at(0.0f, 0.0f, 0.0f);
+		CHECK(touched(&fist).kind == VR_TOUCH_ANY, "glass before the head");
+		head = at(0.31f, -0.1f, -0.1f);
+		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "the head past it already");
+		head = at(0.25f, -0.12f, -0.12f);
+		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "too near the head for a way");
 	}
 	else CASE("what") {
 		ball(0, _object_type_biped, 1, 0.8f, -0.3f, -0.3f, 0.2f);
@@ -207,10 +240,19 @@ int main(int argc, char **argv)
 		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "a tree is not struck");
 		ball(0, _object_type_weapon, 2, 0.8f, -0.3f, -0.3f, 0.2f);
 		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "nor a weapon that lies there");
-		ball(1, _object_type_biped, 2, 9.0f, 0.0f, 0.0f, 0.2f);
+		/* a foe's weapon held before the body: the hand goes to the body, the place touched its own */
+		ball(1, _object_type_biped, 2, 0.95f, -0.35f, -0.35f, 0.2f);
+		balls[0].at = at(0.6f, -0.24f, -0.24f);
 		balls[0].object.object.parent_object_index = 1;
 		touch = touched(&fist);
-		CHECK(touch.kind == VR_TOUCH_FOE && touch.object_index == 1, "one in a foe's hands is the foe (%ld)", touch.object_index);
+		CHECK(touch.kind == VR_TOUCH_FOE && touch.object_index == 1 && touch.point.x > 0.7f * METRE,
+			"past the weapon in a foe's hands, the foe (%ld, %.2f)", touch.object_index, touch.point.x / METRE);
+		/* who rides: the vehicle */
+		ball(0, _object_type_biped, 2, 0.8f, -0.3f, -0.3f, 0.2f);
+		ball(1, _object_type_vehicle, 2, 9.0f, 0.0f, 0.0f, 0.2f);
+		balls[0].object.object.parent_object_index = 1;
+		touch = touched(&fist);
+		CHECK(touch.kind == VR_TOUCH_ANY && touch.object_index == 1, "a rider is the vehicle (%ld)", touch.object_index);
 		ball(0, _object_type_machine, 2, 0.8f, -0.3f, -0.3f, 0.2f);
 		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "a door no blow opens");
 		balls[0].machine.machine.flags = 1 << _machine_opened_by_melee_attack_bit;
@@ -226,16 +268,18 @@ int main(int argc, char **argv)
 	else CASE("moved") {
 		ball(0, _object_type_biped, 2, 0.8f, -0.3f, -0.3f, 0.2f);
 		touch = touched(&fist);
-		CHECK(vr_melee_place(&touch, &point), "the place touched");
+		vr_melee_place(&touch, &point);
+		CHECK(fabsf(point.y - touch.point.y) < 0.001f && point.x > 0.5f * METRE, "the place touched");
 		balls[0].at.y += 0.5f;
 		{
 			real_point3d later;
 
-			CHECK(vr_melee_place(&touch, &later) && fabsf(later.y - point.y - 0.5f) < 0.001f, "goes with it (%.3f)",
-				later.y - point.y);
+			vr_melee_place(&touch, &later);
+			CHECK(fabsf(later.y - point.y - 0.5f) < 0.001f, "goes with it (%.3f)", later.y - point.y);
+			balls[0].here = FALSE;
+			vr_melee_place(&touch, &later);
+			CHECK(fabsf(later.y - point.y) < 0.001f, "gone: where it was touched (%.3f)", later.y - point.y);
 		}
-		balls[0].here = FALSE;
-		CHECK(!vr_melee_place(&touch, &point), "and is gone with it");
 	}
 	else CASE("way") {
 		struct animation_graph graph = { { 2 } }, bare = { { 2 } };

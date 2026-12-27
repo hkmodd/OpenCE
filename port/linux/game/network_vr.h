@@ -27,12 +27,16 @@ enum
 	/* an empty weapon waits for the player's hand to reload it
 	(vr.empty_reload) */
 	_network_vr_pose_reload_waits_bit,
+	/* the melee pressed of late is a strike by the hand, through `strike`;
+	what it touched there is a surface that breaks, no object */
+	_network_vr_pose_strike_bit,
+	_network_vr_pose_strike_surface_bit,
 	NUMBER_OF_NETWORK_VR_POSE_BITS
 };
 
 struct network_vr_pose
 {
-	byte flags;
+	word flags;
 	real_vector3d head;
 	real_vector3d head_forward;
 	real_vector3d head_up;
@@ -41,12 +45,17 @@ struct network_vr_pose
 	real_vector3d hand_ups[2];
 	short off_slot;
 	real off_trigger;
+	/* the place touched, from the unit's (its bit alone) */
+	real_vector3d strike;
 };
 
 /* how far from the unit a head may be, and a hand from the head (world
 units: 1.5 m and 1.2 m) */
 #define NETWORK_VR_HEAD_REACH 0.5f
 #define NETWORK_VR_HAND_REACH 0.4f
+/* ... and a strike's place from the head (3 m: the game's melee reaches
+2.4, and what was touched may move off before the blow) */
+#define NETWORK_VR_STRIKE_REACH 1.0f
 /* a pose's life: the ticks after it was taken */
 #define NETWORK_VR_POSE_TICKS 30
 /* a weapon let fall: the fastest it is thrown (world units a tick: 27
@@ -93,9 +102,10 @@ struct network_vr_pose const *network_vr_pose_get(long player);
 the head, its axes whole */
 boolean network_vr_pose_valid(struct network_vr_pose const *pose);
 /* units.c: where another machine's headset's player's melee strike goes:
-through the hand of its pose farther ahead of the head (the one that
-struck; the world's); FALSE for none (no pose: the unit's aim) */
-boolean network_vr_melee_point(long unit_index, real_point3d *point);
+through the place its hand touched, as its pose tells (the world's;
+`surface`: a surface that breaks, no object); FALSE for none (no pose, the
+melee's button: the unit's aim) */
+boolean network_vr_melee_point(long unit_index, real_point3d *point, boolean *surface);
 /* (a headset's player's machine) the weapon in the player's hand (slot
 NONE), or the other hand's (its slot), let fall, thrown with a velocity
 (the world's axes, world units a tick): by a game with no network itself,

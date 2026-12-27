@@ -12,7 +12,7 @@ from harness import CHECK_FAILED, build, function, mutated, read, run
 def generated(fault=None):
     view = read('port/linux/game/vr_view.c').replace('\r\n', '\n')
     code = '\n'.join(function(view, name) for name in (
-        'vr_rules_active', 'vr_melee_latch', 'vr_struck', 'vr_render_melee_point', 'vr_render_hand_strike',
+        'vr_rules_active', 'vr_melee_latch', 'vr_strike_kept', 'vr_struck', 'vr_render_melee_point', 'vr_render_hand_strike',
         'vr_render_strike_at_once'))
     if fault:
         code = mutated(code, *fault)
@@ -28,8 +28,9 @@ def test_case(case):
 @pytest.mark.parametrize('fault,case', [
     (('return game && TEST_FLAG', 'return !game || TEST_FLAG'), 'closed'),
     (('return vr_struck(unit_index) && vr_rules_active();', 'return vr_struck(unit_index);'), 'melee'),
-    (('unit_index == vr_view.unit_index &&', '1 &&'), 'melee'),
+    ((' && unit_index == vr_view.unit_index;', ';'), 'melee'),
     (('vr_input_melee_hand() >= 0 &&', '1 &&'), 'melee'),
+    (('return vr_strike_kept() && vr_view.stereo &&', 'return vr_strike_kept() &&'), 'latch'),
     (('vr_input_melee_hand() != vr_view.main_hand', 'FALSE'), 'melee'),
     (('if (strikes == vr_view.strikes)', 'if (0)'), 'latch'),
     (('vr_view.strikes = strikes;', ';'), 'latch'),

@@ -633,7 +633,7 @@ the listing stamp's fifth); a VR build joins it only at its own VR revision,
 and shows it as "VR" before the gametype. Its game's settings say so too (a
 bit of the game's port switches, `_network_game_port_vr_rules_bit`, 5, which
 other builds leave alone): every machine plays its headsets' players by its
-rules. VR revision 9 (its messages numbered after the kill feed's 114), in a
+rules. VR revision 10 (its messages numbered after the kill feed's 114), in a
 VR server's game: each headset's player's machine sends its head and hands,
 from its unit, to the host once a tick (distributed message 115,
 `network_vr.c`, unreliably), which takes a pose only of the sending
@@ -647,7 +647,12 @@ pose, since revision 9: the unit's own reload is its weapon in hand's
 alone): every other machine's copy of the unit, the host's too, holds that
 weapon of its inventory in its other hand, and fires and reloads it so
 (`dual_wield.c`), and the host takes the hits of a player who
-held one in the last three seconds at twice the rate. A player whose pose
+held one in the last three seconds at twice the rate. For the half second
+after a strike by the hand the pose tells the place touched too, within 1
+world unit of the head, and whether a surface that breaks is there and no
+object (since revision 10): every other machine's copy of the player's melee
+goes through it, so that the same glass breaks and the same door opens; a
+melee by the button goes where the unit aims, as any. A player whose pose
 says its weapons are in their places (a bit of the pose) carries four, each
 where the player put it (the hands, the shoulders): neither the game's
 action nor walking over one takes a weapon, the player's hand does. Its
@@ -673,7 +678,9 @@ taken only for the machine's own player); the host's next throw of that
 player's grenade within a second leaves from the hand the way the hand
 threw it, between 0.4 and 1.25 times the game's own speed. Elsewhere a
 headset's player plays as any: shots leave the unit's eyes, a melee strikes
-where the weapon aims, two weapons, no other hand's, no arm's throw.
+what the hand touched on its own machine and where the weapon aims on the
+others (whose glass, doors and vehicles it then may miss; the foe is hurt all
+the same, as the player's machine tells the host), two weapons, no other hand's, no arm's throw.
 
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the

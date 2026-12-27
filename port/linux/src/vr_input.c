@@ -643,9 +643,12 @@ static void vr_swings(struct vr_input *input, struct vr_frame const *frame, stru
 }
 
 /* the hand strikes what it touches */
-static int vr_punched(struct vr_input const *input, struct vr_input_settings const *settings, int hand)
+/* (`reaches`: an empty hand at a vehicle or a weapon that it may take: it
+strikes a foe alone) */
+static int vr_punched(struct vr_input const *input, struct vr_input_settings const *settings, int hand, int reaches)
 {
-	return settings->touching[hand] && !input->struck[hand] && input->melee_wait <= 0.0f &&
+	return settings->touching[hand] >= (reaches ? VR_TOUCH_FOE : VR_TOUCH_ANY) && !input->struck[hand] &&
+		input->melee_wait <= 0.0f &&
 		(input->swing[hand] > 0.0f || (settings->touching[hand] == VR_TOUCH_FOE && input->swing_own[hand] > 0.0f));
 }
 
@@ -1751,12 +1754,11 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		{
 			/* (with the hands as they hold, the other hand's strike too, but
 			while it holds the weapon with the main; none while a grenade is
-			held or just thrown, nor by an empty hand that reaches for a
-			vehicle) */
-			int main_punched = !(input->physical && !input->holding && settings->board_reach[main_index]) &&
-				vr_punched(input, settings, main_index);
-			int off_punched = input->physical && !input->supporting &&
-				(input->off_holding || !settings->board_reach[off_index]) && vr_punched(input, settings, off_index);
+			held or just thrown) */
+			int main_punched = vr_punched(input, settings, main_index, input->physical && !input->holding &&
+				(settings->board_reach[main_index] || settings->grab_reach[main_index]));
+			int off_punched = input->physical && !input->supporting && vr_punched(input, settings, off_index,
+				!input->off_holding && (settings->board_reach[off_index] || settings->grab_reach[off_index]));
 
 			if (main_punched || off_punched)
 			{

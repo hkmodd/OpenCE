@@ -34,24 +34,26 @@ void platform_log(char const *format, ...);
 seconds' ticks: a client runs ahead by its latency) */
 #define NETWORK_VR_AHEAD 60
 
-/* a pose on the wire: its player, flags, the head's and hands' places
-and axes, the other hand's weapon's slot (-1: none) and its trigger (of
-255) */
+/* a pose on the wire: its player, the other hand's weapon's slot (-1:
+none), flags, the head's and hands' places and axes, a strike's place and
+the other hand's trigger (of 255) */
 struct distributed_vr_pose
 {
 	byte player_index;
-	byte flags;
+	char off_slot;
+	word flags;
 	struct distributed_vector head;
 	struct distributed_vector head_forward;
 	struct distributed_vector head_up;
 	struct distributed_vector hands[2];
 	struct distributed_vector hand_forwards[2];
 	struct distributed_vector hand_ups[2];
-	char off_slot;
+	struct distributed_vector strike;
 	byte off_trigger;
+	byte unused;
 };
 
-typedef char network_vr_pose_entry_size_assert[sizeof(struct distributed_vr_pose) == 2 + 9 * 6 + 2 ? 1 : -1];
+typedef char network_vr_pose_entry_size_assert[sizeof(struct distributed_vr_pose) == 4 + 10 * 6 + 2 ? 1 : -1];
 
 struct distributed_vr_pose_message
 {
@@ -132,6 +134,8 @@ static void network_vr_pose_pack(short player_index, struct network_vr_pose cons
 		distributed_vector_pack(&pose->hand_forwards[hand], DISTRIBUTED_UNIT_SCALE, &entry->hand_forwards[hand]);
 		distributed_vector_pack(&pose->hand_ups[hand], DISTRIBUTED_UNIT_SCALE, &entry->hand_ups[hand]);
 	}
+	if (TEST_FLAG(pose->flags, _network_vr_pose_strike_bit))
+		distributed_vector_pack(&pose->strike, NETWORK_VR_PLACE_SCALE, &entry->strike);
 }
 
 static void network_vr_pose_unpack(struct distributed_vr_pose const *entry, struct network_vr_pose *pose)
@@ -151,6 +155,7 @@ static void network_vr_pose_unpack(struct distributed_vr_pose const *entry, stru
 		distributed_unit_vector_unpack(&entry->hand_forwards[hand], &pose->hand_forwards[hand]);
 		distributed_unit_vector_unpack(&entry->hand_ups[hand], &pose->hand_ups[hand]);
 	}
+	distributed_vector_unpack(&entry->strike, NETWORK_VR_PLACE_SCALE, &pose->strike);
 }
 
 static real network_vr_distance_squared(real_vector3d const *a, real_vector3d const *b)
@@ -170,6 +175,9 @@ boolean network_vr_pose_valid(struct network_vr_pose const *pose)
 		pose->head.k < -NETWORK_VR_HEAD_REACH || pose->head.k > 2.0f * NETWORK_VR_HEAD_REACH ||
 		!distributed_axes_make_valid(&copy.head_forward, &copy.head_up) ||
 		pose->off_slot < NONE || pose->off_slot >= MAXIMUM_WEAPONS_PER_UNIT ||
+		(TEST_FLAG(pose->flags, _network_vr_pose_strike_bit) &&
+			!(network_vr_distance_squared(&pose->strike, &pose->head) <=
+				NETWORK_VR_STRIKE_REACH * NETWORK_VR_STRIKE_REACH)) ||
 		!(pose->off_trigger >= 0.0f && pose->off_trigger <= 1.0f))
 	{
 		return FALSE;
@@ -262,6 +270,9 @@ void network_vr_send(long player, struct network_vr_pose const *pose)
 			SET_FLAG(sent.flags, _network_vr_pose_left_hand_bit + hand, FALSE);
 		}
 	}
+	/* (what was struck flung off since: so is its place) */
+	if (!(network_vr_distance_squared(&sent.strike, &sent.head) <= NETWORK_VR_STRIKE_REACH * NETWORK_VR_STRIKE_REACH))
+		SET_FLAG(sent.flags, _network_vr_pose_strike_bit, FALSE);
 
 	if (player == NONE || player_index >= MAXIMUM_TRACKED_PLAYERS || time == network_vr_sent_time ||
 		!game_in_progress() || !network_vr_server())
@@ -343,32 +354,15 @@ struct network_vr_pose const *network_vr_pose_get(long player)
 	return age >= 0 && age <= NETWORK_VR_POSE_TICKS ? &network_vr_poses[player_index].pose : NULL;
 }
 
-boolean network_vr_melee_point(long unit_index, real_point3d *point)
+boolean network_vr_melee_point(long unit_index, real_point3d *point, boolean *surface)
 {
 	struct unit_datum *unit = unit_try_and_get(unit_index);
 	struct network_vr_pose const *pose = unit ? network_vr_pose_get(unit->unit.player_index) : NULL;
-	real ahead, farthest = 0.0f;
-	short hand, struck = NONE;
 
-	if (!pose)
+	if (!pose || !TEST_FLAG(pose->flags, _network_vr_pose_strike_bit))
 		return FALSE;
-	for (hand = 0; hand < 2; hand++)
-	{
-		real_vector3d reach;
-
-		if (!TEST_FLAG(pose->flags, hand ? _network_vr_pose_right_hand_bit : _network_vr_pose_left_hand_bit))
-			continue;
-		subtract_vectors3d(&pose->hands[hand], &pose->head, &reach);
-		ahead = dot_product3d(&reach, &pose->head_forward);
-		if (struck == NONE || ahead > farthest)
-		{
-			struck = hand;
-			farthest = ahead;
-		}
-	}
-	if (struck == NONE)
-		return FALSE;
-	point_from_line3d(&unit->object.position, &pose->hands[struck], 1.0f, point);
+	point_from_line3d(&unit->object.position, &pose->strike, 1.0f, point);
+	*surface = TEST_FLAG(pose->flags, _network_vr_pose_strike_surface_bit) != 0;
 	return TRUE;
 }
 

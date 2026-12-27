@@ -9176,9 +9176,13 @@ void unit_cause_player_melee_damage(
 	long breakable_surface_seed_surface_index;
 	long melee_response_effect_index;
 	real_point3d ray_origin;
-	/* port: a headset's player's strike, where the hand touched, and what */
+	/* port: a headset's player's strike, where the hand touched, and what:
+	an object, or a surface that breaks */
 	real_point3d strike;
 	long struck_object_index = NONE;
+	boolean struck = FALSE;
+	boolean struck_surface = FALSE;
+	unsigned long ray_flags = _collision_test_for_projectiles_flags;
 	real_vector3d strike_facing;
 	short best_object_type;
 	real best_object_fraction;
@@ -9206,12 +9210,22 @@ void unit_cause_player_melee_damage(
 	global_current_collision_users[global_current_collision_user_depth++] = 8;
 	facing = &unit->unit.aiming_vector;
 	/* port: a headset's player strikes what the hand touched, not where the
-	weapon aims (vr_view.c; another machine's through the fist, by its pose,
-	network_vr.c) */
-	if (vr_render_melee_point(unit_index, &strike, &struck_object_index) || network_vr_melee_point(unit_index, &strike))
+	weapon aims (vr_view.c; another machine's by its pose, network_vr.c); a
+	weapon that a foe holds before them stops no hand */
+	if (vr_render_melee_point(unit_index, &strike, &struck_object_index))
 	{
+		struck = TRUE;
+		struck_surface = struck_object_index==NONE;
+	}
+	else
+	{
+		struck = network_vr_melee_point(unit_index, &strike, &struck_surface);
+	}
+	if (struck)
+	{
+		ray_flags = (ray_flags | _collision_test_objects_all_types_flags) & ~FLAG(_collision_test_objects_weapons_bit);
 		vector_from_points3d(&ray_origin, &strike, &strike_facing);
-		/* (a fist within 15 cm of the head: as the weapon aims) */
+		/* (within 15 cm of the head: as the weapon aims) */
 		if (normalize3d(&strike_facing) > 0.05f)
 			facing = &strike_facing;
 	}
@@ -9245,8 +9259,9 @@ void unit_cause_player_melee_damage(
 				ray.k = facing->k * 0.8f +
 					((real)outer_index * perpendicular.k + (real)inner_index * cross.k) * 0.1f;
 
+				/* port: (ray_flags: a headset's strike's own) */
 				if (collision_test_vector(
-					_collision_test_for_projectiles_flags,
+					ray_flags,
 					&ray_origin,
 					&ray,
 					unit_index,
@@ -9255,6 +9270,10 @@ void unit_cause_player_melee_damage(
 					switch (collision.type)
 					{
 					case _collision_result_structure:
+						/* port: (the glass that a headset's player's hand
+						touched before any object about it) */
+						if (struck_surface && TEST_FLAG(collision.flags, _collision_result_breakable_surface_bit))
+							best_object_index = NONE;
 						if (best_object_index==NONE)
 						{
 							hit_material_type = collision.material_type;
@@ -9275,6 +9294,9 @@ void unit_cause_player_melee_damage(
 						long hit_object_index = collision.object_index;
 						struct object_datum *hit_object = object_get(hit_object_index);
 
+						/* port: (as above) */
+						if (struck_surface && breakable_surface_index!=NONE)
+							break;
 						/* port: (an Infection zombie's skull hits a rider in an open
 						seat itself: infection.c) */
 						if (hit_object->object.type!=_object_type_weapon &&

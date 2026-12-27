@@ -11,7 +11,7 @@ enum { _network_game_port_vr_rules_bit = 2 };
 enum { VR_HAND_LEFT = 0, VR_HAND_RIGHT, VR_HAND_COUNT };
 enum { VR_TOUCH_NONE, VR_TOUCH_ANY, VR_TOUCH_FOE };
 struct network_game { byte cooperative_flags; };
-struct vr_melee_touch { short kind; long object_index; real_vector3d place; real along; };
+struct vr_melee_touch { short kind; long object_index; real_point3d point; real_vector3d place; real along; };
 static struct
 {
 	int stereo, main_hand;
@@ -34,8 +34,8 @@ static boolean network_game_is_splitscreen_local(void){return splitscreen;}
 static int vr_input_melee_hand(void){return melee_hand;}
 static unsigned long vr_input_strikes(void){return strikes;}
 static void vr_haptic(int hand, float amplitude, float seconds){(void)amplitude;(void)seconds;buzzed |= 1 << hand;}
-static boolean vr_melee_place(struct vr_melee_touch const *touch, real_point3d *point)
-{ point->x = touch->place.i; return touch->object_index != 99; }
+static void vr_melee_place(struct vr_melee_touch const *touch, real_point3d *point)
+{ point->x = touch->place.i; }
 static void platform_log(char const *format, ...){(void)format;}
 #include "under_test.inc"
 
@@ -120,8 +120,11 @@ int main(int argc, char **argv)
 		vr_melee_latch();
 		vr_view.touch[VR_HAND_RIGHT].kind = VR_TOUCH_NONE;
 		CHECK(vr_render_melee_point(7, &point, &object_index) && object_index == 6, "the next strike's (%ld)", object_index);
-		vr_view.strike.object_index = 99;
-		CHECK(!vr_render_melee_point(7, &point, &object_index), "gone since");
+		/* (its pose is told between two frames' pictures) */
+		vr_view.stereo = FALSE;
+		CHECK(!vr_struck(7) && vr_strike_kept(), "no picture: kept for the others");
+		melee_hand = NONE;
+		CHECK(!vr_strike_kept(), "a button's: no strike to tell");
 	} else return 2;
 	return 0;
 }

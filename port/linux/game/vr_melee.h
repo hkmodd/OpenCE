@@ -30,22 +30,23 @@ struct vr_melee_hand
 struct vr_melee_touch
 {
 	short kind;
-	/* the object (NONE: a surface that breaks), and the place touched: from
-	the object's origin, or the world's with none */
+	/* the object (NONE: a surface that breaks), and the place touched: in
+	the world as it was, and from the object's origin */
 	long object_index;
+	real_point3d point;
 	real_vector3d place;
 	/* where along the weapon it is touched (metres from the grip, toward the
 	muzzle) */
 	real along;
 };
 
-/* what the unit's hand touches, or its weapon, seen from its `eyes`
-(`metre`: world units) */
-void vr_melee_touch(long unit_index, real_point3d const *eyes, struct vr_melee_hand const *hand, real metre,
-	struct vr_melee_touch *touch);
-/* the place touched, now (the object may have moved since); FALSE: the
-object is gone */
-boolean vr_melee_place(struct vr_melee_touch const *touch, real_point3d *point);
+/* what the unit's hand touches, or its weapon, seen from its `eyes`, that
+a blow from its body's `head` lands on (`metre`: world units) */
+void vr_melee_touch(long unit_index, real_point3d const *eyes, real_point3d const *head,
+	struct vr_melee_hand const *hand, real metre, struct vr_melee_touch *touch);
+/* the place touched, now: the object may have moved since (gone: where it
+was) */
+void vr_melee_place(struct vr_melee_touch const *touch, real_point3d *point);
 /* the way the weapon of the main hand (`other` 0) or of the other (1)
 strikes in its melee's animation (NULL, or with no such arm: ahead), from
 the head: LOCAL's axes, as if the head faced along them; `left`: a left

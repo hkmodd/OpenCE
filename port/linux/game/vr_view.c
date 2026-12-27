@@ -2794,25 +2794,34 @@ static void vr_melee_latch(
 		vr_view.strike.along * 100.0f);
 }
 
-/* the unit's melee now is a strike by hand (a button's has no hand) */
+/* the melee pressed of late is a strike by hand (a button's has no hand) */
+static boolean vr_strike_kept(
+	void)
+{
+	vr_melee_latch();
+	return vr_input_melee_hand() >= 0 && vr_view.strike.kind != VR_TOUCH_NONE;
+}
+
+/* ... and the unit's */
 static boolean vr_struck(
 	long unit_index)
 {
-	vr_melee_latch();
-	return vr_view.stereo && unit_index != NONE && unit_index == vr_view.unit_index && vr_input_melee_hand() >= 0 &&
-		vr_view.strike.kind != VR_TOUCH_NONE;
+	return vr_strike_kept() && vr_view.stereo && unit_index != NONE && unit_index == vr_view.unit_index;
 }
 
 /* what each hand that moves touches, on foot, while the player may strike
-(the last blow is over, no zoom) */
+(the last blow is over, no zoom, no weapon in hand that strikes nothing) */
 static void vr_melee_update(
 	short local_player_index)
 {
 	struct unit_datum *unit = unit_try_and_get(vr_view.unit_index);
+	long weapon_index = vr_held_weapon();
+	struct object_marker head;
 	boolean able = unit && unit->object.type == _object_type_biped && unit->object.parent_object_index == NONE &&
 		!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && unit->unit.current_zoom_level == NONE &&
 		!((struct biped_datum *)unit)->biped.player_melee_ticks && !vr_view.cinematic &&
-		vr_view.gestures;
+		vr_view.gestures && (weapon_index == NONE || !weapon_prevents_melee_attack(weapon_index)) &&
+		object_get_marker_by_name(vr_view.unit_index, "head", &head, 1) > 0;
 	int hand;
 
 	vr_melee_latch();
@@ -2832,7 +2841,8 @@ static void vr_melee_update(
 		vr_melee_way(other, held.armed ? first_person_weapon_get_animation_graph(weapon) : NULL, vr_hands_model(),
 			held.armed ? first_person_weapon_get_melee_animation(weapon) : NULL, hand == VR_HAND_LEFT,
 			vr_view.strike_way[hand]);
-		vr_melee_touch(vr_view.unit_index, &vr_view.head_camera.position, &held, vr_player_metre, &vr_view.touch[hand]);
+		vr_melee_touch(vr_view.unit_index, &vr_view.head_camera.position, &head.matrix.position, &held, vr_player_metre,
+			&vr_view.touch[hand]);
 	}
 }
 
@@ -3964,6 +3974,15 @@ static void vr_pose_send(
 	vr_input_off_holding(&side, &trigger, &transfers);
 	pose.off_trigger = pose.off_slot != NONE ? PIN(trigger, 0.0f, 1.0f) : 0.0f;
 	SET_FLAG(pose.flags, _network_vr_pose_off_reload_bit, pose.off_slot != NONE && vr_input_reload(VR_ROLE_OFF));
+	if (vr_strike_kept())
+	{
+		real_point3d strike;
+
+		vr_melee_place(&vr_view.strike, &strike);
+		vector_from_points3d(&unit->object.position, &strike, &pose.strike);
+		SET_FLAG(pose.flags, _network_vr_pose_strike_bit, TRUE);
+		SET_FLAG(pose.flags, _network_vr_pose_strike_surface_bit, vr_view.strike.object_index == NONE);
+	}
 	network_vr_send(local_player_get_player_index(local_player_index), &pose);
 }
 
@@ -5312,8 +5331,9 @@ int vr_render_melee_point(
 	real_point3d *point,
 	long *object_index)
 {
-	if (!vr_struck(unit_index) || !vr_melee_place(&vr_view.strike, point))
+	if (!vr_struck(unit_index))
 		return FALSE;
+	vr_melee_place(&vr_view.strike, point);
 	*object_index = vr_view.strike.object_index;
 	return TRUE;
 }

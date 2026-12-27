@@ -17,7 +17,7 @@ def generated(fault=None):
     return (('under_test.inc', re.sub(r'^#include ["<].*[">]$', '', code, flags=re.M)),)
 
 
-@pytest.mark.parametrize('case', ['fist', 'weapon', 'reach', 'wall', 'what', 'foe-first', 'moved', 'way'])
+@pytest.mark.parametrize('case', ['fist', 'weapon', 'reach', 'wall', 'blow', 'what', 'foe-first', 'moved', 'way'])
 def test_case(case):
     status, output = run(build('vr_melee', generated()), case)
     assert status == 0, output
@@ -30,17 +30,23 @@ def test_case(case):
     (('length > VR_MELEE_LONG ? -VR_MELEE_BUTT : 0.0f', '0.0f'), 'weapon'),
     (('length > VR_MELEE_LONG ? -VR_MELEE_BUTT : 0.0f', '-VR_MELEE_BUTT'), 'weapon'),
     (('* metre, VR_MELEE_REACH)', '* metre, 9.0f)'), 'reach'),
-    (('collision_test_vector(_collision_test_for_projectiles_flags, eyes,',
-      'collision_test_vector(_collision_test_for_projectiles_flags, &place,'), 'wall'),
+    (('vr_melee_met(unit_index, eyes, &ray,', 'vr_melee_met(unit_index, &place, &ray,'), 'wall'),
+    ((' &&\n\t\t\t\tvr_melee_lands(unit_index, head, &point, object_index))', ')'), 'blow'),
+    (('!= VR_TOUCH_NONE && met_index == object_index;', '!= VR_TOUCH_NONE;'), 'blow'),
+    (('ray.i *= VR_MELEE_BLOW;', 'ray.i *= 4.0f;'), 'blow'),
+    (('if (!(normalize3d(&ray) > VR_MELEE_NO_WAY))', 'if (!(normalize3d(&ray) > 0.0f))'), 'blow'),
+    ((') &\n\t\t~FLAG(_collision_test_objects_weapons_bit), from', '), from'), 'what'),
     (('_collision_result_breakable_surface_bit) ? VR_TOUCH_ANY', '_collision_result_breakable_surface_bit) ? VR_TOUCH_NONE'),
      'wall'),
     (('!TEST_FLAG(object->object.damage_flags, _object_dead_bit) &&', '1 &&'), 'what'),
     (('game_team_is_enemy(object_get(unit_index)->object.owner_team_index,', 'game_team_is_enemy(-5,'), 'what'),
     (('object->object.parent_object_index != NONE &&', '0 &&'), 'what'),
+    (('!TEST_FLAG(object->object.damage_flags, _object_dead_bit) &&', '0 &&'), 'what'),
     (('_machine_opened_by_melee_attack_bit) ?', '_machine_opened_by_melee_attack_bit) || 1 ?'), 'what'),
-    (('(kind > touch->kind ||', '(touch->kind == VR_TOUCH_NONE ||'), 'foe-first'),
-    (('object_get_origin(touch->object_index, &origin);', ';'), 'moved'),
-    (('if (!object_try_and_get(touch->object_index))', 'if (0)'), 'moved'),
+    (('if ((kind > touch->kind ||', 'if ((touch->kind == VR_TOUCH_NONE ||'), 'foe-first'),
+    (('object_get_origin(touch->object_index, &origin);', 'origin.x = origin.y = origin.z = 0.0f;'), 'moved'),
+    (('touch->object_index != NONE && object_try_and_get(touch->object_index)', 'touch->object_index != NONE'), 'moved'),
+    (('\t*point = touch->point;\n', ''), 'moved'),
     (('melee->private_key_frame_index - VR_MELEE_STROKE', '0'), 'way'),
     (('way[0] = left ? stroke->j : -stroke->j;', 'way[0] = -stroke->j;'), 'way'),
     (('vr_melee_ways[other].graph != graph ||', '1 ||'), 'way'),

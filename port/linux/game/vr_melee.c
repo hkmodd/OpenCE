@@ -9,8 +9,10 @@ itself is vr_input.c's, the blow the game's (units.c). Here:
   butt to its muzzle (or through the empty fist), and a little on: what they
   meet there is touched. From the eyes, so that a hand held through a wall or
   a door touches nothing behind it, and no farther than any player's melee
-  reaches. A biped, a vehicle, glass that breaks and a door that a blow opens
-  count; walls, the ground and what lies on it do not.
+  reaches; and only what the game's blow, which leaves the body's head,
+  lands on. A biped, a vehicle, glass that breaks and a door that a blow
+  opens count; walls, the ground, what lies on it and a weapon that a foe
+  holds before them do not.
 - The way each weapon strikes: its own first-person melee animation's, over
   the last frames before the blow (its key frame). The pistol jabs ahead, the
   assault rifle is shoved ahead and across, the plasma rifle comes down from
@@ -51,6 +53,10 @@ body has no weight in the hand to feel, and the arm slows before it */
 /* no farther from the eyes than the game's melee reaches from the head
 (unit_cause_player_melee_damage's 0.8 world units, less its rays' spread) */
 #define VR_MELEE_REACH 0.75f
+/* the blow's own reach from the body's head, and how near it a place gives
+the blow no way (world units: units.c's) */
+#define VR_MELEE_BLOW 0.8f
+#define VR_MELEE_NO_WAY 0.05f
 /* a weapon at least this long ahead of the grip has a butt this far behind
 it (metres); its places looked at are this far apart */
 #define VR_MELEE_LONG 0.35f
@@ -74,20 +80,31 @@ static struct
 
 /* ---------- private code */
 
-/* what a line from the eyes met: its kind (VR_TOUCH_), and the object */
+/* what a line met: its kind (VR_TOUCH_), the object, and the place */
 static short vr_melee_met(
 	long unit_index,
-	struct collision_result const *collision,
-	long *object_index)
+	real_point3d const *from,
+	real_vector3d const *ray,
+	long *object_index,
+	real_point3d *point)
 {
+	struct collision_result collision;
 	struct object_datum *object;
 
 	*object_index = NONE;
-	if (collision->type == _collision_result_structure)
-		return TEST_FLAG(collision->flags, _collision_result_breakable_surface_bit) ? VR_TOUCH_ANY : VR_TOUCH_NONE;
-	if (collision->type != _collision_result_object)
+	/* (through a weapon, one in a foe's hands too, as a headset's blow goes:
+	units.c) */
+	if (!collision_test_vector((_collision_test_for_projectiles_flags | _collision_test_objects_all_types_flags) &
+		~FLAG(_collision_test_objects_weapons_bit), from, ray, unit_index, &collision))
+	{
 		return VR_TOUCH_NONE;
-	*object_index = collision->object_index;
+	}
+	*point = collision.point;
+	if (collision.type == _collision_result_structure)
+		return TEST_FLAG(collision.flags, _collision_result_breakable_surface_bit) ? VR_TOUCH_ANY : VR_TOUCH_NONE;
+	if (collision.type != _collision_result_object)
+		return VR_TOUCH_NONE;
+	*object_index = collision.object_index;
 	object = object_get(*object_index);
 	/* (what is carried or ridden: who carries it, the vehicle, as the
 	game's melee has it) */
@@ -111,11 +128,33 @@ static short vr_melee_met(
 	return VR_TOUCH_NONE;
 }
 
+/* a blow from the body's head toward a place lands on what is touched there
+(the headset's eyes may be round a corner that the body's are not) */
+static boolean vr_melee_lands(
+	long unit_index,
+	real_point3d const *head,
+	real_point3d const *point,
+	long object_index)
+{
+	real_vector3d ray;
+	real_point3d met;
+	long met_index;
+
+	vector_from_points3d(head, point, &ray);
+	if (!(normalize3d(&ray) > VR_MELEE_NO_WAY))
+		return FALSE;
+	ray.i *= VR_MELEE_BLOW;
+	ray.j *= VR_MELEE_BLOW;
+	ray.k *= VR_MELEE_BLOW;
+	return vr_melee_met(unit_index, head, &ray, &met_index, &met) != VR_TOUCH_NONE && met_index == object_index;
+}
+
 /* ---------- code */
 
 void vr_melee_touch(
 	long unit_index,
 	real_point3d const *eyes,
+	real_point3d const *head,
 	struct vr_melee_hand const *hand,
 	real metre,
 	struct vr_melee_touch *touch)
@@ -167,7 +206,7 @@ void vr_melee_touch(
 		for (line = 0; line < 5; line++)
 		{
 			real aside = line == 1 ? 1.0f : line == 2 ? -1.0f : 0.0f, above = line == 3 ? 1.0f : line == 4 ? -1.0f : 0.0f;
-			struct collision_result collision;
+			real_point3d point;
 			real_vector3d ray;
 			long object_index;
 			real apart;
@@ -176,12 +215,13 @@ void vr_melee_touch(
 			ray.i = ahead.i * reach + (across.i * aside + over.i * above) * VR_MELEE_BESIDE * metre;
 			ray.j = ahead.j * reach + (across.j * aside + over.j * above) * VR_MELEE_BESIDE * metre;
 			ray.k = ahead.k * reach + (across.k * aside + over.k * above) * VR_MELEE_BESIDE * metre;
-			if (!collision_test_vector(_collision_test_for_projectiles_flags, eyes, &ray, unit_index, &collision))
+			kind = vr_melee_met(unit_index, eyes, &ray, &object_index, &point);
+			if (kind == VR_TOUCH_NONE)
 				continue;
-			kind = vr_melee_met(unit_index, &collision, &object_index);
 			/* (a foe before all else; then where the weapon is nearest) */
-			apart = distance3d(&place, &collision.point);
-			if (kind != VR_TOUCH_NONE && (kind > touch->kind || (kind == touch->kind && apart < nearest)))
+			apart = distance3d(&place, &point);
+			if ((kind > touch->kind || (kind == touch->kind && apart < nearest)) &&
+				vr_melee_lands(unit_index, head, &point, object_index))
 			{
 				real_point3d origin = { 0.0f, 0.0f, 0.0f };
 
@@ -189,7 +229,8 @@ void vr_melee_touch(
 					object_get_origin(object_index, &origin);
 				touch->kind = kind;
 				touch->object_index = object_index;
-				vector_from_points3d(&origin, &collision.point, &touch->place);
+				touch->point = point;
+				vector_from_points3d(&origin, &point, &touch->place);
 				touch->along = along;
 				nearest = apart;
 			}
@@ -197,20 +238,18 @@ void vr_melee_touch(
 	}
 }
 
-boolean vr_melee_place(
+void vr_melee_place(
 	struct vr_melee_touch const *touch,
 	real_point3d *point)
 {
-	real_point3d origin = { 0.0f, 0.0f, 0.0f };
+	real_point3d origin;
 
-	if (touch->object_index != NONE)
+	*point = touch->point;
+	if (touch->object_index != NONE && object_try_and_get(touch->object_index))
 	{
-		if (!object_try_and_get(touch->object_index))
-			return FALSE;
 		object_get_origin(touch->object_index, &origin);
+		point_from_line3d(&origin, &touch->place, 1.0f, point);
 	}
-	point_from_line3d(&origin, &touch->place, 1.0f, point);
-	return TRUE;
 }
 
 void vr_melee_way(

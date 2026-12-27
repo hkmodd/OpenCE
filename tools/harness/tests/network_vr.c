@@ -240,7 +240,7 @@ int main(int argc,char **argv)
  CASE("wire") {
   struct network_vr_pose pose=pose_of(),back;
   struct distributed_vr_pose entry=entry_of(5,&pose);
-  CHECK(network_vr_entry_size()==58,"the entry is 58 bytes: %d",(int)network_vr_entry_size());
+  CHECK(network_vr_entry_size()==66,"the entry is 66 bytes: %d",(int)network_vr_entry_size());
   CHECK(entry.player_index==5,"its player");
   network_vr_pose_unpack(&entry,&back);
   CHECK(back.flags==pose.flags,"the flags");
@@ -261,6 +261,12 @@ int main(int argc,char **argv)
   entry=entry_of(5,&pose);
   CHECK(entry.off_trigger==255,"a trigger past its end sent pulled: %d",entry.off_trigger);
   pose.off_slot=NONE;pose.off_trigger=0.0f;
+  pose.flags|=FLAG(_network_vr_pose_strike_bit)|FLAG(_network_vr_pose_strike_surface_bit);
+  vector_set(&pose.strike,0.6f,-0.3f,0.35f);
+  entry=entry_of(5,&pose);
+  network_vr_pose_unpack(&entry,&back);
+  CHECK(back.flags==pose.flags && fabsf(back.strike.i-0.6f)<0.5f/4096.0f && fabsf(back.strike.j+0.3f)<0.5f/4096.0f &&
+   network_vr_pose_valid(&back),"a strike's place: %f %f",back.strike.i,back.strike.j);
   pose.flags=FLAG(_network_vr_pose_right_hand_bit);
   vector_set(&pose.hands[0],100.0f,100.0f,100.0f);
   entry=entry_of(5,&pose);
@@ -536,39 +542,49 @@ int main(int argc,char **argv)
   unit_data[0].object.parent_object_index=1;
   CHECK(!network_vr_reload_waits(0),"in a seat: the game's reload");
  } else CASE("melee") {
-  /* another machine's headset's player strikes through the hand of its
-  pose farther ahead of the head; none without a pose, nor for this
-  machine's own player (its headset's, vr_view.c) */
+  /* another machine's headset's player strikes through the place its pose
+  tells; none without a pose or a strike in it, nor for this machine's own
+  player (its headset's, vr_view.c) */
   struct network_vr_pose pose=pose_of();
   struct distributed_vr_pose entry;
   real_point3d point;
+  boolean surface=TRUE;
   connection=_game_connection_network_server;
   players();
   game.cooperative_flags=FLAG(_network_game_port_vr_rules_bit);
   unit_data[1].unit.player_index=distributed_player_from_byte(1);
   unit_data[1].object.position.x=10.0f;unit_data[1].object.position.y=20.0f;unit_data[1].object.position.z=1.0f;
-  CHECK(!network_vr_melee_point(1,&point),"no pose: the unit's aim");
-  vector_set(&pose.hands[1],0.3f,-0.1f,0.5f);
+  CHECK(!network_vr_melee_point(1,&point,&surface),"no pose: the unit's aim");
+  vector_set(&pose.strike,0.6f,-0.3f,0.4f);
   entry=entry_of(1,&pose);
   network_vr_handle_up(2,now,&entry,1);
-  CHECK(network_vr_melee_point(1,&point),"a pose: a strike");
-  CHECK(fabsf(point.x-10.3f)<1e-3f && fabsf(point.y-19.9f)<1e-3f && fabsf(point.z-1.5f)<1e-3f,
-   "through the right hand, ahead of the left: %f %f %f",point.x,point.y,point.z);
-  vector_set(&pose.hands[0],0.35f,0.1f,0.5f);
+  CHECK(network_vr_pose_get(distributed_player_from_byte(1)) && !network_vr_melee_point(1,&point,&surface),
+   "a pose with no strike, the melee's button: the unit's aim");
+  pose.flags|=FLAG(_network_vr_pose_strike_bit);
   entry=entry_of(1,&pose);
   TICK_PASSED(1);
   network_vr_handle_up(2,now+1,&entry,1);
-  CHECK(network_vr_melee_point(1,&point) && fabsf(point.x-10.35f)<1e-3f && fabsf(point.y-20.1f)<1e-3f,
-   "the left hand ahead: through it: %f %f",point.x,point.y);
-  pose.flags=FLAG(_network_vr_pose_right_hand_bit);
-  vector_set(&pose.hands[1],-0.1f,-0.1f,0.5f);
+  CHECK(network_vr_melee_point(1,&point,&surface) && !surface,"a strike, on an object");
+  CHECK(fabsf(point.x-10.6f)<1e-3f && fabsf(point.y-19.7f)<1e-3f && fabsf(point.z-1.4f)<1e-3f,
+   "through the place touched: %f %f %f",point.x,point.y,point.z);
+  pose.flags|=FLAG(_network_vr_pose_strike_surface_bit);
   entry=entry_of(1,&pose);
   TICK_PASSED(1);
   network_vr_handle_up(2,now+2,&entry,1);
-  CHECK(network_vr_melee_point(1,&point) && fabsf(point.x-9.9f)<1e-3f,
-   "the left hand untracked: the right, even behind the head: %f",point.x);
+  CHECK(network_vr_melee_point(1,&point,&surface) && surface,"on glass");
+  /* a place no hand reaches: refused whole; a player's own machine leaves
+  it out and tells the rest */
+  vector_set(&pose.strike,1.3f,0.0f,0.4f);
+  CHECK(!network_vr_pose_valid(&pose),"farther than a strike reaches");
+  pose.flags&=~FLAG(_network_vr_pose_strike_bit);
+  CHECK(network_vr_pose_valid(&pose),"no matter with no strike");
+  pose.flags|=FLAG(_network_vr_pose_strike_bit);
   local[1]=TRUE;
-  CHECK(!network_vr_melee_point(1,&point),"this machine's own player: its headset's, not a pose");
+  CHECK(!network_vr_melee_point(1,&point,&surface),"this machine's own player: its headset's, not a pose");
+  players();
+  local[0]=TRUE;
+  network_vr_send(distributed_player_from_byte(0),&pose);
+  CHECK(network_vr_poses_kept(),"the host's own pose taken, its strike flung off");
  } else CASE("grab") {
   /* the host gives a headset's hand the weapon on the ground it reaches:
   another machine's player by its pose, the hand empty and near the

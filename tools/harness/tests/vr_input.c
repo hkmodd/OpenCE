@@ -1925,6 +1925,44 @@ hand's velocity is the grip's); STARTED counts the frames that began a reload of
             vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
             CHECK(!input.boarding[VR_HAND_LEFT], "at the helmet it is the lamp's");
         }
+        /* an empty hand that reaches for a seat, or a weapon to take, strikes a foe alone; one with a weapon all */
+        {
+            int reach, touching, armed, struck;
+
+            for (reach = 0; reach < 3; reach++)
+            {
+                for (touching = VR_TOUCH_ANY; touching <= VR_TOUCH_FOE; touching++)
+                {
+                    for (armed = 0; armed < 2; armed++)
+                    {
+                        memset(&input, 0, sizeof(input));
+                        settings = settings_of(0, 0.5f, 1);
+                        settings.physical = settings.places = 1;
+                        settings.touching[VR_HAND_RIGHT] = VR_TOUCH_NONE;
+                        settings.touching[VR_HAND_LEFT] = touching;
+                        settings.board_reach[VR_HAND_LEFT] = reach == 1;
+                        settings.grab_reach[VR_HAND_LEFT] = reach == 2;
+                        frame_of(&frame);
+                        /* (armed: held by its grip all along) */
+                        settings.dual = 1;
+                        settings.shoulder_full[VR_HAND_LEFT] = 0;
+                        input.off_holding = input.off_gripped = armed;
+                        input.off_side = VR_HAND_LEFT;
+                        frame.hand[VR_HAND_LEFT].buttons = armed ? VR_BUTTON_GRIP : 0;
+                        input.held[VR_HAND_LEFT] = frame.hand[VR_HAND_LEFT].buttons;
+                        for (struck = index = 0; index < 20; index++)
+                        {
+                            frame.hand[VR_HAND_LEFT].grip.position[2] -= 5.0f * SECONDS;
+                            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                            struck |= input.strikes != 0;
+                        }
+                        CHECK(input.off_holding == armed, "the weapon kept in the hand (%d)", armed);
+                        CHECK(struck == (!reach || armed || touching == VR_TOUCH_FOE),
+                            "reach %d, touching %d, armed %d (%d)", reach, touching, armed, struck);
+                    }
+                }
+            }
+        }
         /* the weapon's hand, its grip closed about it all along, gets in nothing */
         memset(&input, 0, sizeof(input));
         settings = settings_of(0, 0.5f, 1);
