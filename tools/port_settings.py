@@ -738,7 +738,7 @@ SCREENS["vr_setup/body"] = {
         ("HOLSTERS:", "vr.holsters", [("SHOULDERS", "shoulders"), ("HIPS", "hips")],
          "SHOULDERS: weapons over them, magazines at the hip.\nHIPS: weapons there, magazines over the shoulders.", "vr"),
         ("RELOAD:", "vr.reload_gesture", [("BY HAND", "true"), ("BUTTON", "false")],
-         "BY HAND: take a magazine with the free hand, bring\nit to the weapon. The button works too.", "vr"),
+         "BY HAND: bring a magazine to the weapon, or flick\na weapon held in one hand. The button works too.", "vr"),
         ("GRENADES:", "vr.throw_gesture", [("THROWN", "true"), ("BUTTON", "false")],
          "THROWN: hold the trigger, throw with the arm.\nBUTTON: the trigger throws at once.", "vr"),
     ],

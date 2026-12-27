@@ -162,7 +162,7 @@
 		<string text="PHYSICAL: hold the weapon by the grip, let go\nto put it back. GAME: always in the hand."/>
 		<string text="HOLD: the grip held holds the weapon. TOGGLE:\na press holds it, another lets go."/>
 		<string text="SHOULDERS: weapons over them, magazines at the hip.\nHIPS: weapons there, magazines over the shoulders."/>
-		<string text="BY HAND: take a magazine with the free hand, bring\nit to the weapon. The button works too."/>
+		<string text="BY HAND: bring a magazine to the weapon, or flick\na weapon held in one hand. The button works too."/>
 		<string text="THROWN: hold the trigger, throw with the arm.\nBUTTON: the trigger throws at once."/>
 		<string text="What the controllers' face buttons and the\nsticks pressed do."/>
 	</strings>

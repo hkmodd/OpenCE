@@ -598,8 +598,10 @@ static const struct config_setting config_settings[] =
 		"another lets go; false, the grip held holds it." },
 	{ "vr.reload_gesture", _config_boolean, "true", "HALO_VR_RELOAD_GESTURE", _environment_value, _platform_desktop,
 		"With display.vr and vr.hands \"physical\", the free hand's grip pressed\n"
-		"at the hip takes a magazine, and brought to the weapon, it reloads. The\n"
-		"button works too." },
+		"at the hip takes a magazine, and brought to the weapon, it reloads. A\n"
+		"weapon held in one hand is also reloaded by a quick flick sideways and,\n"
+		"with one in each hand, pointed at the floor for a moment. The button\n"
+		"works too." },
 	{ "vr.holsters", _config_string, "\"shoulders\"", "HALO_VR_HOLSTERS", _environment_value, _platform_desktop,
 		"With display.vr and vr.gestures, where the weapons are kept:\n"
 		"\"shoulders\", over them, the magazines at the hip; or \"hips\", at them\n"

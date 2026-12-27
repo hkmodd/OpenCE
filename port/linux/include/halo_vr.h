@@ -314,9 +314,10 @@ int vr_render_pistol_grip(void);
 /* first_person_weapons.c, vr_input.c: the weapon is put away at a shoulder,
 the hands bare (it is not drawn, fires nor zooms) */
 int vr_render_bare_hands(void);
-/* vr_input.c: the weapon in the hand takes a magazine now (it has one to
-spare, its own is not full, it is not reloading) */
-int vr_render_can_reload(void);
+/* vr_input.c: the weapon in the main hand (0) or the other's (1), as
+vr_input.h's VR_ROLE_, takes a magazine now (it has one to spare, its own is
+not full, it is not reloading) */
+int vr_render_can_reload(int role);
 /* vr_input.c: the player has a grenade of the kind chosen */
 int vr_render_grenades(void);
 /* first_person_weapons.c: the headset's player, on foot with no weapon at
@@ -457,7 +458,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_aim_pitch() 0.0f
 #define vr_render_pistol_grip() 0
 #define vr_render_bare_hands() 0
-#define vr_render_can_reload() 0
+#define vr_render_can_reload(role) 0
 #define vr_render_grenades() 0
 #define vr_render_empty_hands(matrices) ((void)(matrices), 0)
 #define vr_render_grab_reach(hand) 0

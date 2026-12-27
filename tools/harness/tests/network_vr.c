@@ -248,8 +248,10 @@ int main(int argc,char **argv)
   CHECK(back.off_slot==NONE && back.off_trigger==0.0f,"no weapon in the other hand: %d %f",back.off_slot,
    back.off_trigger);
   pose.off_slot=1;pose.off_trigger=0.6f;
+  SET_FLAG(pose.flags,_network_vr_pose_off_reload_bit,TRUE);
   entry=entry_of(5,&pose);
   network_vr_pose_unpack(&entry,&back);
+  CHECK(TEST_FLAG(back.flags,_network_vr_pose_off_reload_bit) && network_vr_pose_valid(&back),"its reload told");
   CHECK(back.off_slot==1 && fabsf(back.off_trigger-0.6f)<0.5f/255.0f,"the other hand's slot and trigger: %d %f",
    back.off_slot,back.off_trigger);
   pose.off_trigger=7.0f;

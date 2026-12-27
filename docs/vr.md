@@ -404,6 +404,17 @@ What sets the size the world is seen at, each measured or derived:
   to any server, so no message or rule goes with it, and the game takes the
   time it always does. The hand then holds the weapon, if the grip stays
   held.
+- The reload of a weapon held in one hand (`vr_reload_flicks`), for a player
+  with one in each and no hand free: flicked sideways about its barrel, at
+  8 rad/s at least and half a radian on from there, the hand moving slower
+  than 1.2 m/s (a punch or a throw turns the wrist too), or, with a weapon in
+  each hand, pointed at the floor (60 degrees down) for 0.3 s, once until it
+  is raised above 40. With one weapon that would be a player at rest. Neither
+  does anything with the trigger held or with no round to load. The main
+  hand's gives the reload action alone (`xinput_sdl.c`), which boards and
+  picks up nothing; the other hand's reloads its own weapon
+  (`dual_wield_set_controls`), told to the others with the pose (VR revision
+  9). The button reloads both.
 - The magazine in that hand (`port/linux/game/vr_magazine.c`) is the
   weapon's own: its model drawn once more with every node but the magazine's
   gathered to a point, and the weapon drawn without it. How the hand holds
@@ -442,7 +453,7 @@ What sets the size the world is seen at, each measured or derived:
   an automatic weapon's shots, 67 ms apart, into each other.
 - The gestures are told to a player who has not found them (`vr.hints`,
   `vr_hints.c`): the draw from the shoulder, the reload at a quarter of the
-  magazine, the grips of a wheel, of a Ghost's sticks and of a mounted
+  magazine (with a weapon in each hand, the flick), the grips of a wheel, of a Ghost's sticks and of a mounted
   gun's handles. Each is a message of the game's own (`hud_print_message`)
   once the moment has asked for it for 4 or 5 seconds, so that who makes
   the gesture never reads of it; once each until the game is closed, 8
@@ -672,8 +683,9 @@ moved; the main hand letting go of its own (to a shoulder, or falling)
 passes the other hand's weapon to the main hand, the hands swapping. Before the game readies a weapon in hand, drops the unit's
 inventory or deletes it, the other hand's weapon goes back first. The
 HUD shows the weapon in hand's ammunition only. In a network game the
-player's machine says with the pose which slot the other hand holds and
-how far its trigger is pulled (VR revision 1); every other
+player's machine says with the pose which slot the other hand holds, how
+far its trigger is pulled (VR revision 1) and whether it is reloaded
+(revision 9); every other
 machine's copy of the unit, the host's too, holds that weapon in its
 other hand (the posed body's) and fires it with that trigger, so its shots
 are seen everywhere and its ammunition is the host's. Its hits are the

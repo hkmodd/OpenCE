@@ -109,7 +109,7 @@ struct vr_input_settings
 	(vr.reload_gesture), and the weapon in the hand has one to take
 	(vr_view.c: not full, some left, not reloading) */
 	int reload_gesture;
-	int can_reload;
+	int can_reload[VR_ROLE_COUNT];
 	/* the weapons are kept at the hips, and the magazines over the shoulders
 	(vr.holsters "hips"); else the other way round */
 	int hip_holsters;
@@ -363,8 +363,24 @@ struct vr_input
 	/* the free hand holds a magazine (taken at the hip, its grip held);
 	the press of the reload it became, and how many of each so far */
 	int magazine;
-	float reload_seconds;
+	float reload_seconds[VR_ROLE_COUNT];
 	unsigned long magazines_taken, reloads;
+	/* the weapon's own hand's reload, for each hand: its last pointing and
+	whether there is one, how fast it turns about the barrel (radians a
+	second) and how far it has at a flick's speed, the seconds before the
+	next; the seconds it has pointed at the floor, and whether it reloaded
+	there and has not been raised since; and the reloads so far */
+	float flick_last[VR_HAND_COUNT][4];
+	int flick_valid[VR_HAND_COUNT];
+	float flick_speed[VR_HAND_COUNT];
+	float flick_angle[VR_HAND_COUNT];
+	float flick_wait[VR_HAND_COUNT];
+	float lower_seconds[VR_HAND_COUNT];
+	int lowered[VR_HAND_COUNT];
+	unsigned long flicks[VR_HAND_COUNT];
+	/* this frame's reloads: the main hand's weapon's by a gesture, and the
+	other hand's by a gesture or the button (vr_input_reload) */
+	int reload[VR_ROLE_COUNT];
 	/* the move hand's clicks that switched a seat's view (the settings'
 	seat_switch), for vr_view.c to take */
 	unsigned long view_switches;
@@ -528,6 +544,10 @@ int vr_input_grenade_held(int hand);
 /* the free hand holds a magazine, and how many it has brought to a weapon
 (unless NULL), for vr_view.c */
 int vr_input_magazine_held(unsigned long *reloads);
+/* the reload held for the weapon in the main hand (VR_ROLE_MAIN: by a
+gesture, xinput_sdl.c gives it the game as the keyboard's reload key) or in
+the other (VR_ROLE_OFF: by a gesture or the button, dual_wield.c's) */
+int vr_input_reload(int role);
 /* vr_view.c: the grenades thrown with the arm (vr.throw_gesture), how many,
 and the last's velocity (metres a second, LOCAL's axes), the place of the
 hand as it let go (LOCAL's) and the hand */

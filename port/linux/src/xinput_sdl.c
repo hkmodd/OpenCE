@@ -934,7 +934,14 @@ static void keyboard_controls(unsigned long held, XINPUT_GAMEPAD *pad)
 
 unsigned long halo_keyboard_actions(short controller_index)
 {
-	return controller_index == 0 ? keyboard_actions_held : 0;
+	unsigned long held = controller_index == 0 ? keyboard_actions_held : 0;
+
+#ifndef HALO_GLES
+	/* (a headset's hands reload as the reload key does, never acting) */
+	if (controller_index == 0 && vr_input_reload(VR_ROLE_MAIN))
+		held |= 1UL << HALO_KEYBOARD_RELOAD;
+#endif
+	return held;
 }
 
 /* shared by split-screen views and kept across maps until the game exits */

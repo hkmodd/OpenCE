@@ -10,7 +10,7 @@ once each until the game is closed, and never two together.
 #include "vr_hints.h"
 
 /* how long the player is left to find each, seconds */
-static float const vr_hint_patience[VR_HINT_COUNT] = { 4.0f, 5.0f, 4.0f, 4.0f, 4.0f };
+static float const vr_hint_patience[VR_HINT_COUNT] = { 4.0f, 5.0f, 5.0f, 4.0f, 4.0f, 4.0f };
 /* from one to the next: the time to read it and to try */
 #define VR_HINT_QUIET 8.0f
 

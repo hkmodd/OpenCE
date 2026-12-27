@@ -2544,7 +2544,8 @@ static void vr_places_update(
 		vr_input_hands_bare();
 	else if (!vr_input_holding())
 		vr_input_hand_takes(vr_view.main_hand);
-	dual_wield_set_trigger(vr_view.unit_index, vr_input_off_holding(&off_side, &trigger, &transfers) ? trigger : 0.0f);
+	dual_wield_set_controls(vr_view.unit_index, vr_input_off_holding(&off_side, &trigger, &transfers) ? trigger : 0.0f,
+		(boolean)vr_input_reload(VR_ROLE_OFF));
 	if (vr_view.places_logged_current != game.current ||
 		csmemcmp(vr_view.places_logged, places->slot, sizeof(vr_view.places_logged)) != 0)
 	{
@@ -3706,6 +3707,7 @@ static void vr_pose_send(
 	pose.off_slot = dual_wield_slot(vr_view.unit_index);
 	vr_input_off_holding(&side, &trigger, &transfers);
 	pose.off_trigger = pose.off_slot != NONE ? PIN(trigger, 0.0f, 1.0f) : 0.0f;
+	SET_FLAG(pose.flags, _network_vr_pose_off_reload_bit, pose.off_slot != NONE && vr_input_reload(VR_ROLE_OFF));
 	network_vr_send(local_player_get_player_index(local_player_index), &pose);
 }
 
@@ -4757,6 +4759,32 @@ int vr_render_hud_marks(
 
 /* ---------- aiming */
 
+/* a weapon's magazine, and the most it holds (NULL: it has none) */
+static struct weapon_magazine const *vr_weapon_magazine(
+	long weapon_index,
+	short *most)
+{
+	struct weapon_datum *weapon = weapon_try_and_get(weapon_index);
+	struct weapon_definition *definition = weapon ? weapon_definition_get(weapon->definition_index) : NULL;
+
+	if (!definition || definition->weapon.magazines.count <= 0)
+		return NULL;
+	*most = TAG_BLOCK_GET_ELEMENT(&definition->weapon.magazines, 0, struct weapon_magazine_definition)->rounds_loaded_maximum;
+	return &weapon->weapon.magazines[0];
+}
+
+/* the weapon of a hand (VR_ROLE_) has a quarter of its magazine left or
+less, and more to load */
+static boolean vr_weapon_low(
+	int role)
+{
+	short most;
+	struct weapon_magazine const *magazine = vr_render_can_reload(role) ?
+		vr_weapon_magazine(role == VR_ROLE_MAIN ? vr_held_weapon() : dual_wield_weapon(vr_view.unit_index), &most) : NULL;
+
+	return magazine && magazine->rounds_loaded * 4 <= most;
+}
+
 /* the gestures that the moment asks for and the player does not make
 (vr_hints.c), told as the game's own messages are */
 static void vr_hints_tell(
@@ -4768,17 +4796,18 @@ static void vr_hints_tell(
 	{
 		L"Take a weapon: grip over your shoulder",
 		L"Reload: grip at your hip, then bring it to the weapon",
+		L"Reload: flick a weapon sideways, or point it at the floor",
 		L"Steer by hand: hold the wheel with your grips",
 		L"Drive by hand: hold the two sticks with your grips",
 		L"Aim by hand: hold the gun's two handles with your grips",
 	};
 	long unit_index = player_control_get_unit_index(local_player_index);
 	struct unit_datum *unit = unit_try_and_get(unit_index);
-	struct weapon_datum *weapon = weapon_try_and_get(vr_held_weapon());
 	unsigned int wanted = 0;
 	unsigned long transfers;
 	float trigger;
 	int side, hint;
+	boolean two;
 
 	if (!vr_view.hints_on || !unit)
 		return;
@@ -4791,19 +4820,15 @@ static void vr_hints_tell(
 	}
 	else if (vr_view.hands_physical)
 	{
-		if (!vr_input_holding() && !vr_input_off_holding(&side, &trigger, &transfers) &&
+		two = (boolean)vr_input_off_holding(&side, &trigger, &transfers);
+		if (!vr_input_holding() && !two &&
 			(vr_render_shoulder_full(VR_HAND_LEFT) || vr_render_shoulder_full(VR_HAND_RIGHT)))
 		{
 			wanted |= 1u << VR_HINT_DRAW;
 		}
 		/* (a quarter of the magazine left: empty, the game reloads it) */
-		if (vr_view.reload_by_hand && weapon && vr_render_can_reload() &&
-			weapon->weapon.magazines[0].rounds_loaded * 4 <= TAG_BLOCK_GET_ELEMENT(
-				&weapon_definition_get(weapon->definition_index)->weapon.magazines, 0,
-				struct weapon_magazine_definition)->rounds_loaded_maximum)
-		{
-			wanted |= 1u << VR_HINT_RELOAD;
-		}
+		if (vr_view.reload_by_hand && (vr_weapon_low(VR_ROLE_MAIN) || (two && vr_weapon_low(VR_ROLE_OFF))))
+			wanted |= 1u << (two ? VR_HINT_RELOAD_TWO : VR_HINT_RELOAD);
 	}
 	hint = vr_hints_update(&vr_view.hints, wanted, seconds);
 	if (hint != VR_HINT_NONE)
@@ -5171,20 +5196,15 @@ int vr_render_grenades(
 }
 
 int vr_render_can_reload(
-	void)
+	int role)
 {
-	struct weapon_datum *weapon = weapon_try_and_get(vr_held_weapon());
-	struct weapon_definition *definition = weapon ? weapon_definition_get(weapon->definition_index) : NULL;
 	struct weapon_magazine const *magazine;
+	short most;
 
-	if (!vr_view.stereo || !vr_view.weapon_in_hand || vr_view.bare || !definition ||
-		definition->weapon.magazines.count <= 0)
-	{
+	if (!vr_view.stereo || (role == VR_ROLE_MAIN && (!vr_view.weapon_in_hand || vr_view.bare)))
 		return FALSE;
-	}
-	magazine = &weapon->weapon.magazines[0];
-	return magazine->rounds_total > 0 && magazine->state != _magazine_reloading && magazine->rounds_loaded <
-		TAG_BLOCK_GET_ELEMENT(&definition->weapon.magazines, 0, struct weapon_magazine_definition)->rounds_loaded_maximum;
+	magazine = vr_weapon_magazine(role == VR_ROLE_MAIN ? vr_held_weapon() : dual_wield_weapon(vr_view.unit_index), &most);
+	return magazine && magazine->rounds_total > 0 && magazine->state != _magazine_reloading && magazine->rounds_loaded < most;
 }
 
 int vr_render_grab_reach(

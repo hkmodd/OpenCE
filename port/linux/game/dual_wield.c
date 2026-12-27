@@ -46,14 +46,15 @@ void platform_log(char const *format, ...);
 /* the other hand's trigger pressed */
 #define DUAL_WIELD_TRIGGER 0.5f
 
-/* each unit's weapon in the other hand (NONE: none), its slot, and that
-hand's trigger */
+/* each unit's weapon in the other hand (NONE: none), its slot, that hand's
+trigger, and whether it is to reload */
 static struct
 {
 	long unit_index;
 	long weapon_index;
 	short slot;
 	real trigger;
+	boolean reload;
 } dual_wield_units[DUAL_WIELD_UNITS];
 static boolean dual_wield_initialized = FALSE;
 /* any unit has one (none: nothing to do) */
@@ -146,6 +147,7 @@ boolean dual_wield_begin(
 	dual_wield_units[index].weapon_index = weapon_index;
 	dual_wield_units[index].slot = slot;
 	dual_wield_units[index].trigger = 0.0f;
+	dual_wield_units[index].reload = FALSE;
 	dual_wield_count++;
 	/* (readied at the left hand, as unit_ready_desired_weapon readies the
 	weapon in hand at its own) */
@@ -185,18 +187,22 @@ short dual_wield_slot(
 	return index != NONE ? dual_wield_units[index].slot : NONE;
 }
 
-void dual_wield_set_trigger(
+void dual_wield_set_controls(
 	long unit_index,
-	real trigger)
+	real trigger,
+	boolean reload)
 {
 	short index = dual_wield_count ? dual_wield_find(unit_index) : NONE;
 
 	if (index != NONE)
+	{
 		dual_wield_units[index].trigger = trigger > 0.0f ? (trigger < 1.0f ? trigger : 1.0f) : 0.0f;
+		dual_wield_units[index].reload = reload;
+	}
 }
 
 /* another machine's player's unit holds what the player's pose says,
-its trigger the pose's (none once no pose has come for a while) */
+its trigger and reload the pose's (none once no pose has come for a while) */
 static void dual_wield_follow_pose(
 	long unit_index)
 {
@@ -215,7 +221,7 @@ static void dual_wield_follow_pose(
 	}
 	if (!pose || pose->off_slot == NONE || (index == NONE && !dual_wield_begin(unit_index, pose->off_slot)))
 		return;
-	dual_wield_set_trigger(unit_index, pose->off_trigger);
+	dual_wield_set_controls(unit_index, pose->off_trigger, TEST_FLAG(pose->flags, _network_vr_pose_off_reload_bit));
 }
 
 void dual_wield_unit_update(
@@ -240,7 +246,7 @@ void dual_wield_unit_update(
 	}
 	if (dual_wield_units[index].trigger >= DUAL_WIELD_TRIGGER)
 		SET_FLAG(flags, _weapon_control_primary_trigger_bit, TRUE);
-	if (TEST_FLAG(unit->unit.control_flags, _unit_control_weapon_reload_bit))
+	if (dual_wield_units[index].reload)
 		SET_FLAG(flags, _weapon_control_reload_bit, TRUE);
 	weapon_owner_update(dual_wield_units[index].weapon_index, flags, dual_wield_units[index].trigger);
 }

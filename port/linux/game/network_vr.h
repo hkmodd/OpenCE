@@ -22,6 +22,8 @@ enum
 	/* the weapons in their places (vr.hands "physical"): the player carries
 	four and takes them with the hand alone (network_vr_grab) */
 	_network_vr_pose_places_bit,
+	/* the weapon in the other hand is to reload (it alone) */
+	_network_vr_pose_off_reload_bit,
 	NUMBER_OF_NETWORK_VR_POSE_BITS
 };
 

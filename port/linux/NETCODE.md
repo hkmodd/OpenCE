@@ -633,7 +633,7 @@ the listing stamp's fifth); a VR build joins it only at its own VR revision,
 and shows it as "VR" before the gametype. Its game's settings say so too (a
 bit of the game's port switches, `_network_game_port_vr_rules_bit`, 5, which
 other builds leave alone): every machine plays its headsets' players by its
-rules. VR revision 8 (its messages numbered after the kill feed's 114), in a
+rules. VR revision 9 (its messages numbered after the kill feed's 114), in a
 VR server's game: each headset's player's machine sends its head and hands,
 from its unit, to the host once a tick (distributed message 115,
 `network_vr.c`, unreliably), which takes a pose only of the sending
@@ -641,10 +641,12 @@ machine's own player, newer than the last, its head within 0.5 world units
 of the unit and its hands within 0.4 of the head, and sends it on to each
 client machine that sees the player (message 116); each machine keeps a
 player's latest for a second, to pose the player's body by. The pose also
-carries the slot of the weapon the player's other hand holds (or none) and
-that hand's trigger: every other machine's copy of the unit, the host's
-too, holds that weapon of its inventory in its other hand and fires it with
-that trigger (`dual_wield.c`), and the host takes the hits of a player who
+carries the slot of the weapon the player's other hand holds (or none),
+that hand's trigger, and whether that weapon is to reload (a bit of the
+pose, since revision 9: the unit's own reload is its weapon in hand's
+alone): every other machine's copy of the unit, the host's too, holds that
+weapon of its inventory in its other hand, and fires and reloads it so
+(`dual_wield.c`), and the host takes the hits of a player who
 held one in the last three seconds at twice the rate. A player whose pose
 says its weapons are in their places (a bit of the pose) carries four, each
 where the player put it (the hands, the shoulders): neither the game's

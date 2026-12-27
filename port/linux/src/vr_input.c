@@ -68,8 +68,16 @@ hand's grip pressed at the hip (VR_HIP_BELOW under the head, within
 VR_HIP_AROUND of it, away from the weapon and with nothing there for it to
 take) takes a magazine, if the weapon has one to take, and holds it while
 the grip is held. Brought to the weapon, where both hands would hold it, it
-presses the reload button, which any server takes as a player's own. The
-button itself works as ever.
+reloads it: the game's reload alone (vr_input_reload), which any server takes
+as a player's own, never its action, which by a vehicle would board it.
+
+A weapon reloads in its own hand too, no other free: turned about its barrel
+by a flick of the wrist (past VR_FLICK_TURN over VR_FLICK_ANGLE, the hand
+itself nearly still: a turn no aim makes, nor a punch, whose hand moves); and
+with a weapon in each hand, pointed at the floor (VR_LOWER_ANGLE under the
+horizon) for VR_LOWER_SECONDS, its trigger let go, once until it is raised
+again. Each hand's gesture reloads its own weapon alone; the button, which
+works as ever, both.
 
 The throw (vr.throw_gesture). The grenade's button (the off trigger) held
 takes a grenade, if the player has one, and presses nothing; let go in a
@@ -109,6 +117,9 @@ pad's right stick stays still, so the game's own look speed does not apply.
 /* how long a press made from a short action (a click of the menu button, a
 punch, a tap at the head) is held, so that a game tick sees it */
 #define VR_PRESS_SECONDS 0.1f
+/* a gesture's reload is held this long (seconds), so that neither a shot's
+recovery nor a pose lost on the way to the host swallows it */
+#define VR_RELOAD_SECONDS 0.2f
 /* the menu button held this long is Back */
 #define VR_MENU_LONG_SECONDS 1.0f
 /* a stick pushed past this snaps a turn, and must come back within the
@@ -201,6 +212,20 @@ more than twice it: one frame's jump is no flick */
 #define VR_PULL_SPEED 1.0f
 #define VR_PULL_LEAST 0.04f
 #define VR_PULL_TURN 5.0f
+/* a weapon turned about its barrel by its hand alone (the reload): its turn's
+speed (radians a second, smoothed over VR_DROP_SMOOTH) and how far it goes at
+that speed (radians), the hand slower than this (metres a second); and before
+that hand's next, this long (seconds) */
+#define VR_FLICK_TURN 8.0f
+#define VR_FLICK_ANGLE 0.5f
+#define VR_FLICK_STILL 1.2f
+#define VR_FLICK_WAIT 0.5f
+/* ... or pointed at the floor, this far under the horizon (radians: 60
+degrees) for this long (seconds), once until it is back above VR_LOWER_BACK
+(40 degrees) */
+#define VR_LOWER_ANGLE 1.047f
+#define VR_LOWER_BACK 0.698f
+#define VR_LOWER_SECONDS 0.3f
 /* the head this far below standing crouches, and back above this rises */
 #define VR_CROUCH_DEPTH 0.30f
 #define VR_CROUCH_RISE 0.25f
@@ -701,7 +726,7 @@ static void vr_magazine(struct vr_input *input, struct vr_frame const *frame,
 	struct vr_hand const *off = &frame->hand[off_index];
 	float apart;
 
-	if (!settings->reload_gesture || !settings->can_reload || !input->holding || input->off_holding ||
+	if (!settings->reload_gesture || !settings->can_reload[VR_ROLE_MAIN] || !input->holding || input->off_holding ||
 		!off->tracked || !frame->hand[main_index].tracked || !(off->buttons & VR_BUTTON_GRIP))
 	{
 		input->magazine = 0;
@@ -713,7 +738,7 @@ static void vr_magazine(struct vr_input *input, struct vr_frame const *frame,
 		if (apart < VR_SUPPORT_REACH || input->off_at_weapon)
 		{
 			input->magazine = 0;
-			input->reload_seconds = VR_PRESS_SECONDS;
+			input->reload_seconds[VR_ROLE_MAIN] = VR_RELOAD_SECONDS;
 			input->reloads++;
 		}
 	}
@@ -1043,6 +1068,80 @@ static void vr_pulls(struct vr_input *input, struct vr_frame const *frame, struc
 	}
 }
 
+/* the reload in the weapon's own hand (the head of this file): a flick about
+its barrel, or, a weapon in each hand, its muzzle to the floor */
+static void vr_reload_flicks(struct vr_input *input, struct vr_frame const *frame,
+	struct vr_input_settings const *settings, float seconds)
+{
+	static float const barrel[3] = { 0.0f, 0.0f, -1.0f }, still[3] = { 0.0f, 0.0f, 0.0f };
+	int main_index = input->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT, hand;
+	float blend = seconds < VR_DROP_SMOOTH ? seconds / VR_DROP_SMOOTH : 1.0f;
+
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		struct vr_hand const *state = &frame->hand[hand];
+		int role = hand == main_index ? VR_ROLE_MAIN : VR_ROLE_OFF;
+		int alone = role == VR_ROLE_MAIN ? input->holding && !input->supporting : input->off_holding;
+		int ready = settings->reload_gesture && settings->can_reload[role] && alone && input->reload_seconds[role] <= 0.0f &&
+			!(state->buttons & VR_BUTTON_TRIGGER);
+		int reloads = 0;
+		float inverse[4], turned[4], angle, speed, pitch;
+
+		if (input->flick_wait[hand] > 0.0f)
+			input->flick_wait[hand] -= seconds;
+		if (!state->tracked || !(seconds > 0.0f))
+		{
+			input->flick_valid[hand] = 0;
+			continue;
+		}
+		inverse[0] = -input->flick_last[hand][0];
+		inverse[1] = -input->flick_last[hand][1];
+		inverse[2] = -input->flick_last[hand][2];
+		inverse[3] = input->flick_last[hand][3];
+		vr_quaternion_multiply(inverse, state->aim.orientation, turned);
+		angle = input->flick_valid[hand] ? vr_twist_about(turned, barrel) : 0.0f;
+		if (!input->flick_valid[hand])
+			input->flick_speed[hand] = input->flick_angle[hand] = 0.0f;
+		memcpy(input->flick_last[hand], state->aim.orientation, sizeof(input->flick_last[hand]));
+		input->flick_valid[hand] = 1;
+		/* (one frame's jump is no flick: its speed no more than twice one's) */
+		speed = angle / seconds;
+		speed = speed > 2.0f * VR_FLICK_TURN ? 2.0f * VR_FLICK_TURN :
+			speed < -2.0f * VR_FLICK_TURN ? -2.0f * VR_FLICK_TURN : speed;
+		input->flick_speed[hand] += (speed - input->flick_speed[hand]) * blend;
+		if (fabsf(input->flick_speed[hand]) < VR_FLICK_TURN || input->flick_speed[hand] * speed <= 0.0f ||
+			vr_distance(input->hand_velocity[hand], still) > VR_FLICK_STILL || input->flick_wait[hand] > 0.0f ||
+			input->melee_wait > 0.0f || input->punch_calm > 0.0f || !ready)
+		{
+			input->flick_angle[hand] = 0.0f;
+		}
+		else
+		{
+			input->flick_angle[hand] += speed * seconds;
+			reloads = fabsf(input->flick_angle[hand]) >= VR_FLICK_ANGLE;
+		}
+		pitch = vr_pitch(state) + settings->aim_pitch;
+		if (pitch > -VR_LOWER_BACK)
+			input->lowered[hand] = 0;
+		if (pitch > -VR_LOWER_ANGLE || !ready || !input->off_holding)
+			input->lower_seconds[hand] = 0.0f;
+		else if (!input->lowered[hand])
+			input->lower_seconds[hand] += seconds;
+		if (input->lower_seconds[hand] >= VR_LOWER_SECONDS)
+		{
+			input->lowered[hand] = 1;
+			reloads = 1;
+		}
+		if (reloads)
+		{
+			input->lower_seconds[hand] = input->flick_angle[hand] = 0.0f;
+			input->flick_wait[hand] = VR_FLICK_WAIT;
+			input->reload_seconds[role] = VR_RELOAD_SECONDS;
+			input->flicks[hand]++;
+		}
+	}
+}
+
 /* the head lowered from standing */
 static int vr_crouching(struct vr_input *input, struct vr_frame const *frame)
 {
@@ -1093,6 +1192,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		memset(pad, 0, sizeof(*pad));
 		input->turn = 0.0f;
 		input->talking = 0;
+		input->reload[VR_ROLE_MAIN] = input->reload[VR_ROLE_OFF] = 0;
 		input->unfocused = 1;
 		return;
 	}
@@ -1128,10 +1228,13 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		/* (nor does a hand bringing a magazine from the hip punch) */
 		if (input->magazine)
 			input->punch_calm = VR_PUNCH_CALM;
+		vr_reload_flicks(input, frame, settings, seconds);
 	}
 	else
 	{
 		input->magazine = 0;
+		input->flick_valid[VR_HAND_LEFT] = input->flick_valid[VR_HAND_RIGHT] = 0;
+		input->lower_seconds[VR_HAND_LEFT] = input->lower_seconds[VR_HAND_RIGHT] = 0.0f;
 	}
 	vr_pulls(input, frame, settings, menus, seconds);
 	if (!settings->dual)
@@ -1153,6 +1256,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 	memset(pad, 0, sizeof(*pad));
 	input->turn = 0.0f;
 	input->talking = 0;
+	input->reload[VR_ROLE_MAIN] = input->reload[VR_ROLE_OFF] = 0;
 	if (!(seconds > 0.0f && seconds < 1.0f))
 		seconds = 0.0f;
 	if (input->melee_wait > 0.0f)
@@ -1211,7 +1315,8 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			}
 		}
 		input->snapped = 0;
-		input->melee_seconds = input->tap_seconds = input->throw_seconds = input->reload_seconds = 0.0f;
+		input->melee_seconds = input->tap_seconds = input->throw_seconds = 0.0f;
+		input->reload_seconds[VR_ROLE_MAIN] = input->reload_seconds[VR_ROLE_OFF] = 0.0f;
 		input->room_walking = 0;
 		input->grabbing[VR_HAND_LEFT] = input->grabbing[VR_HAND_RIGHT] = 0;
 		input->talk_at_helmet = 0;
@@ -1539,11 +1644,16 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			vr_bind(pad, settings->bindings[VR_ROLE_OFF][VR_CONTROL_GRIP], 1.0f);
 			input->tap_seconds -= seconds;
 		}
-		if (input->reload_seconds > 0.0f)
+		/* (a gesture's, its own weapon's; the button's, the other hand's
+		too, the one in hand's being the game's to tell from an action) */
+		for (role = 0; role < VR_ROLE_COUNT; role++)
 		{
-			vr_bind(pad, VR_BIND_ACTION, 1.0f);
-			input->reload_seconds -= seconds;
+			input->reload[role] = input->reload_seconds[role] > 0.0f;
+			if (input->reload[role])
+				input->reload_seconds[role] -= seconds;
 		}
+		if (input->off_holding && pad->analog[VR_PAD_X])
+			input->reload[VR_ROLE_OFF] = 1;
 		if (input->throw_seconds > 0.0f)
 		{
 			vr_bind(pad, VR_BIND_THROW_GRENADE, 1.0f);
@@ -1804,7 +1914,7 @@ static void vr_input_bindings_text(char *text, size_t size)
 		snprintf(text + used, size - used, "%s", config_string("vr.bindings"));
 }
 
-static unsigned long vr_input_magazines, vr_input_reloads;
+static unsigned long vr_input_magazines, vr_input_reloads, vr_input_flicks[VR_HAND_COUNT];
 /* vr.bindings, as it was last read */
 static unsigned char vr_input_bindings[VR_ROLE_COUNT][VR_CONTROL_COUNT];
 static unsigned long vr_input_bindings_read_at;
@@ -1865,7 +1975,8 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 		(float)((snap <= 180.0 ? snap : 30.0) * 0.017453292519943);
 	settings->turn_rate = (float)((rate > 0.0 && rate <= 720.0 ? rate : 120.0) * 0.017453292519943);
 	settings->reload_gesture = config_boolean("vr.reload_gesture");
-	settings->can_reload = vr_render_can_reload();
+	settings->can_reload[VR_ROLE_MAIN] = vr_render_can_reload(VR_ROLE_MAIN);
+	settings->can_reload[VR_ROLE_OFF] = vr_render_can_reload(VR_ROLE_OFF);
 	settings->hip_holsters = !strcmp(config_string("vr.holsters"), "hips");
 	settings->grenades = vr_render_grenades();
 	settings->talk_gesture = settings->gestures && !strcmp(config_string("audio.voice_chat"), "push_to_talk");
@@ -1948,6 +2059,20 @@ int vr_input_gamepad(struct vr_pad *pad, int menus)
 		vr_haptic(VR_HAND_LEFT, 0.4f, 0.05f);
 		vr_haptic(VR_HAND_RIGHT, 0.4f, 0.05f);
 		platform_log("vr: the magazine goes in: the reload");
+	}
+	/* (a weapon reloaded in its own hand: felt there) */
+	{
+		int hand;
+
+		for (hand = 0; hand < VR_HAND_COUNT; hand++)
+		{
+			if (vr_input_state.flicks[hand] == vr_input_flicks[hand])
+				continue;
+			vr_input_flicks[hand] = vr_input_state.flicks[hand];
+			vr_haptic(hand, 0.4f, 0.05f);
+			platform_log("vr: the %s hand reloads its weapon (%s)", hand == VR_HAND_LEFT ? "left" : "right",
+				vr_input_state.lowered[hand] ? "to the floor" : "a flick");
+		}
 	}
 	/* (the hands swapped the weapon: felt in both) */
 	if (vr_input_state.swaps != vr_input_swaps)
@@ -2170,6 +2295,11 @@ int vr_input_magazine_held(unsigned long *reloads)
 	if (reloads)
 		*reloads = vr_input_state.reloads;
 	return vr_active() && vr_input_state.magazine;
+}
+
+int vr_input_reload(int role)
+{
+	return vr_active() && vr_input_state.reload[role];
 }
 
 int vr_input_move_hand(void)

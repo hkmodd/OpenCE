@@ -15,8 +15,10 @@ void dual_wield_end(long unit_index);
 /* the unit's weapon in its other hand, and its slot (NONE: none) */
 long dual_wield_weapon(long unit_index);
 short dual_wield_slot(long unit_index);
-/* the other hand's trigger (0 to 1), as the unit's weapon takes its own */
-void dual_wield_set_trigger(long unit_index, real trigger);
+/* the other hand's trigger (0 to 1), as the unit's weapon takes its own, and
+whether its weapon is to reload (it alone: the unit's reload is its weapon in
+hand's) */
+void dual_wield_set_controls(long unit_index, real trigger, boolean reload);
 
 /* units.c's: once a tick, after the unit's weapon in hand is told its
 controls; as a weapon is readied in its hand (the other hand's put back

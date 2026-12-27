@@ -12,6 +12,7 @@ enum
 	VR_HINT_NONE = -1,
 	VR_HINT_DRAW,   /* no weapon in hand, one at a shoulder */
 	VR_HINT_RELOAD, /* few rounds left and more to load */
+	VR_HINT_RELOAD_TWO, /* ... a weapon in each hand, none free */
 	VR_HINT_WHEEL,  /* at a wheel no hand holds */
 	VR_HINT_STICKS, /* at a Ghost's sticks no hand holds */
 	VR_HINT_GUN,    /* at a mounted gun no hand holds */
