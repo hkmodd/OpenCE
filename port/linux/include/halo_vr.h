@@ -310,10 +310,11 @@ int vr_render_room(float offset[2]);
 neither bobs, sways nor is posed */
 int vr_render_hand_holds(long unit_index);
 /* vr_input.c: the weapon's barrel from the hand's pointing (vr.aim_pitch,
-radians up), and whether the weapon in the hand is held as a pistol (by
-its tag's name or label: the other hand supports it at the main hand) */
+radians up); and the weapon in the hand that both may hold (0: none), and
+where the other hand holds it from the main one, along the aim (x right, y
+up, -z ahead, metres) */
 float vr_render_aim_pitch(void);
-int vr_render_pistol_grip(void);
+int vr_render_off_place(float place[3]);
 /* first_person_weapons.c, vr_input.c: the weapon is put away at a shoulder,
 the hands bare (it is not drawn, fires nor zooms) */
 int vr_render_bare_hands(void);
@@ -478,7 +479,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_room(offset) 0
 #define vr_render_hand_holds(unit_index) 0
 #define vr_render_aim_pitch() 0.0f
-#define vr_render_pistol_grip() 0
+#define vr_render_off_place(place) 0
 #define vr_render_bare_hands() 0
 #define vr_render_can_reload(role) 0
 #define vr_render_grenades() 0

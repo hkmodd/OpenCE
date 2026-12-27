@@ -192,10 +192,13 @@ struct vr_input_settings
 	int room;
 	float room_offset[2];
 	/* the weapon's barrel from the grip pose's pointing (vr.aim_pitch,
-	radians, up positive), and whether the weapon in the hand is held as a
-	pistol: the other hand supports it at the main hand, not ahead of it */
+	radians, up positive); the weapon in the hand that both may hold (0:
+	none, or each hand has its own), whichever it is, and where the other
+	hand holds it: its palm from the main hand's, along the aim (x right, y
+	up, -z ahead, metres), as the game's own animations hold it (vr_view.c) */
 	float aim_pitch;
-	int pistol_grip;
+	int weapon;
+	float off_place[3];
 	/* a grenade is thrown with the arm (vr.throw_gesture): its button held
 	takes it, let go in a swing throws it, let go otherwise keeps it; with
 	both hands on the weapon, pressed, it throws where the weapon points; and
@@ -308,6 +311,15 @@ struct vr_input
 	int gripped;
 	int supporting;
 	int off_at_weapon;
+	/* how both hands hold the weapon (VR_HELD_*: vr_two_hands), and which
+	weapon; how they did as the other hand's grip let go, which closed again
+	within hold_again (seconds), still there (hold_from, from the main hand),
+	holds it on */
+	int hold;
+	int hold_weapon;
+	int hold_was;
+	float hold_again;
+	float hold_from[3];
 	/* by a VR server's rules the other hand holds a weapon of its own,
 	drawn from a shoulder (dual_wield.c): which, its trigger (0 to 1), and
 	the times its weapon went to the main hand as the main one let go */
@@ -514,11 +526,9 @@ above it on a Touch controller), its barrel turned `pitch` up (radians)
 about the aim's x */
 void vr_hand_pointing(struct vr_hand const *hand, float pitch, float orientation[4]);
 
-/* the weapon held with both hands: the off hand's grip held away from the
-head, at the main hand (VR_HELD_SUPPORT: the weapon points as the main hand
-does) or, unless it is held as a pistol, ahead of it (VR_HELD_BOTH: -z from
-the main hand to the off, up as the main hand's); the orientation the
-weapon aims along then, or VR_HELD_ONE */
+/* how the hands hold the weapon in hand: the main one alone; the other
+supporting it beside or under the main hand, the weapon pointing as that
+points; or by its fore-end, the weapon lying from hand to hand */
 enum
 {
 	VR_HELD_ONE,
@@ -526,8 +536,35 @@ enum
 	VR_HELD_BOTH
 };
 
-int vr_two_handed(struct vr_frame const *frame, int left_handed, int pistol_grip, float pitch,
-	float orientation[4]);
+/* where the weapon points while it is held (vr_held_aim), from frame to
+frame: how it is held and since when; its turn from the main hand's
+pointing, kept while the other hand cannot say (not tracked, or past the
+main hand); the other hand's pointing from the main one's as it took hold;
+and the aim it comes from, so that it does not jump as a hand takes hold or
+lets go */
+struct vr_held_aim
+{
+	int valid;
+	unsigned long frame;
+	int held;
+	int followed;
+	int offset_valid;
+	float offset[4];
+	float turn[4];
+	float from[4];
+	float ease;
+	float aim[4];
+	struct vr_steady steady;
+};
+
+/* the weapon's orientation held as `held` (VR_HELD_*), `place` where the
+other hand holds it (struct vr_input_settings' off_place). By its fore-end
+it is turned, the shortest way from where the main hand points, until that
+place is toward the other hand: any way the two hands turn it. Supported,
+it points between the two hands' turns, steadied, less by the other hand
+the more that turns away. Once a frame, however often it is asked for */
+void vr_held_aim(struct vr_held_aim *aim, struct vr_frame const *frame, int left_handed, int held,
+	float const place[3], float pitch, float orientation[4]);
 
 /* each hand's motors (0 to 1: the left, heavy, and the right, light) for
 the game's: `held` has a bit for each hand that holds the weapon (0: the
@@ -650,8 +687,10 @@ void vr_input_hands_bare(void);
 asked for, how many, and the last one's hand and whether it was pulled
 from afar */
 unsigned long vr_input_grab_request(int *hand, int *pulled);
-/* vr_view.c: the hand is the other, where its grip would hold the weapon in
-hand too (vr_two_handed), not take another */
+/* vr_view.c: how the hands hold the weapon in hand (VR_HELD_*) */
+int vr_input_weapon_held(void);
+/* vr_view.c: the hand is the other, on the weapon in hand or where its grip
+would hold it too, not take another */
 int vr_input_at_weapon(int hand);
 /* vr_view.c: the hand's grip is armed to pull the weapon it points at */
 int vr_input_pull_armed(int hand);

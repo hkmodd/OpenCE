@@ -22,17 +22,13 @@ model's node matrices, once posed, are posed again, arm by arm:
 - The weapon's hand stays where the game holds the weapon in it, with the
   weapon and the fingers as they are animated (a reload's, a shot's). The
   weapon is held so that this hand's palm is the grip pose's too
-  (vr_arms_weapon_palm, which vr_view.c's fit learns): only how the hand is
+  (vr_arms_model_palms, which vr_view.c's fit learns): only how the hand is
   turned about the weapon is the animation's.
 - The other hand goes to the weapon, as animated, while the weapon is held
-  with both hands (vr_input.c's vr_two_handed) and while it is reloaded
+  with both hands (vr_input.c's vr_two_hands: under a plasma pistol, round a
+  rifle's fore-end, as each weapon's own have it) and while it is reloaded
   (first_person_weapon_off_hand_busy), blended there and back over
   VR_ARMS_BLEND seconds. So is the weapon's hand as the weapon is put away.
-- A pistol held with both hands (vr_two_handed's support: the other grip
-  squeezed at the weapon's hand) the other hand cups: held as at its
-  controller, but at the weapon's hand's grip, beside it on its own side
-  (VR_ARMS_SUPPORT_*), its fingers closed about it; it follows the weapon,
-  not its controller, blended there and back as on the weapon.
 - A hand that holds a magazine (vr_magazine.c) is at its controller, its
   fingers closed about it as the weapon's reload has them.
 - Each arm reaches from its shoulder to its wrist with its own bones'
@@ -96,11 +92,6 @@ much of the way to the middle finger's base, and this far off the palm
 /* a handle in a fist leans from square across the hand, its thumb's end
 ahead (radians: 20 degrees) */
 #define VR_ARMS_HANDLE_LEAN 0.349f
-/* the other hand cupping a pistol: its grip from the weapon's hand's, along
-that grip's axes (metres: ahead, to the other hand's side, up) */
-#define VR_ARMS_SUPPORT_AHEAD 0.0f
-#define VR_ARMS_SUPPORT_SIDE 0.035f
-#define VR_ARMS_SUPPORT_UP -0.01f
 /* a free hand's fingers: how far closed at rest (of their whole curl), and
 how far a closed one bends at its knuckle, its middle joint and its last
 (radians: 70, 100 and 50 degrees) */
@@ -235,11 +226,9 @@ static struct
 	boolean body_valid;
 	real body_yaw;
 	/* how far the other hand is on the weapon: 0 at its controller, 1 on
-	the weapon as animated; how far it cups a pistol held with both hands
-	(0 at its controller, 1 at the weapon's hand); and how far the weapon's
-	hand is its controller's (0 on the weapon) */
+	the weapon as animated; and how far the weapon's hand is its
+	controller's (0 on the weapon) */
 	real off_on_weapon;
-	real off_support;
 	real main_free;
 	/* how far it is closed about a magazine (0 as the controller's fingers) */
 	real off_holds;
@@ -576,33 +565,6 @@ void vr_arms_detach(
 	local->scale = matrix->scale / scale;
 }
 
-/* the grip the other hand holds: its controller's, or `support` of the way
-to the weapon's hand's grip beside it on the other hand's side, along that
-grip's axes (a pistol cupped) */
-static void vr_arms_off_grip(
-	struct vr_arms_pose const *pose,
-	float support,
-	struct vr_arms_hand *hand)
-{
-	struct vr_arms_hand const *main = &pose->main;
-	float left[3], side = pose->main_left ? -1.0f : 1.0f;
-	int k;
-
-	*hand = pose->off;
-	if (!(support > 0.0f))
-		return;
-	vr_arms_cross(main->up.n, main->forward.n, left);
-	for (k = 0; k < 3; k++)
-	{
-		float beside = main->grip.n[k] + (main->forward.n[k] * VR_ARMS_SUPPORT_AHEAD + left[k] * side *
-			VR_ARMS_SUPPORT_SIDE + main->up.n[k] * VR_ARMS_SUPPORT_UP) * VR_UNITS_PER_METRE;
-
-		hand->grip.n[k] += (beside - hand->grip.n[k]) * support;
-		hand->forward.n[k] += (main->forward.n[k] - hand->forward.n[k]) * support;
-		hand->up.n[k] += (main->up.n[k] - hand->up.n[k]) * support;
-	}
-}
-
 /* the middle of the arm's closed palm from its wrist, along the wrist's own
 axes (the model's right hand's palm to its left, its left hand's to its
 right) */
@@ -936,7 +898,6 @@ void vr_arms_reset(
 	memset(vr_arms.skeletons, 0, sizeof(vr_arms.skeletons));
 	vr_arms.body_valid = FALSE;
 	vr_arms.off_on_weapon = 1.0f;
-	vr_arms.off_support = 0.0f;
 	vr_arms.main_free = 0.0f;
 	vr_arms.off_holds = 0.0f;
 }
@@ -970,25 +931,31 @@ void vr_arms_body(
 	forward[2] = 0.0f;
 }
 
-boolean vr_arms_weapon_palm(
+boolean vr_arms_model_palms(
 	real_matrix4x3 const *matrices,
 	short count,
 	struct animation_graph *graph,
 	struct model *hands,
-	real_point3d *position)
+	real_point3d *weapon,
+	real_point3d *off)
 {
 	struct vr_arms_skeleton const *skeleton = graph ? vr_arms_skeleton_get(graph, hands, count) : NULL;
-	real_matrix4x3 const *wrist;
-	float palm[3], offset[3];
+	short arm;
 	int k;
 
 	if (!skeleton)
 		return FALSE;
-	wrist = &matrices[skeleton->bones[_vr_arm_weapon][_vr_arm_wrist]];
-	vr_arms_palm(skeleton, _vr_arm_weapon, palm);
-	vr_arms_vector_out(wrist, palm, offset);
-	for (k = 0; k < 3; k++)
-		position->n[k] = wrist->position.n[k] + offset[k] * wrist->scale;
+	for (arm = 0; arm < NUMBER_OF_VR_ARMS; arm++)
+	{
+		real_matrix4x3 const *wrist = &matrices[skeleton->bones[arm][_vr_arm_wrist]];
+		real_point3d *position = arm == _vr_arm_weapon ? weapon : off;
+		float palm[3], offset[3];
+
+		vr_arms_palm(skeleton, arm, palm);
+		vr_arms_vector_out(wrist, palm, offset);
+		for (k = 0; k < 3; k++)
+			position->n[k] = wrist->position.n[k] + offset[k] * wrist->scale;
+	}
 	return TRUE;
 }
 
@@ -1031,8 +998,6 @@ void vr_arms_pose(
 	{
 		vr_arms.off_on_weapon = vr_arms_toward(vr_arms.off_on_weapon, pose->off_on_weapon || !pose->off.valid,
 			pose->seconds);
-		vr_arms.off_support = vr_arms_toward(vr_arms.off_support, pose->off_supports && pose->main.valid,
-			pose->seconds);
 		vr_arms.off_holds = pose->hold ? vr_arms_toward(vr_arms.off_holds, pose->off_holds, pose->seconds) : 0.0f;
 	}
 	/* (each hand holds a weapon: the two weapons' arms are posed one after
@@ -1063,7 +1028,7 @@ void vr_arms_pose(
 		/* (the weapon's arm on the weapon's hand's side) */
 		boolean right = (arm == _vr_arm_weapon) != (pose->main_left != FALSE);
 		struct vr_arms_side *side = &vr_arms.sides[right ? _vr_side_right : _vr_side_left];
-		float outward = right ? 1.0f : -1.0f, on_weapon, support = 0.0f;
+		float outward = right ? 1.0f : -1.0f, on_weapon;
 		struct vr_arms_hand hand;
 
 		if (arm == _vr_arm_off && pose->off_hidden)
@@ -1071,17 +1036,14 @@ void vr_arms_pose(
 		if (arm == _vr_arm_off)
 		{
 			on_weapon = graph ? vr_arms_smooth(vr_arms.off_on_weapon) : 0.0f;
-			support = vr_arms_smooth(vr_arms.off_support);
-			vr_arms_off_grip(pose, support, &hand);
+			hand = pose->off;
 		}
 		else
 		{
 			on_weapon = graph ? 1.0f - vr_arms_smooth(vr_arms.main_free) : 0.0f;
 			hand = pose->main;
 		}
-		/* (closed about a pistol it cups) */
-		vr_arms_fingers_update(side, MAX(hand.squeeze, support), MAX(hand.index, support), MAX(hand.thumb, support),
-			pose->seconds);
+		vr_arms_fingers_update(side, hand.squeeze, hand.index, hand.thumb, pose->seconds);
 		wrist = matrices[skeleton->bones[arm][_vr_arm_wrist]];
 		if (on_weapon < 1.0f && hand.valid && vr_arms_free_wrist(skeleton, arm, &hand, &wrist))
 		{

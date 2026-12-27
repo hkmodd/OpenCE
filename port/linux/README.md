@@ -647,7 +647,7 @@ the setting for one start of the game. It has priority over the file.
 | `vr.punch` | `"normal"` | `HALO_VR_PUNCH` | With `display.vr` and `vr.gestures`, how fast a swing must be to strike what it touches: `"light"` (1.7 m/s), `"normal"` (2.5) or `"hard"` (3.5); a foe struck the way the weapon's own melee goes (a pistol's jab, a plasma rifle's slap down) takes 0.7 of it. PUNCH in VR Setup > Hands and Body > Gestures. |
 | `vr.gestures` | `true` | `HALO_VR_GESTURES` | With `display.vr`, a swing that touches a foe, a vehicle, glass or a door that a blow opens, with the hand or the weapon in it, is a melee attack there, wherever the weapon aims; one that touches nothing is none (nor one while a grenade is held or for half a second after, nor one of an empty hand at a seat or a weapon that its grip would take, but at a foe), the other hand's grip at the visor's front does its action, the flashlight (`false`: the grip alone), and taking the weapon at the aiming hand hands it over if the aiming hand then pulls away (both staying together, both hold it), the aiming hand's grip at a shoulder (beside the head, by the ear or over the shoulder) puts the weapon away there (bare hands, which strike but do not fire) or draws the weapon kept there, either hand's grip at a weapon on the ground takes it into that hand, an empty hand's grip, reaching out to a vehicle's wheel, its gun or a seat, gets in there (still held, it is on the wheel; on another's server the host chooses the seat), and lowering the head crouches. |
 | `vr.hands` | `"physical"` | `HALO_VR_HANDS` | With `display.vr` and `vr.gestures`, how the hands hold the weapon: `"physical"`, by its grip (let go at a shoulder it is kept there, let go elsewhere it goes back to its own, the hands bare; held by the other hand too, it is handed over to it; an empty hand's grip at a shoulder draws the weapon kept there into that hand), a trigger firing in the hand that holds the weapon and taking a grenade in an empty one, a swing of either hand striking; `"game"`, always in the aiming hand, its grip a melee attack. |
-| `vr.grip_toggle` | `false` | `HALO_VR_GRIP_TOGGLE` | With `vr.hands` `"physical"`, a press of the grip holds the weapon and another lets go; `false`, the grip held holds it. |
+| `vr.grip_toggle` | `false` | `HALO_VR_GRIP_TOGGLE` | With `vr.hands` `"physical"`, a press of the grip holds the weapon and another lets go, the other hand's on it too; `false`, the grip held holds it. |
 | `vr.holsters` | `"shoulders"` | `HALO_VR_HOLSTERS` | With `display.vr` and `vr.gestures`, where the weapons are kept: `"shoulders"`, over them, the magazines at the hip; or `"hips"`, at them (beside the body, 45 cm under the eyes or lower), the magazines over the shoulders. HOLSTERS in VR Setup > Hands and Body > Gestures. |
 | `vr.reload_gesture` | `true` | `HALO_VR_RELOAD_GESTURE` | With `display.vr` and `vr.hands` `"physical"`, the free hand's grip pressed at the hip (over a shoulder, with `vr.holsters` `"hips"`) takes a magazine, seen and felt in the hand, if the weapon has one to take, and brought to the weapon it presses the reload button, so any server takes it. A weapon held in one hand is also reloaded by a quick flick sideways and, with a weapon in each hand, by pointing it at the floor for a moment. The button works too, for both. |
 | `vr.empty_reload` | `"hand"` | `HALO_VR_EMPTY_RELOAD` | With `vr.reload_gesture`, an empty weapon. `"hand"`: it waits for the player's magazine, flick or button; its trigger clicks in the hand and a message tells how to reload (`vr.hints`). In a vehicle, and on a server that is not a VR server, the game reloads it as it always does. `"game"`: the game reloads it by itself everywhere. |
@@ -1107,10 +1107,12 @@ screen, with the cause in the log.
   where the head faces.
 - Each arm is its own (`vr.arms`): from the player's shoulders, the
   weapon's hand holds the weapon and the other hand its controller; it
-  holds the weapon too while both hands do (the off grip at the aiming
-  hand, supporting it: a pistol held so aims steadier, from both hands,
-  its tremor smoothed; or ahead of it on a rifle, aiming it) and
-  while the weapon is reloaded. A free hand is its controller: its palm
+  holds the weapon too while it is reloaded, and from its grip pressed at
+  the weapon until that grip lets go, however the hands turn. It is where
+  the Master Chief's own hand is on that weapon: ahead on a rifle's
+  fore-end, which then points at that hand; under a plasma pistol, a
+  plasma rifle or a needler, or about a pistol's handle, which then aims
+  steadier, from both hands, its tremor smoothed. A free hand is its controller: its palm
   where the controller's handle is, turning with it, whatever is in the
   other hand. Its fingers close with the grip, the index points when it is
   off the trigger, and the thumb is up when it is off the buttons.

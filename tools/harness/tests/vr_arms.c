@@ -651,15 +651,17 @@ int main(int argc, char **argv)
     {
         /* a graph whose root is its own parent, or no node's; a graph without an arm is left as the game poses it */
         real_matrix4x3 animated[MAXIMUM_NODES_PER_ANIMATION];
-        real_point3d at;
+        real_point3d at, off;
 
         animate(animated, 0);
-        CHECK(vr_arms_weapon_palm(animated, (short)graph.nodes.count, &graph, &model, &at), "its own parent: no arms found");
+        CHECK(vr_arms_model_palms(animated, (short)graph.nodes.count, &graph, &model, &at, &off), "its own parent: no arms found");
         graph_nodes[root].parent_node_index = NONE;
         vr_arms_reset();
-        CHECK(vr_arms_weapon_palm(animated, (short)graph.nodes.count, &graph, &model, &at), "no parent: no arms found");
+        CHECK(vr_arms_model_palms(animated, (short)graph.nodes.count, &graph, &model, &at, &off), "no parent: no arms found");
         palm_at(&animated[wrists[0]], FALSE, palm);
         CHECK(length_of(palm, at.n) < 1e-5f, "the weapon's palm elsewhere");
+        palm_at(&animated[wrists[1]], TRUE, palm);
+        CHECK(length_of(palm, off.n) < 1e-5f, "the other hand's palm elsewhere");
         strcpy(graph_nodes[lowers[1]].name, "frame l nothing");
         vr_arms_reset();
         memcpy(matrices, animated, sizeof(matrices));
@@ -668,7 +670,7 @@ int main(int argc, char **argv)
         strcpy(graph_nodes[lowers[1]].name, "frame l forearm");
         graph_nodes[gun].parent_node_index = gun + 1;
         vr_arms_reset();
-        CHECK(!vr_arms_weapon_palm(animated, (short)graph.nodes.count, &graph, &model, &at), "a parent after its child taken");
+        CHECK(!vr_arms_model_palms(animated, (short)graph.nodes.count, &graph, &model, &at, &off), "a parent after its child taken");
     }
     else
         return 2;

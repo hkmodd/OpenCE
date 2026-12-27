@@ -256,6 +256,11 @@ it points, by weapon type; eased towards each frame's by VR_WEAPON_FIT_EASE,
 so that an idle animation's sway is not followed */
 #define VR_WEAPON_FITS 8
 #define VR_WEAPON_FIT_EASE 0.05f
+/* the other hand's place on a weapon: no further from the main hand's
+(metres: the game's own are 0.06 to 0.46), and ahead by this until it is
+learnt, or without one */
+#define VR_WEAPON_OFF_MOST 0.75f
+#define VR_WEAPON_OFF_AHEAD 0.35f
 
 struct vr_weapon_fit
 {
@@ -266,6 +271,10 @@ struct vr_weapon_fit
 	/* (the controller's grip from the camera, as vr_weapon_grip: in the
 	palm of the model's right hand; vr_weapon_held_grip) */
 	float grip[3];
+	/* (where the other hand holds it: the palm of the model's left hand from
+	its right's; vr_render_off_place) */
+	boolean off_valid;
+	float off[3];
 };
 
 int vr_render_pass;
@@ -449,9 +458,6 @@ static struct
 	real still_strength;
 	boolean still_quick;
 	real aim_pitch;
-
-	/* the weapon in the hand is held as a pistol (vr_pistol_grip) */
-	boolean pistol_grip;
 
 	/* the hands bare: the weapon put away at a shoulder (vr_shoulders); the
 	inventory's slot each shoulder keeps (VR_HAND_LEFT, VR_HAND_RIGHT), and
@@ -671,13 +677,8 @@ static struct
 	taken (vr_input.c's) */
 	boolean seat_switch;
 	unsigned long view_switches;
-	/* a pistol held with both hands (vr_two_hands_steady): the other hand's
-	pointing's turn from the main hand's as it took hold, the aim steadied,
-	and the frame it was last taken for */
-	float steady_offset[4];
-	struct vr_steady steady;
-	float steady_aim[4];
-	unsigned long steady_frame;
+	/* where the weapon points in the hand or the hands that hold it */
+	struct vr_held_aim held_aim;
 	/* the eyes' place in the seat (vr_seat_eye), in its node's frame, and
 	whether it is taken */
 	real_point3d seat_eye;
@@ -1744,65 +1745,28 @@ static boolean vr_drive_facing(
 	return TRUE;
 }
 
-/* a pistol held with both hands (vr_two_handed's support, its main hand's
-pointing given in `orientation`) aims steadier than with one, as a rifle
-held by its fore-end does: from the middle of the main hand's pointing and
-the other hand's, turned as it was against the main hand's as it took
-hold (whichever way its fingers close about the grip), smoothed against
-the hands' tremor (vr_steady). Once a frame, however often the aim is
-asked for; started over as the hands take hold */
-static void vr_two_hands_steady(
-	struct vr_frame const *frame,
-	float orientation[4])
+/* how the hands hold the weapon in hand (vr_input.c); one hand with a
+weapon of the off hand's own in it (dual_wield.c) */
+static int vr_weapon_hands(
+	void)
 {
-	struct vr_hand const *off_hand = &frame->hand[vr_view.main_hand == VR_HAND_LEFT ? VR_HAND_RIGHT : VR_HAND_LEFT];
-	float off_pointing[4], inverse[4], other[4], middle[4];
-
-	if (vr_view.steady.valid && vr_view.steady_frame == frame->index)
-	{
-		memcpy(orientation, vr_view.steady_aim, sizeof(vr_view.steady_aim));
-		return;
-	}
-	vr_hand_pointing(off_hand, vr_view.aim_pitch, off_pointing);
-	if (!vr_view.steady.valid || vr_view.steady_frame + 1 != frame->index)
-	{
-		/* (the turn from the other hand's pointing to the main's: the
-		conjugate's, the poses' turns being of length 1) */
-		inverse[0] = -off_pointing[0];
-		inverse[1] = -off_pointing[1];
-		inverse[2] = -off_pointing[2];
-		inverse[3] = off_pointing[3];
-		vr_quaternion_multiply(inverse, orientation, vr_view.steady_offset);
-		vr_view.steady.valid = 0;
-	}
-	vr_quaternion_multiply(off_pointing, vr_view.steady_offset, other);
-	vr_quaternion_toward(orientation, other, 0.5f, middle);
-	vr_steady(&vr_view.steady, middle, frame->display_period, orientation);
-	memcpy(vr_view.steady_aim, orientation, sizeof(vr_view.steady_aim));
-	vr_view.steady_frame = frame->index;
+	return vr_view.weapon_in_hand && !vr_view.bare && dual_wield_weapon(vr_view.unit_index) == NONE ?
+		vr_input_weapon_held() : VR_HELD_ONE;
 }
 
-/* the aim's orientation: the hand's, or with the off hand holding the
-weapon too, from the main hand to it (vr_two_handed), a pistol steadied by
-both (vr_two_hands_steady); never with a weapon of the off hand's own in
-it (dual_wield.c) */
+/* the aim's orientation: the hand's, or both hands' on the weapon
+(vr_held_aim) */
 static void vr_hand_aim(
 	struct vr_frame const *frame,
-	struct vr_hand const *hand,
 	float orientation[4])
 {
-	int held = dual_wield_weapon(vr_view.unit_index) != NONE ? VR_HELD_ONE :
-		vr_two_handed(frame, vr_view.main_hand == VR_HAND_LEFT, vr_view.pistol_grip, vr_view.aim_pitch, orientation);
+	float place[3];
+	int held = vr_weapon_hands();
 
-	if (held == VR_HELD_ONE)
-	{
-		vr_view.steady.valid = 0;
-		vr_hand_pointing(hand, vr_view.aim_pitch, orientation);
-	}
-	else if (held == VR_HELD_SUPPORT)
-	{
-		vr_two_hands_steady(frame, orientation);
-	}
+	if (!vr_render_off_place(place))
+		held = VR_HELD_ONE;
+	vr_held_aim(&vr_view.held_aim, frame, vr_view.main_hand == VR_HAND_LEFT, held, place, vr_view.aim_pitch,
+		orientation);
 }
 
 /* the gun's aim (LOCAL) as the gunner's hands turn it by its handles
@@ -2888,41 +2852,6 @@ static void vr_board_reach(
 	}
 }
 
-/* `text` (at most `length` characters) names a pistol or the needler, in
-any case */
-static boolean vr_names_pistol(
-	char const *text,
-	short length)
-{
-	char lower[256];
-	short index;
-
-	for (index = 0; index < length && index < (short)sizeof(lower) - 1 && text[index]; index++)
-		lower[index] = text[index] >= 'A' && text[index] <= 'Z' ? (char)(text[index] - 'A' + 'a') : text[index];
-	lower[index] = 0;
-	return strstr(lower, "pistol") != NULL || strstr(lower, "needler") != NULL;
-}
-
-/* the weapon in the hand is held as a pistol: its tag's name (the stock
-maps' "weapons\pistol\pistol", "weapons\plasma pistol\plasma pistol",
-"weapons\needler\mp_needler") or its label names a pistol or the needler;
-the other hand supports it at the main hand */
-static boolean vr_pistol_grip(
-	void)
-{
-	long weapon_index = vr_held_weapon();
-	long definition_index;
-	char const *name;
-
-	if (weapon_index == NONE)
-		return FALSE;
-	definition_index = weapon_get(weapon_index)->definition_index;
-	name = tag_get_name(definition_index);
-	return (name && vr_names_pistol(name, 255)) ||
-		vr_names_pistol(weapon_definition_get(definition_index)->weapon.label,
-			(short)sizeof(weapon_definition_get(definition_index)->weapon.label));
-}
-
 /* the weapon the unit aims: its own, or in a gunner's seat the vehicle's
 (as the HUD's crosshair takes it, hud_weapon.c) */
 static long vr_aimed_weapon(
@@ -3829,7 +3758,7 @@ static boolean vr_scope_window(
 	magnification = weapon_get_zoom_magnification(weapon_index, unit->unit.current_zoom_level);
 	if (!(magnification >= 1.0f && magnification <= 100.0f))
 		magnification = 1.0f;
-	vr_hand_aim(frame, hand, aim.orientation);
+	vr_hand_aim(frame, aim.orientation);
 	vr_weapon_in_hand(weapon_index, vr_view.main_hand == VR_HAND_LEFT, aim.orientation, model, along);
 	for (axis = 0; axis < 3; axis++)
 		offset[axis] = head[axis] + hand->grip.position[axis] + along[axis] - frame->head.position[axis];
@@ -3935,11 +3864,15 @@ static void vr_comfort(
 
 /* on foot, the head's and the hands' places from the unit's and their axes,
 to the host of a VR server's game (network_vr.c: it does nothing in any
-other), for the other machines to pose the player's body by */
+other), for the other machines to pose the player's body by; the hands that
+both hold the weapon are where it has them, along it */
 static void vr_pose_send(
+	struct vr_frame const *frame,
 	short local_player_index)
 {
 	struct unit_datum *unit = unit_try_and_get(vr_view.unit_index);
+	int both = vr_weapon_hands() && vr_view.grip_valid[vr_view.main_hand];
+	struct render_camera on_weapon;
 	struct network_vr_pose pose;
 	unsigned long transfers;
 	float trigger;
@@ -3955,16 +3888,30 @@ static void vr_pose_send(
 	vector_from_points3d(&unit->object.position, &vr_view.head_camera.position, &pose.head);
 	pose.head_forward = vr_view.head_camera.forward;
 	pose.head_up = vr_view.head_camera.up;
+	if (both)
+	{
+		struct vr_pose aim;
+		float place[3], offset[3];
+
+		csmemset(&aim, 0, sizeof(aim));
+		vr_hand_aim(frame, aim.orientation);
+		vr_render_off_place(place);
+		vr_rotate(aim.orientation, place, offset);
+		on_weapon = vr_view.grips[vr_view.main_hand];
+		vr_camera_from_pose(&on_weapon, &aim, offset, &vr_view.grips[vr_view.main_hand].position, vr_view.frame_heading);
+	}
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
-		if (!vr_view.grip_valid[hand])
+		struct render_camera const *pointing = both ? &on_weapon : &vr_view.pointings[hand];
+		real_point3d const *place = both && hand != vr_view.main_hand ? &on_weapon.position : &vr_view.grips[hand].position;
+
+		if (!both && !vr_view.grip_valid[hand])
 			continue;
 		SET_FLAG(pose.flags, hand == VR_HAND_LEFT ? _network_vr_pose_left_hand_bit : _network_vr_pose_right_hand_bit,
 			TRUE);
-		vector_from_points3d(&unit->object.position, &vr_view.grips[hand].position,
-			&pose.hands[hand == VR_HAND_LEFT ? 0 : 1]);
-		pose.hand_forwards[hand == VR_HAND_LEFT ? 0 : 1] = vr_view.pointings[hand].forward;
-		pose.hand_ups[hand == VR_HAND_LEFT ? 0 : 1] = vr_view.pointings[hand].up;
+		vector_from_points3d(&unit->object.position, place, &pose.hands[hand == VR_HAND_LEFT ? 0 : 1]);
+		pose.hand_forwards[hand == VR_HAND_LEFT ? 0 : 1] = pointing->forward;
+		pose.hand_ups[hand == VR_HAND_LEFT ? 0 : 1] = pointing->up;
 	}
 	SET_FLAG(pose.flags, _network_vr_pose_left_handed_bit, vr_view.main_hand == VR_HAND_LEFT);
 	SET_FLAG(pose.flags, _network_vr_pose_bare_bit, vr_view.bare);
@@ -4117,7 +4064,6 @@ short vr_render_windows(
 	barrel lies along it (vr_weapon_in_hand) */
 	vr_seat_hands_update();
 	vr_view.weapon_in_hand = vr_view.hand_aiming && !vr_view.cinematic;
-	vr_view.pistol_grip = vr_view.weapon_in_hand && vr_pistol_grip();
 	/* (the rules the headset plays by, logged as they change) */
 	{
 		int rules = vr_rules_active();
@@ -4150,7 +4096,7 @@ short vr_render_windows(
 		vr_view.flight_weapon = NONE;
 	}
 	vr_throw();
-	vr_pose_send(player.local_player_index);
+	vr_pose_send(frame, player.local_player_index);
 	/* (the other hand's grip, for the weapon it may hold) */
 	{
 		int off = vr_view.main_hand == VR_HAND_LEFT ? VR_HAND_RIGHT : VR_HAND_LEFT, axis;
@@ -4165,8 +4111,6 @@ short vr_render_windows(
 		vr_camera_from_pose(&vr_view.off_grip, &pointing, offset, &anchor, heading);
 	}
 	{
-		float both[4];
-
 		/* (a mounted gun's grips and a vehicle's controls shake in the
 		hands on them; on foot, not with a weapon of the off hand's own in
 		it, dual_wield.c) */
@@ -4175,10 +4119,7 @@ short vr_render_windows(
 		else if (vr_view.wheel_valid)
 			vr_input_weapon_hands(vr_view.wheel_result.held);
 		else
-			vr_input_weapon_hands(vr_view.weapon_in_hand && !vr_view.bare &&
-				dual_wield_weapon(vr_view.unit_index) == NONE &&
-				vr_two_handed(frame, vr_view.main_hand == VR_HAND_LEFT, vr_view.pistol_grip, vr_view.aim_pitch, both) ?
-				(1 << VR_HAND_LEFT) | (1 << VR_HAND_RIGHT) : 0);
+			vr_input_weapon_hands(vr_weapon_hands() ? (1 << VR_HAND_LEFT) | (1 << VR_HAND_RIGHT) : 0);
 	}
 	if (vr_view.weapon_in_hand)
 	{
@@ -4188,7 +4129,7 @@ short vr_render_windows(
 		struct render_camera muzzle = player.rasterizer_camera;
 		int axis;
 
-		vr_hand_aim(frame, hand, aim.orientation);
+		vr_hand_aim(frame, aim.orientation);
 		model = aim;
 		vr_weapon_in_hand(vr_held_weapon(), vr_view.main_hand == VR_HAND_LEFT, aim.orientation, model.orientation,
 			along);
@@ -4511,9 +4452,10 @@ static void vr_weapon_learn(
 	struct vr_weapon_fit *fit;
 	struct object_marker marker;
 	real_vector3d left, relative;
-	real_point3d palm;
+	real_point3d palm, off_palm;
 	real_matrix4x3 const *matrices;
-	float muzzle[3], forward[3], grip[3], length;
+	float muzzle[3], forward[3], grip[3], off[3], length;
+	boolean off_valid = FALSE;
 	short count;
 	int axis;
 
@@ -4547,9 +4489,15 @@ static void vr_weapon_learn(
 	grip[1] = vr_weapon_grip[1];
 	grip[2] = vr_weapon_grip[2];
 	matrices = first_person_weapon_get_node_matrices(weapon, &count);
-	if (matrices && vr_arms_weapon_palm(matrices, count, first_person_weapon_get_animation_graph(weapon),
-		vr_hands_model(), &palm))
+	if (matrices && vr_arms_model_palms(matrices, count, first_person_weapon_get_animation_graph(weapon),
+		vr_hands_model(), &palm, &off_palm))
 	{
+		/* (and the other's on it, no further than an arm may be) */
+		vector_from_points3d(&palm, &off_palm, &relative);
+		off[0] = (float)(-dot_product3d(&relative, &left) / VR_UNITS_PER_METRE);
+		off[1] = (float)(dot_product3d(&relative, &camera->up) / VR_UNITS_PER_METRE);
+		off[2] = (float)(-dot_product3d(&relative, &camera->forward) / VR_UNITS_PER_METRE);
+		off_valid = vr_finite(off, 3) && magnitude3d(&relative) < VR_WEAPON_OFF_MOST * VR_UNITS_PER_METRE;
 		vector_from_points3d(&camera->position, &palm, &relative);
 		if (magnitude3d(&relative) < VR_UNITS_PER_METRE)
 		{
@@ -4566,24 +4514,37 @@ static void vr_weapon_learn(
 		fit = &vr_view.fits[vr_view.next_fit];
 		vr_view.next_fit = (short)((vr_view.next_fit + 1) % VR_WEAPON_FITS);
 		fit->valid = TRUE;
+		fit->off_valid = FALSE;
 		fit->definition_index = object_get(weapon_index)->definition_index;
 		memcpy(fit->muzzle, muzzle, sizeof(muzzle));
 		memcpy(fit->forward, forward, sizeof(forward));
 		/* (the hand goes there, as the fit's next ones ease it) */
 		memcpy(fit->grip, vr_weapon_grip, sizeof(fit->grip));
-		platform_log("vr: weapon %lx (%s, %.32s%s)'s barrel at %.3f %.3f %.3f, along %.3f %.3f %.3f, its grip at %.3f %.3f %.3f",
+		if (off_valid)
+		{
+			platform_log("vr: weapon %lx's other hand %.3f to the right of its grip, %.3f above it, %.3f ahead",
+				fit->definition_index, (double)off[0], (double)off[1], (double)-off[2]);
+		}
+		platform_log("vr: weapon %lx (%s, %.32s)'s barrel at %.3f %.3f %.3f, along %.3f %.3f %.3f, its grip at %.3f %.3f %.3f",
 			fit->definition_index, tag_get_name(fit->definition_index),
 			weapon_definition_get(fit->definition_index)->weapon.label,
-			vr_pistol_grip() ? ", a pistol's grip" : "", (double)muzzle[0], (double)muzzle[1], (double)muzzle[2],
+			(double)muzzle[0], (double)muzzle[1], (double)muzzle[2],
 			(double)forward[0], (double)forward[1], (double)forward[2], (double)grip[0], (double)grip[1], (double)grip[2]);
-		return;
 	}
-	for (axis = 0; axis < 3; axis++)
+	else
 	{
-		fit->muzzle[axis] += (muzzle[axis] - fit->muzzle[axis]) * VR_WEAPON_FIT_EASE;
-		fit->forward[axis] += (forward[axis] - fit->forward[axis]) * VR_WEAPON_FIT_EASE;
-		fit->grip[axis] += (grip[axis] - fit->grip[axis]) * VR_WEAPON_FIT_EASE;
+		for (axis = 0; axis < 3; axis++)
+		{
+			fit->muzzle[axis] += (muzzle[axis] - fit->muzzle[axis]) * VR_WEAPON_FIT_EASE;
+			fit->forward[axis] += (forward[axis] - fit->forward[axis]) * VR_WEAPON_FIT_EASE;
+			fit->grip[axis] += (grip[axis] - fit->grip[axis]) * VR_WEAPON_FIT_EASE;
+		}
 	}
+	/* (whole at once: nothing is drawn by it, only where the hand is let
+	take hold, and which way the weapon lies between the two) */
+	for (axis = 0; off_valid && axis < 3; axis++)
+		fit->off[axis] = fit->off_valid ? fit->off[axis] + (off[axis] - fit->off[axis]) * VR_WEAPON_FIT_EASE : off[axis];
+	fit->off_valid = fit->off_valid || off_valid;
 	length = (float)sqrt(fit->forward[0] * fit->forward[0] + fit->forward[1] * fit->forward[1] +
 		fit->forward[2] * fit->forward[2]);
 	for (axis = 0; axis < 3; axis++)
@@ -4718,7 +4679,6 @@ static void vr_arms_update(
 	short off_hand = main_hand == VR_HAND_LEFT ? VR_HAND_RIGHT : VR_HAND_LEFT;
 	boolean other_drawn = other || (graph &&
 		first_person_weapon_get_animation_graph(render.local_player_index + FIRST_PERSON_WEAPON_OTHER_HAND) != NULL);
-	float orientation[4];
 
 	/* (the hand that holds this one weapon its weapon's hand) */
 	if (other)
@@ -4741,14 +4701,11 @@ static void vr_arms_update(
 	pose.main_left = main_hand == VR_HAND_LEFT;
 	vr_arms_hand_get(main_hand, &pose.main);
 	vr_arms_hand_get(off_hand, &pose.off);
-	/* (a pistol held with both hands: the other hand cups the weapon's, not
-	where its animations hold it, away from a pistol; not with a weapon of
-	its own, its arm then not drawn) */
+	/* (holding the weapon too, the other hand is where the game's own
+	animations have it on that weapon; not with a weapon of its own, its arm
+	then not drawn) */
 	pose.off_hidden = other_drawn;
-	pose.off_supports = graph && !other_drawn && !vr_view.bare && vr_view.pistol_grip &&
-		vr_two_handed(frame, pose.main_left, vr_view.pistol_grip, vr_view.aim_pitch, orientation) == VR_HELD_SUPPORT;
-	pose.off_on_weapon = graph && !other_drawn && ((!vr_view.bare && !vr_view.pistol_grip &&
-		vr_two_handed(frame, pose.main_left, vr_view.pistol_grip, vr_view.aim_pitch, orientation)) ||
+	pose.off_on_weapon = graph && !other_drawn && (vr_weapon_hands() ||
 		(first_person_weapon_off_hand_busy(render.local_player_index) && !vr_magazine_by_hand()));
 	pose.hold = graph && !other_drawn ? vr_magazine_hold() : NULL;
 	pose.off_holds = vr_input_magazine_held(NULL);
@@ -5209,7 +5166,7 @@ static void vr_face_player(
 	{
 		float orientation[4];
 
-		vr_hand_aim(frame, hand, orientation);
+		vr_hand_aim(frame, orientation);
 		vr_rotate(orientation, local_forward, aim);
 	}
 	else if (vr_drive_facing(frame, forward, &facing))
@@ -5253,7 +5210,7 @@ static void vr_face_player(
 		the vehicle aims or flies */
 		float orientation[4];
 
-		vr_hand_aim(frame, &frame->hand[vr_view.main_hand], orientation);
+		vr_hand_aim(frame, orientation);
 		vr_rotate(orientation, local_forward, aim);
 		vr_view.seat_aiming = TRUE;
 	}
@@ -5474,10 +5431,29 @@ float vr_render_aim_pitch(
 	return vr_view.aim_pitch;
 }
 
-int vr_render_pistol_grip(
-	void)
+int vr_render_off_place(
+	float place[3])
 {
-	return vr_view.pistol_grip;
+	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f };
+	long weapon_index = vr_view.weapon_in_hand && !vr_view.bare && dual_wield_weapon(vr_view.unit_index) == NONE ?
+		vr_held_weapon() : NONE;
+	struct vr_weapon_fit const *fit = vr_weapon_fit(weapon_index);
+
+	place[0] = place[1] = 0.0f;
+	place[2] = -VR_WEAPON_OFF_AHEAD;
+	if (fit && fit->off_valid)
+	{
+		float turn[4];
+
+		/* (as vr_weapon_in_hand turns the model; the arms mirrored in the
+		left hand: vr_arms_mirror) */
+		vr_quaternion_between(fit->forward, local_forward, turn);
+		vr_rotate(turn, fit->off, place);
+		if (vr_view.main_hand == VR_HAND_LEFT)
+			place[0] = -place[0];
+	}
+	vr_weapon_scaled(place);
+	return weapon_index == NONE ? 0 : (int)weapon_index;
 }
 
 int vr_render_bare_hands(
@@ -5802,13 +5778,12 @@ void vr_view_reset(
 	vr_view.wheel_valid = FALSE;
 	vr_view.hands_steer = FALSE;
 	vr_grips_kept(0);
-	vr_view.steady.valid = 0;
+	vr_view.held_aim.valid = 0;
 	vr_view.seat_switch = FALSE;
 	vr_view.view_switches = vr_input_view_switches();
 	vr_view.seat_eye_valid = FALSE;
 	vr_view.eye_crouch_tick = NONE;
 	vr_view.head_top_valid = FALSE;
-	vr_view.pistol_grip = FALSE;
 	vr_view.bare = FALSE;
 	vr_view.arms_mirrored = FALSE;
 	vr_view.empty_count = 0;

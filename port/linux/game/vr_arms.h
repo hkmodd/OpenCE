@@ -42,9 +42,6 @@ struct vr_arms_pose
 	/* the other hand belongs on the weapon: held there with both hands, or
 	while it is reloaded */
 	boolean off_on_weapon;
-	/* the other hand cups a pistol held with both hands: at the weapon's
-	hand, beside it, not at its controller */
-	boolean off_supports;
 	/* the other hand holds a magazine: its nodes from its wrist, closed about
 	it (vr_magazine_hold), or NULL */
 	real_matrix4x3 const *hold;
@@ -68,11 +65,11 @@ void vr_arms_pose(real_matrix4x3 *matrices, short count, struct animation_graph 
 /* the hands' model's own pose, the arms ahead from the world's origin, for
 hands that hold nothing: how many matrices (0: the model has no such arms) */
 short vr_arms_neutral(real_matrix4x3 *matrices, struct model *hands);
-/* where the game holds the weapon: the middle of its hand's closed palm, as
-those matrices have it before vr_arms_pose (and before they are mirrored);
-FALSE with no such arm in the graph */
-boolean vr_arms_weapon_palm(real_matrix4x3 const *matrices, short count, struct animation_graph *graph,
-	struct model *hands, real_point3d *position);
+/* where the game holds the weapon: the middles of its hand's closed palm and
+of the other hand's on it, as those matrices have them before vr_arms_pose
+(and before they are mirrored); FALSE with no such arms in the graph */
+boolean vr_arms_model_palms(real_matrix4x3 const *matrices, short count, struct animation_graph *graph,
+	struct model *hands, real_point3d *weapon, real_point3d *off);
 /* the body's forward (the world's, level) this frame, for the head's: it
 follows the head once that has turned more than VR_ARMS_BODY_TURN from it
 (vr_view.c, once a frame: the arms and the legs face it) */

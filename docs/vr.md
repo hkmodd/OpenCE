@@ -262,13 +262,13 @@ What sets the size the world is seen at, each measured or derived:
   apart, the main hand having moved more, the weapon changes hands until
   `vr.left_handed` is changed (a hand-over, after astromaddie's gesture;
   the buttons stay);
-  hands that stay together hold it with both (a pistol's grip: below), and
-  the off hand pulling away lets go. With `vr.hands` `"physical"` (and the
+  hands that stay together hold it with both (below) until that grip lets
+  go. With `vr.hands` `"physical"` (and the
   gestures) the hands hold as hands do (`vr_physical_hands`): the main hand
   holds the weapon while its grip is held (a weapon that comes otherwise, at
   a new life or a switch, until the grip is pressed and let go; with
   `vr.grip_toggle` a press holds, another lets go). Let go with the other
-  hand holding it too (`vr_two_handed`), the hands swap; else the weapon is
+  hand holding it too (`vr_two_hands`), the hands swap; else the weapon is
   let go at the shoulder there (kept there, the one kept there going to the
   other shoulder) or at none (back at its own), and the hands are bare. An
   empty hand's grip pressed at a shoulder keeping a weapon not in the hand
@@ -313,22 +313,42 @@ What sets the size the world is seen at, each measured or derived:
 - The hand aims on foot (`vr.aim`): the facing is where the hand points,
   its aim pose's -z (the pointing ray each runtime gives its controllers;
   the grip pose's -z runs along the handle, 60 degrees higher on a Touch
-  controller), turned up by `vr.aim_pitch`; with the off hand's
-  grip ahead of the main hand on a weapon not held as a pistol (by its
-  label: "pistol", "plasma pistol", "needler"), from the main hand to the
-  off. A weapon held as a pistol has no such place ahead: the off grip
-  within 30 cm of the main hand's holds it, on any side of it (two
-  controllers held as two hands on a pistol, rings touching, are 15 to 25 cm
-  apart, and a hand wrapped round the other may reach past it), kept to 38
-  cm and however near the head, with a pulse in both hands; a rifle is
-  supported within 15 cm. Supporting it, it aims from both
-  (`vr_two_hands_steady`): the middle of the main hand's pointing and the
-  other's, turned as it was against the main hand's as it took hold, then
-  smoothed against the hands' tremor (`vr_steady`, a "1 euro" filter: 1.5
-  Hz at rest, the cutoff rising 1 Hz for each radian a second the aim
-  turns), once a frame (the frame's `index`). The
-  off stick is turned to move where the head faces, and the first-person
-  weapon is posed from a camera behind the hand.
+  controller), turned up by `vr.aim_pitch`; with both hands on the weapon,
+  from both (below). The off stick is turned to move where the head faces,
+  and the first-person weapon is posed from a camera behind the hand.
+- Both hands hold a weapon as the game's own animations hold it. Where the
+  other hand's palm is on it, from the main hand's, is learnt with the
+  barrel as the weapon idles (`vr_weapon_learn`, `vr_render_off_place`; a
+  map's own weapons too). The game's: 36 cm ahead on the assault rifle, 44
+  on the shotgun, 39 on the sniper rifle and the rocket launcher, 44 ahead
+  and 13 above on the flamethrower; 16 ahead and 11 under on the plasma
+  pistol, 9 and 17 under on the plasma rifle, 14 straight under on the
+  needler, 6 ahead, wrapped about the handle, on the pistol. One more than
+  25 cm ahead is on a fore-end, the others under or beside the handle.
+  The off grip takes hold (`vr_two_hands`, a pulse in both hands) up to 60
+  cm ahead of the main hand on a weapon with a fore-end, or within 15 cm of
+  the main hand (supporting it, until the hand slides ahead); on the
+  others, within 30 cm of the main hand (two controllers held as two hands
+  on a pistol, rings touching, are 15 to 25 cm apart) or 20 of its own
+  place. Pressed there it holds at once; held already, once the hand is
+  slower than 0.6 m/s from the main one's, so that a punch goes by. At the
+  head it is the flashlight's, at a place that keeps a weapon that one's.
+  Then nothing but the grip ends it: not how the hands turn, how far apart
+  they are, the head beside them, or the tracking lost. A grip that opens
+  for less than a quarter of a second takes it back. Another weapon in the
+  hand is held on if the hand is on that one too.
+- The weapon in both hands points by both (`vr_held_aim`, once a frame: the
+  frame's `index`). On its fore-end, it is the main hand's pointing turned
+  by the least that brings the other hand's place on the weapon toward the
+  other hand, so that the hand drawn on it is where the player's is
+  however the wrists bend. Beside or under its handle, it is the middle of
+  the main hand's pointing and the other's, turned as it was against the
+  main hand's as it took hold (the other's share gone from 60 to 120
+  degrees between them), smoothed against the hands' tremor (`vr_steady`, a
+  "1 euro" filter: 1.5 Hz at rest, the cutoff rising 1 Hz for each radian a
+  second the aim turns). A hand lost by the tracking leaves the weapon as
+  it lay against the main hand; it takes 0.12 s to turn as a hand takes
+  hold, lets go or is found.
 - The weapon stays as the hand holds it: `first_person_weapons.c` gives it
   no walking bob, no sway as the player moves or turns (the hand turns the
   player) and no idle posing; firing, reloading, throwing and meleeing keep
@@ -380,8 +400,8 @@ What sets the size the world is seen at, each measured or derived:
   outright, its palm there, its fingers across the handle, 20 degrees
   aslant as a fist holds one; nothing of the weapon's animation is in it,
   and with no weapon at all the hands are drawn from the hands' model
-  alone. The other hand goes to the weapon, blended over 0.15 s, while both
-  hands hold it (`vr_two_handed`) and while it is reloaded
+  alone. The other hand goes where the weapon's animation has it, blended
+  over 0.15 s, while both hands hold it (`vr_two_hands`) and while it is reloaded
   (`first_person_weapon_off_hand_busy`). A free hand's fingers are the
   controller's: open at rest, closed as its grip is squeezed; the index
   closed by the trigger and straight when the finger is off it, the thumb
@@ -724,7 +744,8 @@ the game has it look to where the headset looks, each arm reaching from its
 shoulder to its controller with its own bones' lengths, the elbow down, out
 and back, and the hand turned from the game's aim to the controller's way,
 holding the weapon as the game's hand holds it (the model's right arm is
-the weapon's hand's). The fingers and the weapon move with the hand. A copy
+the weapon's hand's). Hands that both hold the weapon are sent where the
+weapon has them, along its aim, not where the controllers are. The fingers and the weapon move with the hand. A copy
 of the pose is posed as a frame is drawn, so the body's hit boxes and
 markers stay the game's.
 
@@ -777,7 +798,7 @@ one pointed at kept until the hand turns further away) shows a ring at it
 and a light pulse; the grip arms the pull (the ring red), and within a
 second and a half the hand flicked toward the head or its wrist turned up
 fast pulls it (`vr_input.c`'s `vr_pulls`). A hand where its grip would hold
-the weapon in the other too (`vr_two_handed`) shows no ring and pulls nothing:
+the weapon in the other too (`vr_weapon_zone`) shows no ring and pulls nothing:
 its grip there is that hold. It flies to the hand in a fifth
 to a third of a second, on an arc, turning to point as the hand points,
 drawn on the player's machine alone (`vr_render_node_matrices`: the game's
