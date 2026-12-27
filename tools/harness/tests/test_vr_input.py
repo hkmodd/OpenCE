@@ -12,8 +12,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "ray",
-         "bindings", "labels", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "refresh-rate", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm"]
+         "bindings", "labels", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "refresh-rate", "trackpad", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm"]
 CONTROLS = {
+    "pad-slides": (("	if (was)\n		return was;\n	return y >", "	return y >"), "trackpad"),
+    "pad-upside-down": (("y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_UPPER", "y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_LOWER"), "trackpad"),
+    "pad-sticks": (("	if (!pressed)\n		return 0;\n	if (was)", "	if (was)"), "trackpad"),
     "rate-first": (("if (!index || fabsf(rates[index] - wanted) < fabsf(nearest - wanted))", "if (!index)"), "refresh-rate"),
     "rate-always-asks": (("\tif (!(wanted > 0.0f))\n\t\treturn 0.0f;\n", ""), "refresh-rate"),
     "reload-anywhere": (("!input->off_at_weapon && vr_at_hip(frame, off) &&", "!input->off_at_weapon &&"), "reload"),

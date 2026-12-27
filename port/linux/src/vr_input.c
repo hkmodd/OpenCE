@@ -610,6 +610,9 @@ static int vr_at_head(struct vr_frame const *frame, struct vr_hand const *hand)
 		vr_at_shoulder(frame, hand) < 0;
 }
 
+/* how far from a trackpad's centre its click is a face button's, of 1 */
+#define VR_TRACKPAD_MIDDLE 0.4f
+
 float vr_nearest_refresh_rate(const float *rates, unsigned long count, float wanted)
 {
 	float nearest = 0.0f;
@@ -623,6 +626,15 @@ float vr_nearest_refresh_rate(const float *rates, unsigned long count, float wan
 			nearest = rates[index];
 	}
 	return nearest;
+}
+
+unsigned long vr_trackpad_button(int pressed, float y, unsigned long middle, unsigned long was)
+{
+	if (!pressed)
+		return 0;
+	if (was)
+		return was;
+	return y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_UPPER : y < -VR_TRACKPAD_MIDDLE ? VR_BUTTON_LOWER : middle;
 }
 
 static int vr_at_hip(struct vr_frame const *frame, struct vr_hand const *hand)

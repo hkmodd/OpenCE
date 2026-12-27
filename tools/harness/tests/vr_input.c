@@ -2317,6 +2317,17 @@ int main(int argc, char **argv)
         CHECK(vr_nearest_refresh_rate(rates, 0, 90.0f) == 0.0f, "no rates");
         return 0;
     }
+    CASE("trackpad") {
+        CHECK(vr_trackpad_button(1, 0.8f, VR_BUTTON_STICK, 0) == VR_BUTTON_UPPER, "its top: the upper button");
+        CHECK(vr_trackpad_button(1, -0.8f, VR_BUTTON_STICK, 0) == VR_BUTTON_LOWER, "its bottom: the lower");
+        CHECK(vr_trackpad_button(1, 0.1f, VR_BUTTON_STICK, 0) == VR_BUTTON_STICK, "its middle: the stick's click");
+        CHECK(vr_trackpad_button(1, -0.1f, VR_BUTTON_LOWER, 0) == VR_BUTTON_LOWER, "or the lower one's");
+        /* pressed at the top and slid down it stays the upper button */
+        CHECK(vr_trackpad_button(1, -0.8f, VR_BUTTON_STICK, VR_BUTTON_UPPER) == VR_BUTTON_UPPER, "slid: as pressed");
+        CHECK(vr_trackpad_button(0, 0.8f, VR_BUTTON_STICK, VR_BUTTON_UPPER) == 0, "let go");
+        CHECK(vr_trackpad_button(0, 0.8f, VR_BUTTON_STICK, 0) == 0, "only touched");
+        return 0;
+    }
     CASE("seat-switch") {
         for (index = 0; index < 2; index++)
         {

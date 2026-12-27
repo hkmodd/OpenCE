@@ -1062,10 +1062,10 @@ changes, so players with different settings play together.
 
 With `display.vr = true` (or `HALO_VR=1`) the Linux and Windows builds draw
 into a VR headset through the headset's OpenXR runtime: SteamVR, Meta's PC
-runtime (the Rift, and the Quest by Link) or Monado. The runtime must give
-OpenGL images (`XR_KHR_opengl_enable`); Windows Mixed Reality's and Virtual
-Desktop's runtimes give Direct3D images only, and the game stays on the
-screen, with a line in the log.
+runtime (the Rift, and the Quest by Link), Virtual Desktop's (not tried) or
+Monado. The runtime must give OpenGL images (`XR_KHR_opengl_enable`);
+Windows Mixed Reality's gives Direct3D images only, and the game stays on
+the screen, with a message that says so.
 
 The game is 32-bit, so it loads the runtime's 32-bit library. On Windows
 it reads the active runtime from the registry's 32-bit view
@@ -1196,9 +1196,9 @@ screen, with the cause in the log.
   let go without a swing keeps it. With both hands on the weapon the
   trigger throws it at once, where the weapon points. In a vehicle's seat the trigger is the seat's
   secondary trigger (the Scorpion's machine gun, the Banshee's fuel rod).
-  While both hold it, both feel its shots. Index's A and B, and
-  Vive's and Windows Mixed Reality's trackpads, stand in for the face
-  buttons. The game's rumble is felt in the hands. In the menus either
+  While both hold it, both feel its shots. Index's A and B stand in
+  for the face buttons, and so do Vive's and Windows Mixed Reality's
+  trackpads, pressed at the top (upper) or the bottom (lower). The game's rumble is felt in the hands. In the menus either
   hand's lower button is A and its upper B, either stick moves about them,
   and a hand points at the panel, a beam from it, and its trigger clicks:
   the hand whose trigger was pressed last points.

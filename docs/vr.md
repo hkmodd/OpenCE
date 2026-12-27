@@ -45,9 +45,8 @@ given, the eyes', the panel's, the scope's, the reticle's and the beam's,
 turned over for a runtime named SteamVR; `"top"` or `"bottom"` choose.
 
 The session draws on the game's own context with `XR_KHR_opengl_enable`
-(WGL; GLX, or EGL with `XR_MNDX_egl_enable`). Windows Mixed Reality's and
-Virtual Desktop's runtimes give Direct3D and Vulkan images only; they could
-be served later with `XR_KHR_D3D11_enable` and `WGL_NV_DX_interop2`.
+(WGL; GLX, or EGL with `XR_MNDX_egl_enable`). Windows Mixed Reality's
+runtime gives Direct3D images only; it could be served later with `XR_KHR_D3D11_enable` and `WGL_NV_DX_interop2`.
 
 Two extensions are used where the runtime lists them, and nothing changes
 where it does not:
@@ -200,6 +199,9 @@ What sets the size the world is seen at, each measured or derived:
   with suggested bindings for the Touch, Index, Vive, Windows Mixed Reality
   and simple controllers. They are read each frame for its display time,
   only while the session is focused, the trigger and grip with hysteresis.
+  A trackpad's click is the upper face button at its top, the lower at its
+  bottom, and between them the stick's click on a Vive's, the lower button
+  on a Windows Mixed Reality's (`vr_trackpad_button`); not tried on either.
 - `vr_input.c` turns them into the first Xbox controller's state, so the
   game, the menus and the player's button preset take them as a pad's: a
   layout of the VR conversions' (the table in the README), each button of

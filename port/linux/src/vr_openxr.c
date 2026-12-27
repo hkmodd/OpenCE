@@ -185,6 +185,10 @@ enum
 	_vr_action_lower,
 	_vr_action_upper,
 	_vr_action_menu,
+	/* a trackpad where the controller has no two face buttons
+	(vr_trackpad_button), and its click */
+	_vr_action_pad,
+	_vr_action_pad_click,
 	/* a finger on the trigger, and the thumb on anything */
 	_vr_action_index_touch,
 	_vr_action_thumb_touch,
@@ -219,6 +223,8 @@ static struct
 	XrSpace grip_spaces[VR_HAND_COUNT], aim_spaces[VR_HAND_COUNT];
 	/* the buttons held last frame, for the triggers' and grips' hysteresis */
 	unsigned long held[VR_HAND_COUNT];
+	/* the button each trackpad's click is, till let go (vr_trackpad_button) */
+	unsigned long pad_button[VR_HAND_COUNT];
 	int grips_kept;
 	/* each hand's aim pose was logged against its grip's pointing */
 	int aim_logged[VR_HAND_COUNT];
@@ -1528,7 +1534,8 @@ static const struct vr_binding vr_index_bindings[] =
 	{ _vr_action_thumb_touch, "/user/hand/right/input/trackpad/touch" },
 };
 
-/* (the trackpads stand for the sticks; there are no face buttons) */
+/* (the trackpads stand for the sticks, and their clicks for the face
+buttons and the sticks') */
 static const struct vr_binding vr_vive_bindings[] =
 {
 	VR_HAND_BINDINGS("left"),
@@ -1539,15 +1546,17 @@ static const struct vr_binding vr_vive_bindings[] =
 	{ _vr_action_squeeze, "/user/hand/right/input/squeeze/click" },
 	{ _vr_action_stick, "/user/hand/left/input/trackpad" },
 	{ _vr_action_stick, "/user/hand/right/input/trackpad" },
-	{ _vr_action_stick_click, "/user/hand/left/input/trackpad/click" },
-	{ _vr_action_stick_click, "/user/hand/right/input/trackpad/click" },
+	{ _vr_action_pad, "/user/hand/left/input/trackpad" },
+	{ _vr_action_pad, "/user/hand/right/input/trackpad" },
+	{ _vr_action_pad_click, "/user/hand/left/input/trackpad/click" },
+	{ _vr_action_pad_click, "/user/hand/right/input/trackpad/click" },
 	{ _vr_action_thumb_touch, "/user/hand/left/input/trackpad/touch" },
 	{ _vr_action_thumb_touch, "/user/hand/right/input/trackpad/touch" },
 	{ _vr_action_menu, "/user/hand/left/input/menu/click" },
 	{ _vr_action_menu, "/user/hand/right/input/menu/click" },
 };
 
-/* (the trackpads' clicks are the lower face buttons) */
+/* (the trackpads' clicks are the face buttons) */
 static const struct vr_binding vr_wmr_bindings[] =
 {
 	VR_HAND_BINDINGS("left"),
@@ -1560,8 +1569,10 @@ static const struct vr_binding vr_wmr_bindings[] =
 	{ _vr_action_stick, "/user/hand/right/input/thumbstick" },
 	{ _vr_action_stick_click, "/user/hand/left/input/thumbstick/click" },
 	{ _vr_action_stick_click, "/user/hand/right/input/thumbstick/click" },
-	{ _vr_action_lower, "/user/hand/left/input/trackpad/click" },
-	{ _vr_action_lower, "/user/hand/right/input/trackpad/click" },
+	{ _vr_action_pad, "/user/hand/left/input/trackpad" },
+	{ _vr_action_pad, "/user/hand/right/input/trackpad" },
+	{ _vr_action_pad_click, "/user/hand/left/input/trackpad/click" },
+	{ _vr_action_pad_click, "/user/hand/right/input/trackpad/click" },
 	{ _vr_action_thumb_touch, "/user/hand/left/input/trackpad/touch" },
 	{ _vr_action_thumb_touch, "/user/hand/right/input/trackpad/touch" },
 	{ _vr_action_menu, "/user/hand/left/input/menu/click" },
@@ -1646,6 +1657,9 @@ static int vr_create_actions(void)
 	ok &= vr_create_action(_vr_action_upper, XR_ACTION_TYPE_BOOLEAN_INPUT, "upper_button",
 		"Upper button (action and reload, switch weapons)");
 	ok &= vr_create_action(_vr_action_menu, XR_ACTION_TYPE_BOOLEAN_INPUT, "menu", "Menu (pause; held, back)");
+	ok &= vr_create_action(_vr_action_pad, XR_ACTION_TYPE_VECTOR2F_INPUT, "pad", "Trackpad (where it is pressed)");
+	ok &= vr_create_action(_vr_action_pad_click, XR_ACTION_TYPE_BOOLEAN_INPUT, "pad_click",
+		"Trackpad click (top: upper button, bottom: lower button)");
 	ok &= vr_create_action(_vr_action_index_touch, XR_ACTION_TYPE_BOOLEAN_INPUT, "index_touch", "Index finger resting");
 	ok &= vr_create_action(_vr_action_thumb_touch, XR_ACTION_TYPE_BOOLEAN_INPUT, "thumb_touch", "Thumb resting");
 	if (!ok)
@@ -1852,6 +1866,7 @@ static void vr_read_controllers(XrTime time)
 	if (vr.action_set == XR_NULL_HANDLE || vr.state != XR_SESSION_STATE_FOCUSED)
 	{
 		vr.held[VR_HAND_LEFT] = vr.held[VR_HAND_RIGHT] = 0;
+		vr.pad_button[VR_HAND_LEFT] = vr.pad_button[VR_HAND_RIGHT] = 0;
 		return;
 	}
 	memset(&active, 0, sizeof(active));
@@ -1870,6 +1885,7 @@ static void vr_read_controllers(XrTime time)
 	{
 		struct vr_hand *state = &vr.frame.hand[hand];
 		unsigned long held = vr.held[hand];
+		float pad[2];
 
 		state->trigger = vr_action_float(_vr_action_trigger, hand);
 		state->squeeze = vr_action_float(_vr_action_squeeze, hand);
@@ -1884,6 +1900,12 @@ static void vr_read_controllers(XrTime time)
 			state->buttons |= VR_BUTTON_UPPER;
 		if (vr_action_boolean(_vr_action_menu, hand))
 			state->buttons |= VR_BUTTON_MENU;
+		vr_action_vector(_vr_action_pad, hand, pad);
+		/* (the middle is the lower button's where a stick clicks too) */
+		vr.pad_button[hand] = vr_trackpad_button(vr_action_boolean(_vr_action_pad_click, hand), pad[1],
+			vr_action_sensed(_vr_action_stick_click, hand) < 0 ? VR_BUTTON_STICK : VR_BUTTON_LOWER,
+			vr.pad_button[hand]);
+		state->buttons |= vr.pad_button[hand];
 		if (vr_pressed(state->trigger, (held & VR_BUTTON_TRIGGER) != 0))
 			state->buttons |= VR_BUTTON_TRIGGER;
 		if (vr_gripped(hand, state->squeeze, (held & VR_BUTTON_GRIP) != 0))

@@ -363,12 +363,19 @@ struct vr_input
 	unsigned long view_switches;
 };
 
-/* the pad of this frame's controllers; `menus` while a menu is up, and the
-seconds since the last frame */
 /* the rate of `rates` nearest `wanted`; 0 (no preference) for none wanted or
 none listed */
 float vr_nearest_refresh_rate(const float *rates, unsigned long count, float wanted);
 
+/* a trackpad's click as a button (a Vive's and a Windows Mixed Reality's
+controllers have no two face buttons): with the finger `y` up the pad (-1 to
+1), the upper one at its top, the lower one at its bottom, `middle` (a
+VR_BUTTON_ bit) between; from `was`, what the click was in the frame before,
+which it stays till let go, wherever the finger slides. 0: not pressed */
+unsigned long vr_trackpad_button(int pressed, float y, unsigned long middle, unsigned long was);
+
+/* the pad of this frame's controllers; `menus` while a menu is up, and the
+seconds since the last frame */
 void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struct vr_input_settings const *settings,
 	int menus, float seconds, struct vr_pad *pad);
 
