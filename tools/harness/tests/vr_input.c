@@ -48,6 +48,7 @@ static struct vr_input_settings settings_of(int left_handed, float snap_angle, i
     settings.talk_gesture = 0;
     settings.reload_gesture = 0;
     settings.can_reload = 0;
+    settings.hip_holsters = 0;
     settings.pull_target[VR_HAND_LEFT] = settings.pull_target[VR_HAND_RIGHT] = 0;
     vr_input_bindings_parse("", settings.bindings);
     return settings;
@@ -84,6 +85,14 @@ static void at_shoulder(struct vr_frame *frame, int hand, int side)
     frame->hand[hand].grip.position[0] = side == VR_HAND_LEFT ? -0.18f : 0.18f;
     frame->hand[hand].grip.position[1] = -0.25f;
     frame->hand[hand].grip.position[2] = 0.05f;
+}
+
+/* ... and at a hip */
+static void at_hip(struct vr_frame *frame, int hand, int side)
+{
+    frame->hand[hand].grip.position[0] = side == VR_HAND_LEFT ? -0.25f : 0.25f;
+    frame->hand[hand].grip.position[1] = -0.7f;
+    frame->hand[hand].grip.position[2] = 0.0f;
 }
 
 /* a turn of `yaw` radians to the left */
@@ -1041,6 +1050,85 @@ int main(int argc, char **argv)
         frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(!input.magazine, "the setting off");
+        return 0;
+    }
+    CASE("hips") {
+        unsigned long grabs;
+
+        /* the weapons at the hips, the magazines over the shoulders (vr.holsters) */
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        settings.physical = settings.hip_holsters = 1;
+        settings.reload_gesture = settings.can_reload = 1;
+        settings.shoulder_full[VR_HAND_LEFT] = 1;
+        frame_of(&frame);
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        vr_input_weapon_taken(&input);
+        frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.holding && input.gripped, "the right hand holds the weapon");
+        /* the free hand over its shoulder: a magazine, no weapon; brought to the weapon, the reload */
+        at_shoulder(&frame, VR_HAND_LEFT, VR_HAND_LEFT);
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
+        grabs = input.shoulder_grabs;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.magazine && input.shoulder_grabs == grabs && !input.left_handed, "a magazine over the shoulder (%d, %lu)",
+            input.magazine, input.shoulder_grabs - grabs);
+        frame.hand[VR_HAND_LEFT].grip.position[0] = 0.1f;
+        frame.hand[VR_HAND_LEFT].grip.position[1] = -0.35f;
+        frame.hand[VR_HAND_LEFT].grip.position[2] = -0.4f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.reloads == 1 && pad.analog[VR_PAD_X] == 255, "brought: the reload (%lu)", input.reloads);
+        frame.hand[VR_HAND_LEFT].buttons = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        /* the weapon let go at the right hip: kept there */
+        at_hip(&frame, VR_HAND_LEFT, VR_HAND_LEFT);
+        at_hip(&frame, VR_HAND_RIGHT, VR_HAND_RIGHT);
+        frame.hand[VR_HAND_RIGHT].buttons = 0;
+        grabs = input.shoulder_grabs;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!input.holding && input.shoulder_grabs == grabs + 1 && input.shoulder_kind == VR_SHOULDER_PUT &&
+            input.shoulder_side == VR_HAND_RIGHT, "let go at the right hip: kept there (%d, %d)", input.shoulder_kind,
+            input.shoulder_side);
+        settings.shoulder_full[VR_HAND_RIGHT] = 1;
+        settings.can_reload = 0;
+        /* before the belly, or over the shoulder: none drawn */
+        frame.hand[VR_HAND_RIGHT].grip.position[0] = 0.04f;
+        frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!input.holding, "the body's middle is no hip");
+        frame.hand[VR_HAND_RIGHT].buttons = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        at_hip(&frame, VR_HAND_RIGHT, VR_HAND_RIGHT);
+        frame.hand[VR_HAND_RIGHT].grip.position[2] = -0.40f;
+        frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!input.holding, "ahead of the body is no hip");
+        frame.hand[VR_HAND_RIGHT].buttons = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        at_shoulder(&frame, VR_HAND_RIGHT, VR_HAND_RIGHT);
+        frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!input.holding, "the shoulder keeps no weapon");
+        frame.hand[VR_HAND_RIGHT].buttons = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        /* crouched by a weapon on the ground: that one, not the hip's */
+        at_hip(&frame, VR_HAND_RIGHT, VR_HAND_RIGHT);
+        settings.grab_reach[VR_HAND_RIGHT] = 1;
+        grabs = input.shoulder_grabs;
+        frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.shoulder_grabs == grabs && input.grabbing[VR_HAND_RIGHT], "the weapon in reach comes first");
+        memset(input.grabbing, 0, sizeof(input.grabbing));
+        settings.grab_reach[VR_HAND_RIGHT] = 0;
+        frame.hand[VR_HAND_RIGHT].buttons = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        /* the left hand draws the left hip's */
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.holding && input.gripped && input.left_handed && input.shoulder_kind == VR_SHOULDER_DRAW &&
+            input.shoulder_side == VR_HAND_LEFT, "drawn from the left hip (%d, %d, %d)", input.holding,
+            input.shoulder_kind, input.shoulder_side);
         return 0;
     }
     CASE("talk") {

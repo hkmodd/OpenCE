@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "feel", "ray",
-         "bindings", "labels", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm"]
+         "bindings", "labels", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm", "hips"]
 CONTROLS = {
     "pad-slides": (("	if (was)\n		return was;\n	return y >", "	return y >"), "trackpad"),
     "pad-upside-down": (("y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_UPPER", "y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_LOWER"), "trackpad"),
@@ -22,7 +22,13 @@ CONTROLS = {
     "face-buttons-follow": (("layout_index = settings->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT;", "layout_index = !vr_move_index(settings);"), "move-stick"),
     "rate-first": (("if (!index || fabsf(rates[index] - wanted) < fabsf(nearest - wanted))", "if (!index)"), "refresh-rate"),
     "rate-always-asks": (("\tif (!(wanted > 0.0f))\n\t\treturn 0.0f;\n", ""), "refresh-rate"),
-    "reload-anywhere": (("!input->off_at_weapon && vr_at_hip(frame, off) &&", "!input->off_at_weapon &&"), "reload"),
+    "reload-anywhere": ((": vr_at_hip(frame, off)) &&", ": 1) &&"), "reload"),
+    "hips-magazine-anywhere": (("(settings->hip_holsters ? vr_at_shoulder(frame, off) >= 0 :", "(settings->hip_holsters ? 0 :"), "hips"),
+    "hips-still-shoulders": (("if (!settings->hip_holsters)\n\t\treturn vr_at_shoulder(frame, hand);", "return vr_at_shoulder(frame, hand);"), "hips"),
+    "hips-crossed": (("VR_HOLSTER_AHEAD)\n\t{\n\t\treturn -1;\n\t}\n\treturn place[0] > 0.0f ?", "VR_HOLSTER_AHEAD)\n\t{\n\t\treturn -1;\n\t}\n\treturn place[0] < 0.0f ?"), "hips"),
+    "hips-in-the-middle": (("fabsf(place[0]) < VR_HOLSTER_SIDE ||", ""), "hips"),
+    "hips-ahead": (("|| place[2] < -VR_HOLSTER_AHEAD)", ")"), "hips"),
+    "hips-over-the-ground's": (("side = settings->hip_holsters && settings->grab_reach[hand] ? -1 : ", "side = "), "hips"),
     "reload-not-brought": (("if (apart < VR_SUPPORT_REACH || input->off_at_weapon)", "if (0)"), "reload"),
     "reload-no-press": (("\t\t\tvr_bind(pad, VR_BIND_ACTION, 1.0f);\n\t\t\tinput->reload_seconds -= seconds;", "\t\t\tinput->reload_seconds -= seconds;"), "reload"),
     "reload-never-ends": (("\t\t\tinput->reload_seconds -= seconds;\n", ""), "reload"),
@@ -119,7 +125,7 @@ CONTROLS = {
                          "input->grabbing[main_index] || settings->handles ? VR_BIND_NONE :"), "hands"),
     "shoulder-while-held": (("main_pressed = main_hand->buttons & ~input->held[main_index];",
                              "main_pressed = main_hand->buttons;"), "hands"),
-    "shoulders-crossed": (("return place[0] > 0.0f ? VR_HAND_RIGHT : VR_HAND_LEFT;", "return place[0] > 0.0f ? VR_HAND_LEFT : VR_HAND_RIGHT;"),
+    "shoulders-crossed": (("VR_SHOULDER_SIDE_FAR)\n\t{\n\t\treturn -1;\n\t}\n\treturn place[0] > 0.0f ?", "VR_SHOULDER_SIDE_FAR)\n\t{\n\t\treturn -1;\n\t}\n\treturn place[0] < 0.0f ?"),
                           "hands"),
     "grab-strikes": (("input->holster || input->grabbing[main_index] || settings->handles ? VR_BIND_NONE :",
                       "input->holster || settings->handles ? VR_BIND_NONE :"), "grab"),

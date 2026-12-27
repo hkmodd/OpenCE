@@ -55,10 +55,13 @@ else to the shoulder it is let go at, else back to the shoulder that keeps
 it (vr_view.c's; the hands then bare). An empty hand's grip pressed at a
 shoulder that keeps a weapon draws it into that hand (the other's going to
 its shoulder), at the visor is the flashlight, at a weapon on the ground
-takes it. A trigger fires in the hand that holds the weapon, holds a
-grenade in an empty one (thrown as below), and does nothing in one that
-holds the weapon too; the grips strike nothing, a punch of either hand
-does. With vr.grip_toggle a press of the grip holds, another lets go.
+takes it. With vr.holsters "hips" the places change over (vr_at_holster): a
+shoulder's weapon is at the hip of its side, for all that is said of the
+shoulders here, and the magazines are over the shoulders. A trigger fires in
+the hand that holds the weapon, holds a grenade in an empty one (thrown as
+below), and does nothing in one that holds the weapon too; the grips strike
+nothing, a punch of either hand does. With vr.grip_toggle a press of the grip
+holds, another lets go.
 
 The reload (vr.reload_gesture), with the hands as they hold. The free
 hand's grip pressed at the hip (VR_HIP_BELOW under the head, within
@@ -205,6 +208,11 @@ more than twice it: one frame's jump is no flick */
 along the floor */
 #define VR_HIP_BELOW 0.45f
 #define VR_HIP_AROUND 0.60f
+/* a weapon's place at a hip (vr.holsters "hips"): so far to the side of the
+body's middle at least, and so far ahead of the head at most (a hand at
+rest before the belly is at none) */
+#define VR_HOLSTER_SIDE 0.12f
+#define VR_HOLSTER_AHEAD 0.22f
 
 static char const *const vr_binding_names[VR_BIND_COUNT] =
 {
@@ -655,6 +663,23 @@ static int vr_at_hip(struct vr_frame const *frame, struct vr_hand const *hand)
 		x * x + z * z < VR_HIP_AROUND * VR_HIP_AROUND;
 }
 
+/* the side whose weapon's place the hand is at (vr.holsters), as
+vr_at_shoulder tells a shoulder: VR_HAND_LEFT, VR_HAND_RIGHT or -1 */
+static int vr_at_holster(struct vr_frame const *frame, struct vr_input_settings const *settings,
+	struct vr_hand const *hand)
+{
+	float place[3];
+
+	if (!settings->hip_holsters)
+		return vr_at_shoulder(frame, hand);
+	if (!vr_at_hip(frame, hand) || !vr_input_from_head(frame, hand->grip.position, place) ||
+		fabsf(place[0]) < VR_HOLSTER_SIDE || place[2] < -VR_HOLSTER_AHEAD)
+	{
+		return -1;
+	}
+	return place[0] > 0.0f ? VR_HAND_RIGHT : VR_HAND_LEFT;
+}
+
 /* a grip's doing at a shoulder (VR_SHOULDER_*), for vr_view.c */
 static void vr_shoulder(struct vr_input *input, int kind, int side)
 {
@@ -666,7 +691,8 @@ static void vr_shoulder(struct vr_input *input, int kind, int side)
 }
 
 /* the reload by hand (the head of this file): a magazine taken at the hip
-and brought to the weapon, or let go of on the way, which comes to nothing */
+(over a shoulder with the weapons at the hips) and brought to the weapon, or
+let go of on the way, which comes to nothing */
 static void vr_magazine(struct vr_input *input, struct vr_frame const *frame,
 	struct vr_input_settings const *settings)
 {
@@ -692,7 +718,8 @@ static void vr_magazine(struct vr_input *input, struct vr_frame const *frame,
 		}
 	}
 	else if ((off->buttons & ~input->held[off_index] & VR_BUTTON_GRIP) && apart > VR_SUPPORT_KEEP &&
-		!input->off_at_weapon && vr_at_hip(frame, off) && !settings->grab_reach[off_index] &&
+		!input->off_at_weapon && (settings->hip_holsters ? vr_at_shoulder(frame, off) >= 0 : vr_at_hip(frame, off)) &&
+		!settings->grab_reach[off_index] &&
 		!settings->pull_target[off_index])
 	{
 		input->magazine = 1;
@@ -751,8 +778,8 @@ static int vr_gripping(struct vr_input const *input, int hand)
 /* a weapon the hand lets go of nearly still, at no shoulder, is held
 VR_LET_GO_SECONDS more, and on if the hand closes again: `released`, whether
 its grip lets go of it this frame */
-static unsigned long vr_let_go(struct vr_input *input, struct vr_frame const *frame, int hand, int falls,
-	unsigned long released, float seconds)
+static unsigned long vr_let_go(struct vr_input *input, struct vr_frame const *frame,
+	struct vr_input_settings const *settings, int hand, int falls, unsigned long released, float seconds)
 {
 	float const *velocity = input->hand_velocity[hand];
 
@@ -766,7 +793,7 @@ static unsigned long vr_let_go(struct vr_input *input, struct vr_frame const *fr
 		input->let_go_wait[hand] -= seconds;
 		return input->let_go_wait[hand] > 0.0f ? 0 : VR_BUTTON_GRIP;
 	}
-	if (released && vr_at_shoulder(frame, &frame->hand[hand]) < 0 && velocity[0] * velocity[0] +
+	if (released && vr_at_holster(frame, settings, &frame->hand[hand]) < 0 && velocity[0] * velocity[0] +
 		velocity[1] * velocity[1] + velocity[2] * velocity[2] < VR_LET_GO_STILL * VR_LET_GO_STILL)
 	{
 		input->let_go_wait[hand] = VR_LET_GO_SECONDS;
@@ -795,9 +822,9 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 		VR_HELD_ONE;
 	input->supporting = input->off_at_weapon && (frame->hand[off_index].buttons & VR_BUTTON_GRIP) != 0;
 	/* (a toggled grip lets go by a press, which no slackening makes) */
-	released[main_index] = vr_let_go(input, frame, main_index, input->holding && input->gripped &&
+	released[main_index] = vr_let_go(input, frame, settings, main_index, input->holding && input->gripped &&
 		!input->supporting && settings->drop && !settings->grip_toggle, released[main_index], seconds);
-	released[off_index] = vr_let_go(input, frame, off_index, input->off_holding && input->off_gripped &&
+	released[off_index] = vr_let_go(input, frame, settings, off_index, input->off_holding && input->off_gripped &&
 		!settings->grip_toggle, released[off_index], seconds);
 	/* (the other hand's weapon let go: kept at the shoulder it is let go at
 	(the one kept there moving to the other) unless both keep one, else
@@ -809,7 +836,7 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 	{
 		pressed[off_index] = 0;
 		input->punch_calm = VR_PUNCH_CALM;
-		side = vr_at_shoulder(frame, &frame->hand[off_index]);
+		side = vr_at_holster(frame, settings, &frame->hand[off_index]);
 		if (settings->places && side >= 0 && settings->shoulder_full[side])
 		{
 			input->off_gripped = 0;
@@ -837,7 +864,7 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 			input->supporting = 0;
 			return;
 		}
-		side = vr_at_shoulder(frame, &frame->hand[main_index]);
+		side = vr_at_holster(frame, settings, &frame->hand[main_index]);
 		if (settings->places && side >= 0 && settings->shoulder_full[side])
 		{
 			/* (exchanged for the shoulder's, which the hand then holds, not
@@ -887,7 +914,9 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 			input->off_gripped = 1;
 			continue;
 		}
-		side = vr_at_shoulder(frame, state);
+		/* (crouched, a hip is by the ground: the weapon in reach there, which
+		the player sees marked, comes first) */
+		side = settings->hip_holsters && settings->grab_reach[hand] ? -1 : vr_at_holster(frame, settings, state);
 		/* (by a VR server's rules the other hand, drawing while the main one
 		holds a weapon, holds the shoulder's weapon itself) */
 		if (side >= 0 && settings->shoulder_full[side] && settings->dual && input->holding && hand != main_index &&
@@ -1198,7 +1227,8 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		held on, it strikes nothing) */
 		if ((main_pressed & VR_BUTTON_GRIP) && settings->gestures && !input->physical && !settings->handles)
 		{
-			int side = vr_at_shoulder(frame, main_hand);
+			int side = settings->hip_holsters && settings->grab_reach[main_index] ? -1 :
+				vr_at_holster(frame, settings, main_hand);
 
 			if (side >= 0)
 			{
@@ -1836,6 +1866,7 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->turn_rate = (float)((rate > 0.0 && rate <= 720.0 ? rate : 120.0) * 0.017453292519943);
 	settings->reload_gesture = config_boolean("vr.reload_gesture");
 	settings->can_reload = vr_render_can_reload();
+	settings->hip_holsters = !strcmp(config_string("vr.holsters"), "hips");
 	settings->grenades = vr_render_grenades();
 	settings->talk_gesture = settings->gestures && !strcmp(config_string("audio.voice_chat"), "push_to_talk");
 	settings->move_turn = vr_input_move_turn;

@@ -702,7 +702,7 @@ static struct
 	real cinematic_yaw;
 
 	/* the gestures told to the player (vr_hints.c) */
-	boolean hints_on, reload_by_hand;
+	boolean hints_on, reload_by_hand, hip_holsters;
 	struct vr_hints hints;
 } vr_view;
 
@@ -727,6 +727,7 @@ static void vr_settings_read(
 	vr_view.hands_physical = strcmp(config_string("vr.hands"), "game") != 0 && config_boolean("vr.gestures");
 	vr_view.hints_on = config_boolean("vr.hints");
 	vr_view.reload_by_hand = config_boolean("vr.reload_gesture");
+	vr_view.hip_holsters = strcmp(config_string("vr.holsters"), "hips") == 0;
 	vr_view.aim_pitch = (real)config_real("vr.aim_pitch");
 	vr_view.aim_pitch = PIN(vr_view.aim_pitch, -45.0f, 45.0f) * (_pi / 180.0f);
 	if (!(vr_view.aim_pitch == vr_view.aim_pitch))
@@ -4760,7 +4761,9 @@ static void vr_hints_tell(
 	if (hint != VR_HINT_NONE)
 	{
 		platform_log("vr: the player is told a gesture (%d)", hint);
-		hud_print_message(local_player_index, texts[hint]);
+		hud_print_message(local_player_index, !vr_view.hip_holsters ? texts[hint] :
+			hint == VR_HINT_DRAW ? L"Take a weapon: grip at your hip" :
+			hint == VR_HINT_RELOAD ? L"Reload: grip over your shoulder, then bring it to the weapon" : texts[hint]);
 	}
 }
 

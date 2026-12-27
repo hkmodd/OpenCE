@@ -600,6 +600,11 @@ static const struct config_setting config_settings[] =
 		"With display.vr and vr.hands \"physical\", the free hand's grip pressed\n"
 		"at the hip takes a magazine, and brought to the weapon, it reloads. The\n"
 		"button works too." },
+	{ "vr.holsters", _config_string, "\"shoulders\"", "HALO_VR_HOLSTERS", _environment_value, _platform_desktop,
+		"With display.vr and vr.gestures, where the weapons are kept:\n"
+		"\"shoulders\", over them, the magazines at the hip; or \"hips\", at them\n"
+		"(beside the body, 45 cm under the eyes or lower), the magazines over\n"
+		"the shoulders." },
 	{ "vr.vibration_pitch", _config_boolean, "true", "HALO_VR_VIBRATION_PITCH", _environment_value, _platform_desktop,
 		"With display.vr, the controllers vibrate lower for a heavy weapon's shot\n"
 		"than for a light one's. false leaves the pitch to the headset's runtime,\n"

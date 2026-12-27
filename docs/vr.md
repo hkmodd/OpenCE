@@ -403,6 +403,14 @@ What sets the size the world is seen at, each measured or derived:
   would hold it, it presses the reload button. It is a press of the button
   to any server, so no message or rule goes with it, and the game's own
   animation plays. The hand then holds the weapon, if the grip stays held.
+- The holsters (`vr.holsters`): with `"hips"` the weapons' places and the
+  magazines' change over (`vr_at_holster`). A weapon's place is then at a
+  hip: as low and as near as the magazines' was, 12 cm to a side of the
+  head's middle at least and 22 cm ahead of it at most, so that a hand
+  resting before the body is at none. A shoulder's weapon is that side's
+  hip's, and only this machine knows: the game, the VR server and the
+  other machines have a side, not a place. For a player who crouches, the
+  hips are by the ground, so a weapon there within reach comes first.
 - The controllers' vibration is the game's rumble, made for a hand
   (`player_rumble.c`, `vr_input.c`). A gamepad has a heavy and a light
   motor, a controller one: it is as strong as the stronger of the two, and

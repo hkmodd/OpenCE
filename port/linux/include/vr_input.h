@@ -110,6 +110,9 @@ struct vr_input_settings
 	(vr_view.c: not full, some left, not reloading) */
 	int reload_gesture;
 	int can_reload;
+	/* the weapons are kept at the hips, and the magazines over the shoulders
+	(vr.holsters "hips"); else the other way round */
+	int hip_holsters;
 	/* the off hand's trigger pressed at the helmet talks (audio.voice_chat
 	push to talk, with the gestures) */
 	int talk_gesture;
