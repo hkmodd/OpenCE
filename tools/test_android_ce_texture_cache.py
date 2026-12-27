@@ -42,6 +42,7 @@ typedef unsigned long long Uint64;
 struct xgpu_texture_description {
  unsigned long width, height, depth, levels, format;
  BOOL cube_map, hires, ce_meter_channels, direct, base_opaque;
+ unsigned long revision;
 };
 static unsigned long texture_lookup_serial = 1;
 static void xgpu_texture_lookups_changed(void) {texture_lookup_serial++;}

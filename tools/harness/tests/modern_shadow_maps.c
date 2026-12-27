@@ -9,9 +9,6 @@ struct modern_shadow_uniforms;
 static void spot_bind(const struct modern_shadow_uniforms *u) { (void)u; }
 static void modern_environment_dispose(void) {}
 #include <stddef.h>
-typedef unsigned int GLuint;
-typedef unsigned int GLenum;
-typedef int GLint;
 enum { GL_TEXTURE0,GL_TEXTURE_2D,GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,
  GL_TEXTURE_CUBE_MAP_POSITIVE_X,GL_FRAMEBUFFER_COMPLETE,GL_NO_ERROR,
  GL_LOWER_LEFT,GL_NEGATIVE_ONE_TO_ONE,GL_DEPTH_TEST,GL_GREATER,GL_TRUE,
