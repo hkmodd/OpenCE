@@ -927,16 +927,13 @@ struct animation_graph *first_person_weapon_get_animation_graph(
 	return animation_graph_definition_get(weapon_definition->weapon.interface_definition.first_person_animations.index);
 }
 
-/* port: the animation the weapon drawn is reloaded in, empty or not, or NULL:
-the headset looks in it for how the hand holds the magazine
-(port/linux/game/vr_magazine.c) */
-struct animation *first_person_weapon_get_reload_animation(
+/* port: the drawn weapon's animation of a type, or NULL */
+static struct animation *first_person_weapon_get_animation(
 	short local_player_index,
-	boolean full)
+	short type)
 {
 	struct animation_graph *animation_graph= first_person_weapon_get_animation_graph(local_player_index);
 	struct animation_graph_first_person_weapon_animations *weapon_animations;
-	short reload= full ? _first_person_weapon_animation_reload_while_full : _first_person_weapon_animation_reload_while_empty;
 	short animation_index;
 
 	if (!animation_graph || animation_graph->first_person_weapon_animations.count<=0)
@@ -947,11 +944,30 @@ struct animation *first_person_weapon_get_reload_animation(
 		&animation_graph->first_person_weapon_animations,
 		0,
 		struct animation_graph_first_person_weapon_animations);
-	animation_index= VALID_INDEX(reload, weapon_animations->animations.count) ?
-		animation_graph_animation_index_get(&weapon_animations->animations)[reload].animation_index : NONE;
+	animation_index= VALID_INDEX(type, weapon_animations->animations.count) ?
+		animation_graph_animation_index_get(&weapon_animations->animations)[type].animation_index : NONE;
 
 	return VALID_INDEX(animation_index, animation_graph->animations.count) ?
 		TAG_BLOCK_GET_ELEMENT(&animation_graph->animations, animation_index, struct animation) : NULL;
+}
+
+/* port: the animation the weapon drawn is reloaded in, empty or not, or NULL:
+the headset looks in it for how the hand holds the magazine
+(port/linux/game/vr_magazine.c) */
+struct animation *first_person_weapon_get_reload_animation(
+	short local_player_index,
+	boolean full)
+{
+	return first_person_weapon_get_animation(local_player_index,
+		full ? _first_person_weapon_animation_reload_while_full : _first_person_weapon_animation_reload_while_empty);
+}
+
+/* port: ... and strikes in: the way the headset's player strikes with it
+(port/linux/game/vr_melee.c) */
+struct animation *first_person_weapon_get_melee_animation(
+	short local_player_index)
+{
+	return first_person_weapon_get_animation(local_player_index, _first_person_weapon_animation_melee);
 }
 
 /* port: the off hand reloads the weapon in an animation: the headset holds
@@ -1113,15 +1129,27 @@ void first_person_weapon_message_from_unit(
 {
 	short local_player_index= first_person_weapon_index_from_unit_index(unit_index);
 
-	/* port: a headset's other hand's punch is not the weapon in hand's
-	strike: that hand's weapon strikes (dual_wield.c), or the hand itself
-	(vr_view.c), the weapon in hand still */
-	if (message_type==_first_person_weapon_message_melee && local_player_index!=NONE &&
-		vr_render_off_hand_strike(unit_index))
-	{
-		long other_index= dual_wield_any() ? first_person_weapon_get_local_index(dual_wield_weapon(unit_index)) : NONE;
+	int other_hand;
 
-		local_player_index= other_index>=FIRST_PERSON_WEAPON_OTHER_HAND ? (short)other_index : NONE;
+	/* port: a headset's player has struck with their own arm (vr_view.c):
+	the weapon stays in the hand, its animation not added to the arm's, but
+	a reload's ends as the reload does; heard as ever, the other hand's
+	weapon its own (dual_wield.c) */
+	if (message_type==_first_person_weapon_message_melee && local_player_index!=NONE &&
+		vr_render_hand_strike(unit_index, &other_hand))
+	{
+		long weapon_index= other_hand && dual_wield_any() ? dual_wield_weapon(unit_index) : NONE;
+
+		if (first_person_weapon_get(local_player_index)->state!=_first_person_weapon_state_idle)
+		{
+			first_person_weapon_set_state(local_player_index, _first_person_weapon_state_idle, TRUE);
+		}
+		if (weapon_index!=NONE)
+		{
+			weapon_play_first_person_weapon_sound(weapon_index, message_type);
+			return;
+		}
+		local_player_index= NONE;
 	}
 	first_person_weapon_message(local_player_index, message_type);
 	if (local_player_index==NONE)

@@ -333,6 +333,9 @@ int vr_render_grab_reach(int hand);
 /* vr_input.c: the controls or the seat of a vehicle that the player may get
 in lie within the hand's (VR_HAND_*) reach, for its grip to take */
 int vr_render_board_reach(int hand);
+/* vr_input.c: what the hand, or the weapon in it, touches (VR_TOUCH_), where
+along its weapon (metres), and the way that weapon strikes (vr_melee.c) */
+int vr_render_touching(int hand, float *along, float way[3]);
 /* units.c: the distance of a seat from the unit, by which it takes the
 nearest: next to none for the headset's player's own where a hand reaches
 the seat's wheel, gun or middle, and the machine decides */
@@ -410,14 +413,18 @@ int vr_render_hud_marks(void);
 /* hud_weapon.c: the zoomed view is the scope's: the HUD's zoom-only
 elements are not drawn */
 int vr_render_zoom_hidden(void);
-/* units.c: where a melee strike of the headset's unit goes: through the
-fist that struck, a punch's (the world's, this frame); 0 for none (the
-melee's button, not the headset's unit): the unit's aim */
-int vr_render_melee_point(long unit_index, union real_point3d *point);
-/* first_person_weapons.c: the headset's unit's melee strike is the other
-hand's punch: not the weapon in hand's strike (the hand's own, or that
-hand's weapon's: dual_wield.c) */
-int vr_render_off_hand_strike(long unit_index);
+/* units.c: where a melee strike by hand of the headset's unit lands: the
+place touched (the world's), and the object there (NONE: a surface that
+breaks); 0 for none (the melee's button, not the headset's unit): the
+unit's aim */
+int vr_render_melee_point(long unit_index, union real_point3d *point, long *object_index);
+/* first_person_weapons.c: the headset's unit's melee is a strike by hand,
+made already by the player's own arm: no animation adds its own to it;
+`other`: the hand that does not hold the weapon in hand */
+int vr_render_hand_strike(long unit_index, int *other);
+/* bipeds.c: ... and it lands as it touches, not at its animation's blow (a
+VR server's rules; on any other in every player's time) */
+int vr_render_strike_at_once(long unit_index);
 /* player_rumble.c: the gamepad's motors are the headset's controllers'
 (the first gamepad's: xinput_sdl.c) */
 int vr_render_rumble(short gamepad_index);
@@ -478,6 +485,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_empty_hands(matrices) ((void)(matrices), 0)
 #define vr_render_grab_reach(hand) 0
 #define vr_render_board_reach(hand) 0
+#define vr_render_touching(hand, along, way) 0
 #define vr_board_distance(unit_index, vehicle_index, seat_index, distance) (distance)
 #define vr_render_pull_target(hand) 0
 #define vr_render_node_matrices(object_index, nodes, frame) ((void)(object_index), (void)(frame), (nodes))
@@ -500,8 +508,9 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_prompt_label(icon, label, size) 0
 #define vr_render_zoom_hidden() 0
 #define vr_render_rumble(gamepad_index) 0
-#define vr_render_melee_point(unit_index, point) 0
-#define vr_render_off_hand_strike(unit_index) 0
+#define vr_render_melee_point(unit_index, point, object_index) 0
+#define vr_render_hand_strike(unit_index, other) 0
+#define vr_render_strike_at_once(unit_index) 0
 #define vr_render_rumble_hands(body, weapon, other, hands) ((void)0)
 #define vr_render_kick(other, translation, rotation, seconds) ((void)0)
 #define vr_frame_begin() 0

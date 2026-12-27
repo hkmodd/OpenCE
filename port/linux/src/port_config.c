@@ -588,8 +588,10 @@ static const struct config_setting config_settings[] =
 		_platform_desktop,
 		"With turning \"smooth\", the stick's turn at full push, in degrees a second." },
 	{ "vr.gestures", _config_boolean, "true", "HALO_VR_GESTURES", _environment_value, _platform_desktop,
-		"The hands' and head's motions: a punch is a melee attack (not while\n"
-		"a grenade is held or just thrown), the other hand's grip at the visor's\n"
+		"The hands' and head's motions: a swing that touches a foe, a vehicle,\n"
+		"glass or a door that a blow opens, with the hand or the weapon in it,\n"
+		"is a melee attack there, wherever the weapon aims (not while a grenade\n"
+		"is held or just thrown), the other hand's grip at the visor's\n"
 		"front its action, the flashlight (else the grip alone), and taking the\n"
 		"weapon at the aiming hand, which then pulls away, hands it over; the\n"
 		"aiming hand's grip at a shoulder (beside the head, by the ear or over\n"
@@ -599,16 +601,16 @@ static const struct config_setting config_settings[] =
 		"a vehicle's wheel, its gun or a seat, gets in; the head lowered\n"
 		"crouches." },
 	{ "vr.punch", _config_string, "\"normal\"", "HALO_VR_PUNCH", _environment_value, _platform_desktop,
-		"With display.vr and vr.gestures, how fast a punch must be to strike:\n"
-		"\"light\" (1.7 m/s), \"normal\" (2.5) or \"hard\" (3.5, if moving the arms\n"
-		"strikes by accident)." },
+		"With display.vr and vr.gestures, how fast a swing must be to strike what\n"
+		"it touches: \"light\" (1.7 m/s), \"normal\" (2.5) or \"hard\" (3.5); a foe\n"
+		"struck the way the weapon's own melee goes, 0.7 of it." },
 	{ "vr.hands", _config_string, "\"physical\"", "HALO_VR_HANDS", _environment_value, _platform_desktop,
 		"With display.vr and vr.gestures, how the hands hold the weapon:\n"
 		"\"physical\", by its grip (let go at a shoulder, it is kept there; let\n"
 		"go elsewhere, back at its own; held by the other hand too, handed\n"
 		"over to it; an empty hand's grip at a shoulder draws the weapon kept\n"
 		"there), a trigger firing in the hand that holds it and taking a\n"
-		"grenade in an empty one, a punch of either hand striking; or \"game\",\n"
+		"grenade in an empty one, a swing of either hand striking; or \"game\",\n"
 		"always in the aiming hand, its grip a melee attack." },
 	{ "vr.grip_toggle", _config_boolean, "false", "HALO_VR_GRIP_TOGGLE", _environment_value, _platform_desktop,
 		"With vr.hands \"physical\", a press of the grip holds the weapon and\n"

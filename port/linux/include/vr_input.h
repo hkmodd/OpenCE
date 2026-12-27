@@ -76,6 +76,16 @@ enum
 	VR_BIND_COUNT
 };
 
+/* what a hand, or the weapon in it, touches (vr_melee.c) */
+enum
+{
+	VR_TOUCH_NONE,
+	/* a friend, a body, a vehicle, glass that breaks */
+	VR_TOUCH_ANY,
+	/* a living enemy */
+	VR_TOUCH_FOE
+};
+
 /* which way the moving stick's push goes (vr.move_toward) */
 enum
 {
@@ -145,8 +155,14 @@ struct vr_input_settings
 	a press of the crouch's button crouches till another (vr.crouch_toggle) */
 	int walking;
 	int crouch_toggle;
-	/* how fast a hand must punch, metres a second (vr.punch) */
+	/* how fast a hand must strike, metres a second (vr.punch); what each
+	touches (VR_TOUCH_: vr_view.c, vr_melee.c), where along its weapon
+	(metres from the grip, toward the muzzle), and the way its weapon
+	strikes (from the head: x right, y up, z back) */
 	float punch_speed;
+	int touching[VR_HAND_COUNT];
+	float touch_along[VR_HAND_COUNT];
+	float strike_way[VR_HAND_COUNT][3];
 	/* in a seat (vr.vehicle_aim "stick"): the main hand's stick is the
 	pad's right stick, not a turn */
 	int seat_stick;
@@ -266,6 +282,12 @@ struct vr_input
 	/* the hand that punched last (VR_HAND_LEFT or VR_HAND_RIGHT, the main's
 	when both did; -1: none): its strike, vr_input_melee_hand */
 	int melee_hand;
+	/* the strikes by hand so far; for how long each hand's swing is still one
+	(seconds): one fast enough, and one of the weapon's own way, fast enough
+	for a foe; the hand struck, and has not drawn back since */
+	unsigned long strikes;
+	float swing[VR_HAND_COUNT], swing_own[VR_HAND_COUNT];
+	int struck[VR_HAND_COUNT];
 	/* the main grip was pressed at a shoulder: weapons, not a melee; how
 	many times, and the last's shoulder (VR_HAND_LEFT or VR_HAND_RIGHT, the
 	head's sides) */
@@ -365,6 +387,10 @@ struct vr_input
 	float hand_velocity[VR_HAND_COUNT][3];
 	/* ... and this frame's alone, for a punch */
 	float hand_moving[VR_HAND_COUNT][3];
+	/* where each hand points, and how that changes a second, of late and
+	this frame: what a metre along its weapon moves more than the hand */
+	float hand_ahead[VR_HAND_COUNT][3];
+	float hand_turned[VR_HAND_COUNT][3], hand_turning[VR_HAND_COUNT][3];
 	/* a weapon let go by a hand nearly still: the seconds until it falls */
 	float let_go_wait[VR_HAND_COUNT];
 	float hand_place[VR_HAND_COUNT][3];
@@ -596,6 +622,10 @@ int vr_input_move_hand(void);
 melee's key frame comes after the punch), -1 for none (no punch, the
 melee's button) */
 int vr_input_melee_hand(void);
+/* vr_view.c: the strikes by hand so far, each by vr_input_melee_hand's hand;
+and whether the hand moves enough to strike soon (what it touches matters) */
+unsigned long vr_input_strikes(void);
+int vr_input_stirring(int hand);
 /* vr_view.c: the other hand holds a weapon of its own (dual_wield.c): the
 shoulder it drew it from, its trigger, and the times it went to the main
 hand */

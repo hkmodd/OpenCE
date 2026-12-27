@@ -2,20 +2,23 @@
 /* By whose rules a headset's player plays (port/linux/game/vr_view.c's
 vr_rules_active): a game with no network, a local one, and a VR server's
 (its host's word: _network_game_port_vr_rules_bit); none in a network game
-before its host's word comes. And the melee through the fist, by a VR
-server's rules alone (vr_render_melee_point, vr_render_off_hand_strike). */
+before its host's word comes. And the melee by the hand: what it touched as it
+struck, kept until the blow lands (vr_melee_latch, vr_render_melee_point), at
+once by a VR server's rules alone (vr_render_strike_at_once). */
 enum { _game_connection_local = 0, _game_connection_network_client, _game_connection_network_server,
 	_game_connection_film_playback };
 enum { _network_game_port_vr_rules_bit = 2 };
 enum { VR_HAND_LEFT = 0, VR_HAND_RIGHT, VR_HAND_COUNT };
+enum { VR_TOUCH_NONE, VR_TOUCH_ANY, VR_TOUCH_FOE };
 struct network_game { byte cooperative_flags; };
-typedef struct { real_point3d position; } vr_grip;
+struct vr_melee_touch { short kind; long object_index; real_vector3d place; real along; };
 static struct
 {
-	int stereo, hand_aiming, main_hand;
+	int stereo, main_hand;
+	boolean weapon_in_hand;
 	long unit_index;
-	int grip_valid[VR_HAND_COUNT];
-	vr_grip grips[VR_HAND_COUNT];
+	struct vr_melee_touch touch[VR_HAND_COUNT], strike;
+	unsigned long strikes;
 } vr_view;
 /* the world: the connection, the network game (none: NULL), a split
 screen's own server, the hand that struck */
@@ -23,11 +26,16 @@ static int connection;
 static struct network_game game;
 static struct network_game *network_game;
 static boolean splitscreen;
-static int melee_hand;
+static int melee_hand, buzzed;
+static unsigned long strikes;
 static int game_connection(void){return connection;}
 static struct network_game *network_game_get_game(void){return network_game;}
 static boolean network_game_is_splitscreen_local(void){return splitscreen;}
 static int vr_input_melee_hand(void){return melee_hand;}
+static unsigned long vr_input_strikes(void){return strikes;}
+static void vr_haptic(int hand, float amplitude, float seconds){(void)amplitude;(void)seconds;buzzed |= 1 << hand;}
+static boolean vr_melee_place(struct vr_melee_touch const *touch, real_point3d *point)
+{ point->x = touch->place.i; return touch->object_index != 99; }
 static void platform_log(char const *format, ...){(void)format;}
 #include "under_test.inc"
 
@@ -67,22 +75,53 @@ int main(int argc, char **argv)
 		CHECK(!vr_rules_active(), "a server with no game yet");
 	} else CASE("melee") {
 		real_point3d point = { 0 };
+		long object_index = NONE;
+		int other = 0;
 
-		vr_view.stereo = vr_view.hand_aiming = TRUE;
+		vr_view.stereo = vr_view.weapon_in_hand = TRUE;
 		vr_view.unit_index = 7;
 		vr_view.main_hand = VR_HAND_RIGHT;
-		vr_view.grip_valid[VR_HAND_LEFT] = TRUE;
-		vr_view.grips[VR_HAND_LEFT].position.x = 3.0f;
-		melee_hand = VR_HAND_LEFT;
+		vr_view.touch[VR_HAND_LEFT].kind = VR_TOUCH_FOE;
+		vr_view.touch[VR_HAND_LEFT].object_index = 31;
+		vr_view.touch[VR_HAND_LEFT].place.i = 3.0f;
 		world(_game_connection_network_client, &game, vr);
-		CHECK(vr_render_melee_point(7, &point) && point.x == 3.0f, "a VR server's: through the fist");
-		CHECK(vr_render_off_hand_strike(7), "the other hand drawn striking");
+		melee_hand = NONE;
+		CHECK(!vr_render_melee_point(7, &point, &object_index), "the melee's button: where the weapon aims");
+		CHECK(!vr_render_hand_strike(7, &other), "its own animation");
+		melee_hand = VR_HAND_LEFT;
+		strikes = 1;
+		CHECK(vr_render_melee_point(7, &point, &object_index) && point.x == 3.0f && object_index == 31, "what the hand touched");
+		CHECK(buzzed == 1 << VR_HAND_LEFT, "felt in it (%d)", buzzed);
+		CHECK(vr_render_hand_strike(7, &other) && other, "the other hand's");
+		CHECK(vr_render_strike_at_once(7), "a VR server's: at once");
+		CHECK(!vr_render_melee_point(8, &point, &object_index) && !vr_render_strike_at_once(8), "another player's unit");
 		world(_game_connection_network_client, &game, 0);
-		point.x = 0.0f;
-		CHECK(!vr_render_melee_point(7, &point) && point.x == 0.0f, "an ordinary server's: where the weapon aims");
-		CHECK(!vr_render_off_hand_strike(7), "no other hand drawn striking");
-		world(_game_connection_local, NULL, 0);
-		CHECK(vr_render_melee_point(7, &point), "a game with no network: through the fist");
+		CHECK(vr_render_melee_point(7, &point, &object_index), "an ordinary server's: what the hand touched too");
+		CHECK(!vr_render_strike_at_once(7), "in every player's time");
+		melee_hand = NONE;
+		CHECK(!vr_render_melee_point(7, &point, &object_index), "a button's after it");
+	} else CASE("latch") {
+		real_point3d point = { 0 };
+		long object_index = NONE;
+
+		vr_view.stereo = TRUE;
+		vr_view.unit_index = 7;
+		vr_view.main_hand = VR_HAND_RIGHT;
+		vr_view.touch[VR_HAND_RIGHT].kind = VR_TOUCH_ANY;
+		vr_view.touch[VR_HAND_RIGHT].object_index = 5;
+		melee_hand = VR_HAND_RIGHT;
+		strikes = 4;
+		CHECK(vr_struck(7), "seen first by the game's tick");
+		/* the hand goes through, the next frames touch nothing, or another */
+		vr_view.touch[VR_HAND_RIGHT].object_index = 6;
+		vr_melee_latch();
+		CHECK(vr_render_melee_point(7, &point, &object_index) && object_index == 5, "what it struck, kept (%ld)", object_index);
+		strikes = 5;
+		vr_melee_latch();
+		vr_view.touch[VR_HAND_RIGHT].kind = VR_TOUCH_NONE;
+		CHECK(vr_render_melee_point(7, &point, &object_index) && object_index == 6, "the next strike's (%ld)", object_index);
+		vr_view.strike.object_index = 99;
+		CHECK(!vr_render_melee_point(7, &point, &object_index), "gone since");
 	} else return 2;
 	return 0;
 }

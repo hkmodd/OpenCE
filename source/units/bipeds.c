@@ -4399,6 +4399,11 @@ boolean biped_update(
 					melee_speedup_ticks = biped->biped.player_melee_ticks >> 2;
 					biped->biped.player_melee_ticks -= melee_speedup_ticks;
 					biped->biped.player_melee_attack_tick -= melee_speedup_ticks;
+					/* port: a headset's player's arm has struck already: the
+					blow lands now, and the next no sooner than any player's
+					(port/linux/game/vr_view.c) */
+					if (vr_render_strike_at_once(biped_index))
+						biped->biped.player_melee_attack_tick = biped->biped.player_melee_ticks;
 				}
 			}
 		}

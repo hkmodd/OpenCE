@@ -1130,6 +1130,43 @@ short vr_arms_off_hand(
 	return skeleton->bones[_vr_arm_off][_vr_arm_wrist];
 }
 
+short vr_arms_weapon_hand(
+	struct animation_graph *graph,
+	struct model *hands,
+	short count,
+	short *parents)
+{
+	struct vr_arms_skeleton const *skeleton = vr_arms_skeleton_get(graph, hands, count);
+	short index;
+
+	if (!skeleton)
+		return NONE;
+	for (index = 0; index < count; index++)
+		parents[index] = skeleton->parents[index];
+	return skeleton->bones[_vr_arm_weapon][_vr_arm_wrist];
+}
+
+void vr_arms_animated(
+	struct animation *animation,
+	short frame,
+	short const *parents,
+	short count,
+	real_matrix4x3 *matrices)
+{
+	real_orientation orientations[MAXIMUM_NODES_PER_ANIMATION];
+	short index;
+
+	animation_get_node_orientations(NULL, animation, frame, orientations);
+	for (index = 0; index < count; index++)
+	{
+		real_matrix4x3 local;
+
+		matrix4x3_from_orientation(&local, &orientations[index]);
+		vr_arms_attach(parents[index] == NONE ? global_identity4x3 : &matrices[parents[index]], &local,
+			&matrices[index]);
+	}
+}
+
 char const *vr_arms_graph_node_name(
 	struct animation_graph *graph,
 	short index)

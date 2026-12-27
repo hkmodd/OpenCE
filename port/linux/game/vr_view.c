@@ -57,6 +57,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "cseries.h"
 #include "vr_arms.h"
 #include "vr_magazine.h"
+#include "vr_melee.h"
 #include "vr_input.h"
 #include "camera/director.h"
 #include "cutscene/cinematics.h"
@@ -440,6 +441,8 @@ static struct
 	boolean room_scale;
 	boolean eye_height_player;
 	boolean arms_free;
+	/* the hands' gestures: a strike, a throw, the holsters (vr.gestures) */
+	boolean gestures;
 	/* the hands hold as hands do (vr.hands "physical", with vr.gestures) */
 	boolean hands_physical;
 	real vignette_strength;
@@ -482,6 +485,13 @@ static struct
 	/* the vehicle's controls or seat within each hand's reach, on foot
 	(vr_board_reach) */
 	boolean board_reach[VR_HAND_COUNT];
+	/* what each hand touches, and the way its weapon strikes
+	(vr_melee_update); what the last strike touched, by which hand, and the
+	strikes seen (vr_melee_latch) */
+	struct vr_melee_touch touch[VR_HAND_COUNT];
+	float strike_way[VR_HAND_COUNT][3];
+	struct vr_melee_touch strike;
+	unsigned long strikes;
 	/* the weapon on the ground each empty hand points at further off, to
 	pull (vr_pull_targets; NONE: none); a weapon pulled to a hand, flying
 	(NONE: none), the hand, where it left from (its world matrix), the
@@ -745,7 +755,8 @@ static void vr_settings_read(
 	vr_view.room_scale = config_boolean("vr.roomscale");
 	vr_view.eye_height_player = strcmp(config_string("vr.eye_height"), "player") == 0;
 	vr_view.arms_free = strcmp(config_string("vr.arms"), "weapon") != 0;
-	vr_view.hands_physical = strcmp(config_string("vr.hands"), "game") != 0 && config_boolean("vr.gestures");
+	vr_view.gestures = config_boolean("vr.gestures");
+	vr_view.hands_physical = strcmp(config_string("vr.hands"), "game") != 0 && vr_view.gestures;
 	vr_view.hints_on = config_boolean("vr.hints");
 	vr_view.reload_by_hand = config_boolean("vr.reload_gesture");
 	vr_view.reload_waits = strcmp(config_string("vr.empty_reload"), "game") != 0;
@@ -2748,6 +2759,83 @@ real vr_board_distance(
 	return distance;
 }
 
+/* the first-person hands' model, or NULL */
+static struct model *vr_hands_model(
+	void)
+{
+	struct game_globals *globals = scenario_get_game_globals();
+	struct game_globals_first_person_interface const *hands;
+
+	if (!globals || globals->first_person_interface.count <= 0)
+		return NULL;
+	hands = TAG_BLOCK_GET_ELEMENT(&globals->first_person_interface, 0, struct game_globals_first_person_interface);
+	return hands->hands.index == NONE ? NULL : model_definition_get(hands->hands.index);
+}
+
+/* a strike by hand since last seen: what that hand touches, kept until the
+blow lands (before the next frame's touches, or the game's tick, whichever
+comes first) */
+static void vr_melee_latch(
+	void)
+{
+	unsigned long strikes = vr_input_strikes();
+	int hand = vr_input_melee_hand();
+
+	if (strikes == vr_view.strikes)
+		return;
+	vr_view.strikes = strikes;
+	vr_view.strike.kind = VR_TOUCH_NONE;
+	if (hand < 0 || hand >= VR_HAND_COUNT)
+		return;
+	vr_view.strike = vr_view.touch[hand];
+	vr_haptic(hand, 0.8f, 0.06f);
+	platform_log("vr: the %s hand strikes %s %08lx, %.0f cm along its weapon", hand == VR_HAND_LEFT ? "left" : "right",
+		vr_view.strike.kind == VR_TOUCH_FOE ? "a foe," : "", vr_view.strike.object_index,
+		vr_view.strike.along * 100.0f);
+}
+
+/* the unit's melee now is a strike by hand (a button's has no hand) */
+static boolean vr_struck(
+	long unit_index)
+{
+	vr_melee_latch();
+	return vr_view.stereo && unit_index != NONE && unit_index == vr_view.unit_index && vr_input_melee_hand() >= 0 &&
+		vr_view.strike.kind != VR_TOUCH_NONE;
+}
+
+/* what each hand that moves touches, on foot, while the player may strike
+(the last blow is over, no zoom) */
+static void vr_melee_update(
+	short local_player_index)
+{
+	struct unit_datum *unit = unit_try_and_get(vr_view.unit_index);
+	boolean able = unit && unit->object.type == _object_type_biped && unit->object.parent_object_index == NONE &&
+		!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && unit->unit.current_zoom_level == NONE &&
+		!((struct biped_datum *)unit)->biped.player_melee_ticks && !vr_view.cinematic &&
+		vr_view.gestures;
+	int hand;
+
+	vr_melee_latch();
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		boolean other = hand != vr_view.main_hand;
+		struct vr_melee_hand held;
+		short weapon = (short)(local_player_index + (other ? FIRST_PERSON_WEAPON_OTHER_HAND : 0));
+
+		vr_view.touch[hand].kind = VR_TOUCH_NONE;
+		if (!able || !vr_view.grip_valid[hand] || !vr_input_stirring(hand))
+			continue;
+		held.grip = vr_view.grips[hand].position;
+		held.armed = other ? vr_view.other_valid : vr_view.weapon_in_hand && !vr_view.bare;
+		held.muzzle = other ? vr_view.other_muzzle : vr_view.muzzle;
+		held.barrel = other ? vr_view.other_barrel : vr_view.barrel;
+		vr_melee_way(other, held.armed ? first_person_weapon_get_animation_graph(weapon) : NULL, vr_hands_model(),
+			held.armed ? first_person_weapon_get_melee_animation(weapon) : NULL, hand == VR_HAND_LEFT,
+			vr_view.strike_way[hand]);
+		vr_melee_touch(vr_view.unit_index, &vr_view.head_camera.position, &held, vr_player_metre, &vr_view.touch[hand]);
+	}
+}
+
 /* whether each hand reaches the seat that the action would take, on foot
 (player_examine_nearby_vehicle's choice, by vr_board_distance the hand's own
 where this machine decides), so that the grip there is a press of the action
@@ -4127,6 +4215,7 @@ short vr_render_windows(
 		vr_shot_origin(&vr_view.other_muzzle, &vr_view.other_shot_origin);
 		vr_view.other_valid = TRUE;
 	}
+	vr_melee_update(player.local_player_index);
 	if ((vr_view.weapon_in_hand && !vr_view.bare) || (vr_view.seat_aiming && !vr_view.cinematic))
 		vr_reticle(frame, player.local_player_index, &anchor, heading, head);
 	window_index = 2;
@@ -4389,19 +4478,6 @@ static void vr_shot_origin(
 
 		point_from_line3d(&vr_view.head_camera.position, &vector, t > 0.0f ? t : 0.0f, origin);
 	}
-}
-
-/* the first-person hands' model, or NULL */
-static struct model *vr_hands_model(
-	void)
-{
-	struct game_globals *globals = scenario_get_game_globals();
-	struct game_globals_first_person_interface const *hands;
-
-	if (!globals || globals->first_person_interface.count <= 0)
-		return NULL;
-	hands = TAG_BLOCK_GET_ELEMENT(&globals->first_person_interface, 0, struct game_globals_first_person_interface);
-	return hands->hands.index == NONE ? NULL : model_definition_get(hands->hands.index);
 }
 
 /* where the model's barrel is, from its pose (before the arms are
@@ -5233,32 +5309,27 @@ int vr_render_zoom_hidden(
 
 int vr_render_melee_point(
 	long unit_index,
-	real_point3d *point)
+	real_point3d *point,
+	long *object_index)
 {
-	int hand = vr_input_melee_hand();
-
-	/* (by a VR server's rules alone: on any other the strike goes where the
-	weapon aims, as every player's, whose direction its host does not check,
-	network_damage.c) */
-	if (!vr_rules_active() || !vr_view.stereo || !vr_view.hand_aiming || unit_index == NONE ||
-		unit_index != vr_view.unit_index || hand < 0 || hand >= VR_HAND_COUNT || !vr_view.grip_valid[hand])
-	{
+	if (!vr_struck(unit_index) || !vr_melee_place(&vr_view.strike, point))
 		return FALSE;
-	}
-	*point = vr_view.grips[hand].position;
-	platform_log("vr: a melee strike through the %s hand's fist%s", hand == VR_HAND_LEFT ? "left" : "right",
-		hand == vr_view.main_hand ? "" : " (the other hand)");
+	*object_index = vr_view.strike.object_index;
 	return TRUE;
 }
 
-int vr_render_off_hand_strike(
+int vr_render_hand_strike(
+	long unit_index,
+	int *other)
+{
+	*other = vr_input_melee_hand() != vr_view.main_hand;
+	return vr_struck(unit_index) && vr_view.weapon_in_hand;
+}
+
+int vr_render_strike_at_once(
 	long unit_index)
 {
-	int hand = vr_input_melee_hand();
-
-	/* (as the strike: vr_render_melee_point) */
-	return vr_rules_active() && vr_view.stereo && vr_view.hand_aiming && unit_index != NONE &&
-		unit_index == vr_view.unit_index && hand >= 0 && hand != vr_view.main_hand;
+	return vr_struck(unit_index) && vr_rules_active();
 }
 
 int vr_render_rumble(
@@ -5426,6 +5497,16 @@ int vr_render_board_reach(
 	int hand)
 {
 	return vr_view.stereo && hand >= 0 && hand < VR_HAND_COUNT && vr_view.board_reach[hand];
+}
+
+int vr_render_touching(
+	int hand,
+	float *along,
+	float way[3])
+{
+	*along = vr_view.touch[hand].along;
+	memcpy(way, vr_view.strike_way[hand], sizeof(vr_view.strike_way[hand]));
+	return vr_view.stereo ? vr_view.touch[hand].kind : VR_TOUCH_NONE;
 }
 
 int vr_render_pull_target(
@@ -5723,6 +5804,9 @@ void vr_view_reset(
 	vr_view.held_weapon = NONE;
 	vr_view.grab_reach[VR_HAND_LEFT] = vr_view.grab_reach[VR_HAND_RIGHT] = FALSE;
 	vr_view.board_reach[VR_HAND_LEFT] = vr_view.board_reach[VR_HAND_RIGHT] = FALSE;
+	vr_view.touch[VR_HAND_LEFT].kind = vr_view.touch[VR_HAND_RIGHT].kind = VR_TOUCH_NONE;
+	vr_view.strike.kind = VR_TOUCH_NONE;
+	vr_view.strikes = vr_input_strikes();
 	vr_view.grab_target[VR_HAND_LEFT] = vr_view.grab_target[VR_HAND_RIGHT] = NONE;
 	vr_view.pull_target[VR_HAND_LEFT] = vr_view.pull_target[VR_HAND_RIGHT] = NONE;
 	vr_view.flight_weapon = NONE;
@@ -5730,6 +5814,7 @@ void vr_view_reset(
 	vr_view.cinematic = FALSE;
 	vr_arms_reset();
 	vr_magazine_reset();
+	vr_melee_reset();
 	vr_view.room = FALSE;
 	vr_view.room_valid = FALSE;
 	vr_view.room_anchor_valid = FALSE;

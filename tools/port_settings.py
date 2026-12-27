@@ -740,9 +740,9 @@ SCREENS["vr_setup/gestures"] = {
     "screen": "vr_gestures_settings_screen", "header": _vr_header, "spacing": 30,
     "rows": [
         ("GESTURES:", "vr.gestures", ON_OFF,
-         "A punch strikes, a grip at the visor is the\nflashlight, at a holster it draws or puts away.", "vr"),
+         "A swing strikes what it touches, a grip at the visor\nis the flashlight, at a holster draws or puts away.", "vr"),
         ("PUNCH:", "vr.punch", [("LIGHT", "light"), ("NORMAL", "normal"), ("HARD", "hard")],
-         "How fast a punch must be to strike. HARD, if moving\nthe arms strikes by accident.", "vr"),
+         "How fast a swing must be to strike what it touches.\nHARD, if moving the arms strikes by accident.", "vr"),
         ("GRIP:", "vr.grip_toggle", [("HOLD", "false"), ("TOGGLE", "true")],
          "HOLD: the grip held holds the weapon. TOGGLE:\na press holds it, another lets go.", "vr"),
         ("HOLSTERS:", "vr.holsters", [("SHOULDERS", "shoulders"), ("HIPS", "hips")],

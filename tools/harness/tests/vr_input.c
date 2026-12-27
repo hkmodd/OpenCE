@@ -26,6 +26,9 @@ static struct vr_input_settings settings_of(int left_handed, float snap_angle, i
     settings.walking = 1;
     settings.crouch_toggle = 0;
     settings.punch_speed = VR_PUNCH_SPEED;
+    /* (each hand touches something to strike; the weapon's way ahead) */
+    settings.touching[VR_HAND_LEFT] = settings.touching[VR_HAND_RIGHT] = VR_TOUCH_ANY;
+    settings.strike_way[VR_HAND_LEFT][2] = settings.strike_way[VR_HAND_RIGHT][2] = -1.0f;
     settings.seat_stick = 0;
     settings.drive = 0;
     settings.handles = 0;
@@ -282,6 +285,133 @@ int main(int argc, char **argv)
             CHECK(pad.analog[VR_PAD_B] == 0 && vr_distance(input.hand_velocity[VR_HAND_RIGHT], frame.head.position) < 0.01f,
                 "a hand in another space has not moved");
         }
+        return 0;
+    }
+    CASE("touch") {
+        /* a strike by what the hand touches, whichever way it goes: across, down, up, not back; none in the air */
+        static float const ways[5][3] =
+            { { -1.0f, 0.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, -1.0f }, { 0.0f, 0.0f, 1.0f } };
+        int way, touching, axis, struck, turned;
+
+        for (way = 0; way < 5; way++)
+        {
+            for (touching = 0; touching < 2; touching++)
+            {
+                memset(&input, 0, sizeof(input));
+                settings = settings_of(0, 0.5f, 1);
+                settings.touching[VR_HAND_RIGHT] = touching ? VR_TOUCH_ANY : VR_TOUCH_NONE;
+                frame_of(&frame);
+                for (index = 0, struck = 0; index < 20; index++)
+                {
+                    for (axis = 0; axis < 3 && index >= 2 && index < 8; axis++)
+                        frame.hand[VR_HAND_RIGHT].grip.position[axis] += ways[way][axis] * 3.5f * SECONDS;
+                    vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                    struck |= pad.analog[VR_PAD_B] == 255;
+                }
+                CHECK(struck == (touching && way != 4), "way %d, touching %d (%d)", way, touching, struck);
+            }
+        }
+        /* a foe struck the weapon's own way (down): less speed is enough, not another way, nor for what is no foe */
+        for (way = 0; way < 4; way++)
+        {
+            for (touching = VR_TOUCH_ANY; touching <= VR_TOUCH_FOE; touching++)
+            {
+                memset(&input, 0, sizeof(input));
+                settings = settings_of(0, 0.5f, 1);
+                settings.touching[VR_HAND_RIGHT] = touching;
+                settings.strike_way[VR_HAND_RIGHT][1] = -1.0f;
+                settings.strike_way[VR_HAND_RIGHT][2] = 0.0f;
+                frame_of(&frame);
+                for (index = 0, struck = 0; index < 20; index++)
+                {
+                    for (axis = 0; axis < 3 && index >= 2 && index < 12; axis++)
+                        frame.hand[VR_HAND_RIGHT].grip.position[axis] += ways[way][axis] * 2.0f * SECONDS;
+                    vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                    struck |= pad.analog[VR_PAD_B] == 255;
+                }
+                CHECK(struck == (touching == VR_TOUCH_FOE && way == 1), "2 m/s way %d, touching %d (%d)", way, touching,
+                    struck);
+            }
+        }
+        /* the weapon's own way is from the head: turned left, ahead is to the left */
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        settings.touching[VR_HAND_RIGHT] = VR_TOUCH_FOE;
+        frame_of(&frame);
+        yawed(1.5707963f, frame.head.orientation);
+        for (index = 0, struck = 0; index < 20; index++)
+        {
+            if (index >= 2 && index < 12)
+                frame.hand[VR_HAND_RIGHT].grip.position[0] -= 2.0f * SECONDS;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            struck |= pad.analog[VR_PAD_B] == 255;
+        }
+        CHECK(struck, "ahead is where the head faces");
+        /* the swing slows before it touches: still a strike, not one long over */
+        for (touching = 0; touching < 2; touching++)
+        {
+            memset(&input, 0, sizeof(input));
+            settings = settings_of(0, 0.5f, 1);
+            settings.touching[VR_HAND_RIGHT] = VR_TOUCH_NONE;
+            frame_of(&frame);
+            for (index = 0, struck = 0; index < 60; index++)
+            {
+                if (index >= 2 && index < 10)
+                    frame.hand[VR_HAND_RIGHT].grip.position[2] -= 0.05f;
+                if (index == (touching ? 14 : 30))
+                    settings.touching[VR_HAND_RIGHT] = VR_TOUCH_ANY;
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                struck |= pad.analog[VR_PAD_B] == 255;
+            }
+            CHECK(struck == touching, "touched %s (%d)", touching ? "as the arm slows" : "long after", struck);
+        }
+        /* the weapon swung about the hand: its end strikes, 70 cm out, the hand slower; flicked by the wrist alone, not */
+        for (turned = 0; turned < 2; turned++)
+        {
+            memset(&input, 0, sizeof(input));
+            settings = settings_of(0, 0.5f, 1);
+            settings.touch_along[VR_HAND_RIGHT] = 0.7f;
+            frame_of(&frame);
+            for (index = 0, struck = 0; index < 20; index++)
+            {
+                if (index >= 2 && index < 14)
+                {
+                    yawed((index - 1) * 5.0f * SECONDS, frame.hand[VR_HAND_RIGHT].aim.orientation);
+                    if (turned)
+                        frame.hand[VR_HAND_RIGHT].grip.position[0] -= 1.8f * SECONDS;
+                }
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                struck |= pad.analog[VR_PAD_B] == 255;
+            }
+            CHECK(struck == turned, "%s (%d)", turned ? "swung with the arm" : "flicked by the wrist", struck);
+        }
+        /* pressed on against what it struck: one strike; drawn back and out again, another */
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        frame_of(&frame);
+        for (index = 0; index < 120; index++)
+        {
+            if (index >= 2 && index < 90)
+                frame.hand[VR_HAND_RIGHT].grip.position[2] -= 3.5f * SECONDS;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        }
+        CHECK(input.strikes == 1, "one swing, one strike (%lu)", input.strikes);
+        for (index = 0; index < 8; index++)
+        {
+            frame.hand[VR_HAND_RIGHT].grip.position[2] -= 3.5f * SECONDS;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        }
+        CHECK(input.strikes == 2, "another swing, another (%lu)", input.strikes);
+        /* the tracking lost and found further off, twice: no arm is so fast */
+        memset(&input, 0, sizeof(input));
+        frame_of(&frame);
+        for (index = 0; index < 20; index++)
+        {
+            if (index == 4 || index == 5)
+                frame.hand[VR_HAND_RIGHT].grip.position[1] += 0.3f;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        }
+        CHECK(input.strikes == 0, "the tracking's jump is no strike (%lu)", input.strikes);
         return 0;
     }
     CASE("punch-speed") {
@@ -584,7 +714,8 @@ int main(int argc, char **argv)
         }
         CHECK(strikes >= 8 && strikes <= 10, "one strike, held a tenth of a second (%d frames)", strikes);
         CHECK(input.melee_hand == VR_HAND_RIGHT, "the main hand's (%d)", input.melee_hand);
-        /* slow, or across, or the off hand: none */
+        CHECK(input.strikes == 1, "counted once (%lu)", input.strikes);
+        /* slow, or drawn back, or the off hand: none */
         for (index = 0; index < 20; index++)
         {
             frame.hand[VR_HAND_RIGHT].grip.position[2] -= 0.02f;
@@ -594,20 +725,10 @@ int main(int argc, char **argv)
         }
         for (index = 0; index < 4; index++)
         {
-            frame.hand[VR_HAND_RIGHT].grip.position[0] += 0.05f;
+            frame.hand[VR_HAND_RIGHT].grip.position[2] += 0.05f;
             vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
-            CHECK(pad.analog[VR_PAD_B] == 0, "a fast swing across is no punch");
+            CHECK(pad.analog[VR_PAD_B] == 0, "a hand drawn back is no strike");
         }
-        /* turned left, a punch to the left is ahead */
-        yawed(1.5707963f, frame.head.orientation);
-        for (index = 0; index < 20; index++)
-            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
-        for (index = 0; index < 3; index++)
-        {
-            frame.hand[VR_HAND_RIGHT].grip.position[0] -= 0.05f;
-            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
-        }
-        CHECK(pad.analog[VR_PAD_B] == 255, "ahead is where the head faces");
 
         /* the flashlight: the off grip at the head */
         memset(&input, 0, sizeof(input));
@@ -1590,6 +1711,8 @@ hand's velocity is the grip's); STARTED counts the frames that began a reload of
         vr_input_update(&input, &frame, &settings, 1, SECONDS, &pad);
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(pad.analog[VR_PAD_B] == 0, "no punch from where the main hand was before the menus");
+        CHECK(fabsf(input.hand_velocity[VR_HAND_RIGHT][2]) < 0.01f, "nor any speed of it (%f)",
+            input.hand_velocity[VR_HAND_RIGHT][2]);
 
         /* the main hand's punch while a grenade is held, or just let go, is none (a throw's swing is no melee); a
         punch once VR_PUNCH_CALM has passed is */

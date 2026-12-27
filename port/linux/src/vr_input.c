@@ -26,8 +26,10 @@ trigger was pressed last points). Index's A and B and Vive's and Windows
 Mixed Reality's trackpads stand in for the face buttons
 (vr_openxr.c's bindings).
 
-The gestures (vr.gestures). The main hand punched forward, faster than
-VR_PUNCH_SPEED, is a melee attack, but not while a grenade is held or for
+The gestures (vr.gestures). The main hand, or the weapon in it, swung
+faster than VR_PUNCH_SPEED against something (vr_melee.c) is a melee attack
+there; swung against nothing, or drawn back, it is none; nor is it while a
+grenade is held or for
 VR_PUNCH_CALM after one, or a weapon, is let go (a throw is no punch), nor
 as a weapon is drawn or pulled or just out of a seat; its grip pressed
 at a shoulder (beside the head, from the ear back over the shoulder:
@@ -131,12 +133,32 @@ degrees from straight up or down) */
 #define VR_MOVE_LEVEL 0.3f
 /* the smooth turn's dead zone */
 #define VR_TURN_DEAD_ZONE 0.15f
-/* a punch: the main hand's speed (metres a second), mostly along the
-head's forward, and the time before another; vr.punch's light and hard */
+/* a strike: how fast the hand, or the place on its weapon that touches
+something, moves (metres a second), and the time before another; vr.punch's
+light and hard */
 #define VR_PUNCH_SPEED 2.5f
 #define VR_PUNCH_LIGHT 1.7f
 #define VR_PUNCH_HARD 3.5f
-#define VR_PUNCH_ALONG 0.5f
+/* a foe struck the way the weapon strikes (its melee's animation, within 60
+degrees): so much of the speed is enough */
+#define VR_PUNCH_EASY 0.7f
+#define VR_PUNCH_WAY 0.5f
+/* the hand itself at least this much of the speed: a weapon flicked by the
+wrist strikes nothing */
+#define VR_PUNCH_ARM 0.4f
+/* no arm is as fast (metres a second): the tracking jumped */
+#define VR_PUNCH_MOST 14.0f
+/* drawn back toward the body by more than this much of the speed (within 40
+degrees of straight back; a hook from the side is not): no strike */
+#define VR_PUNCH_BACK 0.75f
+/* a swing still strikes this long after its speed (seconds): the arm slows
+as it reaches out */
+#define VR_PUNCH_KEPT 0.1f
+/* the hand has drawn back, and may strike again, once slower than this much
+of the speed, or touching nothing */
+#define VR_PUNCH_REST 0.4f
+/* slower than this (metres a second), a hand is not about to strike */
+#define VR_PUNCH_STIR 0.4f
 /* ... and so for more than a frame: its smoothed speed too, this much of it
 (a place that jumps as the tracking finds the hand again is no punch) */
 #define VR_PUNCH_SMOOTHED 0.6f
@@ -552,19 +574,79 @@ static short vr_thumb_past_dead_range(short thumb)
 	return (short)(thumb > 0 ? past + VR_STICK_DEAD_RANGE : thumb < 0 ? past - VR_STICK_DEAD_RANGE : 0);
 }
 
-/* the hand punched forward this frame */
-static int vr_punched(struct vr_input const *input, struct vr_frame const *frame, struct vr_input_settings const *settings,
-	int hand)
+/* the motion of `velocity` of the place `along` the weapon ahead of the hand
+draws it back, level: toward the head, or before the body against where the
+head faces (a hand beside the body comes back past the head, not to it) */
+static int vr_drawn_back(struct vr_input const *input, struct vr_frame const *frame, int hand, float along,
+	float const velocity[3], float speed)
 {
-	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f }, still[3] = { 0.0f, 0.0f, 0.0f };
-	float const *velocity = input->hand_moving[hand];
-	float forward[3], speed = vr_distance(velocity, still);
+	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f };
+	float out[2], facing[3], length, level;
 
-	vr_rotate(frame->head.orientation, local_forward, forward);
-	return speed > settings->punch_speed &&
-		vr_distance(input->hand_velocity[hand], still) > settings->punch_speed * VR_PUNCH_SMOOTHED &&
-		velocity[0] * forward[0] + velocity[1] * forward[1] + velocity[2] * forward[2] > VR_PUNCH_ALONG * speed &&
-		input->melee_wait <= 0.0f && input->punch_calm <= 0.0f;
+	out[0] = frame->hand[hand].grip.position[0] + along * input->hand_ahead[hand][0] - frame->head.position[0];
+	out[1] = frame->hand[hand].grip.position[2] + along * input->hand_ahead[hand][2] - frame->head.position[2];
+	length = sqrtf(out[0] * out[0] + out[1] * out[1]);
+	vr_rotate(frame->head.orientation, local_forward, facing);
+	level = sqrtf(facing[0] * facing[0] + facing[2] * facing[2]);
+	return velocity[0] * out[0] + velocity[2] * out[1] < -VR_PUNCH_BACK * speed * length ||
+		(facing[0] * out[0] + facing[2] * out[1] > 0.0f &&
+		velocity[0] * facing[0] + velocity[2] * facing[2] < -VR_PUNCH_BACK * speed * level);
+}
+
+/* each hand's swing, fast enough to strike, by the place on its weapon that
+touches something (the hand's own while nothing does) */
+static void vr_swings(struct vr_input *input, struct vr_frame const *frame, struct vr_input_settings const *settings,
+	float seconds)
+{
+	static float const still[3] = { 0.0f, 0.0f, 0.0f };
+	int hand, axis;
+
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		float along = settings->touching[hand] ? settings->touch_along[hand] : 0.0f;
+		float arm = vr_distance(input->hand_velocity[hand], still);
+		float moving[3], of_late[3], way[3], speed, slowest;
+
+		for (axis = 0; axis < 3; axis++)
+		{
+			moving[axis] = input->hand_moving[hand][axis] + along * input->hand_turning[hand][axis];
+			of_late[axis] = input->hand_velocity[hand][axis] + along * input->hand_turned[hand][axis];
+		}
+		speed = vr_distance(moving, still);
+		/* (the slowest of what must be fast, as a strike's speed) */
+		slowest = vr_distance(of_late, still) / VR_PUNCH_SMOOTHED;
+		slowest = slowest < speed ? slowest : speed;
+		slowest = arm / VR_PUNCH_ARM < slowest ? arm / VR_PUNCH_ARM : slowest;
+		input->swing[hand] -= seconds;
+		input->swing_own[hand] -= seconds;
+		if (vr_distance(input->hand_moving[hand], still) < VR_PUNCH_MOST &&
+			!vr_drawn_back(input, frame, hand, along, moving, speed))
+		{
+			if (slowest > settings->punch_speed)
+				input->swing[hand] = VR_PUNCH_KEPT;
+			vr_rotate(frame->head.orientation, settings->strike_way[hand], way);
+			if (slowest > settings->punch_speed * VR_PUNCH_EASY &&
+				moving[0] * way[0] + moving[1] * way[1] + moving[2] * way[2] > VR_PUNCH_WAY * speed)
+			{
+				input->swing_own[hand] = VR_PUNCH_KEPT;
+			}
+		}
+		if (input->punch_calm > 0.0f)
+			input->swing[hand] = input->swing_own[hand] = 0.0f;
+		/* (nor by the rest of the swing that struck, as it stops) */
+		if (!settings->touching[hand] || (arm < settings->punch_speed * VR_PUNCH_REST &&
+			input->swing[hand] <= 0.0f && input->swing_own[hand] <= 0.0f))
+		{
+			input->struck[hand] = 0;
+		}
+	}
+}
+
+/* the hand strikes what it touches */
+static int vr_punched(struct vr_input const *input, struct vr_input_settings const *settings, int hand)
+{
+	return settings->touching[hand] && !input->struck[hand] && input->melee_wait <= 0.0f &&
+		(input->swing[hand] > 0.0f || (settings->touching[hand] == VR_TOUCH_FOE && input->swing_own[hand] > 0.0f));
 }
 
 /* neither hand holds a grenade, nor has swung */
@@ -786,25 +868,33 @@ static void vr_magazine(struct vr_input *input, struct vr_frame const *frame,
 }
 
 /* each hand's velocity of late, from its places frame to frame, smoothed
-over VR_DROP_SMOOTH seconds (none while it is not tracked) */
+over VR_DROP_SMOOTH seconds (none while it is not tracked), and how where it
+points changes, as much */
 static void vr_hand_velocities(struct vr_input *input, struct vr_frame const *frame, float seconds)
 {
+	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f };
 	int hand, axis;
 	float blend = seconds < VR_DROP_SMOOTH ? seconds / VR_DROP_SMOOTH : 1.0f;
 
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
 		struct vr_hand const *state = &frame->hand[hand];
+		int moved = state->tracked && input->hand_place_valid[hand] && seconds > 0.0f;
+		float ahead[3];
 
+		vr_rotate(state->aim.orientation, local_forward, ahead);
 		for (axis = 0; axis < 3; axis++)
 		{
-			float now = state->tracked && input->hand_place_valid[hand] && seconds > 0.0f ?
-				(state->grip.position[axis] - input->hand_place[hand][axis]) / seconds : 0.0f;
+			float now = moved ? (state->grip.position[axis] - input->hand_place[hand][axis]) / seconds : 0.0f;
 
+			input->hand_turning[hand][axis] = moved ? (ahead[axis] - input->hand_ahead[hand][axis]) / seconds : 0.0f;
+			input->hand_turned[hand][axis] +=
+				(input->hand_turning[hand][axis] - input->hand_turned[hand][axis]) * blend;
 			input->hand_moving[hand][axis] = now;
 			input->hand_velocity[hand][axis] += (now - input->hand_velocity[hand][axis]) * blend;
 		}
 		memcpy(input->hand_place[hand], state->grip.position, sizeof(input->hand_place[hand]));
+		memcpy(input->hand_ahead[hand], ahead, sizeof(input->hand_ahead[hand]));
 		input->hand_place_valid[hand] = state->tracked;
 	}
 }
@@ -1398,6 +1488,8 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		hands are then: vr_hand_velocities) */
 		vr_grenades_kept(input);
 		input->punch_calm = 0.0f;
+		input->swing[VR_HAND_LEFT] = input->swing[VR_HAND_RIGHT] = 0.0f;
+		input->swing_own[VR_HAND_LEFT] = input->swing_own[VR_HAND_RIGHT] = 0.0f;
 	}
 	else
 	{
@@ -1650,22 +1742,29 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			input->turn = vr_stick_turn(input, settings, frame->hand[turn_index].stick[0], seconds);
 		}
 
+		vr_swings(input, frame, settings, seconds);
+		/* (the other hand let go of the weapon it held too: no strike from
+		how both swung it) */
+		if (input->supporting)
+			input->swing[off_index] = input->swing_own[off_index] = 0.0f;
 		if (settings->gestures)
 		{
-			/* (with the hands as they hold, the other hand's punch too, but
+			/* (with the hands as they hold, the other hand's strike too, but
 			while it holds the weapon with the main; none while a grenade is
 			held or just thrown, nor by an empty hand that reaches for a
 			vehicle) */
 			int main_punched = !(input->physical && !input->holding && settings->board_reach[main_index]) &&
-				vr_punched(input, frame, settings, main_index);
+				vr_punched(input, settings, main_index);
 			int off_punched = input->physical && !input->supporting &&
-				(input->off_holding || !settings->board_reach[off_index]) && vr_punched(input, frame, settings, off_index);
+				(input->off_holding || !settings->board_reach[off_index]) && vr_punched(input, settings, off_index);
 
 			if (main_punched || off_punched)
 			{
 				input->melee_seconds = VR_PRESS_SECONDS;
 				input->melee_wait = VR_PUNCH_WAIT;
 				input->melee_hand = main_punched ? main_index : off_index;
+				input->struck[input->melee_hand] = 1;
+				input->strikes++;
 			}
 			/* (the off grip's action on a press at the head, a tap: the
 			flashlight toggles; at the main hand, the main grip let go, it
@@ -2095,6 +2194,10 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->crouch_toggle = config_boolean("vr.crouch_toggle");
 	settings->punch_speed = !strcmp(config_string("vr.punch"), "light") ? VR_PUNCH_LIGHT :
 		!strcmp(config_string("vr.punch"), "hard") ? VR_PUNCH_HARD : VR_PUNCH_SPEED;
+	settings->touching[VR_HAND_LEFT] = vr_render_touching(VR_HAND_LEFT, &settings->touch_along[VR_HAND_LEFT],
+		settings->strike_way[VR_HAND_LEFT]);
+	settings->touching[VR_HAND_RIGHT] = vr_render_touching(VR_HAND_RIGHT, &settings->touch_along[VR_HAND_RIGHT],
+		settings->strike_way[VR_HAND_RIGHT]);
 	settings->seat_stick = vr_render_seat_stick();
 	settings->drive = vr_render_drive();
 	settings->handles = vr_render_handles();
@@ -2326,6 +2429,19 @@ int vr_input_shoulder_hand(void)
 int vr_input_melee_hand(void)
 {
 	return vr_input_state.melee_wait > 0.0f ? vr_input_state.melee_hand : -1;
+}
+
+unsigned long vr_input_strikes(void)
+{
+	return vr_input_state.strikes;
+}
+
+int vr_input_stirring(int hand)
+{
+	static float const still[3] = { 0.0f, 0.0f, 0.0f };
+
+	return vr_distance(vr_input_state.hand_velocity[hand], still) > VR_PUNCH_STIR || vr_input_state.swing[hand] > 0.0f ||
+		vr_input_state.swing_own[hand] > 0.0f;
 }
 
 int vr_input_off_holding(int *side, float *trigger, unsigned long *transfers)

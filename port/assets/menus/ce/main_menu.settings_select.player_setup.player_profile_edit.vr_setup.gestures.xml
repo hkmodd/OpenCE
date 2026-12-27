@@ -111,8 +111,8 @@
 	</strings>
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/help_strings">
 		<string text=""/>
-		<string text="A punch strikes, a grip at the visor is the\nflashlight, at a holster it draws or puts away."/>
-		<string text="How fast a punch must be to strike. HARD, if moving\nthe arms strikes by accident."/>
+		<string text="A swing strikes what it touches, a grip at the visor\nis the flashlight, at a holster draws or puts away."/>
+		<string text="How fast a swing must be to strike what it touches.\nHARD, if moving the arms strikes by accident."/>
 		<string text="HOLD: the grip held holds the weapon. TOGGLE:\na press holds it, another lets go."/>
 		<string text="SHOULDERS: weapons over them, magazines at the hip.\nHIPS: weapons there, magazines over the shoulders."/>
 		<string text="BY HAND: bring a magazine to the weapon, or flick\na weapon held in one hand. The button works too."/>

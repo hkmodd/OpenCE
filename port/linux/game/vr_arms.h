@@ -82,6 +82,13 @@ has no such arms), which nodes are of it (the wrist and all under it), and
 each node's parent, always before it (vr_magazine.c) */
 short vr_arms_off_hand(struct animation_graph *graph, struct model *hands, short count, boolean *of_hand,
 	short *parents);
+/* the graph's hand that holds the weapon: its wrist (NONE: as above), and
+each node's parent (vr_melee.c) */
+short vr_arms_weapon_hand(struct animation_graph *graph, struct model *hands, short count, short *parents);
+/* the graph's nodes as an animation has them in a frame, from the camera
+(vr_magazine.c, vr_melee.c) */
+void vr_arms_animated(struct animation *animation, short frame, short const *parents, short count,
+	real_matrix4x3 *matrices);
 char const *vr_arms_graph_node_name(struct animation_graph *graph, short index);
 /* `local`, a matrix from `parent`'s, in the world; and the other way (the
 parent's axes square) */

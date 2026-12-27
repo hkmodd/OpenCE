@@ -232,8 +232,8 @@ What sets the size the world is seen at, each measured or derived:
   upright), or the weapon's, which is the game's own; the walk after the
   head, below, is always the head's. The trigger and the grip are
   the weapon's hand's or the other's, so a weapon passed to the other
-  hand fires from it and nothing else moves. With the gestures (a punch,
-  none while a grenade is held or for half a second after; the off grip
+  hand fires from it and nothing else moves. With the gestures (a strike,
+  below, none while a grenade is held or for half a second after; the off grip
   at the visor's front; the head lowered) as presses of the same
   buttons. The off trigger pressed at the helmet and held is push to talk
   (`audio.voice_chat`), no grenade; pressed away from the helmet and
@@ -276,7 +276,7 @@ What sets the size the world is seen at, each measured or derived:
   on the ground it takes it. The triggers are bound by what the hand holds:
   the main hand's fires while it holds the weapon, an empty hand's is the
   grenade's button; the main
-  grip binds nothing, and a punch of the off hand strikes too while it is
+  grip binds nothing, and a swing of the off hand strikes too while it is
   empty. vr_view.c is told what a grip did at a shoulder (pressed, drew, or
   let go) and keeps the slots as above. The grenade's button held takes a
   grenade (`vr.throw_gesture`), if the player has one. Let go in a throw,
@@ -437,6 +437,29 @@ What sets the size the world is seen at, each measured or derived:
   picks up nothing; the other hand's reloads its own weapon
   (`dual_wield_set_controls`), told to the others with the pose (VR revision
   9). The button reloads both.
+- A strike is by touch (`port/linux/game/vr_melee.c`): each frame a hand
+  that moves is looked for against what a blow can strike (a foe before all
+  else, then a vehicle, glass, a machine that a blow opens), along its
+  weapon from the butt to the muzzle, or at the fist, within 10 cm to each
+  side and 30 cm beyond, and within the game's melee reach of the eyes: a
+  weapon held out is as long as it looks, a wall between stops it. The
+  place that touches must swing faster than `vr.punch` says, the hand itself
+  at 0.4 of it (a weapon flicked by the wrist strikes nothing), not drawn
+  back toward the body, now or in the last 0.1 s (an arm slows as it reaches
+  out); in one swing it strikes once. A foe struck the way the weapon's own
+  melee goes needs 0.7 of the speed: the way its first-person animation
+  moves the wrist up to its key frame, from the head (`vr_melee_way`: a
+  pistol's jab, a plasma rifle's slap down), mirrored for a left hand. A
+  swing that touches nothing is no melee at all.
+  The strike presses the melee's button; as the game's blow lands
+  (`unit_cause_player_melee_damage`) it goes through the place touched, to
+  the object touched if its rays find it, wherever the weapon aims, and
+  pushes the way the arm struck. By a VR server's rules, and in a game with
+  no network, it lands at once, the time to the next strike the game's; on
+  any other server at the animation's key frame, as everybody's. The
+  first-person animation is not played over the arm's own motion, its sound
+  is. The melee's button strikes as it always has, where the weapon aims.
+  `tools/harness/tests/test_vr_melee.py`, `test_vr_input.py` ("touch").
 - The magazine in that hand (`port/linux/game/vr_magazine.c`) is the
   weapon's own: its model drawn once more with every node but the magazine's
   gathered to a point, and the weapon drawn without it. How the hand holds
@@ -660,8 +683,9 @@ A host decides how its game's headsets play (`network.vr_rules`, VR SERVER
 on the VR SETUP screen, false by default). On any other server, a VR
 player plays as any player does: the hands' holding, shoulders, bare hands
 and taking with the hand all come down to the buttons and the weapon
-switches a gamepad presses, a melee strikes where the weapon aims (not
-through the fist: the host checks no strike's direction), and nothing a
+switches a gamepad presses, a melee strikes what the hand touched, within
+the game's own reach and time (the host checks a strike's closeness and
+rate, no direction), and nothing a
 network game sends changes but where its shots leave (distributed message 93,
 which a host without it drops), so that the VR build plays standard games with
 every build of its network version. A VR server says so with the

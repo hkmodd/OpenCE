@@ -124,27 +124,6 @@ static short vr_magazine_node(
 	return NONE;
 }
 
-/* the nodes as an animation has them in a frame, from the root's camera */
-static void vr_magazine_animated(
-	struct animation *animation,
-	short frame,
-	short count,
-	real_matrix4x3 *matrices)
-{
-	real_orientation orientations[MAXIMUM_NODES_PER_ANIMATION];
-	short index;
-
-	animation_get_node_orientations(NULL, animation, frame, orientations);
-	for (index = 0; index < count; index++)
-	{
-		real_matrix4x3 local;
-
-		matrix4x3_from_orientation(&local, &orientations[index]);
-		vr_arms_attach(vr_magazine.parents[index] == NONE ? global_identity4x3 : &matrices[vr_magazine.parents[index]],
-			&local, &matrices[index]);
-	}
-}
-
 /* the hold from the frame of `animation` where the magazine moves least in
 the hand, if less than `best`; what it moves there */
 static real vr_magazine_learn_from(
@@ -160,7 +139,7 @@ static real vr_magazine_learn_from(
 	{
 		real slip;
 
-		vr_magazine_animated(animation, frame, count, matrices);
+		vr_arms_animated(animation, frame, vr_magazine.parents, count, matrices);
 		vr_arms_detach(&matrices[vr_magazine.gun], &matrices[vr_magazine.node], &from_gun);
 		vr_arms_detach(&matrices[vr_magazine.wrist], &matrices[vr_magazine.node], &from_wrist);
 		if (frame == 0)

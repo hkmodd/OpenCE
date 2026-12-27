@@ -9176,8 +9176,9 @@ void unit_cause_player_melee_damage(
 	long breakable_surface_seed_surface_index;
 	long melee_response_effect_index;
 	real_point3d ray_origin;
-	/* port: a headset's player's strike, through the fist that struck */
+	/* port: a headset's player's strike, where the hand touched, and what */
 	real_point3d strike;
+	long struck_object_index = NONE;
 	real_vector3d strike_facing;
 	short best_object_type;
 	real best_object_fraction;
@@ -9204,10 +9205,10 @@ void unit_cause_player_melee_damage(
 		global_current_collision_user_depth < MAXIMUM_COLLISION_USER_STACK_DEPTH);
 	global_current_collision_users[global_current_collision_user_depth++] = 8;
 	facing = &unit->unit.aiming_vector;
-	/* port: a headset's player strikes through the fist that struck, not
-	where the weapon aims (vr_view.c; another machine's by its pose,
+	/* port: a headset's player strikes what the hand touched, not where the
+	weapon aims (vr_view.c; another machine's through the fist, by its pose,
 	network_vr.c) */
-	if (vr_render_melee_point(unit_index, &strike) || network_vr_melee_point(unit_index, &strike))
+	if (vr_render_melee_point(unit_index, &strike, &struck_object_index) || network_vr_melee_point(unit_index, &strike))
 	{
 		vector_from_points3d(&ray_origin, &strike, &strike_facing);
 		/* (a fist within 15 cm of the head: as the weapon aims) */
@@ -9284,12 +9285,16 @@ void unit_cause_player_melee_damage(
 							hit_object = object_get(hit_object_index);
 						}
 
+						/* port: (what a headset's player's hand touched before
+						all else) */
 						if (best_object_index==NONE ||
-							(hit_object->object.type==_object_type_biped &&
+							(hit_object_index==struck_object_index && best_object_index!=struck_object_index) ||
+							((best_object_index!=struck_object_index || hit_object_index==struck_object_index) &&
+							((hit_object->object.type==_object_type_biped &&
 							best_object_type==_object_type_biped &&
 							best_object_fraction>collision.t) ||
 							(hit_object->object.type==_object_type_biped &&
-							best_object_type!=_object_type_biped))
+							best_object_type!=_object_type_biped))))
 						{
 							best_object_index = hit_object_index;
 							best_object_type = hit_object->object.type;
@@ -9376,9 +9381,10 @@ void unit_cause_player_melee_damage(
 				real acceleration_scale =
 					best_object_definition->object.acceleration_scale * 0.035f;
 
-				acceleration.i = acceleration_scale * unit->unit.aiming_vector.i;
-				acceleration.j = acceleration_scale * unit->unit.aiming_vector.j;
-				acceleration.k = acceleration_scale * unit->unit.aiming_vector.k;
+				/* port: (facing's: the strike's for a headset; so below) */
+				acceleration.i = acceleration_scale * facing->i;
+				acceleration.j = acceleration_scale * facing->j;
+				acceleration.k = acceleration_scale * facing->k;
 				vehicle_accelerate(best_object_index, &acceleration);
 			}
 		}
@@ -9398,7 +9404,7 @@ void unit_cause_player_melee_damage(
 			damage_data.owner_player_index = unit->unit.player_index;
 			damage_data.origin = ray_origin;
 			damage_data.epicenter = unit->object.bounding_sphere_center;
-			damage_data.direction = unit->unit.aiming_vector;
+			damage_data.direction = *facing;
 			damage_data.material_type = hit_material_type;
 
 			if (best_object_index==NONE)
@@ -9472,10 +9478,10 @@ void unit_cause_player_melee_damage(
 				struct damage_data damage_data;
 
 				damage_data_new(&damage_data, melee_response_effect_index);
-				damage_data.direction.i = -unit->unit.aiming_vector.i;
+				damage_data.direction.i = -facing->i;
 				damage_data.epicenter = unit->object.bounding_sphere_center;
-				damage_data.direction.j = -unit->unit.aiming_vector.j;
-				damage_data.direction.k = -unit->unit.aiming_vector.k;
+				damage_data.direction.j = -facing->j;
+				damage_data.direction.k = -facing->k;
 				SET_FLAG(
 					damage_data.flags,
 					_damage_from_weapon_bit,
