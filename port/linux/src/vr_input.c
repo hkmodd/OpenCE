@@ -544,42 +544,6 @@ static int vr_at_head(struct vr_frame const *frame, struct vr_hand const *hand)
 		vr_at_shoulder(frame, hand) < 0;
 }
 
-/* the hand at the hip */
-float vr_wheel_angle(const float hand[3], const float centre[3], const float outward[3], const float toward[3])
-{
-	float out = 0.0f, up = 0.0f;
-	int axis;
-
-	for (axis = 0; axis < 3; axis++)
-	{
-		out += (hand[axis] - centre[axis]) * outward[axis];
-		up += (hand[axis] - centre[axis]) * toward[axis];
-	}
-	return atan2f(up, out);
-}
-
-float vr_wheel_steer(struct vr_wheel *wheel, int held, float angle, float lock, float still)
-{
-	float turn;
-
-	if (held <= 0 || !(fabsf(angle) <= 10.0f) || !(lock > 0.0f))
-	{
-		wheel->held = 0;
-		return 0.0f;
-	}
-	if (!wheel->held)
-		wheel->zero = angle;
-	else if (held != wheel->held)
-		wheel->zero += atan2f(sinf(angle - wheel->last), cosf(angle - wheel->last));
-	wheel->held = held;
-	wheel->last = angle;
-	turn = atan2f(sinf(angle - wheel->zero), cosf(angle - wheel->zero));
-	if (fabsf(turn) < still)
-		return 0.0f;
-	turn = -turn / lock;
-	return turn > 1.0f ? 1.0f : turn < -1.0f ? -1.0f : turn;
-}
-
 float vr_nearest_refresh_rate(const float *rates, unsigned long count, float wanted)
 {
 	float nearest = 0.0f;
@@ -1150,6 +1114,11 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 				bindings[role][VR_CONTROL_TRIGGER] = (unsigned char)action;
 			}
 		}
+		/* (a hand on a wheel: a finger on the trigger is a foot on a pedal) */
+		if (settings->wheel & (1 << main_index))
+			bindings[VR_ROLE_MAIN][VR_CONTROL_TRIGGER] = VR_BIND_NONE;
+		if (settings->wheel & (1 << !main_index))
+			bindings[VR_ROLE_OFF][VR_CONTROL_TRIGGER] = VR_BIND_NONE;
 		memcpy(gesture_bindings, bindings, sizeof(bindings));
 		for (role = 0; role < VR_ROLE_COUNT; role++)
 		{
@@ -1165,6 +1134,11 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 				}
 			}
 		}
+		/* (a stick's trigger is its guns', either hand's) */
+		if (settings->sticks & (1 << main_index))
+			bindings[VR_ROLE_MAIN][VR_CONTROL_TRIGGER] = VR_BIND_FIRE;
+		if (settings->sticks & (1 << !main_index))
+			bindings[VR_ROLE_OFF][VR_CONTROL_TRIGGER] = VR_BIND_FIRE;
 		/* (each controller's buttons its role's, the setting's; the trigger
 		and the grip the role's of the weapon's hand or the other's) */
 		for (hand = 0; hand < VR_HAND_COUNT; hand++)
@@ -1285,9 +1259,22 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			the throttle alone) */
 			if (settings->drive)
 				move[0] = 0.0f;
+			/* (a hand on the wheel, its trigger: the right's the throttle, the
+			left's the brake, and backward) */
+			if (settings->wheel & (1 << VR_HAND_RIGHT))
+				move[1] += frame->hand[VR_HAND_RIGHT].trigger;
+			if (settings->wheel & (1 << VR_HAND_LEFT))
+				move[1] -= frame->hand[VR_HAND_LEFT].trigger;
+			if (settings->sticks)
+			{
+				move[0] += settings->stick_push[0];
+				move[1] += settings->stick_push[1];
+			}
+			move[0] = move[0] > 1.0f ? 1.0f : move[0] < -1.0f ? -1.0f : move[0];
+			move[1] = move[1] > 1.0f ? 1.0f : move[1] < -1.0f ? -1.0f : move[1];
 			pad->thumb[0] = vr_thumb(move[0] * cosine - move[1] * sine);
 			pad->thumb[1] = vr_thumb(move[0] * sine + move[1] * cosine);
-			if (input->room_walking)
+			if (input->room_walking || (settings->sticks && !input->stick_moving))
 			{
 				pad->thumb[0] = vr_thumb_past_dead_range(pad->thumb[0]);
 				pad->thumb[1] = vr_thumb_past_dead_range(pad->thumb[1]);
@@ -1643,6 +1630,8 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->seat_stick = vr_render_seat_stick();
 	settings->drive = vr_render_drive();
 	settings->handles = vr_render_handles();
+	settings->wheel = vr_render_wheel_held();
+	settings->sticks = vr_render_sticks_held(settings->stick_push);
 	settings->seat_switch = vr_render_seat_switch();
 	settings->room = vr_render_room(settings->room_offset);
 	settings->aim_pitch = vr_render_aim_pitch();

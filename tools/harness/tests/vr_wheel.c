@@ -1,0 +1,616 @@
+/* a vehicle's wheel in the headset's player's hands (port/linux/game/vr_wheel.c), all of it */
+#include "harness.h"
+#include <math.h>
+#include "under_test.inc"
+
+#define SECONDS (1.0f / 90.0f)
+#define DEGREES 0.0174532925f
+#define LEFT 0
+#define RIGHT 1
+
+static struct vr_wheel wheel;
+static struct vr_wheel_controls controls;
+static struct vr_wheel_result result;
+
+static int near_to(float a, float b, float within)
+{
+    return fabsf(a - b) <= within;
+}
+
+/* a hand `out` metres from the middle at `degrees` (0 to the right, 90 the top), `depth` toward the driver, its
+thumb up the rim and its wrist back toward the driver */
+static void hand_at(int hand, float degrees, float out, float depth)
+{
+    struct vr_wheel_hand *state = &controls.hand[hand];
+    float angle = degrees * DEGREES, side = cosf(angle) < 0.0f ? -1.0f : 1.0f;
+
+    state->tracked = 1;
+    state->place[0] = cosf(angle) * out;
+    state->place[1] = sinf(angle) * out;
+    state->place[2] = depth;
+    state->thumb[0] = -sinf(angle) * side;
+    state->thumb[1] = cosf(angle) * side;
+    state->thumb[2] = 0.0f;
+    state->wrist[0] = state->wrist[1] = 0.0f;
+    state->wrist[2] = 1.0f;
+}
+
+/* the vehicle's pitch and roll under the player's level view: how far the hands seen move from the ones it carries */
+static float bump[3];
+
+static void step(void)
+{
+    int hand, axis;
+
+    for (hand = 0; hand < VR_WHEEL_HANDS; hand++)
+    {
+        struct vr_wheel_hand *state = &controls.hand[hand];
+
+        for (axis = 0; axis < 3; axis++)
+        {
+            state->carried[axis] = state->place[axis] - bump[axis];
+            state->carried_wrist[axis] = state->wrist[axis];
+            state->carried_thumb[axis] = state->thumb[axis];
+        }
+    }
+    vr_wheel_update(&wheel, &controls, &result);
+}
+
+static void steps(int count)
+{
+    while (count-- > 0)
+        step();
+}
+
+static void start(void)
+{
+    memset(&wheel, 0, sizeof(wheel));
+    memset(&controls, 0, sizeof(controls));
+    controls.radius = 0.18f;
+    controls.lock = 90.0f * DEGREES;
+    controls.still = 2.0f * DEGREES;
+    controls.seconds = SECONDS;
+    hand_at(LEFT, 180.0f, 0.18f, 0.02f);
+    hand_at(RIGHT, 0.0f, 0.18f, 0.02f);
+    step();
+}
+
+/* a Ghost's: 86 cm apart, leaning back at their tops */
+static void start_sticks(void)
+{
+    int hand;
+
+    start();
+    memset(&wheel, 0, sizeof(wheel));
+    controls.sticks = 1;
+    for (hand = 0; hand < VR_WHEEL_HANDS; hand++)
+    {
+        struct vr_wheel_hand *state = &controls.hand[hand];
+
+        controls.stick[hand].place[0] = hand == RIGHT ? 0.43f : -0.43f;
+        controls.stick[hand].thumb[1] = -sinf(15.0f * DEGREES);
+        controls.stick[hand].thumb[2] = cosf(15.0f * DEGREES);
+        memset(state, 0, sizeof(*state));
+        state->tracked = 1;
+        state->place[0] = controls.stick[hand].place[0];
+        state->thumb[2] = 1.0f;
+        state->wrist[1] = -1.0f;
+    }
+    step();
+}
+
+static void grab_sticks(void)
+{
+    controls.hand[LEFT].pressed = controls.hand[RIGHT].pressed = 1;
+    steps(20);
+}
+
+static void both_moved(float right, float ahead)
+{
+    controls.hand[LEFT].place[0] = -0.43f + right;
+    controls.hand[RIGHT].place[0] = 0.43f + right;
+    controls.hand[LEFT].place[1] = controls.hand[RIGHT].place[1] = ahead;
+    step();
+}
+
+/* a stick twisted to the left */
+static void twisted(int hand, float degrees)
+{
+    controls.hand[hand].wrist[0] = sinf(degrees * DEGREES);
+    controls.hand[hand].wrist[1] = -cosf(degrees * DEGREES);
+}
+
+/* the turn of the wheel drawn, in degrees */
+static float turned(void)
+{
+    return result.turned / DEGREES;
+}
+
+int main(int argc, char **argv)
+{
+    char const *case_name = argc > 1 ? argv[1] : "";
+    int index;
+
+    CASE("take") {
+        /* resting at the rim is not holding it: only the grip takes hold, and nothing turns as it does */
+        start();
+        steps(50);
+        CHECK(!result.held && !result.steering && result.steer == 0.0f, "at the rim with the grip open: not held");
+        hand_at(RIGHT, 40.0f, 0.18f, 0.02f);
+        steps(5);
+        CHECK(turned() == 0.0f, "and does not turn it (%f)", turned());
+        controls.hand[RIGHT].pressed = 1;
+        step();
+        CHECK(result.took == 1 << RIGHT && result.held == 1 << RIGHT && result.steering, "the grip takes hold");
+        CHECK(result.hand[RIGHT].haptic > 0.3f && result.hand[LEFT].haptic == 0.0f, "felt in that hand");
+        CHECK(near_to(turned(), 0.0f, 0.001f), "taken anywhere, it stays where it is (%f)", turned());
+        step();
+        CHECK(!result.took, "taken once");
+        controls.hand[RIGHT].pressed = 0;
+        step();
+        CHECK(!result.held && !result.steering, "opened, it lets go at once");
+        return 0;
+    }
+    CASE("reach") {
+        /* pressed away from the rim it takes nothing, unless it comes to it at once */
+        start();
+        hand_at(RIGHT, 0.0f, 0.18f, 0.30f);
+        controls.hand[RIGHT].pressed = 1;
+        steps(5);
+        CHECK(!result.held, "out of reach");
+        hand_at(RIGHT, 0.0f, 0.18f, 0.05f);
+        step();
+        CHECK(result.held == 1 << RIGHT, "reached soon after");
+        start();
+        hand_at(RIGHT, 0.0f, 0.18f, 0.30f);
+        controls.hand[RIGHT].pressed = 1;
+        steps(60);
+        hand_at(RIGHT, 0.0f, 0.18f, 0.05f);
+        steps(5);
+        CHECK(!result.held, "a fist closed long before does not");
+        start();
+        hand_at(RIGHT, 0.0f, 0.01f, 0.02f);
+        controls.hand[RIGHT].pressed = 1;
+        steps(5);
+        CHECK(!result.held, "the middle is no rim");
+        return 0;
+    }
+    CASE("turn") {
+        /* one to one, either hand, left positive as it is drawn and negative as it steers */
+        for (index = 0; index < 2; index++)
+        {
+            float from = index ? 0.0f : 180.0f, degrees;
+
+            start();
+            controls.hand[index].pressed = 1;
+            step();
+            for (degrees = 1.0f; degrees <= 45.0f; degrees += 1.0f)
+            {
+                hand_at(index, from + degrees, 0.18f, 0.02f);
+                step();
+                CHECK(near_to(turned(), degrees, 0.01f), "the wheel is the hand's %f (%f)", degrees, turned());
+            }
+            CHECK(near_to(result.steer, -(45.0f - 2.0f) / 88.0f, 0.001f), "to the left (%f)", result.steer);
+            for (; degrees >= -45.0f; degrees -= 1.0f)
+            {
+                hand_at(index, from + degrees, 0.18f, 0.02f);
+                step();
+            }
+            CHECK(result.steer > 0.4f, "and to the right (%f)", result.steer);
+        }
+        return 0;
+    }
+    CASE("bumps") {
+        /* the vehicle pitching over the ground moves the wheel seen under a still hand: that turns nothing, and pulls no
+        hand off; the hand's own turn is still one to one */
+        start();
+        bump[1] = 0.05f;
+        controls.hand[RIGHT].pressed = 1;
+        step();
+        for (index = 0; index < 90; index++)
+        {
+            bump[1] = 0.05f + 0.35f * sinf((float)index * 0.2f);
+            bump[0] = 0.1f * sinf((float)index * 0.3f);
+            controls.hand[RIGHT].place[0] = 0.18f + bump[0];
+            controls.hand[RIGHT].place[1] = bump[1] - 0.05f;
+            step();
+            CHECK(result.held == 1 << RIGHT, "held over the bumps (%d)", index);
+            CHECK(near_to(turned(), 0.0f, 0.05f), "a bump does not steer (%f)", turned());
+        }
+        CHECK(near_to(result.hand[RIGHT].place[0], 0.18f, 0.001f), "on the rim all the while");
+        controls.hand[RIGHT].place[0] = 0.18f * cosf(30.0f * DEGREES) + bump[0];
+        controls.hand[RIGHT].place[1] = 0.18f * sinf(30.0f * DEGREES) + bump[1] - 0.05f;
+        step();
+        CHECK(near_to(turned(), 30.0f, 0.1f), "the hand does (%f)", turned());
+        return 0;
+    }
+    CASE("still") {
+        start();
+        controls.hand[RIGHT].pressed = 1;
+        step();
+        hand_at(RIGHT, 1.5f, 0.18f, 0.02f);
+        step();
+        CHECK(result.steer == 0.0f && near_to(turned(), 1.5f, 0.01f), "a hand's tremble does not steer");
+        hand_at(RIGHT, 3.0f, 0.18f, 0.02f);
+        step();
+        CHECK(result.steer < 0.0f && result.steer > -0.03f, "and past it, from nothing (%f)", result.steer);
+        return 0;
+    }
+    CASE("two") {
+        /* both hands: turned by what both ask, not by both moved together */
+        float raised;
+
+        start();
+        controls.hand[LEFT].pressed = controls.hand[RIGHT].pressed = 1;
+        step();
+        CHECK(result.held == 3, "both hold");
+        hand_at(LEFT, 210.0f, 0.18f, 0.02f);
+        hand_at(RIGHT, 30.0f, 0.18f, 0.02f);
+        step();
+        CHECK(near_to(turned(), 30.0f, 0.01f), "turned by both (%f)", turned());
+        start();
+        controls.hand[LEFT].pressed = controls.hand[RIGHT].pressed = 1;
+        step();
+        for (raised = 0.0f; raised < 0.1f; raised += 0.005f)
+        {
+            controls.hand[LEFT].place[1] = controls.hand[RIGHT].place[1] = raised;
+            step();
+        }
+        CHECK(near_to(turned(), 0.0f, 0.01f), "raised together: not turned (%f)", turned());
+        return 0;
+    }
+    CASE("feed") {
+        /* from hand to hand: no hand that comes or goes turns it, and each goes on from there */
+        start();
+        controls.hand[RIGHT].pressed = 1;
+        step();
+        for (index = 0; index <= 60; index++)
+        {
+            hand_at(RIGHT, (float)index, 0.18f, 0.02f);
+            step();
+        }
+        CHECK(near_to(turned(), 60.0f, 0.01f), "the right turns it (%f)", turned());
+        hand_at(LEFT, 190.0f, 0.18f, 0.02f);
+        controls.hand[LEFT].pressed = 1;
+        step();
+        CHECK(result.held == 3 && near_to(turned(), 60.0f, 0.01f), "the left takes hold: still there (%f)", turned());
+        controls.hand[RIGHT].pressed = 0;
+        step();
+        CHECK(result.held == 1 && near_to(turned(), 60.0f, 0.01f), "the right lets go: still there (%f)", turned());
+        for (index = 0; index <= 20; index++)
+        {
+            hand_at(LEFT, 190.0f + (float)index, 0.18f, 0.02f);
+            step();
+        }
+        CHECK(near_to(turned(), 80.0f, 0.01f), "the left goes on (%f)", turned());
+        /* (back across the half turn, where the angle's sign changes) */
+        for (; index <= 60; index++)
+        {
+            hand_at(LEFT, 230.0f - (float)index, 0.18f, 0.02f);
+            step();
+        }
+        CHECK(near_to(turned(), 40.0f, 0.01f), "and back (%f)", turned());
+        return 0;
+    }
+    CASE("lock") {
+        int bumps = 0;
+
+        start();
+        controls.hand[RIGHT].pressed = 1;
+        step();
+        for (index = 0; index <= 110; index++)
+        {
+            hand_at(RIGHT, (float)index, 0.18f, 0.02f);
+            step();
+            bumps += result.hand[RIGHT].haptic >= 0.4f;
+        }
+        CHECK(near_to(turned(), 90.0f, 0.01f) && result.steer == -1.0f, "as far as its lock (%f)", turned());
+        CHECK(bumps == 1, "felt once (%d)", bumps);
+        CHECK(result.held == 1 << RIGHT, "held still");
+        return 0;
+    }
+    CASE("middle") {
+        /* a hand passed across the middle does not spin it */
+        float x;
+
+        start();
+        controls.hand[LEFT].pressed = controls.hand[RIGHT].pressed = 1;
+        step();
+        for (x = 0.18f; x > 0.0f; x -= 0.005f)
+        {
+            controls.hand[RIGHT].place[0] = x;
+            controls.hand[RIGHT].place[1] = 0.002f;
+            step();
+        }
+        controls.hand[RIGHT].place[0] = -0.01f;
+        controls.hand[RIGHT].place[1] = -0.002f;
+        step();
+        CHECK(fabsf(turned()) < 3.0f, "at the middle (%f)", turned());
+        return 0;
+    }
+    CASE("keep") {
+        start();
+        controls.hand[RIGHT].pressed = 1;
+        step();
+        hand_at(RIGHT, 0.0f, 0.18f, 0.25f);
+        step();
+        CHECK(result.held, "pulled a little: held");
+        hand_at(RIGHT, 0.0f, 0.18f, 0.40f);
+        step();
+        CHECK(!result.held, "pulled away: let go");
+        hand_at(RIGHT, 0.0f, 0.18f, 0.02f);
+        steps(3);
+        CHECK(!result.held, "and not taken again but by a new press");
+        /* the controller lost for a moment keeps its hold, and turns nothing */
+        start();
+        controls.hand[RIGHT].pressed = 1;
+        step();
+        hand_at(RIGHT, 20.0f, 0.18f, 0.02f);
+        step();
+        controls.hand[RIGHT].tracked = controls.hand[RIGHT].pressed = 0;
+        controls.hand[RIGHT].place[0] = -3.0f;
+        steps(20);
+        CHECK(result.held && near_to(turned(), 20.0f, 0.01f), "not tracked: held (%f)", turned());
+        CHECK(near_to(result.hand[RIGHT].place[0], 0.18f * cosf(20.0f * DEGREES), 0.001f), "drawn on the rim");
+        steps(60);
+        CHECK(!result.held, "too long: let go");
+        return 0;
+    }
+    CASE("back") {
+        /* let go, the wheel goes back to the game's with no jump; taken meanwhile, from where it is */
+        float last, seen;
+
+        start();
+        controls.hand[RIGHT].pressed = 1;
+        step();
+        hand_at(RIGHT, 60.0f, 0.18f, 0.02f);
+        step();
+        controls.hand[RIGHT].pressed = 0;
+        controls.turned = 30.0f * DEGREES;
+        last = turned();
+        for (index = 0; index < 60; index++)
+        {
+            step();
+            CHECK(fabsf(turned() - last) < 3.0f && turned() <= last + 0.001f, "eased (%f to %f)", last, turned());
+            last = turned();
+            if (index == 8)
+                seen = last;
+        }
+        CHECK(near_to(turned(), 30.0f, 0.001f), "the game's (%f)", turned());
+        CHECK(seen > 31.0f && seen < 59.0f, "on its way (%f)", seen);
+        controls.hand[RIGHT].pressed = 1;
+        step();
+        CHECK(near_to(turned(), 30.0f, 0.01f), "taken turned: it stays (%f)", turned());
+        return 0;
+    }
+    CASE("drawn") {
+        /* a hand that holds is on the tube, its thumb along it, its wrist about it as the controller's */
+        struct vr_wheel_hand *state = &controls.hand[RIGHT];
+        float out, last;
+
+        start();
+        hand_at(RIGHT, 20.0f, 0.22f, 0.06f);
+        step();
+        CHECK(near_to(result.hand[RIGHT].place[0], state->place[0], 1e-6f) &&
+            near_to(result.hand[RIGHT].place[2], state->place[2], 1e-6f), "not holding: its controller");
+        state->pressed = 1;
+        last = 0.22f;
+        for (index = 0; index < 15; index++)
+        {
+            step();
+            out = sqrtf(result.hand[RIGHT].place[0] * result.hand[RIGHT].place[0] +
+                result.hand[RIGHT].place[1] * result.hand[RIGHT].place[1]);
+            CHECK(out <= last + 0.0001f && last - out < 0.008f, "onto the rim with no jump (%f to %f)", last, out);
+            last = out;
+        }
+        CHECK(near_to(last, 0.18f, 0.0001f) && near_to(result.hand[RIGHT].place[2], 0.0f, 0.0001f), "on the tube (%f)",
+            last);
+        /* (the wrist bent out and the controller askew: the hand stays square to the tube) */
+        state->wrist[0] = 0.6f;
+        state->wrist[1] = 0.3f;
+        state->wrist[2] = 0.74f;
+        state->thumb[2] = 0.5f;
+        steps(20);
+        CHECK(near_to(result.hand[RIGHT].thumb[0], -sinf(20.0f * DEGREES), 0.001f) &&
+            near_to(result.hand[RIGHT].thumb[1], cosf(20.0f * DEGREES), 0.001f), "the thumb up the rim");
+        CHECK(near_to(vr_wheel_dot(result.hand[RIGHT].thumb, result.hand[RIGHT].wrist), 0.0f, 0.001f) &&
+            near_to(vr_wheel_dot(result.hand[RIGHT].wrist, result.hand[RIGHT].wrist), 1.0f, 0.001f), "square");
+        CHECK(result.hand[RIGHT].wrist[0] > 0.4f && result.hand[RIGHT].wrist[2] > 0.6f, "the wrist as the controller's (%f %f)",
+            result.hand[RIGHT].wrist[0], result.hand[RIGHT].wrist[2]);
+        /* (turned with the wheel) */
+        hand_at(RIGHT, 50.0f, 0.18f, 0.0f);
+        step();
+        CHECK(near_to(result.hand[RIGHT].place[0], 0.18f * cosf(50.0f * DEGREES), 0.001f), "with the wheel");
+        /* (taken thumb down, it stays so) */
+        start();
+        state->thumb[1] = -1.0f;
+        state->pressed = 1;
+        steps(20);
+        CHECK(near_to(result.hand[RIGHT].thumb[1], -1.0f, 0.001f), "thumb down");
+        return 0;
+    }
+    CASE("face") {
+        /* an open hand does not go through the wheel, nor jump as it comes round it */
+        float last = 0.0f, depth;
+
+        start();
+        hand_at(RIGHT, 0.0f, 0.10f, 0.0f);
+        step();
+        CHECK(result.hand[RIGHT].place[2] > 0.049f, "on its face (%f)", result.hand[RIGHT].place[2]);
+        hand_at(RIGHT, 0.0f, 0.30f, -0.05f);
+        step();
+        CHECK(near_to(result.hand[RIGHT].place[2], -0.05f, 0.0001f), "past the rim: its controller");
+        for (depth = 0.15f; depth > -0.30f; depth -= 0.005f)
+        {
+            hand_at(RIGHT, 0.0f, 0.10f, depth);
+            step();
+            CHECK(depth > 0.145f || fabsf(result.hand[RIGHT].place[2] - last) < 0.02f, "no jump at %f (%f to %f)", depth,
+                last, result.hand[RIGHT].place[2]);
+            last = result.hand[RIGHT].place[2];
+        }
+        CHECK(near_to(last, -0.295f, 0.006f), "far behind it: its controller (%f)", last);
+        return 0;
+    }
+    CASE("carried") {
+        /* steered by the stick (no lock): the hands are carried by the game's wheel and turn nothing */
+        start();
+        controls.lock = 0.0f;
+        controls.hand[RIGHT].pressed = 1;
+        steps(20);
+        CHECK(result.held && !result.steering && result.steer == 0.0f, "held, not steering");
+        controls.turned = 25.0f * DEGREES;
+        step();
+        CHECK(near_to(turned(), 25.0f, 0.001f), "the game's (%f)", turned());
+        CHECK(near_to(result.hand[RIGHT].place[1], 0.18f * sinf(25.0f * DEGREES), 0.001f), "the hand with it");
+        return 0;
+    }
+    CASE("sticks") {
+        /* a stick for each hand: x right, y ahead, z up */
+        start_sticks();
+        controls.hand[LEFT].place[0] = 0.43f;
+        controls.hand[LEFT].pressed = 1;
+        step();
+        CHECK(!result.held, "the left hand does not take the right stick");
+        start_sticks();
+        controls.hand[LEFT].place[1] += 0.10f;
+        grab_sticks();
+        CHECK(result.held == 3 && result.steering, "each its own");
+        CHECK(result.push[0] == 0.0f && result.push[1] == 0.0f && result.steer == 0.0f, "upright wherever it is taken");
+        CHECK(near_to(result.hand[LEFT].place[0], -0.43f, 0.001f) && near_to(result.hand[LEFT].place[1], 0.0f, 0.001f),
+            "drawn on the stick (%f %f)", result.hand[LEFT].place[0], result.hand[LEFT].place[1]);
+        CHECK(result.hand[LEFT].thumb[2] > 0.95f && result.hand[RIGHT].thumb[2] > 0.95f, "thumbs up");
+        CHECK(result.hand[LEFT].wrist[1] < -0.95f && result.hand[RIGHT].wrist[1] < -0.95f, "wrists behind (%f %f)",
+            result.hand[LEFT].wrist[1], result.hand[RIGHT].wrist[1]);
+        both_moved(0.0f, 0.0f);
+        controls.hand[LEFT].wrist[0] = controls.hand[RIGHT].wrist[0] = 0.5f;
+        steps(30);
+        CHECK(result.hand[RIGHT].wrist[0] > 0.4f, "the right elbow out: the wrist out (%f)", result.hand[RIGHT].wrist[0]);
+        CHECK(result.hand[LEFT].wrist[0] > 0.2f, "the left's in, as far as it goes (%f)", result.hand[LEFT].wrist[0]);
+        return 0;
+    }
+    CASE("sticks-push") {
+        start_sticks();
+        grab_sticks();
+        both_moved(0.0f, 0.008f);
+        CHECK(result.push[1] == 0.0f, "a tremble is nothing");
+        both_moved(0.0f, 0.051f);
+        CHECK(near_to(result.push[1], 0.5f, 0.01f) && result.push[0] == 0.0f && result.steer == 0.0f,
+            "both ahead: half ahead, straight (%f %f %f)", result.push[0], result.push[1], result.steer);
+        both_moved(0.0f, -0.2f);
+        CHECK(near_to(result.push[1], -1.0f, 0.001f), "back, no further than all the way (%f)", result.push[1]);
+        both_moved(0.15f, 0.0f);
+        CHECK(near_to(result.push[0], 1.0f, 0.001f) && result.push[1] == 0.0f && result.steer == 0.0f, "to the right");
+        both_moved(-0.2f, 0.2f);
+        CHECK(near_to(result.push[0], -0.7071f, 0.001f) && near_to(result.push[1], 0.7071f, 0.001f), "aslant (%f %f)",
+            result.push[0], result.push[1]);
+        both_moved(0.0f, 0.0f);
+        CHECK(result.push[0] == 0.0f && result.push[1] == 0.0f, "back at the middle");
+        /* tilted in place, 20 degrees ahead */
+        controls.hand[LEFT].thumb[1] = controls.hand[RIGHT].thumb[1] = sinf(20.0f * DEGREES);
+        controls.hand[LEFT].thumb[2] = controls.hand[RIGHT].thumb[2] = cosf(20.0f * DEGREES);
+        step();
+        CHECK(near_to(result.push[1], (0.15f * sinf(20.0f * DEGREES) - 0.012f) / 0.078f, 0.01f), "a tilt pushes (%f)",
+            result.push[1]);
+        return 0;
+    }
+    CASE("sticks-turn") {
+        start_sticks();
+        grab_sticks();
+        controls.hand[LEFT].place[1] = 0.05f;
+        controls.hand[RIGHT].place[1] = -0.05f;
+        step();
+        CHECK(near_to(result.steer, 0.487f, 0.01f) && result.push[1] == 0.0f, "the left ahead of the right: to the right (%f %f)",
+            result.steer, result.push[1]);
+        controls.hand[LEFT].place[1] = -0.2f;
+        controls.hand[RIGHT].place[1] = 0.2f;
+        step();
+        CHECK(near_to(result.steer, -1.0f, 0.001f), "and to the left (%f)", result.steer);
+        both_moved(0.0f, 0.0f);
+        twisted(LEFT, 30.0f);
+        twisted(RIGHT, 30.0f);
+        step();
+        CHECK(near_to(result.steer, -(30.0f * DEGREES - 0.14f) / 0.56f, 0.01f), "twisted to the left (%f)", result.steer);
+        twisted(LEFT, 0.0f);
+        twisted(RIGHT, 0.0f);
+        step();
+        CHECK(result.steer == 0.0f, "straight again");
+        /* with one hand: pushed where it goes, turned by its twist */
+        controls.hand[LEFT].pressed = 0;
+        controls.hand[RIGHT].place[1] = 0.2f;
+        step();
+        CHECK(result.held == 1 << RIGHT && near_to(result.push[1], 1.0f, 0.001f) && result.steer == 0.0f,
+            "one hand pushes and does not turn (%f)", result.steer);
+        twisted(RIGHT, -60.0f);
+        step();
+        CHECK(near_to(result.steer, 1.0f, 0.001f), "but by its twist (%f)", result.steer);
+        return 0;
+    }
+    CASE("sticks-bumps") {
+        start_sticks();
+        grab_sticks();
+        bump[1] = 0.08f;
+        bump[2] = 0.05f;
+        both_moved(0.0f, 0.08f);
+        bump[1] = bump[2] = 0.0f;
+        CHECK(result.push[1] == 0.0f && result.steer == 0.0f, "the vehicle's pitch pushes nothing (%f)", result.push[1]);
+        return 0;
+    }
+    CASE("stick-grip") {
+        /* a Ghost's hull cut level with its driver's right hand: the grip's eight sides, their ends in no order, with the
+        hull's side 3 cm from them (one outline's reach is not the other's), and a sliver */
+        static float const corner[8][2] = { { -0.03f, 0.01f }, { -0.03f, 0.05f }, { -0.01f, 0.07f }, { 0.03f, 0.07f },
+            { 0.05f, 0.05f }, { 0.05f, 0.01f }, { 0.03f, -0.012f }, { -0.01f, -0.012f } };
+        static int const order[8] = { 3, 6, 0, 5, 2, 7, 1, 4 };
+        float lines[VR_STICK_LINES][2][2], middle[2] = { 9.0f, 9.0f };
+        int index;
+
+        memset(lines, 0, sizeof(lines));
+        lines[0][0][0] = 0.08f; lines[0][0][1] = -0.17f; lines[0][1][0] = 0.08f; lines[0][1][1] = 0.05f;
+        lines[1][0][0] = 0.08f; lines[1][0][1] = 0.2f; lines[1][1][0] = 0.08f; lines[1][1][1] = 0.0505f;
+        lines[2][0][0] = 0.0f; lines[2][0][1] = 0.0f; lines[2][1][0] = 0.005f; lines[2][1][1] = 0.003f;
+        for (index = 0; index < 8; index++) {
+            memcpy(lines[3 + index][index & 1], corner[order[index]], sizeof(corner[0]));
+            memcpy(lines[3 + index][!(index & 1)], corner[(order[index] + 1) % 8], sizeof(corner[0]));
+        }
+        CHECK(vr_stick_grip(lines, 11, middle), "a grip");
+        CHECK(fabsf(middle[0] - 0.01f) < 1e-5f && fabsf(middle[1] - 0.029f) < 1e-5f, "its middle (%f %f)", middle[0], middle[1]);
+        CHECK(!vr_stick_grip(lines, 3, middle), "the hull's side and a sliver are none");
+        for (index = 0; index < 8; index++)
+            lines[3 + index][0][0] += 0.3f, lines[3 + index][1][0] += 0.3f;
+        CHECK(!vr_stick_grip(lines, 11, middle), "nor one out of the hand's reach");
+        CHECK(!vr_stick_grip(lines, 0, middle), "nor nothing");
+        return 0;
+    }
+    CASE("sticks-let-go") {
+        start_sticks();
+        grab_sticks();
+        both_moved(0.0f, 0.2f);
+        controls.hand[LEFT].pressed = controls.hand[RIGHT].pressed = 0;
+        step();
+        CHECK(!result.held && !result.steering && result.push[1] == 0.0f && result.steer == 0.0f, "let go, still");
+        controls.hand[LEFT].pressed = controls.hand[RIGHT].pressed = 1;
+        controls.hand[LEFT].place[1] = controls.hand[RIGHT].place[1] = 0.1f;
+        step();
+        CHECK(result.held == 3 && result.push[1] == 0.0f, "taken elsewhere: its middle is there");
+        both_moved(0.0f, 0.5f);
+        CHECK(!result.held, "pulled off");
+        return 0;
+    }
+    CASE("toggle") {
+        start();
+        controls.toggle = 1;
+        controls.hand[RIGHT].pressed = 1;
+        step();
+        controls.hand[RIGHT].pressed = 0;
+        steps(30);
+        CHECK(result.held == 1 << RIGHT, "a press holds");
+        controls.hand[RIGHT].pressed = 1;
+        step();
+        CHECK(!result.held, "another lets go");
+        steps(5);
+        CHECK(!result.held, "and does not take again");
+        return 0;
+    }
+    fprintf(stderr, "no case %s\n", case_name);
+    return 2;
+}

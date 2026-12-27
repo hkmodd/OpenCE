@@ -89,6 +89,8 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "dual_wield.h"
 #include "passenger_camera.h"
 #include "vr_places.h"
+#include "vr_wheel.h"
+#include "object_mesh.h"
 
 #include "models/model_definitions.h"
 #include "game/game_globals.h"
@@ -148,6 +150,8 @@ weapon drawn flying, at most */
 #define VR_PULL_KEEP 1.6f
 #define VR_PULL_FARTHER 0.01f
 #define VR_PULL_NODES 32
+/* a vehicle whose wheel the hands turn: its nodes at most (a model's) */
+#define VR_WHEEL_NODES 64
 
 /* how far the head may lean the view from the game's camera, in metres
 (in a seat, or anywhere without room scale), and how far short of a wall
@@ -274,12 +278,20 @@ a Ghost turns toward its facing however far it is (it has no wheels whose
 turn limits it: vehicles.c's update_alien_scout_physics), short of the
 hard turn (45 degrees) that slows it on the ground */
 #define VR_DRIVE_SCOUT_TURN 40.0f
-/* the hands' turn of a wheel (a Warthog's) and of a pair of bars (a
-Ghost's) that steers as far as the stick pushed all the way, and the turn
-under which they steer straight (the hands' tremor), in degrees */
-#define VR_WHEEL_LOCK 90.0f
-#define VR_BARS_LOCK 35.0f
-#define VR_STEER_STILL 3.0f
+/* the hands' turn of a wheel (a Warthog's) that steers as far as the stick
+pushed all the way, and the turn under which they steer straight (the hands'
+tremor), in degrees */
+#define VR_STEER_WHEEL_LOCK 90.0f
+#define VR_STEER_STILL 2.0f
+/* a Ghost's sticks in its hull: looked for this far around the palm the
+game seats at each, over and under it (metres), once the palms have kept
+within this of where they were (metres; a driver breathes) for this long
+(seconds), and this many frames */
+#define VR_STICK_AROUND 0.2f
+#define VR_STICK_HALF 0.05f
+#define VR_STICK_MOVED 0.015f
+#define VR_STICK_SETTLED 0.3f
+#define VR_STICK_ASKED 600
 
 /* a vehicle's definition as far as its type and its wheels' turn
 (vehicles.c's layout; its header keeps it opaque, as input_abstraction.c's
@@ -418,7 +430,7 @@ static struct
 	(NONE: none), the hand, where it left from (its world matrix), the
 	seconds flown and to fly, whether the hand's grab was asked for at its
 	arrival; its nodes as drawn flying, for the frame drawn
-	(vr_pull_node_matrices); the frame's seconds */
+	(vr_render_node_matrices); the frame's seconds */
 	long pull_target[VR_HAND_COUNT];
 	long flight_weapon;
 	short flight_hand;
@@ -462,6 +474,7 @@ static struct
 	/* this frame's heading and the controllers' grips in the world, for
 	the arms (vr_arms.c) */
 	real frame_heading;
+	real_point3d frame_anchor;
 	boolean grip_valid[VR_HAND_COUNT];
 	struct render_camera grips[VR_HAND_COUNT];
 	/* each hand at its grip, along where it points (vr_hand_pointing), as
@@ -504,16 +517,45 @@ static struct
 	short seat_index;
 	real seat_yaw;
 	boolean driving;
-	/* a driver's hands on the wheel or the bars steer (vr.vehicle_steering
-	"hands": vr_hands_steer_update); whether they do this frame, and how
-	far; the wheel they turn, its middle along the vehicle's forward, left and
-	up from its origin and its rim's distance from it (world units) */
+	/* a driver's hands on the wheel or the sticks (vr_seat_wheel_update,
+	vr_wheel.c): whether they steer (vr.vehicle_steering "hands"), whether
+	they do this frame, and how far */
 	boolean steer_by_hands;
 	boolean hands_steer;
 	real hands_steer_value;
+	/* there is a wheel (or sticks) before the player this frame: its frame in
+	the world (vr_wheel.h's: x its forward, y its left, z its up), and what
+	the hands do to it */
+	boolean wheel_valid;
+	boolean wheel_sticks;
 	struct vr_wheel wheel;
-	real steer_hub[3];
-	real steer_radius;
+	struct vr_wheel_result wheel_result;
+	real_matrix4x3 wheel_matrix;
+	/* the vehicle it is in, and what its model says of it: its node (NONE:
+	it has no wheel), in that node's frame its axis and its top, how far
+	along the axis its rim is and the rim's radius (world units). A Ghost's
+	sticks are its hull's own (vr_sticks_place): in the vehicle's root node's
+	frame the middle of each one's grip and the way up it, whether its model
+	has shown them, how often it was asked, and how long the biped's hands
+	have lain still on them (seconds), and where */
+	long wheel_vehicle_index;
+	short wheel_node;
+	real_vector3d wheel_axis, wheel_top;
+	real wheel_offset, wheel_radius;
+	real_point3d stick_places[VR_HAND_COUNT];
+	real_vector3d stick_ups[VR_HAND_COUNT];
+	boolean sticks_found;
+	short sticks_asked;
+	real sticks_still;
+	real_point3d sticks_from[VR_HAND_COUNT];
+	/* the vehicle's nodes as drawn, the wheel's turned by the hands (from the
+	game's turn of it: wheel_turn), made once a frame; and whether they are
+	read as the game has them (vr_render_node_matrices) */
+	real wheel_turn;
+	real_matrix4x3 wheel_nodes[VR_WHEEL_NODES];
+	short wheel_node_count;
+	long wheel_drawn_frame;
+	boolean wheel_reading;
 	/* a gunner's seat seen from it, aimed by the hands on the gun's handles
 	(vr_handles): the hands that hold them (a bit for each, 0 let go), the
 	gun's pivot in LOCAL space, placed as they took them, and whether they
@@ -883,141 +925,404 @@ static boolean vr_seat_view_update(
 
 static boolean vr_seat_hand_place(long unit_index, short hand, real_point3d *place);
 
-/* the middle of the wheel or the bars a driver's hands turn, in the
-world, from where vr_hands_steer_update keeps it (along the vehicle's
-forward, left and up from its origin) */
-static void vr_wheel_hub(
-	struct vehicle_datum const *vehicle,
-	real_point3d *hub)
+/* the vehicle's wheel, as its model has it (vr_view.wheel_node, NONE without
+one), found as the player sits down: a Warthog's "frame steering wheel". Its
+axis is the node's that faces the driver; its rim is where its vertices
+furthest from that axis are, in the middle of their tube */
+static void vr_wheel_learn(
+	long vehicle_index)
 {
-	real_vector3d left;
+	struct object_datum *object = object_get(vehicle_index);
+	struct object_mesh const *mesh;
+	struct model const *model;
+	real_matrix4x3 const *inverse;
+	real_vector3d const back = { -1.0f, 0.0f, 0.0f }, up = { 0.0f, 0.0f, 1.0f };
+	real_vector3d toward;
+	real outer = 0.0f, least = 0.0f, most = 0.0f, front = 0.0f, rear = 0.0f, along;
+	long index, model_index = object_definition_get(object->definition_index)->object.model.index;
+	short node, axis, pass;
+	boolean found = FALSE;
 
-	cross_product3d(&vehicle->object.up, &vehicle->object.forward, &left);
-	*hub = vehicle->object.position;
-	point_from_line3d(hub, &vehicle->object.forward, vr_view.steer_hub[0], hub);
-	point_from_line3d(hub, &left, vr_view.steer_hub[1], hub);
-	point_from_line3d(hub, &vehicle->object.up, vr_view.steer_hub[2], hub);
+	vr_view.wheel_vehicle_index = vehicle_index;
+	vr_view.wheel_node = NONE;
+	model = model_index == NONE ? NULL : model_definition_get(model_index);
+	mesh = model ? object_mesh_get(vehicle_index) : NULL;
+	if (!mesh)
+		return;
+	for (node = 0; node < model->nodes.count && node < mesh->node_count; node++)
+	{
+		if (strstr(TAG_BLOCK_GET_ELEMENT(&model->nodes, node, struct model_node)->name, "steering"))
+			break;
+	}
+	if (node >= model->nodes.count || node >= mesh->node_count)
+		return;
+	inverse = &mesh->inverse[node];
+	matrix4x3_transform_normal(inverse, &back, &toward);
+	/* (exactly the node's own axis, if one is near enough: the one it turns
+	about) */
+	for (axis = 0; axis < 3; axis++)
+	{
+		if (fabs(toward.n[axis]) > 0.8f)
+		{
+			real sign = toward.n[axis] < 0.0f ? -1.0f : 1.0f;
+
+			toward = *global_zero_vector3d;
+			toward.n[axis] = sign;
+			break;
+		}
+	}
+	if (!normalize3d(&toward))
+		return;
+	vr_view.wheel_axis = toward;
+	matrix4x3_transform_normal(inverse, &up, &vr_view.wheel_top);
+	along = dot_product3d(&vr_view.wheel_top, &toward);
+	point_from_line3d((real_point3d *)&vr_view.wheel_top, &toward, -along, (real_point3d *)&vr_view.wheel_top);
+	if (!normalize3d(&vr_view.wheel_top))
+		return;
+	for (pass = 0; pass < 2; pass++)
+	{
+		for (index = 0; index < mesh->vertex_count; index++)
+		{
+			struct object_mesh_vertex const *vertex = &mesh->vertices[index];
+			real_point3d place;
+			real out;
+
+			if (vertex->nodes[0] != node || vertex->weight < 16384)
+				continue;
+			matrix4x3_transform_point(inverse, &vertex->position, &place);
+			along = place.x * toward.i + place.y * toward.j + place.z * toward.k;
+			out = place.x * place.x + place.y * place.y + place.z * place.z - along * along;
+			out = out > 0.0f ? (real)sqrt(out) : 0.0f;
+			if (!pass)
+			{
+				outer = MAX(outer, out);
+				continue;
+			}
+			if (out < outer * 0.85f)
+				continue;
+			least = found ? MIN(least, out) : out;
+			most = found ? MAX(most, out) : out;
+			rear = found ? MIN(rear, along) : along;
+			front = found ? MAX(front, along) : along;
+			found = TRUE;
+		}
+	}
+	vr_view.wheel_radius = (least + most) * 0.5f;
+	vr_view.wheel_offset = (rear + front) * 0.5f;
+	/* (a wheel a person can hold: 16 cm to 1 m across) */
+	if (!found || !(vr_view.wheel_radius > 0.08f * VR_UNITS_PER_METRE) ||
+		!(vr_view.wheel_radius < 0.5f * VR_UNITS_PER_METRE))
+	{
+		return;
+	}
+	vr_view.wheel_node = node;
+	platform_log("vr: the vehicle's wheel is %.0f cm across", vr_view.wheel_radius * 200.0f / VR_UNITS_PER_METRE);
 }
 
-/* how far a hand turning the wheel or the bars is from their rim (metres):
-from the middle, against where the hands held as they took hold */
-static real vr_wheel_rim_distance(
+/* the wheel's frame this frame, as the vehicle is drawn, and how far the
+game has turned it (radians, to the left) */
+static real vr_wheel_place(
+	long vehicle_index)
+{
+	real_matrix4x3 const *nodes, *node;
+	real_matrix4x3 *matrix = &vr_view.wheel_matrix;
+	real_vector3d top;
+	real along;
+
+	vr_view.wheel_reading = TRUE;
+	nodes = object_get_node_matrices(vehicle_index);
+	vr_view.wheel_reading = FALSE;
+	node = &nodes[vr_view.wheel_node];
+	matrix->scale = 1.0f;
+	matrix4x3_transform_normal(node, &vr_view.wheel_axis, &matrix->up);
+	normalize3d(&matrix->up);
+	along = dot_product3d(&nodes[0].up, &matrix->up);
+	matrix->left.i = nodes[0].up.i - matrix->up.i * along;
+	matrix->left.j = nodes[0].up.j - matrix->up.j * along;
+	matrix->left.k = nodes[0].up.k - matrix->up.k * along;
+	normalize3d(&matrix->left);
+	cross_product3d(&matrix->left, &matrix->up, &matrix->forward);
+	point_from_line3d(&node->position, &matrix->up, vr_view.wheel_offset * node->scale, &matrix->position);
+	matrix4x3_transform_normal(node, &vr_view.wheel_top, &top);
+	return (real)atan2(-dot_product3d(&top, &matrix->forward), dot_product3d(&top, &matrix->left));
+}
+
+/* the middle of a stick's grip at a height, all in the vehicle's root
+node's frame, near `palm`, the game's hand on it (vr_stick_grip, of the
+lines its hull has there); FALSE: nothing that a hand could close about */
+static boolean vr_stick_section(
+	struct object_mesh const *mesh,
+	real_point3d const *palm,
+	real height,
+	real_point3d *middle)
+{
+	float lines[VR_STICK_LINES][2][2], grip[2];
+	long triangle;
+	short count = 0, corner, ends;
+
+	for (triangle = 0; triangle < mesh->triangle_count && count < VR_STICK_LINES; triangle++)
+	{
+		real_point3d corners[3];
+
+		for (corner = 0; corner < 3; corner++)
+		{
+			struct object_mesh_vertex const *vertex = &mesh->vertices[mesh->triangles[triangle][corner]];
+
+			if (vertex->nodes[0] != 0)
+				break;
+			matrix4x3_transform_point(&mesh->inverse[0], &vertex->position, &corners[corner]);
+		}
+		if (corner < 3)
+			continue;
+		for (corner = 0, ends = 0; corner < 3; corner++)
+		{
+			real_point3d const *from = &corners[corner], *to = &corners[(corner + 1) % 3];
+			real part;
+
+			if ((from->z > height) == (to->z > height))
+				continue;
+			part = (height - from->z) / (to->z - from->z);
+			lines[count][ends][0] = (from->x + (to->x - from->x) * part - palm->x) / VR_UNITS_PER_METRE;
+			lines[count][ends][1] = (from->y + (to->y - from->y) * part - palm->y) / VR_UNITS_PER_METRE;
+			ends++;
+		}
+		/* (none that passes by) */
+		if (ends == 2 && MIN(fabs(lines[count][0][0]), fabs(lines[count][1][0])) < VR_STICK_AROUND &&
+			MIN(fabs(lines[count][0][1]), fabs(lines[count][1][1])) < VR_STICK_AROUND)
+		{
+			count++;
+		}
+	}
+	if (!vr_stick_grip(lines, count, grip))
+		return FALSE;
+	middle->x = palm->x + grip[0] * VR_UNITS_PER_METRE;
+	middle->y = palm->y + grip[1] * VR_UNITS_PER_METRE;
+	middle->z = height;
+	return TRUE;
+}
+
+/* a Ghost's two sticks this frame: found once in its hull where the game
+seats its driver's hands (once they lie still: climbing in, they pass over
+the sticks' heads), and with none
+there, those hands themselves, thumbs up, as they were before one took hold
+(the game leans the driver as it turns); FALSE without either */
+static boolean vr_sticks_place(
 	long vehicle_index,
-	short hand)
+	struct vr_wheel_controls *controls)
 {
-	real_point3d hub;
-	real distance;
+	real_matrix4x3 const *root = object_get_node_matrix(vehicle_index, 0);
+	real_matrix4x3 *matrix = &vr_view.wheel_matrix;
+	real_point3d middle;
+	short hand;
 
-	vr_wheel_hub(vehicle_datum_get(vehicle_index), &hub);
-	distance = (real)distance3d(&vr_view.grips[hand].position, &hub) - vr_view.steer_radius;
-	return (real)fabs(distance) / VR_UNITS_PER_METRE;
+	if (!vr_view.sticks_found && !vr_view.wheel_result.held)
+	{
+		struct object_mesh const *mesh;
+		real_point3d places[VR_HAND_COUNT];
+		real_vector3d ups[VR_HAND_COUNT];
+		real moved = 0.0f;
+		short found = 0;
+
+		for (hand = 0; hand < VR_HAND_COUNT; hand++)
+		{
+			if (!vr_seat_hand_place(vr_view.unit_index, hand, &places[hand]))
+				return FALSE;
+			matrix4x3_inverse_transform_point(root, &places[hand], &places[hand]);
+			moved = MAX(moved, (real)distance3d(&places[hand], &vr_view.sticks_from[hand]));
+			vr_view.stick_places[hand] = places[hand];
+			vr_view.stick_ups[hand] = *global_up3d;
+		}
+		if (moved < VR_STICK_MOVED * VR_UNITS_PER_METRE)
+		{
+			vr_view.sticks_still += vr_frame_get()->display_period;
+		}
+		else
+		{
+			vr_view.sticks_still = 0.0f;
+			memcpy(vr_view.sticks_from, vr_view.stick_places, sizeof(vr_view.sticks_from));
+		}
+		mesh = vr_view.sticks_still >= VR_STICK_SETTLED && vr_view.sticks_asked < VR_STICK_ASKED ?
+			object_mesh_get(vehicle_index) : NULL;
+		vr_view.sticks_asked += mesh != NULL;
+		for (hand = 0; hand < VR_HAND_COUNT; hand++)
+		{
+			real_point3d palm = vr_view.stick_places[hand], over, under;
+
+			if (!mesh || !vr_stick_section(mesh, &palm, palm.z + VR_STICK_HALF * VR_UNITS_PER_METRE, &over) ||
+				!vr_stick_section(mesh, &palm, palm.z - VR_STICK_HALF * VR_UNITS_PER_METRE, &under))
+			{
+				continue;
+			}
+			vector_from_points3d(&under, &over, &ups[hand]);
+			point_from_line3d(&under, &ups[hand], 0.5f, &places[hand]);
+			found += normalize3d(&ups[hand]) != 0.0f;
+		}
+		if (found == VR_HAND_COUNT)
+		{
+			memcpy(vr_view.stick_places, places, sizeof(places));
+			memcpy(vr_view.stick_ups, ups, sizeof(ups));
+			vr_view.sticks_found = TRUE;
+			platform_log("vr: the vehicle's sticks are %.0f cm apart, leaning %.0f degrees back",
+				(real)distance3d(&places[VR_HAND_LEFT], &places[VR_HAND_RIGHT]) * 100.0f / VR_UNITS_PER_METRE,
+				(real)atan2(-ups[VR_HAND_RIGHT].i, ups[VR_HAND_RIGHT].k) * 180.0f / _pi);
+		}
+	}
+	middle.x = (vr_view.stick_places[VR_HAND_LEFT].x + vr_view.stick_places[VR_HAND_RIGHT].x) * 0.5f;
+	middle.y = (vr_view.stick_places[VR_HAND_LEFT].y + vr_view.stick_places[VR_HAND_RIGHT].y) * 0.5f;
+	middle.z = (vr_view.stick_places[VR_HAND_LEFT].z + vr_view.stick_places[VR_HAND_RIGHT].z) * 0.5f;
+	matrix->scale = 1.0f;
+	matrix->forward.i = -root->left.i;
+	matrix->forward.j = -root->left.j;
+	matrix->forward.k = -root->left.k;
+	matrix->left = root->forward;
+	matrix->up = root->up;
+	matrix4x3_transform_point(root, &middle, &matrix->position);
+	controls->sticks = TRUE;
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		real_point3d const *place = &vr_view.stick_places[hand];
+		real_vector3d const *up = &vr_view.stick_ups[hand];
+
+		controls->stick[hand].place[0] = (middle.y - place->y) / VR_UNITS_PER_METRE;
+		controls->stick[hand].place[1] = (place->x - middle.x) / VR_UNITS_PER_METRE;
+		controls->stick[hand].place[2] = (place->z - middle.z) / VR_UNITS_PER_METRE;
+		controls->stick[hand].thumb[0] = -up->j;
+		controls->stick[hand].thumb[1] = up->i;
+		controls->stick[hand].thumb[2] = up->k;
+	}
+	return TRUE;
 }
 
-/* the wheel or the bars turned by the hands that hold them (vr.vehicle_steering
-"hands"), once a frame after the hands take hold (vr_seat_hands_update): the
-line from the left hand to the right, about the axis of a wheel (ahead, a
-Warthog's) or of bars (up, a Ghost's), or with one hand its turn about the
-middle where the two last held (where the game seats them, a hand taking
-hold alone); straight where they took hold, as far as the stick would push
-at VR_WHEEL_LOCK or VR_BARS_LOCK (vr_wheel_steer). None of the game's turn
-of its own wheel is in it, which would turn it on */
-static void vr_hands_steer_update(
+/* `vector`, level and turned with the vehicle's yaw, as the vehicle's root
+node pitches and rolls it too */
+static void vr_carried_by(
+	real_matrix4x3 const *root,
+	real yaw,
+	real_vector3d const *vector,
+	real_vector3d *result)
+{
+	real cosine = (real)cos(yaw), sine = (real)sin(yaw);
+	real_vector3d level;
+
+	level.i = vector->i * cosine + vector->j * sine;
+	level.j = vector->j * cosine - vector->i * sine;
+	level.k = vector->k;
+	matrix4x3_transform_normal(root, &level, result);
+}
+
+/* a driver's hands on the wheel (a Warthog's) or the sticks (a Ghost's)
+before them, once a frame: vr_wheel.c's in the wheel's frame. Steering by
+vr.vehicle_steering "hands"; by the others the hands hold it as it turns.
+FALSE: neither before the player */
+static boolean vr_seat_wheel_update(
 	long vehicle_index,
 	struct unit_seat const *seat)
 {
-	struct vehicle_datum const *vehicle;
+	struct vr_frame const *frame = vr_frame_get();
 	struct vr_vehicle_definition const *definition;
-	real_vector3d left, right, from;
-	real_vector3d const *toward;
-	real_point3d hub, places[VR_HAND_COUNT];
-	float grip[VR_HAND_COUNT][3], centre[3], side[3], ahead[3];
-	real angle;
-	short hand, held = 0, holding = NONE;
-	boolean bars;
+	struct vr_wheel_controls controls;
+	real_matrix4x3 const *root;
+	real yaw;
+	short hand;
 
+	vr_view.wheel_valid = FALSE;
 	vr_view.hands_steer = FALSE;
-	vehicle = vr_view.steer_by_hands && vr_view.seat_hands && TEST_FLAG(seat->flags, _unit_seat_driver_bit) ?
-		vehicle_datum_get(vehicle_index) : NULL;
-	definition = vehicle ?
-		(struct vr_vehicle_definition const *)tag_get(VEHICLE_DEFINITION_TAG, vehicle->definition_index) : NULL;
-	if (!definition || (definition->type != _vr_vehicle_human_jeep && definition->type != _vr_vehicle_alien_scout))
+	if (!vr_view.seat_hands || !TEST_FLAG(seat->flags, _unit_seat_driver_bit) ||
+		TEST_FLAG(seat->flags, _unit_seat_invisible_bit))
 	{
-		vr_wheel_steer(&vr_view.wheel, 0, 0.0f, 1.0f, 0.0f);
-		return;
+		vr_view.wheel_vehicle_index = NONE;
+		return FALSE;
 	}
-	bars = definition->type == _vr_vehicle_alien_scout;
-	cross_product3d(&vehicle->object.up, &vehicle->object.forward, &left);
-	right = left;
-	scale_vector3d(&right, -1.0f, &right);
-	toward = bars ? &vehicle->object.forward : &vehicle->object.up;
+	if (vr_view.wheel_vehicle_index != vehicle_index)
+	{
+		memset(&vr_view.wheel, 0, sizeof(vr_view.wheel));
+		memset(&vr_view.wheel_result, 0, sizeof(vr_view.wheel_result));
+		vr_view.sticks_found = FALSE;
+		vr_view.sticks_asked = 0;
+		vr_view.sticks_still = 0.0f;
+		vr_wheel_learn(vehicle_index);
+	}
+	definition = (struct vr_vehicle_definition const *)tag_get(VEHICLE_DEFINITION_TAG,
+		vehicle_datum_get(vehicle_index)->definition_index);
+	memset(&controls, 0, sizeof(controls));
+	if (definition->type == _vr_vehicle_human_jeep && vr_view.wheel_node != NONE)
+		controls.turned = vr_wheel_place(vehicle_index);
+	else if (definition->type == _vr_vehicle_alien_scout && vr_sticks_place(vehicle_index, &controls))
+		;
+	else
+		return FALSE;
+	controls.radius = vr_view.wheel_radius / VR_UNITS_PER_METRE;
+	controls.lock = !vr_view.steer_by_hands ? 0.0f :
+		VR_STEER_WHEEL_LOCK * (_pi / 180.0f);
+	controls.still = VR_STEER_STILL * (_pi / 180.0f);
+	controls.toggle = config_boolean("vr.grip_toggle");
+	controls.seconds = frame->display_period;
+	root = object_get_node_matrix(vehicle_index, 0);
+	yaw = vr_yaw_of(root->forward.n, 0.0f);
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
-		if (!vr_view.seat_held[hand] || !vr_view.grip_valid[hand])
+		struct render_camera const *grip = &vr_view.grips[hand];
+		real_point3d place, carried;
+		real_vector3d from, thumb, wrist;
+
+		controls.hand[hand].tracked = vr_view.grip_valid[hand];
+		controls.hand[hand].pressed = (frame->hand[hand].buttons & VR_BUTTON_GRIP) != 0;
+		if (!vr_view.grip_valid[hand])
 			continue;
-		grip[hand][0] = vr_view.grips[hand].position.x;
-		grip[hand][1] = vr_view.grips[hand].position.y;
-		grip[hand][2] = vr_view.grips[hand].position.z;
-		holding = hand;
-		held++;
+		matrix4x3_inverse_transform_point(&vr_view.wheel_matrix, &grip->position, &place);
+		scale_vector3d((real_vector3d const *)&place, 1.0f / VR_UNITS_PER_METRE,
+			(real_vector3d *)controls.hand[hand].place);
+		matrix4x3_inverse_transform_normal(&vr_view.wheel_matrix, &grip->forward,
+			(real_vector3d *)controls.hand[hand].thumb);
+		matrix4x3_inverse_transform_normal(&vr_view.wheel_matrix, &grip->up,
+			(real_vector3d *)controls.hand[hand].wrist);
+		/* (the eyes are fixed in the vehicle, the view turning with its yaw
+		alone: what is seen from them, pitched and rolled with it) */
+		vector_from_points3d(&vr_view.frame_anchor, &grip->position, &from);
+		vr_carried_by(root, yaw, &from, &from);
+		point_from_line3d(&vr_view.frame_anchor, &from, 1.0f, &carried);
+		matrix4x3_inverse_transform_point(&vr_view.wheel_matrix, &carried, &place);
+		scale_vector3d((real_vector3d const *)&place, 1.0f / VR_UNITS_PER_METRE,
+			(real_vector3d *)controls.hand[hand].carried);
+		vr_carried_by(root, yaw, &grip->forward, &thumb);
+		matrix4x3_inverse_transform_normal(&vr_view.wheel_matrix, &thumb,
+			(real_vector3d *)controls.hand[hand].carried_thumb);
+		vr_carried_by(root, yaw, &grip->up, &wrist);
+		matrix4x3_inverse_transform_normal(&vr_view.wheel_matrix, &wrist,
+			(real_vector3d *)controls.hand[hand].carried_wrist);
 	}
-	if (!held)
+	vr_wheel_update(&vr_view.wheel, &controls, &vr_view.wheel_result);
+	vr_view.wheel_valid = TRUE;
+	vr_view.wheel_sticks = (boolean)controls.sticks;
+	vr_view.wheel_turn = controls.sticks ? 0.0f : vr_view.wheel_result.turned - controls.turned;
+	vr_view.wheel_drawn_frame = NONE;
+	vr_view.hands_steer = vr_view.wheel_result.steering;
+	vr_view.hands_steer_value = vr_view.wheel_result.steer;
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
-		vr_wheel_steer(&vr_view.wheel, 0, 0.0f, 1.0f, 0.0f);
-		return;
+		if (vr_view.wheel_result.hand[hand].haptic > 0.0f)
+			vr_haptic(hand, vr_view.wheel_result.hand[hand].haptic, vr_view.wheel_result.hand[hand].haptic_seconds);
+		if (vr_view.wheel_result.took & (1 << hand))
+			platform_log("vr: the %s hand takes hold of the vehicle's controls", hand == VR_HAND_LEFT ? "left" : "right");
 	}
-	/* (the middle: between the two hands holding; taken hold of with one,
-	between where the game seats them; else where they last held) */
-	if (held == VR_HAND_COUNT || !vr_view.wheel.held)
-	{
-		if (held == VR_HAND_COUNT)
-		{
-			places[VR_HAND_LEFT] = vr_view.grips[VR_HAND_LEFT].position;
-			places[VR_HAND_RIGHT] = vr_view.grips[VR_HAND_RIGHT].position;
-		}
-		else if (!vr_seat_hand_place(vr_view.unit_index, VR_HAND_LEFT, &places[VR_HAND_LEFT]) ||
-			!vr_seat_hand_place(vr_view.unit_index, VR_HAND_RIGHT, &places[VR_HAND_RIGHT]))
-		{
-			vr_wheel_steer(&vr_view.wheel, 0, 0.0f, 1.0f, 0.0f);
-			return;
-		}
-		hub.x = (places[VR_HAND_LEFT].x + places[VR_HAND_RIGHT].x) * 0.5f;
-		hub.y = (places[VR_HAND_LEFT].y + places[VR_HAND_RIGHT].y) * 0.5f;
-		hub.z = (places[VR_HAND_LEFT].z + places[VR_HAND_RIGHT].z) * 0.5f;
-		vector_from_points3d(&vehicle->object.position, &hub, &from);
-		vr_view.steer_hub[0] = (real)dot_product3d(&from, &vehicle->object.forward);
-		vr_view.steer_hub[1] = (real)dot_product3d(&from, &left);
-		vr_view.steer_hub[2] = (real)dot_product3d(&from, &vehicle->object.up);
-		vr_view.steer_radius = (real)distance3d(held == VR_HAND_COUNT ? &places[VR_HAND_RIGHT] :
-			&vr_view.grips[holding].position, &hub);
-	}
-	vr_wheel_hub(vehicle, &hub);
-	centre[0] = hub.x;
-	centre[1] = hub.y;
-	centre[2] = hub.z;
-	ahead[0] = toward->i;
-	ahead[1] = toward->j;
-	ahead[2] = toward->k;
-	side[0] = right.i;
-	side[1] = right.j;
-	side[2] = right.k;
-	if (held == VR_HAND_COUNT)
-	{
-		angle = vr_wheel_angle(grip[VR_HAND_RIGHT], grip[VR_HAND_LEFT], side, ahead);
-	}
-	else if (holding == VR_HAND_RIGHT)
-	{
-		angle = vr_wheel_angle(grip[VR_HAND_RIGHT], centre, side, ahead);
-	}
-	else
-	{
-		side[0] = left.i;
-		side[1] = left.j;
-		side[2] = left.k;
-		angle = -vr_wheel_angle(grip[VR_HAND_LEFT], centre, side, ahead);
-	}
-	vr_view.hands_steer_value = vr_wheel_steer(&vr_view.wheel, held, angle,
-		(bars ? VR_BARS_LOCK : VR_WHEEL_LOCK) * (_pi / 180.0f), VR_STEER_STILL * (_pi / 180.0f));
-	vr_view.hands_steer = TRUE;
+	return TRUE;
+}
+
+int vr_render_wheel_held(
+	void)
+{
+	return vr_view.wheel_valid && vr_view.steer_by_hands && !vr_view.wheel_sticks ? vr_view.wheel_result.held : 0;
+}
+
+int vr_render_sticks_held(
+	float push[2])
+{
+	push[0] = push[1] = 0.0f;
+	if (!vr_view.wheel_valid || !vr_view.hands_steer || !vr_view.wheel_sticks)
+		return 0;
+	push[0] = vr_view.wheel_result.push[0];
+	push[1] = vr_view.wheel_result.push[1];
+	return vr_view.wheel_result.held;
 }
 
 /* a driver steered by the off stick (vr.vehicle_steering "drive"), in a
@@ -1046,9 +1351,11 @@ static boolean vr_drive_facing(
 	definition = (struct vr_vehicle_definition const *)tag_get(VEHICLE_DEFINITION_TAG, vehicle->definition_index);
 	if (definition->type != _vr_vehicle_human_jeep && definition->type != _vr_vehicle_alien_scout)
 		return FALSE;
-	/* (the hands on the wheel or the bars in place of the stick) */
+	/* (the hands on the wheel or the sticks in place of the stick; a Ghost
+	turns at the root of what it is off its facing: squared, it turns as
+	fast as the hands ask in proportion) */
 	if (vr_view.hands_steer)
-		steer = vr_view.hands_steer_value;
+		steer = vr_view.hands_steer_value * (vr_view.wheel_sticks ? (real)fabs(vr_view.hands_steer_value) : 1.0f);
 	/* (a Warthog's wheels turn as far as the facing, reversed backing up, as
 	vehicles.c turns them; a Ghost turns toward it, either way) */
 	yaw = vr_yaw_of(vehicle->object.forward.n, 0.0f) + (definition->type == _vr_vehicle_alien_scout ?
@@ -2469,7 +2776,8 @@ static boolean vr_seat_hand_place(
 /* seen from a driver's or a gunner's seat the arms are the player's, the
 weapon put away: each hand at its controller, and near where the game seats
 it (not in a seat the game hides its occupant in) it takes hold there, on
-the wheel, the bars or the gun's handles. The shoulders face as the vehicle
+a flier's controls or the gun's handles; a wheel and a Ghost's sticks it
+takes with its grip (vr_seat_wheel_update). The shoulders face as the vehicle
 does */
 static void vr_seat_hands_update(
 	void)
@@ -2478,6 +2786,7 @@ static void vr_seat_hands_update(
 	long vehicle_index = NONE;
 	struct unit_seat const *seat = NULL;
 	short hand;
+	boolean wheel;
 
 	vr_view.seat_hands = vr_view.seat_view && vr_view.arms_free && !vr_view.cinematic && !cinematic_in_progress() &&
 		vr_seat_of(vr_view.unit_index, &vehicle_index, &seat) &&
@@ -2488,6 +2797,7 @@ static void vr_seat_hands_update(
 		vr_view.body_forward.j = (real)sin(vr_view.frame_heading);
 		vr_view.body_forward.k = 0.0f;
 	}
+	wheel = vr_seat_wheel_update(vehicle_index, seat);
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
 		real_point3d place;
@@ -2495,15 +2805,11 @@ static void vr_seat_hands_update(
 		real distance = VR_SEAT_HOLD_KEEP;
 		boolean held = vr_view.seat_held[hand];
 
-		if (vr_view.seat_hands && vr_view.grip_valid[hand] && !TEST_FLAG(seat->flags, _unit_seat_invisible_bit) &&
-			vr_seat_hand_place(vr_view.unit_index, hand, &place))
+		if (vr_view.seat_hands && !wheel && vr_view.grip_valid[hand] &&
+			!TEST_FLAG(seat->flags, _unit_seat_invisible_bit) && vr_seat_hand_place(vr_view.unit_index, hand, &place))
 		{
 			vector_from_points3d(&vr_view.grips[hand].position, &place, &to);
 			distance = (real)magnitude3d(&to) / VR_UNITS_PER_METRE;
-			/* (a hand turning the wheel or the bars keeps hold by their rim,
-			however far the game has turned its own) */
-			if (held && vr_view.hands_steer)
-				distance = MIN(distance, vr_wheel_rim_distance(vehicle_index, hand));
 		}
 		vr_view.seat_hold[hand] = vr_seat_hold_eased(vr_view.seat_hold[hand], &vr_view.seat_held[hand], distance,
 			frame->display_period);
@@ -2515,7 +2821,6 @@ static void vr_seat_hands_update(
 			platform_log("vr: the %s hand takes hold of the vehicle's controls", hand == VR_HAND_LEFT ? "left" : "right");
 		}
 	}
-	vr_hands_steer_update(vehicle_index, seat);
 }
 
 /* a reticle where a shot from `origin` along `forward` meets the world, in
@@ -2909,6 +3214,7 @@ short vr_render_windows(
 	vr_camera_from_pose(&vr_view.head_camera, &frame->head, head, &anchor, heading);
 	/* the controllers' grips, for the arms (vr_arms.c) */
 	vr_view.frame_heading = heading;
+	vr_view.frame_anchor = anchor;
 	{
 		float body[3];
 
@@ -3313,6 +3619,20 @@ static void vr_arms_hand_get(
 	out->forward = vr_view.grips[hand].forward;
 	out->up = vr_view.grips[hand].up;
 	point_from_line3d(&vr_view.grips[hand].position, &vr_view.seat_shift[hand], 1.0f, &out->grip);
+	/* (on the wheel, or resting on its face: vr_wheel.c) */
+	if (vr_view.seat_hands && vr_view.wheel_valid)
+	{
+		real_vector3d place;
+
+		scale_vector3d((real_vector3d const *)vr_view.wheel_result.hand[hand].place, VR_UNITS_PER_METRE, &place);
+		matrix4x3_transform_point(&vr_view.wheel_matrix, (real_point3d const *)&place, &out->grip);
+		matrix4x3_transform_normal(&vr_view.wheel_matrix, (real_vector3d const *)vr_view.wheel_result.hand[hand].thumb,
+			&out->forward);
+		matrix4x3_transform_normal(&vr_view.wheel_matrix, (real_vector3d const *)vr_view.wheel_result.hand[hand].wrist,
+			&out->up);
+		hold = vr_view.wheel_result.hand[hand].hold;
+		out->valid |= (vr_view.wheel_result.held & (1 << hand)) != 0;
+	}
 	/* (closed about a control of the seat's) */
 	out->squeeze = MAX(state->squeeze, hold);
 	out->index = MAX(state->index, hold);
@@ -3819,7 +4139,10 @@ int vr_render_reticle(
 int vr_render_handles(
 	void)
 {
-	return vr_view.handles_held != 0 || (vr_view.seat_aiming && vr_gunner_seat(vr_view.unit_index));
+	/* (or at the wheel: a grip there takes hold of it) */
+	return vr_view.handles_held != 0 || (vr_view.seat_aiming && vr_gunner_seat(vr_view.unit_index)) ||
+		(vr_view.wheel_valid && (vr_view.wheel_result.held || vr_view.wheel.hand[VR_HAND_LEFT].near ||
+			vr_view.wheel.hand[VR_HAND_RIGHT].near));
 }
 
 int vr_render_seat_stick(
@@ -3955,7 +4278,40 @@ long vr_pull_flying_weapon(
 	return vr_view.stereo ? vr_view.flight_weapon : NONE;
 }
 
-real_matrix4x3 *vr_pull_node_matrices(
+/* the vehicle's nodes with the wheel as the driver's hands turn it */
+static real_matrix4x3 *vr_wheel_node_matrices(
+	long vehicle_index,
+	real_matrix4x3 *nodes,
+	long frame)
+{
+	struct object_datum *object = object_get(vehicle_index);
+	long count = object->object.node_matrices.size / (long)sizeof(real_matrix4x3);
+	real_matrix4x3 *node;
+	real_vector3d about;
+	real sine, cosine;
+
+	if (vr_view.wheel_drawn_frame == frame && vr_view.wheel_node_count)
+		return vr_view.wheel_nodes;
+	if (count <= vr_view.wheel_node || count > VR_WHEEL_NODES)
+		return nodes;
+	if (!nodes)
+		nodes = (real_matrix4x3 *)object_header_block_get(vehicle_index, &object->object.node_matrices);
+	memcpy(vr_view.wheel_nodes, nodes, count * sizeof(real_matrix4x3));
+	node = &vr_view.wheel_nodes[vr_view.wheel_node];
+	matrix4x3_transform_normal(node, &vr_view.wheel_axis, &about);
+	if (!normalize3d(&about))
+		return nodes;
+	sine = (real)sin(vr_view.wheel_turn);
+	cosine = (real)cos(vr_view.wheel_turn);
+	rotate_vector_about_axis(&node->forward, &about, sine, cosine);
+	rotate_vector_about_axis(&node->left, &about, sine, cosine);
+	rotate_vector_about_axis(&node->up, &about, sine, cosine);
+	vr_view.wheel_node_count = (short)count;
+	vr_view.wheel_drawn_frame = frame;
+	return vr_view.wheel_nodes;
+}
+
+real_matrix4x3 *vr_render_node_matrices(
 	long object_index,
 	real_matrix4x3 *nodes,
 	long frame)
@@ -3965,6 +4321,11 @@ real_matrix4x3 *vr_pull_node_matrices(
 	long count;
 	short node_index;
 
+	if (object_index != NONE && object_index == vr_view.wheel_vehicle_index && vr_view.stereo &&
+		vr_view.wheel_valid && !vr_view.wheel_reading && vr_view.wheel_node != NONE && vr_view.wheel_turn != 0.0f)
+	{
+		return vr_wheel_node_matrices(object_index, nodes, frame);
+	}
 	if (object_index == NONE || object_index != vr_view.flight_weapon || !vr_view.stereo)
 		return nodes;
 	if (vr_view.flight_drawn_frame == frame)

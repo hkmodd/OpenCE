@@ -225,6 +225,13 @@ int vr_render_seat_stick(void);
 /* in a gunner's seat with vr.vehicle_aim "hand": the grips hold the gun's
 handles and press nothing (vr_input.c) */
 int vr_render_handles(void);
+/* the hands that hold the wheel the player drives with, a bit for each
+(vr_wheel.c): their triggers are its pedals (vr_input.c) */
+int vr_render_wheel_held(void);
+
+/* the hands that hold a Ghost's sticks, a bit for each, and what they push
+them to: right and ahead, -1 to 1 */
+int vr_render_sticks_held(float push[2]);
 /* director_choose_game_perspective: the local player's seat is seen from
 it, not from the chase camera (vr.vehicle_view "first_person"); for the
 local view only, the shots' deterministic camera unchanged */
@@ -279,9 +286,10 @@ int vr_render_grab_reach(int hand);
 further off, for its grip and a flick to pull */
 int vr_render_pull_target(int hand);
 /* render_interpolation.c: a weapon pulled to the headset's hand, drawn
-flying to it (the game's object where it lies until it is added): its
+flying to it (the game's object where it lies until it is added), and the
+vehicle the headset's player drives, its wheel as the hands turn it: the
 nodes as drawn this frame, else `nodes` */
-struct real_matrix4x3 *vr_pull_node_matrices(long object_index, struct real_matrix4x3 *nodes, long frame);
+struct real_matrix4x3 *vr_render_node_matrices(long object_index, struct real_matrix4x3 *nodes, long frame);
 /* the weapon a hand's pull draws flying (NONE: none): drawn wherever it lies */
 long vr_pull_flying_weapon(void);
 /* vr_input.c: the shoulder (VR_HAND_*) keeps a weapon not in the hand */
@@ -386,7 +394,7 @@ void vr_render_rumble_hands(float const body[2], float const weapon[2], float co
 #define vr_render_empty_hands(matrices) ((void)(matrices), 0)
 #define vr_render_grab_reach(hand) 0
 #define vr_render_pull_target(hand) 0
-#define vr_pull_node_matrices(object_index, nodes, frame) ((void)(object_index), (void)(frame), (nodes))
+#define vr_render_node_matrices(object_index, nodes, frame) ((void)(object_index), (void)(frame), (nodes))
 #define vr_pull_flying_weapon() NONE
 #define vr_render_shoulder_full(side) 0
 #define vr_render_on_foot() 0

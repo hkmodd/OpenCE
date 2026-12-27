@@ -11,14 +11,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
-CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "room", "gestures", "hands", "ray",
-         "bindings", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "refresh-rate", "wheel-steer", "wheel", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload"]
+CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "ray",
+         "bindings", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "refresh-rate", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload"]
 CONTROLS = {
-    "wheel-zero-none": (("\t\twheel->zero = angle;\n", "\t\twheel->zero = 0.0f;\n"), "wheel-steer"),
-    "wheel-not-carried": (("\t\twheel->zero += atan2f(sinf(angle - wheel->last), cosf(angle - wheel->last));\n", "\t\twheel->zero += 0.0f;\n"), "wheel-steer"),
-    "wheel-not-wrapped": (("turn = atan2f(sinf(angle - wheel->zero), cosf(angle - wheel->zero));", "turn = angle - wheel->zero;"), "wheel-steer"),
-    "wheel-still-none": (("if (fabsf(turn) < still)", "if (0)"), "wheel-steer"),
-    "wheel-axes-swapped": (("return atan2f(up, out);", "return atan2f(out, up);"), "wheel"),
     "rate-first": (("if (!index || fabsf(rates[index] - wanted) < fabsf(nearest - wanted))", "if (!index)"), "refresh-rate"),
     "rate-always-asks": (("\tif (!(wanted > 0.0f))\n\t\treturn 0.0f;\n", ""), "refresh-rate"),
     "reload-anywhere": (("!input->off_at_weapon && vr_at_hip(frame, off) &&", "!input->off_at_weapon &&"), "reload"),
@@ -96,6 +91,13 @@ CONTROLS = {
     "snap-repeats": (("\t\tinput->snapped = 1;\n", "\t\tinput->snapped = 0;\n"), "turn"),
     "seat-stick-turns": (("if (settings->seat_stick)\n", "if (0)\n"), "seat"),
     "drive-strafes": (("\t\t\tif (settings->drive)\n\t\t\t\tmove[0] = 0.0f;\n", ""), "drive"),
+    "sticks-dead": (("input->room_walking || (settings->sticks && !input->stick_moving)", "input->room_walking"), "sticks"),
+    "sticks-no-strafe": (("move[0] += settings->stick_push[0];", ""), "sticks"),
+    "sticks-left-mute": (("if (settings->sticks & (1 << !main_index))", "if (0)"), "sticks"),
+    "pedals-swapped": (("move[1] += frame->hand[VR_HAND_RIGHT].trigger;", "move[1] -= frame->hand[VR_HAND_RIGHT].trigger;"),
+                       "pedals"),
+    "pedals-unheld": (("if (settings->wheel & (1 << VR_HAND_LEFT))", "if (settings->wheel)"), "pedals"),
+    "pedals-fire": (("if (settings->wheel & (1 << main_index))", "if (0)"), "pedals"),
     "seat-stick-sideways": (("pad->thumb[2] = vr_thumb(frame->hand[turn_index].stick[0]);", "pad->thumb[2] = 0;"),
                             "seat"),
     "punch-any-way": (("along > VR_PUNCH_ALONG * speed", "along > -speed"), "gestures"),

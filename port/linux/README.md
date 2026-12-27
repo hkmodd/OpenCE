@@ -629,7 +629,7 @@ the setting for one start of the game. It has priority over the file.
 | `vr.cinematics` | `"immersive"` | `HALO_VR_CINEMATICS` | With `display.vr`, the cinematics: `"immersive"`, around the head (each shot ahead of where it faces as the shot begins, a blink at a cut, no letterbox), or `"screen"`, on a screen ahead. |
 | `vr.vehicle_view` | `"first_person"` | `HALO_VR_VEHICLE_VIEW` | With `display.vr`, how a vehicle's seat is seen: `"first_person"`, from the seat, the view level and turning with the vehicle (the player's own view only: shots are aimed as always), or `"chase"`, the game's camera. In a seat that has a view behind it (a driver's, a gunner's), the moving hand's stick click switches between the two and writes this setting. |
 | `vr.vehicle_aim` | `"hand"` | `HALO_VR_VEHICLE_AIM` | With `display.vr`, what aims in a vehicle's seat (a gun, a tank's cannon, where a Banshee flies): `"hand"`, where the aiming controller points (a passenger's own weapon in that hand, in the first-person seat; in a gunner's seat, a Warthog's or a Shade's gun, the hands work the gun's handles instead: the grips held, raising them lowers the barrel and moving them left turns it right, as a mounted gun's handles behind its pivot; let go, it stays where it aims), `"stick"`, its stick as a gamepad's right stick, or `"head"`; with the first two the head looks around freely and the crosshair is where the shot lands. |
-| `vr.vehicle_steering` | `"drive"` | `HALO_VR_VEHICLE_STEERING` | With `display.vr`, how a Warthog's or a Ghost's driver steers, seen from the seat or from behind (from behind, the view turns with the steering): `"drive"`, the other controller's stick (sideways turns the wheels as far as it is pushed, mirrored backing, as a car's; forward and back are the throttle; the Ghost does not strafe); `"hands"`, as `"drive"`, but where the hands hold the Warthog's wheel or the Ghost's bars (seen from the seat, `vr.arms` not `"weapon"`) turning them steers, a quarter turn of the wheel or 35 degrees of the bars as far as the stick; or `"aim"`, toward where `vr.vehicle_aim` aims, as the game does. |
+| `vr.vehicle_steering` | `"hands"` | `HALO_VR_VEHICLE_STEERING` | With `display.vr`, how a Warthog's or a Ghost's driver steers: `"hands"`, seen from the seat (with `vr.arms` not `"weapon"`) a grip pressed at the Warthog's wheel or at the Ghost's stick on its side takes hold there. The wheel drawn turns one to one with the hands, from hand to hand as far as its lock, a quarter turn; a hand that takes hold or lets go never turns it, and a holding hand's trigger is a pedal: the right's the throttle, the left's the brake and backward. The Ghost's two are flight sticks: both hands moved or tilted together go that way, forward, back and sideways; one ahead of the other, or the wrists twisted, turns; either trigger fires. While no hand holds, and seen from behind, the other controller's stick steers as with `"drive"`; `"drive"`, that stick alone (sideways turns the wheels as far as it is pushed, mirrored backing, as a car's; forward and back are the throttle; the Ghost does not strafe), the hands on the wheel only carried by it; or `"aim"`, toward where `vr.vehicle_aim` aims, as the game does. From behind, the view turns with the steering. |
 | `vr.left_handed` | `false` | `HALO_VR_LEFT_HANDED` | With `display.vr`, the controllers' layouts swap: the left stick turns and the right moves, the left's face buttons are the right's, and the weapon starts in the left hand. In play the weapon passes from hand to hand; the sticks and the face buttons stay, the trigger and the grip go with the weapon. The weapon is never mirrored. |
 | `vr.snap_turn` | `30.0` | `HALO_VR_SNAP_TURN` | With `display.vr`, how far a push of the aiming hand's stick turns, in degrees; `0` turns smoothly instead. |
 | `vr.smooth_turn_speed` | `120.0` | `HALO_VR_SMOOTH_TURN_SPEED` | With `vr.snap_turn` `0`, the stick's turn at full push, in degrees a second. |
@@ -1109,10 +1109,14 @@ screen, with the cause in the log.
   a gunner's hands take the gun's handles with the grips and work it as
   handles behind a pivot (raised, the barrel goes down; moved left, it
   turns right); the reticle is where the shot lands. The eyes stay where
-  the head sat, not moved by the seat's animations. A Warthog's or a
-  Ghost's driver steers with the off stick (`vr.vehicle_steering`):
-  sideways turns the wheels as far as it is pushed, forward and back are
-  the throttle, seen from the seat or from behind: in a seat that has a
+  the head sat, not moved by the seat's animations. A Warthog's
+  driver takes hold of the wheel with the grips and turns it
+  (`vr.vehicle_steering`), the triggers of the hands that hold the
+  throttle (right) and the brake (left); a Ghost's takes its two sticks:
+  both hands together go forward, back or sideways, one ahead of the other
+  turns, and either trigger fires. With the hands off them, and
+  seen from behind, the off stick drives: sideways turns the wheels as far
+  as it is pushed, forward and back are the throttle: in a seat that has a
   view behind it, the moving hand's stick click switches between the two.
   Seen from behind, the camera is level and turns smoothly with the
   vehicle, as the game's camera is drawn between the ticks.

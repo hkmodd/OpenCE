@@ -24,6 +24,8 @@ static struct vr_input_settings settings_of(int left_handed, float snap_angle, i
     settings.seat_stick = 0;
     settings.drive = 0;
     settings.handles = 0;
+    settings.wheel = settings.sticks = 0;
+    settings.stick_push[0] = settings.stick_push[1] = 0.0f;
     settings.seat_switch = 0;
     settings.room = 0;
     settings.room_offset[0] = settings.room_offset[1] = 0;
@@ -311,6 +313,61 @@ int main(int argc, char **argv)
         settings.drive = 0;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(pad.thumb[0] == 32767, "strafing (%d)", pad.thumb[0]);
+        return 0;
+    }
+    CASE("pedals") {
+        /* a hand on the wheel (vr_wheel.c): its trigger is a pedal, the right's the throttle, the left's the brake,
+        and presses nothing */
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        settings.drive = settings.handles = settings.seated = 1;
+        settings.wheel = 1 << VR_HAND_RIGHT;
+        frame_of(&frame);
+        frame.hand[VR_HAND_RIGHT].trigger = 1.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.thumb[1] == 32767, "the right: ahead (%d)", pad.thumb[1]);
+        CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 0, "and no trigger's own action");
+        frame.hand[VR_HAND_LEFT].trigger = 1.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.thumb[1] == 32767, "the left, not on the wheel, is no brake (%d)", pad.thumb[1]);
+        settings.wheel = 3;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.thumb[1] == 0, "both: neither (%d)", pad.thumb[1]);
+        frame.hand[VR_HAND_RIGHT].trigger = 0.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.thumb[1] < -32000, "the left: back (%d)", pad.thumb[1]);
+        settings.wheel = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.thumb[1] == 0, "let go: no pedal (%d)", pad.thumb[1]);
+        return 0;
+    }
+    CASE("sticks") {
+        /* a hand on a vehicle's stick (vr_wheel.c): its push is the pad's left stick, sideways too, from the first of it,
+        and either hand's trigger fires */
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        settings.drive = settings.handles = settings.seated = 1;
+        settings.throw_gesture = settings.physical = settings.bare_hands = 1;
+        settings.sticks = 3;
+        frame_of(&frame);
+        settings.stick_push[0] = 0.01f;
+        settings.stick_push[1] = -1.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.thumb[0] > VR_STICK_DEAD_RANGE && pad.thumb[0] < VR_STICK_DEAD_RANGE + 500, "a little to the right moves (%d)",
+            pad.thumb[0]);
+        CHECK(pad.thumb[1] < -32700, "back (%d)", pad.thumb[1]);
+        CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 0, "no shot");
+        frame.hand[VR_HAND_LEFT].trigger = 1.0f;
+        frame.hand[VR_HAND_LEFT].buttons |= VR_BUTTON_TRIGGER;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 255 && pad.analog[VR_PAD_LEFT_TRIGGER] == 0, "the left's fires, no grenade (%d %d)",
+            pad.analog[VR_PAD_RIGHT_TRIGGER], pad.analog[VR_PAD_LEFT_TRIGGER]);
+        CHECK(pad.thumb[1] < -32700, "and brakes nothing (%d)", pad.thumb[1]);
+        settings.sticks = 0;
+        settings.stick_push[0] = settings.stick_push[1] = 0.0f;
+        frame.hand[VR_HAND_RIGHT].trigger = 0.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 0 && pad.thumb[1] == 0, "let go: neither");
         return 0;
     }
     CASE("turn") {
@@ -2059,47 +2116,6 @@ int main(int argc, char **argv)
         settings.left_handed = 0;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(!input.left_handed, "right-handed set: the right, the swap forgotten");
-        return 0;
-    }
-    CASE("wheel") {
-        static const float centre[3] = { 1.0f, 2.0f, 3.0f }, outward[3] = { 0.0f, -1.0f, 0.0f };
-        static const float up[3] = { 0.0f, 0.0f, 1.0f };
-        float hand[3];
-
-        hand[0] = 1.0f; hand[1] = 1.8f; hand[2] = 3.0f;
-        CHECK(close_to(vr_wheel_angle(hand, centre, outward, up), 0.0f, 0.001f), "straight out: no turn");
-        hand[1] = 2.0f - 0.2f * cosf(0.5236f); hand[2] = 3.0f + 0.2f * sinf(0.5236f);
-        CHECK(close_to(vr_wheel_angle(hand, centre, outward, up), 0.5236f, 0.001f), "raised 30 degrees");
-        hand[2] = 3.0f - 0.2f * sinf(0.5236f);
-        CHECK(close_to(vr_wheel_angle(hand, centre, outward, up), -0.5236f, 0.001f), "lowered 30 degrees");
-        /* (nearer or further along the third axis: the same turn) */
-        hand[0] = 1.3f;
-        CHECK(close_to(vr_wheel_angle(hand, centre, outward, up), -0.5236f, 0.001f), "the third axis ignored");
-        CHECK(vr_wheel_angle(centre, centre, outward, up) == 0.0f, "at the middle: no turn");
-        return 0;
-    }
-    CASE("wheel-steer") {
-        const float lock = 1.5708f, still = 0.0524f, turn = 0.5236f;
-        struct vr_wheel wheel;
-
-        memset(&wheel, 0, sizeof(wheel));
-        CHECK(vr_wheel_steer(&wheel, 0, 0.7f, lock, still) == 0.0f, "not held: straight");
-        CHECK(vr_wheel_steer(&wheel, 2, 0.2f, lock, still) == 0.0f, "taken hold of turned: straight");
-        CHECK(close_to(vr_wheel_steer(&wheel, 2, 0.2f + turn, lock, still), -0.3333f, 0.001f),
-            "a third of the lock to the left");
-        CHECK(close_to(vr_wheel_steer(&wheel, 2, 0.2f - turn, lock, still), 0.3333f, 0.001f), "and to the right");
-        CHECK(vr_wheel_steer(&wheel, 2, 0.22f, lock, still) == 0.0f, "within the dead zone: straight");
-        vr_wheel_steer(&wheel, 2, 0.2f - turn, lock, still);
-        CHECK(close_to(vr_wheel_steer(&wheel, 1, 0.9f, lock, still), 0.3333f, 0.001f),
-            "a hand lets go: on from where it was");
-        CHECK(vr_wheel_steer(&wheel, 1, 0.9f + turn, lock, still) == 0.0f, "the other turns it back");
-        CHECK(vr_wheel_steer(&wheel, 1, 0.9f - 3.0f * turn, lock, still) == 1.0f, "past the lock: all the way");
-        CHECK(vr_wheel_steer(&wheel, 0, 0.0f, lock, still) == 0.0f, "let go: straight");
-        CHECK(vr_wheel_steer(&wheel, 1, 3.0f, lock, still) == 0.0f, "taken hold of again: straight there");
-        CHECK(close_to(vr_wheel_steer(&wheel, 1, -3.0f, lock, still), -0.1802f, 0.001f),
-            "on across the half turn: %f", vr_wheel_steer(&wheel, 1, -3.0f, lock, still));
-        CHECK(vr_wheel_steer(&wheel, 1, sqrtf(-1.0f), lock, still) == 0.0f && wheel.held == 0,
-            "an angle not a number: let go");
         return 0;
     }
     CASE("refresh-rate") {

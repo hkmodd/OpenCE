@@ -520,13 +520,18 @@ static const struct config_setting config_settings[] =
 		"by its handles, the grips held), \"stick\", its stick as a gamepad's\n"
 		"right stick, or \"head\"; the head looks around freely with the first\n"
 		"two, the crosshair where the shot lands." },
-	{ "vr.vehicle_steering", _config_string, "\"drive\"", "HALO_VR_VEHICLE_STEERING", _environment_value,
+	{ "vr.vehicle_steering", _config_string, "\"hands\"", "HALO_VR_VEHICLE_STEERING", _environment_value,
 		_platform_desktop,
 		"With display.vr, how a Warthog's or a Ghost's driver steers:\n"
-		"\"drive\", the other controller's stick (sideways turns the wheels as\n"
-		"far as it is pushed, forward and back are the throttle); \"hands\", as\n"
-		"\"drive\" but the hands that hold the wheel or the bars turn them; or\n"
-		"\"aim\", toward where vr.vehicle_aim aims, as the game does." },
+		"\"hands\", the grips take hold of the Warthog's wheel, which turns one\n"
+		"to one with the hands (a holding hand's trigger: the right's the\n"
+		"throttle, the left's the brake and backward), or of the Ghost's two\n"
+		"sticks (both together: forward, back and sideways; one ahead of the\n"
+		"other: turns; either trigger fires), and the other controller's\n"
+		"stick while no hand holds them; \"drive\", that stick\n"
+		"alone (sideways turns the wheels as far as it is pushed, forward and\n"
+		"back are the throttle); or \"aim\", toward where vr.vehicle_aim aims,\n"
+		"as the game does." },
 	{ "vr.snap_turn", _config_real, "30.0", "HALO_VR_SNAP_TURN", _environment_value, _platform_desktop,
 		"How far a push of the aiming hand's stick turns, in degrees; 0 turns\n"
 		"smoothly instead, at smooth_turn_speed." },

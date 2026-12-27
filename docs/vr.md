@@ -372,7 +372,7 @@ What sets the size the world is seen at, each measured or derived:
   hides its occupant in. Seen from such a seat the weapon is put away and
   the arms are the player's, from the shoulders to the controllers; a hand
   within 25 cm of where the game seats it takes hold there, on the wheel,
-  the bars or the gun's handles, with a light pulse, and lets go beyond
+  the sticks or the gun's handles, with a light pulse, and lets go beyond
   35 cm (`vr_seat_hands_update`). This is what is seen: the stick steers.
   The heading is the vehicle's yaw, blended between
   the ticks as the vehicle is drawn, and the seat's own turn: level, the
@@ -421,16 +421,35 @@ What sets the size the world is seen at, each measured or derived:
   proportion to its sideways push up to the wheels' limits (read from the
   vehicle's definition), mirrored while it backs, and the pad's left stick
   keeps its throttle alone. With `"hands"` the hands that hold the wheel or
-  the bars stand for that push (`vr_hands_steer_update`, `vr_wheel_steer`):
-  the line from the left hand to the right about the wheel's axis (ahead)
-  or the bars' (up), or with one hand its turn about the middle where the
-  two last held, straight where the hands took hold and carried on as a
-  hand takes hold or lets go, a quarter turn of the wheel (35 degrees of
-  the bars) the stick pushed all the way. Only the hands are measured: the
-  game's own turn of its wheel, which moves its biped's palms, is not, or
-  the wheel would turn itself on; a hand turning keeps hold by the rim. The
-  game then turns its wheel and its biped's hands as it would for the
-  stick, and the hands seen hold on where the biped's are. It is the facing
+  the sticks stand for that push (`vr_seat_wheel_update`, `vr_wheel.c`). The
+  wheel is the model's own node (a name with "steering"), its axis that
+  node's and its rim measured from the vertices it carries
+  (`vr_wheel_learn`), read as the vehicle is drawn; everything is worked
+  out in its frame. The view stays level while the vehicle pitches and
+  rolls, so the wheel seen moves under still hands: what turns it is the
+  hands as the vehicle would carry them (`vr_carried_by`), and a bump never
+  steers. A grip
+  pressed within 13 cm of the rim (or reaching it a quarter of a second
+  after) takes hold where the hand is; the wheel turns by as much as the
+  hand has moved about its middle since, the mean of the two hands', and a
+  hand that takes hold or lets go never turns it. The hand is drawn on the
+  rim (`vr_arms_hand_get`), the wrist leaning about the tube with the
+  controller's within what a wrist can; one that does not hold lies on the
+  wheel's face rather than through it. The wheel drawn is the hands'
+  (`vr_render_node_matrices`: a copy of the nodes, on this machine alone),
+  eased back to the game's once let go; a quarter turn is the stick pushed
+  all the way. The holding hands' triggers are added to the throttle
+  (`vr_input.c`'s settings' wheel). A Ghost has two upright grips instead,
+  part of its hull: they are found in it once the biped's palms lie still
+  on them, the closed outline a hand could close about nearest each palm
+  in a cut 5 cm over it and one 5 cm under it (`vr_stick_section`,
+  `vr_stick_grip`), and each is a flight stick. A stick's push is how far
+  its top, 15 cm over the hand, has moved from where it was taken (so a
+  push and the wrist's tilt add up; 9 cm are all the way), and the two
+  hands' mean is the pad's left stick, sideways too: the game's Ghost
+  strafes. One hand ahead of the other, or the wrists twisted, turns it.
+  The hands are drawn on the grips, which do not move, the wrists leaning
+  with the controllers. Either's trigger fires. It is what
   the stick would give, so it plays on any server. The reticle stands for the HUD's crosshair in
   seats, along the ray of the weapon the HUD would show (the passenger's
   own, a gunner's the vehicle's), the vehicle not in its way.
@@ -554,7 +573,7 @@ fast pulls it (`vr_input.c`'s `vr_pulls`). A hand where its grip would hold
 the weapon in the other too (`vr_two_handed`) shows no ring and pulls nothing:
 its grip there is that hold. It flies to the hand in a fifth
 to a third of a second, on an arc, turning to point as the hand points,
-drawn on the player's machine alone (`vr_pull_node_matrices`: the game's
+drawn on the player's machine alone (`vr_render_node_matrices`: the game's
 object stays where it lies), and at its arrival the hand asks for it as a
 hand within reach does; caught even if the grip was let go meanwhile (the
 game's object never moved: a miss would make it jump back). Taken by

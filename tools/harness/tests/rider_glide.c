@@ -119,7 +119,7 @@ static boolean network_vr_bodies(void) { return FALSE; }
 static boolean dual_wield_any(void) { return FALSE; }
 static real_matrix4x3 *network_vr_body_node_matrices(long index, real_matrix4x3 *nodes, long frame) { return nodes; }
 static real_matrix4x3 *dual_wield_node_matrices(long index, real_matrix4x3 *nodes, long frame) { return nodes; }
-static real_matrix4x3 *vr_pull_node_matrices(long index, real_matrix4x3 *nodes, long frame) { return nodes; }
+static real_matrix4x3 *vr_render_node_matrices(long index, real_matrix4x3 *nodes, long frame) { return nodes; }
 
 void biped_riding_correct_riders(long vehicle_index, real_vector3d const *offset);
 boolean biped_riding_uncarried_write(long biped_index, real_vector3d *offset, real *dyaw);
