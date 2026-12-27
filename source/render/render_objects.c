@@ -884,6 +884,9 @@ static void render_object_list(
 						}
 					}
 
+					/* port: the hood of the Ghost a headset's player drives is
+					its screen (vr_view.c) */
+					vr_render_vehicle_begin(object_index, node_matrices);
 					render_model(
 						definition->object.model.index,
 						level_of_detail_pixels,
@@ -902,6 +905,7 @@ static void render_object_list(
 						(legs ? FLAG(_render_model_first_person_legs_bit) : 0) |
 						/* port: the flag's owner can differ from its carrier */
 						model_flag_team_flags(object->definition_index, &object->object));
+					vr_render_vehicle_end();
 
 					if (debug_objects)
 					{

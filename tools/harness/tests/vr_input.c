@@ -363,11 +363,16 @@ int main(int argc, char **argv)
         CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 255 && pad.analog[VR_PAD_LEFT_TRIGGER] == 0, "the left's fires, no grenade (%d %d)",
             pad.analog[VR_PAD_RIGHT_TRIGGER], pad.analog[VR_PAD_LEFT_TRIGGER]);
         CHECK(pad.thumb[1] < -32700, "and brakes nothing (%d)", pad.thumb[1]);
+        /* the turning hand's thumb aims up and down */
+        frame.hand[VR_HAND_RIGHT].stick[1] = 1.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.thumb[3] > 32700 && pad.thumb[2] == 0 && pad.thumb[1] < -32700, "the thumb aims up (%d %d %d)",
+            pad.thumb[3], pad.thumb[2], pad.thumb[1]);
         settings.sticks = 0;
         settings.stick_push[0] = settings.stick_push[1] = 0.0f;
         frame.hand[VR_HAND_RIGHT].trigger = 0.0f;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
-        CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 0 && pad.thumb[1] == 0, "let go: neither");
+        CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 0 && pad.thumb[1] == 0 && pad.thumb[3] == 0, "let go: none of it");
         return 0;
     }
     CASE("turn") {

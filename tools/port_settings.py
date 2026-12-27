@@ -668,9 +668,9 @@ _vr_actions = [("JUMP", "jump"), ("ACTION", "action"), ("MELEE", "melee"), ("NEX
                ("NEXT GRENADE", "switch_grenade"), ("FLASHLIGHT", "flashlight"), ("CROUCH", "crouch"),
                ("ZOOM", "zoom"), ("SCORES", "scoreboard"), ("TALK", "talk"), ("NOTHING", "none")]
 _vr_view_category = ("VIEW AND COMFORT:", "gamepad_setup/vr_view",
-                     "Turning, the vignette, cinematics, and the size\nand distance of the HUD and the menus.", "vr")
+                     "Turning, motion sickness, cinematics, and the size\nand distance of the HUD and the menus.", "vr")
 SCREENS["gamepad_setup/vr"] = {
-    "screen": "vr_settings_screen", "header": SCREENS["gamepad_setup"]["header"], "spacing": 27,
+    "screen": "vr_settings_screen", "header": SCREENS["gamepad_setup"]["header"], "spacing": 24, "compact": True,
     # (every row above the help, its two lines lower)
     "help_top": 372, "help_height": 40,
     "rows": [
@@ -692,6 +692,8 @@ SCREENS["gamepad_setup/vr"] = {
         ("STEERING:", "vr.vehicle_steering", [("HANDS", "hands"), ("STICK", "drive"), ("AIM", "aim")],
          "Grip the wheel or the Ghost's sticks, the other\nthumbstick, or toward the aim as the game does.",
          "vr"),
+        ("GHOST SCREEN:", "vr.vehicle_screen", ON_OFF,
+         "In a Ghost's seat its hood is a screen that\nshows what is ahead. Off, the hood hides it.", "vr"),
         ("VR SERVER:", "network.vr_rules", ON_OFF,
          "Games you host are VR servers: the browser shows\nVR, and headsets play there by the hands' rules.",
          "vr"),
@@ -741,11 +743,14 @@ SCREENS["gamepad_setup/vr_buttons"] = {
 }
 SCREENS["gamepad_setup/vr_view"] = {
     "screen": "vr_view_settings_screen", "header": SCREENS["gamepad_setup"]["header"], "spacing": 30,
+    "help_top": 372, "help_height": 40,
     "rows": [
         ("TURNING:", "vr.snap_turn", [("SMOOTH", "0"), ("15", "15"), ("30", "30"), ("45", "45"), ("90", "90")],
          "The aiming stick turns by snaps of so many\ndegrees, or smoothly.", None),
         ("TURN SPEED:", "vr.smooth_turn_speed", [(f"{value}", f"{value}") for value in (60, 90, 120, 150, 180, 240)],
          "Degrees a second the aiming stick turns at, when\nit turns smoothly.", None),
+        ("STILL EDGES:", "vr.still_edges", [("OFF", "0"), ("LOW", "0.5"), ("MEDIUM", "0.75"), ("HIGH", "1")],
+         "Against motion sickness: the view's edges stand\nstill while it moves by itself. Nothing darkens.", None),
         ("VIGNETTE:", "vr.vignette", [("OFF", "0"), ("LOW", "0.35"), ("MEDIUM", "0.65"), ("HIGH", "1")],
          "The view's edges darken while it moves or\nturns by itself, not with the head.", None),
         ("CINEMATICS:", "vr.cinematics", [("AROUND", "immersive"), ("SCREEN", "screen")],

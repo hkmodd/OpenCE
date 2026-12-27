@@ -155,6 +155,25 @@ What sets the size the world is seen at, each measured or derived:
   none is drawn in a cinematic. `vr_resolve_eye` darkens each eye's image
   after the copy, in the eye's own field: the clear part is a cone about
   the eye's axis, from 85 degrees to 35, the dark 20 degrees beyond.
+- The still edges (`vr.still_edges`, `vr_still.c`) are the comfort without
+  the dark: past the same kind of clear field (70 degrees about the eye's
+  axis to 30, moved up to 17 degrees toward a turn), an eye shows the world
+  from a rest frame, one that stands still in the player's room. Every 0.3 s
+  each eye's picture is kept, at half its size each way, with the eye's turn;
+  at the edges a pixel looks up where its ray was in the two last kept, and
+  the older fades into the newer over the 0.3 s, by a grain of pixels and
+  not by mixing. A turn of the head moves them as the world would move; the
+  game's own motion never does. The rest frame that moves by steps, the
+  steps' fade, the grain and the 17 degrees are Nie and others' ("Peripheral
+  Teleportation", IEEE VR 2025: less discomfort than with a black vignette
+  or with nothing, 90 people); they draw the world twice more, from where the
+  player will be, with a step of 1 s. The pictures kept in place of the
+  second drawing (so the edges are 0.3 s late), the shorter step and what
+  follows are this port's, not studied: what is nearer than 1.3 m, by the
+  eye's own depth, is left out of the pictures and is drawn as always, so
+  that hands, weapon and cockpit never lag or double. A cut (a snap turn, a
+  teleport, a blink) lets go of what was kept. At rest there is no pass at
+  all.
 - What moves once a frame (the sky's animation, weather, glows, the
   first-person weapon's pose) moves in the left eye only.
 - The HUD is drawn alone over a clear ground and shown on a quad layer held
@@ -448,11 +467,35 @@ What sets the size the world is seen at, each measured or derived:
   push and the wrist's tilt add up; 9 cm are all the way), and the two
   hands' mean is the pad's left stick, sideways too: the game's Ghost
   strafes. One hand ahead of the other, or the wrists twisted, turns it.
-  The hands are drawn on the grips, which do not move, the wrists leaning
-  with the controllers. Either's trigger fires. It is what
-  the stick would give, so it plays on any server. The reticle stands for the HUD's crosshair in
-  seats, along the ray of the weapon the HUD would show (the passenger's
-  own, a gunner's the vehicle's), the vehicle not in its way.
+  The guns' pitch is the turning hand's thumbstick's, as a pad's right
+  stick (`vr_drive_facing`: the game's own rate, levelling and the seat's
+  limits, 30 degrees each way), level with the vehicle as the hands take
+  the sticks; a look down at the hands moves no shot. The hands' places are
+  taken from the player's body, not from the eyes, which go no further from
+  the seat than `VR_HEAD_REACH`: a player who leans over neither steers nor
+  lets go. Each stick is a piece of the hull of its own, found from the
+  corner nearest its grip (`vr_stick_piece`); the player's own eyes see it
+  tilted about the ball at its foot, and twisted, with its hand
+  (`vr_sticks_tilted`: those corners of the hull's vertex buffer moved in a
+  copy, `halo_vr_moved_vertices`; not in the OpenGL ES builds, nor for
+  other players), and let go it springs upright. Either's trigger fires.
+  The wheel and the sticks give what the pad's stick would, so they play on
+  any server. The steering is measured in the hull's own plane, as the game
+  measures it (`vr_drive_heading`): from the horizon's, a hull that leans
+  would turn as its guns are aimed up or down. The reticle stands for the
+  HUD's crosshair in seats, along the ray of the weapon the HUD would show
+  (the passenger's own, a gunner's the vehicle's), the vehicle not in its
+  way.
+- A Ghost's hood hides what is ahead from its driver, whom the game never
+  seats a camera in. With `vr.vehicle_screen` it is a screen: a glass is
+  fitted inside it, found in the hull (`vr_screen_fit`: outward from the
+  eyes, level and ahead, to where the hood ends, less a rim), marked in the
+  stencil before the hull, which is then not drawn there
+  (`halo_vr_screen_hull`), so that the world itself is seen, in depth and
+  with no second rendering. The rim's glow, the compass, the level line and
+  the speed are drawn on it, the instruments at infinity
+  (`vr_screen_gl.c`). Only for the player in the headset, in the driver's
+  seat, and not in a cinematic; it opens as they sit down.
 - A cinematic (`vr.cinematics`) is seen around the head, from its camera:
   each shot is set ahead of where the head faced as it began and turns as
   its camera turns (its pitch and roll are the head's), and a cut (the

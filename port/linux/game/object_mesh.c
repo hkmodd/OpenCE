@@ -122,6 +122,15 @@ static boolean object_mesh_add_part(
 		return TRUE;
 	}
 
+	if (mesh->part_count < OBJECT_MESH_MAXIMUM_PARTS)
+	{
+		struct object_mesh_part *read = &mesh->parts[mesh->part_count++];
+
+		read->first_vertex = first_vertex;
+		read->vertex_count = vertex_buffer->count;
+		read->data = vertices;
+		read->stride = stride;
+	}
 	/* its vertices, with their nodes */
 	for (index = 0; index < vertex_buffer->count; index++)
 	{
@@ -221,6 +230,7 @@ static boolean object_mesh_build(
 	mesh->model_index = model_index;
 	mesh->vertex_count = 0;
 	mesh->triangle_count = 0;
+	mesh->part_count = 0;
 	if (!model || !model->nodes.address || model->nodes.count <= 0 || !model->regions.address ||
 		model->geometries.count <= 0 || !model->geometries.address)
 	{

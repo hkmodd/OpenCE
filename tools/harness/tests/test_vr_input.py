@@ -92,6 +92,8 @@ CONTROLS = {
     "seat-stick-turns": (("if (settings->seat_stick)\n", "if (0)\n"), "seat"),
     "drive-strafes": (("\t\t\tif (settings->drive)\n\t\t\t\tmove[0] = 0.0f;\n", ""), "drive"),
     "sticks-dead": (("input->room_walking || (settings->sticks && !input->stick_moving)", "input->room_walking"), "sticks"),
+    "sticks-thumb-mute": (("if (settings->sticks)\n\t\t\t\tpad->thumb[3]", "if (0)\n\t\t\t\tpad->thumb[3]"), "sticks"),
+    "sticks-thumb-always": (("if (settings->sticks)\n\t\t\t\tpad->thumb[3]", "if (1)\n\t\t\t\tpad->thumb[3]"), "sticks"),
     "sticks-no-strafe": (("move[0] += settings->stick_push[0];", ""), "sticks"),
     "sticks-left-mute": (("if (settings->sticks & (1 << !main_index))", "if (0)"), "sticks"),
     "pedals-swapped": (("move[1] += frame->hand[VR_HAND_RIGHT].trigger;", "move[1] -= frame->hand[VR_HAND_RIGHT].trigger;"),

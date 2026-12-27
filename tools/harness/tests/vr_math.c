@@ -293,6 +293,39 @@ int main(int argc, char **argv)
         CHECK(vr_drive_steer(NAN, 30.0f, -30.0f, 0) == 0.0f && vr_drive_steer(1.0f, 30.0f, INFINITY, 0) == 0.0f,
             "not a number, straight");
     }
+    CASE("heading") {
+        /* a hull that leans and pitches, its driver aiming up and down: the game's own measure (vehicles.c) is the steering */
+        int lean, aim, way;
+
+        for (lean = -3; lean <= 3; lean++) {
+            for (aim = -2; aim <= 2; aim++) {
+                for (way = -2; way <= 2; way++) {
+                    float roll = lean * 0.1f, nose = 0.15f, pitch = aim * 0.25f, steer = way * 0.35f, yaw = 2.0f, heading;
+                    float forward[3] = {cosf(yaw) * cosf(nose), sinf(yaw) * cosf(nose), sinf(nose)};
+                    float left[3] = {-sinf(yaw), cosf(yaw), 0.0f}, up[3], facing[3], across[3];
+                    float over[3] = {-cosf(yaw) * sinf(nose), -sinf(yaw) * sinf(nose), cosf(nose)};
+                    int axis;
+
+                    for (axis = 0; axis < 3; axis++) {
+                        up[axis] = over[axis] * cosf(roll) + left[axis] * sinf(roll);
+                        across[axis] = left[axis] * cosf(roll) - over[axis] * sinf(roll);
+                    }
+                    heading = vr_drive_heading(forward, up, steer, pitch);
+                    facing[0] = cosf(heading) * cosf(pitch);
+                    facing[1] = sinf(heading) * cosf(pitch);
+                    facing[2] = sinf(pitch);
+                    CHECK(close_to(atan2f(across[0] * facing[0] + across[1] * facing[1] + across[2] * facing[2],
+                        forward[0] * facing[0] + forward[1] * facing[1] + forward[2] * facing[2]), steer, 1e-4f),
+                        "leaning %d, aiming %d, steered %d: as much (%f)", lean, aim, way, (double)heading);
+                }
+            }
+        }
+        {
+            float forward[3] = {1, 0, 0}, up[3] = {0, 1, 0};
+
+            CHECK(close_to(vr_drive_heading(forward, up, 0.2f, 0.5f), 0.2f, 0.8f), "on its side, near its forward");
+        }
+    }
     CASE("elbow") {
         /* the right arm of the first-person model: 0.312 and 0.332 m */
         float shoulder[3] = {0.19f, -0.22f, 0.1f}, wrist[3] = {0.25f, -0.45f, -0.4f}, bend[3] = {0.6f, -1, 0};

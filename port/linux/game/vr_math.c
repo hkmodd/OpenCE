@@ -363,6 +363,9 @@ void vr_quaternion_from_axes(const float x[3], const float y[3], const float z[3
 	}
 }
 
+/* the most a facing's heading is moved for a hull's lean (radians) */
+#define VR_DRIVE_LEAN 0.5f
+
 float vr_drive_steer(float x, float left_limit, float right_limit, int backing)
 {
 	float limit, angle;
@@ -378,6 +381,26 @@ float vr_drive_steer(float x, float left_limit, float right_limit, int backing)
 		return 0.0f;
 	angle = (float)(-x * limit * VR_PI / 180.0);
 	return backing ? -angle : angle;
+}
+
+float vr_drive_heading(const float forward[3], const float up[3], float steer, float pitch)
+{
+	float cosine = (float)cos(steer), sine = (float)sin(steer);
+	float straight = (float)atan2(forward[1], forward[0]) + steer;
+	float side[3], level, lean;
+
+	/* the facing is in the plane of the vehicle's up and the way steered:
+	square to this, the vehicle's left turned as far */
+	side[0] = (up[1] * forward[2] - up[2] * forward[1]) * cosine - forward[0] * sine;
+	side[1] = (up[2] * forward[0] - up[0] * forward[2]) * cosine - forward[1] * sine;
+	side[2] = (up[0] * forward[1] - up[1] * forward[0]) * cosine - forward[2] * sine;
+	level = (float)sqrt(side[0] * side[0] + side[1] * side[1]);
+	lean = -side[2] * (float)tan(pitch);
+	/* (on its side there may be no such heading) */
+	if (!(level > (float)fabs(lean)))
+		return straight;
+	lean = vr_wrap_angle((float)atan2(-side[0], side[1]) + (float)asin(lean / level) - straight);
+	return straight + (lean > -VR_DRIVE_LEAN ? lean < VR_DRIVE_LEAN ? lean : VR_DRIVE_LEAN : -VR_DRIVE_LEAN);
 }
 
 int vr_handles_aim(const float grip[3], float pivot[3], float lever, float aim[3])

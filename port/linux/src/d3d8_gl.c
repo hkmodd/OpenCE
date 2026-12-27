@@ -41,6 +41,7 @@ Conventions carried over from the Xbox:
 #include "posix.h"
 #include "main/console.h"
 #include "vr_input.h"
+#include "vr_screen_gl.h"
 #ifdef HALO_ANDROID
 #include "../../android/include/android_render_policy.h"
 #endif
@@ -3949,6 +3950,22 @@ static int vr_hidden_eye = -1;
 /* both faces of the triangles drawn: the headset's first-person arms, seen
 from where the stock view never sees them (halo_vr_two_sided) */
 static int vr_two_sided;
+/* the draws are a vehicle's hull, whose glass is marked in the stencil
+(halo_vr_screen_hull) */
+static int vr_screen_hull;
+#ifndef HALO_GLES
+/* the vertices of the hull that are not where the game has them
+(halo_vr_moved_vertices), each list's buffer with its own, and the serial
+that buffer is of */
+static struct
+{
+	const struct vr_moved_vertices *lists;
+	int count;
+	unsigned long serial;
+	GLuint buffers[VR_MOVED_LISTS];
+	unsigned long built[VR_MOVED_LISTS];
+} vr_moved;
+#endif
 
 /* a headset's controller pointing at the panel the menus are on, in place
 of the mouse (vr_input.c): where it points, and its trigger's clicks there */
@@ -6367,6 +6384,11 @@ static void apply_stencil_state(BOOL has_depth)
 #endif
 	{
 		BOOL enabled = has_depth && rs[D3DRS_STENCILENABLE];
+#ifndef HALO_GLES
+		BOOL hull = has_depth && vr_screen_hull && (!enabled || !rs[D3DRS_STENCILREF]);
+
+		enabled = enabled || hull;
+#endif
 		state_enable(&gl_state.stencil_test, GL_STENCIL_TEST, enabled);
 		if (!enabled)
 			return;
@@ -6377,6 +6399,19 @@ static void apply_stencil_state(BOOL has_depth)
 		operations[0] = stencil_operation(rs[D3DRS_STENCILFAIL]);
 		operations[1] = stencil_operation(rs[D3DRS_STENCILZFAIL]);
 		operations[2] = stencil_operation(rs[D3DRS_STENCILPASS]);
+#ifndef HALO_GLES
+		/* a hull with a glass in it: nothing of it where the glass is (with
+		the game's own test, when it has one, which is for what is not
+		marked: rasterizer_set_stencil_mode's reject), and nothing marked */
+		if (hull)
+		{
+			function = GL_EQUAL;
+			reference = 0;
+			value_mask = (rs[D3DRS_STENCILENABLE] ? value_mask : 0) | VR_SCREEN_STENCIL;
+			write_mask = 0;
+			operations[0] = operations[1] = operations[2] = GL_KEEP;
+		}
+#endif
 	}
 	if (gl_state.stencil_function != function || gl_state.stencil_reference != reference ||
 		gl_state.stencil_value_mask != value_mask)
@@ -8414,6 +8449,60 @@ static BOOL vertex_array_cache_use(const struct vertex_shader_object *declaratio
 }
 #endif
 
+#ifndef HALO_GLES
+/* the buffer with a stream's vertices, those moved where they are now
+(halo_vr_moved_vertices), or 0: none of the stream's are. (Their normals are
+as they were: a stick's few degrees do not show in its light) */
+static GLuint moved_vertices_buffer(unsigned long stream)
+{
+	static unsigned char *copy;
+	static unsigned long room;
+	const unsigned char *data = PLATFORM_PHYSICAL_TO_VIRTUAL(device.streams[stream].data);
+	unsigned long size;
+	int list, other, index;
+
+	for (list = 0; list < vr_moved.count; list++)
+	{
+		const struct vr_moved_vertices *moved = &vr_moved.lists[list];
+
+		if (moved->moved && PLATFORM_PHYSICAL_TO_VIRTUAL(moved->data) == data &&
+			moved->stride == device.streams[stream].stride)
+		{
+			break;
+		}
+	}
+	if (list == vr_moved.count)
+		return 0;
+	if (vr_moved.buffers[list] && vr_moved.built[list] == vr_moved.serial)
+		return vr_moved.buffers[list];
+	size = vr_moved.lists[list].count * vr_moved.lists[list].stride;
+	if (size > room)
+	{
+		unsigned char *more = realloc(copy, size);
+
+		if (!more)
+			return 0;
+		copy = more;
+		room = size;
+	}
+	memcpy(copy, data, size);
+	/* (both sticks may be the same buffer's) */
+	for (other = list; other < vr_moved.count; other++)
+	{
+		const struct vr_moved_vertices *moved = &vr_moved.lists[other];
+
+		for (index = 0; index < moved->moved && moved->data == vr_moved.lists[list].data; index++)
+			memcpy(copy + moved->which[index] * moved->stride, moved->places[index], sizeof(moved->places[index]));
+	}
+	if (!vr_moved.buffers[list])
+		glGenBuffers(1, &vr_moved.buffers[list]);
+	state_array_buffer(vr_moved.buffers[list]);
+	glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)size, copy, GL_STREAM_DRAW);
+	vr_moved.built[list] = vr_moved.serial;
+	return vr_moved.buffers[list];
+}
+#endif
+
 static void setup_streams(unsigned long first, unsigned long count)
 {
 	struct vertex_shader_object *declaration = device.vertex_shader;
@@ -8443,6 +8532,13 @@ static void setup_streams(unsigned long first, unsigned long count)
 			continue;
 		placed[stream] = TRUE;
 		stream_buffers[stream] = 0;
+#ifndef HALO_GLES
+		if (vr_moved.count && (stream_buffers[stream] = moved_vertices_buffer(stream)) != 0)
+		{
+			stream_offsets[stream] = first * stride;
+			continue;
+		}
+#endif
 		base = (unsigned long)PLATFORM_PHYSICAL_TO_VIRTUAL(device.streams[stream].data) + first * stride;
 #ifdef HALO_ANDROID
 		/* (a model's or the BSP's vertices, uploaded once) */
@@ -10131,6 +10227,18 @@ void halo_vr_two_sided(int two_sided)
 	vr_two_sided = two_sided != 0;
 }
 
+void halo_vr_screen_hull(int drawing)
+{
+	vr_screen_hull = drawing != 0;
+}
+
+void halo_vr_moved_vertices(const struct vr_moved_vertices *lists, int count, unsigned long serial)
+{
+	vr_moved.lists = lists;
+	vr_moved.count = count < VR_MOVED_LISTS ? count : VR_MOVED_LISTS;
+	vr_moved.serial = serial;
+}
+
 /* the eye whose picture starts with its next clear of the depth, or -1
 (port/linux/game/vr_view.c) */
 void halo_vr_hidden_area(int eye)
@@ -10145,17 +10253,33 @@ void halo_vr_clear_transparent(void)
 }
 
 /* an eye's window has ended: the back buffer's picture into its image
-(port/linux/src/vr_openxr.c) */
-void halo_vr_resolve_eye(int eye)
+(port/linux/src/vr_openxr.c). `clip` is the third column of the projection,
+what a pixel's depth is made of: its z's part and its own */
+void halo_vr_resolve_eye(int eye, const float clip[2])
 {
-	struct render_target_entry *back_buffer;
+	struct render_target_entry *back_buffer, *depth = NULL;
+	float near_scale[2] = { 0.0f, 0.0f };
 
 	if (!device.gl_ready || !(back_buffer = render_target_get(&device.back_buffer)))
 		return;
 	draw_flush();
 	render_target_resolve(&back_buffer->target);
+	if (clip[1] != 0.0f && vr_wants_depth())
+		depth = render_target_get(&device.depth_buffer);
+	if (depth && depth->target.depth && depth->target.gl_width == back_buffer->target.gl_width &&
+		depth->target.gl_height == back_buffer->target.gl_height)
+	{
+		/* (z over w is clip[0] + clip[1] / w, w the distance) */
+		render_target_resolve(&depth->target);
+		near_scale[0] = (xgpu_reversed_depth ? -1.0f : 1.0f) / clip[1];
+		near_scale[1] = ((xgpu_reversed_depth ? 1.0f : 0.0f) - clip[0]) / clip[1];
+	}
+	else
+	{
+		depth = NULL;
+	}
 	vr_resolve_eye(eye, back_buffer->target.texture, (int)back_buffer->target.gl_width,
-		(int)back_buffer->target.gl_height);
+		(int)back_buffer->target.gl_height, depth ? depth->target.texture : 0, near_scale);
 	xgpu_gl_state_invalidate();
 }
 

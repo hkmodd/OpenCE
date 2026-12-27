@@ -1289,6 +1289,10 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		else
 		{
 			input->turn = vr_stick_turn(input, settings, frame->hand[turn_index].stick[0], seconds);
+			/* (the hands on a vehicle's sticks: under the thumb, its guns up
+			and down) */
+			if (settings->sticks)
+				pad->thumb[3] = vr_thumb(frame->hand[turn_index].stick[1]);
 		}
 
 		if (settings->gestures)

@@ -140,8 +140,13 @@ void vr_frame_finish(void);
 are drawn at it: d3d8_gl.c's screen_mode_choose) */
 int vr_screen_size(long *width, long *height);
 /* the back buffer's picture (a texture of width by height, its rows from
-the top) is an eye's: into that eye's image */
-void vr_resolve_eye(int eye, unsigned int texture, int width, int height);
+the top) is an eye's: into that eye's image. `depth` is its depth's texture
+(0: none), and one over a pixel's distance along the eye's axis, in metres,
+is depth * near_scale[0] + near_scale[1] */
+void vr_resolve_eye(int eye, unsigned int texture, int width, int height, unsigned int depth,
+	const float near_scale[2]);
+/* whether the eyes' depth is wanted this frame (vr_still_edges) */
+int vr_wants_depth(void);
 int vr_hidden_draw(int eye, int x, int y, int width, int height, float nearest);
 /* D3DDevice_Present: the back buffer's picture is the HUD over the eyes
 drawn this frame, or (no eyes drawn) the menus' and loading screens' flat
@@ -175,6 +180,10 @@ void vr_blink(float seconds);
 /* the comfort vignette this frame: 0 none, 1 the eyes' field closed to
 its middle (vr.vignette, vr_view.c) */
 void vr_vignette(float amount);
+/* the edges of the eyes' field held still this frame (vr.still_edges,
+vr_still.c): how much (0 none, 1 all), the view's own turn (-1 a full one to
+the right, 1 to the left), and whether it was cut, not moved */
+void vr_still_edges(float amount, float turn, int cut);
 
 /* ---------- the game side (vr_view.c) */
 
@@ -232,6 +241,13 @@ int vr_render_wheel_held(void);
 /* the hands that hold a Ghost's sticks, a bit for each, and what they push
 them to: right and ahead, -1 to 1 */
 int vr_render_sticks_held(float push[2]);
+/* render_objects.c: an object's model is about to be drawn with these nodes,
+and has been; in an eye's pass, the Ghost the player drives is not drawn
+where its hood is a screen (vr.vehicle_screen). render.c, the world drawn:
+what that screen shows */
+void vr_render_vehicle_begin(long object_index, struct real_matrix4x3 const *nodes);
+void vr_render_vehicle_end(void);
+void vr_render_vehicle_screen(void);
 /* director_choose_game_perspective: the local player's seat is seen from
 it, not from the chase camera (vr.vehicle_view "first_person"); for the
 local view only, the shots' deterministic camera unchanged */
@@ -378,6 +394,9 @@ void vr_render_rumble_hands(float const body[2], float const weapon[2], float co
 #define vr_render_reticle() 0
 #define vr_render_seat_stick() 0
 #define vr_render_handles() 0
+#define vr_render_vehicle_begin(object_index, nodes) ((void)(object_index), (void)(nodes))
+#define vr_render_vehicle_end() ((void)0)
+#define vr_render_vehicle_screen() ((void)0)
 #define vr_render_seat_view(local_player_index) 0
 #define vr_render_chase_level(local_player_index) 0
 #define vr_render_drive() 0

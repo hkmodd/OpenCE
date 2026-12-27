@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure
 
-CASES = ["bounds", "pose", "helpers", "between", "axes", "steer", "elbow", "twist", "handles", "steady"]
+CASES = ["bounds", "pose", "helpers", "between", "axes", "steer", "heading", "elbow", "twist", "handles", "steady"]
 CONTROLS = {
     "bottom-is-top": (("bounds[2] = (float)tan(fov->down);", "bounds[2] = (float)tan(fov->up);"), "bounds"),
     "no-aspect": (("bounds[0] = (float)tan(fov->left) / aspect;", "bounds[0] = (float)tan(fov->left);"), "bounds"),
@@ -35,6 +35,8 @@ CONTROLS = {
                         "steer"),
     "steer-one-limit": (("limit = (float)fabs(x > 0.0f ? right_limit : left_limit);", "limit = (float)fabs(left_limit);"),
                         "steer"),
+    "heading-on-the-level": (("+ (float)asin(lean / level) -", "-"), "heading"),
+    "heading-leans-out": (("lean = -side[2]", "lean = side[2]"), "heading"),
     "steer-backing-unmirrored": (("return backing ? -angle : angle;", "return angle;"), "steer"),
     "elbow-cosine-rule-swapped": (("out = (upper * upper + reach * reach - lower * lower) / (2.0f * reach);",
                                    "out = (lower * lower + reach * reach - upper * upper) / (2.0f * reach);"), "elbow"),

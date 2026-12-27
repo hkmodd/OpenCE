@@ -1,0 +1,52 @@
+/*
+VR_SCREEN_GL.H
+
+A Ghost's screen drawn (port/linux/src/vr_screen_gl.c), for the game's side
+of it (port/linux/game/vr_view.c).
+*/
+
+#ifndef VR_SCREEN_GL_H
+#define VR_SCREEN_GL_H
+
+/* the glass, in the depth buffer's stencil: the game's models use bits 1 and
+2, the modern shadows 128 */
+#define VR_SCREEN_STENCIL 4
+
+struct vr_screen_view
+{
+	/* the glass's own frame (vr_screen.h) to the picture's clip space
+	(Direct3D's, column by column) */
+	float clip[16];
+	float open;    /* how much of it is, from its middle */
+	float eye[4];  /* the picture's eye, and the world's up, in its frame */
+	float up[4];
+	float heading; /* the vehicle's, in radians to the left */
+	float speed;   /* of its most */
+};
+
+int vr_screen_gl_store(const void *vertices, int vertex_bytes, int stride, int rim_offset,
+	const unsigned short *indices, int glass_indices, int index_count);
+int vr_screen_gl_mark(const struct vr_screen_view *view);
+void vr_screen_gl_draw(const struct vr_screen_view *view);
+/* d3d8_gl.c: the draws that follow are the vehicle's hull, or no longer */
+void halo_vr_screen_hull(int drawing);
+
+/* corners of one of the hull's vertex buffers, somewhere else: a stick the
+player tilts, which the model has as a part of the hull */
+#define VR_MOVED_VERTICES 96
+struct vr_moved_vertices
+{
+	const void *data; /* the buffer (the game's), its stride and its vertices */
+	unsigned long stride;
+	unsigned long count;
+	int moved;
+	unsigned short which[VR_MOVED_VERTICES];
+	float places[VR_MOVED_VERTICES][3];
+};
+/* d3d8_gl.c: the draws that follow have those of `lists` moved (each with a
+buffer or, moved 0, none), or with `count` 0 no longer any. `serial` changes
+with their places */
+#define VR_MOVED_LISTS 2
+void halo_vr_moved_vertices(const struct vr_moved_vertices *lists, int count, unsigned long serial);
+
+#endif

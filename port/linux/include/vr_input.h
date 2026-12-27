@@ -134,7 +134,8 @@ struct vr_input_settings
 	triggers are the pedals */
 	int wheel;
 	/* the hands that hold a vehicle's sticks (vr_wheel.c), a bit for each:
-	their triggers fire, and the sticks' push is the pad's left stick */
+	their triggers fire, the sticks' push is the pad's left stick, and the
+	turning hand's thumbstick up and down the pad's right */
 	int sticks;
 	float stick_push[2];
 	/* in a seat with a view of the game's own behind it (vr_view.c): the

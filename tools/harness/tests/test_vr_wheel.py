@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
 CASES = ["take", "reach", "turn", "bumps", "still", "two", "feed", "lock", "middle", "keep", "back", "drawn", "face", "carried",
-         "sticks", "sticks-push", "sticks-turn", "sticks-bumps", "sticks-let-go", "stick-grip", "toggle"]
+         "sticks", "sticks-push", "sticks-turn", "sticks-bumps", "sticks-let-go", "stick-grip", "stick-tilt",
+         "stick-piece", "toggle"]
 CONTROLS = {
     "taken-by-resting": (("int press = state->pressed && !wheel->hand[hand].pressed;", "int press = 1;"), "take"),
     "press-forgotten": (("state->pressed || controls->toggle ? wheel->hand[hand].wanted - seconds : 0.0f", "0.0f"), "reach"),
@@ -49,6 +50,19 @@ CONTROLS = {
     "stick-one-hand-turns": (("if (held == VR_WHEEL_HANDS)\n", "if (held)\n"), "sticks-turn"),
     "stick-bumps-push": (("state->carried[axis] + wheel->hand[hand].offset[axis]", "state->place[axis]"), "sticks-bumps"),
     "stick-never-pulled-off": (("state->carried[axis] - wheel->hand[hand].from[axis]", "0.0f"), "sticks-let-go"),
+    "stick-tilts-on": (("(far > VR_STICK_TRAVEL ? far : VR_STICK_TRAVEL)", "VR_STICK_TRAVEL"), "stick-tilt"),
+    "stick-tilts-back": (("axis[0] = -tilt[1] / angle;", "axis[0] = tilt[1] / angle;"), "stick-tilt"),
+    "stick-tilts-across": (("axis[1] = tilt[0] / angle;", "axis[1] = -tilt[0] / angle;"), "stick-tilt"),
+    "stick-untwisted": (("vr_wheel_about(thumb, tilt[2], result);", ""), "stick-tilt"),
+    "stick-twisted-back": (("vr_wheel_about(thumb, tilt[2], result);", "vr_wheel_about(thumb, -tilt[2], result);"), "stick-tilt"),
+    "stick-hand-left-behind": (("(thumb[axis] - up[axis]) * foot", "0.0f"), "stick-tilt"),
+    "stick-springs-at-once": (("(float)exp(-seconds / VR_STICK_SPRING)", "0.0f"), "stick-tilt"),
+    "stick-stays-tilted": (("(float)exp(-seconds / VR_STICK_SPRING)", "1.0f"), "stick-tilt"),
+    "stick-footless-moves": (("if (foot > 0.0f)", "foot = 0.11f;\n\t\tif (1)"), "stick-tilt"),
+    "stick-piece-unseamed": (("vr_wheel_apart(VR_STICK_PLACE(index), place) > VR_STICK_JOINED * 0.1f * unit", "1"), "stick-piece"),
+    "stick-piece-endless": (("vr_wheel_apart(place, grip) > VR_STICK_LONG * unit", "0"), "stick-piece"),
+    "stick-piece-anywhere": (("float nearest = VR_STICK_CORNER * unit,", "float nearest = 99.0f * unit,"), "stick-piece"),
+    "stick-piece-unscaled": (("(place[index] - grip[index]) / unit", "(place[index] - grip[index])"), "stick-piece"),
     "toggle-ignored": (("(controls->toggle ? press : !state->pressed && state->tracked)", "(!state->pressed && state->tracked)"),
                        "toggle"),
 }

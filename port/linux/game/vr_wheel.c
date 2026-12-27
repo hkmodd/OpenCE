@@ -19,6 +19,10 @@ controller does, within what a wrist can. One that does not hold is its
 controller, but for a wheel's face: a hand resting in it lies on it instead
 of through it.
 
+A stick held tilts about its foot with its hand, as far as that hand pushes
+it, and twists with it: the hand drawn stays closed about its grip and goes
+where the stick does. Let go, it springs upright.
+
 The wheel drawn is the hands' while they steer it, and eased back to the
 game's own once they have let go.
 */
@@ -71,6 +75,16 @@ way, and the little that does nothing. A stick's twist turns too */
 #define VR_STICK_STILL 0.012f
 #define VR_STICK_TWIST 0.70f
 #define VR_STICK_TWIST_STILL 0.14f
+/* the stick drawn, tilted all the way (radians), and its way back upright
+once let go (seconds) */
+#define VR_STICK_TILT 0.38f
+#define VR_STICK_SPRING 0.06f
+/* a piece of the hull is a stick no further from its grip than this, where
+a corner is this near (metres); it turns about the middle of the ball at its
+foot, this far up from its lowest */
+#define VR_STICK_LONG 0.30f
+#define VR_STICK_CORNER 0.10f
+#define VR_STICK_BALL 0.04f
 
 #define VR_WHEEL_PI 3.14159265f
 
@@ -100,6 +114,15 @@ static float vr_wheel_dot(
 	float const b[3])
 {
 	return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+static float vr_wheel_apart(
+	float const a[3],
+	float const b[3])
+{
+	float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+
+	return (float)sqrt(x * x + y * y + z * z);
 }
 
 /* `vector` made one long, `other` if it has no length */
@@ -138,6 +161,50 @@ static float vr_wheel_distance(
 	return (float)sqrt(out * out + z * z);
 }
 
+/* `vector` turned by `angle` about `axis` (one long) */
+static void vr_wheel_about(
+	float const axis[3],
+	float angle,
+	float vector[3])
+{
+	float cosine = (float)cos(angle), sine = (float)sin(angle);
+	float along = vr_wheel_dot(axis, vector) * (1.0f - cosine);
+	float turned[3];
+	int index;
+
+	for (index = 0; index < 3; index++)
+	{
+		int next = (index + 1) % 3, last = (index + 2) % 3;
+
+		turned[index] = vector[index] * cosine + axis[index] * along +
+			(axis[next] * vector[last] - axis[last] * vector[next]) * sine;
+	}
+	for (index = 0; index < 3; index++)
+		vector[index] = turned[index];
+}
+
+void vr_stick_turn(
+	float const tilt[3],
+	float const thumb[3],
+	float const vector[3],
+	float result[3])
+{
+	float angle = (float)sqrt(tilt[0] * tilt[0] + tilt[1] * tilt[1]);
+	float axis[3];
+	int index;
+
+	for (index = 0; index < 3; index++)
+		result[index] = vector[index];
+	vr_wheel_about(thumb, tilt[2], result);
+	if (angle > 0.0f)
+	{
+		axis[0] = -tilt[1] / angle;
+		axis[1] = tilt[0] / angle;
+		axis[2] = 0.0f;
+		vr_wheel_about(axis, angle, result);
+	}
+}
+
 /* the hand on the rim: its place, and its axes with the wrist leaning
 wheel->hand[].lean; `base` and `away`, the directions that lean is between */
 static void vr_wheel_rim(
@@ -158,12 +225,17 @@ static void vr_wheel_rim(
 	if (controls->sticks)
 	{
 		/* (upright: the wrist behind it, or out to the hand's own side) */
-		float along = controls->stick[hand].thumb[1];
+		float const *up = controls->stick[hand].thumb;
+		float foot = controls->stick[hand].foot, along;
 
+		if (foot > 0.0f)
+			vr_stick_turn(wheel->hand[hand].tilt, up, up, thumb);
+		else
+			memcpy(thumb, up, sizeof(controls->stick[hand].thumb));
+		along = thumb[1];
 		for (axis = 0; axis < 3; axis++)
 		{
-			place[axis] = controls->stick[hand].place[axis];
-			thumb[axis] = controls->stick[hand].thumb[axis];
+			place[axis] = controls->stick[hand].place[axis] + (thumb[axis] - up[axis]) * foot;
 			base[axis] = thumb[axis] * along - (axis == 1 ? 1.0f : 0.0f);
 		}
 		vr_wheel_normal(base, base);
@@ -310,6 +382,37 @@ static void vr_sticks_steer(
 		}
 	}
 	wheel->locked = moved;
+}
+
+/* the sticks as they are drawn: each tilted as its hand pushes it, and
+twisted with it, or on its way back upright */
+static void vr_sticks_tilt(
+	struct vr_wheel *wheel,
+	float seconds,
+	struct vr_wheel_result *result)
+{
+	int hand, axis;
+
+	for (hand = 0; hand < VR_WHEEL_HANDS; hand++)
+	{
+		float *tilt = wheel->hand[hand].tilt;
+		float const *push = wheel->hand[hand].push;
+		float far = (float)sqrt(push[0] * push[0] + push[1] * push[1]);
+
+		if (wheel->hand[hand].held && result->steering)
+		{
+			far = VR_STICK_TILT / (far > VR_STICK_TRAVEL ? far : VR_STICK_TRAVEL);
+			tilt[0] = push[0] * far;
+			tilt[1] = push[1] * far;
+			tilt[2] = vr_wheel_pin(wheel->hand[hand].twist, -VR_STICK_TWIST, VR_STICK_TWIST);
+		}
+		for (axis = 0; axis < 3; axis++)
+		{
+			if (!wheel->hand[hand].held || !result->steering)
+				tilt[axis] *= (float)exp(-seconds / VR_STICK_SPRING);
+			result->hand[hand].tilt[axis] = tilt[axis];
+		}
+	}
 }
 
 void vr_wheel_update(
@@ -465,6 +568,8 @@ void vr_wheel_update(
 		wheel->locked = turn >= (wheel->locked ? 0.95f : 1.0f);
 	}
 	result->turned = wheel->turn;
+	if (controls->sticks)
+		vr_sticks_tilt(wheel, seconds, result);
 
 	/* the hands as they are drawn */
 	for (hand = 0; hand < VR_WHEEL_HANDS; hand++)
@@ -582,4 +687,80 @@ int vr_stick_grip(
 		}
 	}
 	return found;
+}
+
+int vr_stick_piece(
+	void const *places,
+	int stride,
+	int place_count,
+	unsigned short const triangles[][3],
+	int triangle_count,
+	float unit,
+	float const grip[3],
+	float const up[3],
+	unsigned char *piece,
+	float *foot)
+{
+#define VR_STICK_PLACE(index) ((float const *)((char const *)places + (index) * stride))
+	unsigned short found[VR_STICK_PIECE];
+	float nearest = VR_STICK_CORNER * unit, lowest = 0.0f;
+	int count = 0, done, index, triangle, corner;
+
+	memset(piece, 0, (size_t)place_count);
+	for (index = 0; index < place_count; index++)
+	{
+		float away = vr_wheel_apart(VR_STICK_PLACE(index), grip);
+
+		if (away < nearest)
+		{
+			nearest = away;
+			found[0] = (unsigned short)index;
+			count = 1;
+		}
+	}
+	if (!count)
+		return 0;
+	piece[found[0]] = 1;
+	/* each corner found brings those at the same place (a seam's: the same
+	corner with another normal) and those of its triangles */
+	for (done = 0; done < count; done++)
+	{
+		float const *place = VR_STICK_PLACE(found[done]);
+		float down[3];
+
+		if (vr_wheel_apart(place, grip) > VR_STICK_LONG * unit)
+			return 0;
+		for (index = 0; index < 3; index++)
+			down[index] = (place[index] - grip[index]) / unit;
+		if (vr_wheel_dot(down, up) < lowest)
+			lowest = vr_wheel_dot(down, up);
+		for (index = 0; index < place_count; index++)
+		{
+			if (piece[index] || vr_wheel_apart(VR_STICK_PLACE(index), place) > VR_STICK_JOINED * 0.1f * unit)
+				continue;
+			if (count == VR_STICK_PIECE)
+				return 0;
+			piece[index] = 1;
+			found[count++] = (unsigned short)index;
+		}
+		for (triangle = 0; triangle < triangle_count; triangle++)
+		{
+			unsigned short const *corners = triangles[triangle];
+
+			if (corners[0] != found[done] && corners[1] != found[done] && corners[2] != found[done])
+				continue;
+			for (corner = 0; corner < 3; corner++)
+			{
+				if (piece[corners[corner]])
+					continue;
+				if (count == VR_STICK_PIECE)
+					return 0;
+				piece[corners[corner]] = 1;
+				found[count++] = corners[corner];
+			}
+		}
+	}
+	*foot = -lowest - VR_STICK_BALL;
+	return *foot > 0.0f ? count : 0;
+#undef VR_STICK_PLACE
 }

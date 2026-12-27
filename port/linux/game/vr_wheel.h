@@ -47,6 +47,8 @@ struct vr_wheel_controls
 		/* the middle of its grip, and the way up it: fixed in the vehicle */
 		float place[3];
 		float thumb[3];
+		/* how far down it from there it turns about (0: it stands still) */
+		float foot;
 	} stick[VR_WHEEL_HANDS];
 	float radius;  /* the middle of the rim's tube from the origin */
 	float turned;  /* how far the game has turned the wheel it draws */
@@ -78,6 +80,7 @@ struct vr_wheel
 		float push[2];   /* how far that has gone since */
 		float wrist;     /* its wrist's way about the stick, last frame */
 		float twist;     /* the stick's twist since, to the left */
+		float tilt[3];   /* the stick as drawn: to the right, ahead, and its twist */
 		float hold;   /* eased, 0 to 1 */
 	} hand[VR_WHEEL_HANDS];
 	float turn;  /* the wheel's, by the hands and as drawn */
@@ -102,6 +105,8 @@ struct vr_wheel_result
 		float thumb[3];
 		float wrist[3];
 		float hold;
+		/* its stick, as it is to be drawn (vr_stick_turn) */
+		float tilt[3];
 		/* felt now (none: 0) */
 		float haptic;
 		float haptic_seconds;
@@ -117,6 +122,32 @@ int vr_stick_grip(
 	float const lines[][2][2],
 	int count,
 	float middle[2]);
+
+/* what a stick is of its vehicle's hull: from the corner nearest the grip,
+all that is joined to it. `places`, the hull's corners, `stride` bytes apart
+and `unit` to the metre, as `grip` is and the way `up` it (one long);
+`piece`, a byte for each corner, 1 for the stick's. How many those are, or
+0: the grip is no piece of its own, small enough for a stick; `foot`, how
+far down from the grip it turns about (metres) */
+#define VR_STICK_PIECE 96
+int vr_stick_piece(
+	void const *places,
+	int stride,
+	int place_count,
+	unsigned short const triangles[][3],
+	int triangle_count,
+	float unit,
+	float const grip[3],
+	float const up[3],
+	unsigned char *piece,
+	float *foot);
+
+/* `vector`, from the stick's foot, as the stick tilted and twisted has it */
+void vr_stick_turn(
+	float const tilt[3],
+	float const thumb[3],
+	float const vector[3],
+	float result[3]);
 
 /* the wheel a frame on */
 void vr_wheel_update(

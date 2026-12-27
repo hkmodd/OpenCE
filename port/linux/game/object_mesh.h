@@ -17,6 +17,16 @@ enum
 	OBJECT_MESH_MAXIMUM_NODES = 64,
 	OBJECT_MESH_MAXIMUM_VERTICES = 16384,
 	OBJECT_MESH_MAXIMUM_TRIANGLES = 24576,
+	OBJECT_MESH_MAXIMUM_PARTS = 64,
+};
+
+/* a part of the model: its vertices in the mesh, and as the game draws them */
+struct object_mesh_part
+{
+	long first_vertex;
+	long vertex_count;
+	void const *data;
+	long stride;
 };
 
 struct object_mesh_vertex
@@ -35,6 +45,9 @@ struct object_mesh
 	long triangle_count;
 	struct object_mesh_vertex *vertices;
 	unsigned short (*triangles)[3];
+	/* where its vertices are from (the first of them: a model may have more) */
+	struct object_mesh_part parts[OBJECT_MESH_MAXIMUM_PARTS];
+	short part_count;
 	/* each node's default inverse: the model's space to the node's */
 	real_matrix4x3 inverse[OBJECT_MESH_MAXIMUM_NODES];
 };

@@ -581,6 +581,100 @@ int main(int argc, char **argv)
         CHECK(!vr_stick_grip(lines, 0, middle), "nor nothing");
         return 0;
     }
+    CASE("stick-tilt") {
+        /* the stick drawn goes with its hand about its foot, the hand on it, and springs upright let go */
+        float up[3], along[3], turned_up[3];
+        int axis;
+
+        start_sticks();
+        controls.stick[LEFT].foot = controls.stick[RIGHT].foot = 0.11f;
+        grab_sticks();
+        CHECK(result.hand[RIGHT].tilt[0] == 0.0f && result.hand[RIGHT].tilt[1] == 0.0f, "taken, upright");
+        both_moved(0.0f, 0.045f);
+        CHECK(near_to(result.hand[RIGHT].tilt[1], 0.19f, 0.001f) && near_to(result.hand[RIGHT].tilt[0], 0.0f, 0.001f),
+            "half the way ahead, half its tilt (%f)", result.hand[RIGHT].tilt[1]);
+        both_moved(0.0f, 0.2f);
+        steps(30);
+        CHECK(near_to(result.hand[LEFT].tilt[1], 0.38f, 0.001f), "no further than it goes (%f)", result.hand[LEFT].tilt[1]);
+        memcpy(up, controls.stick[RIGHT].thumb, sizeof(up));
+        vr_stick_turn(result.hand[RIGHT].tilt, up, up, turned_up);
+        CHECK(turned_up[1] > up[1] + 0.3f, "its top ahead (%f %f)", turned_up[1], up[1]);
+        for (axis = 0; axis < 3; axis++) {
+            along[axis] = controls.stick[RIGHT].place[axis] + (turned_up[axis] - up[axis]) * 0.11f;
+            CHECK(near_to(result.hand[RIGHT].place[axis], along[axis], 0.001f), "the hand on its grip (%d: %f %f)", axis,
+                result.hand[RIGHT].place[axis], along[axis]);
+            CHECK(near_to(result.hand[RIGHT].thumb[axis], turned_up[axis], 0.001f), "and along it (%d)", axis);
+        }
+        both_moved(0.09f, 0.0f);
+        CHECK(near_to(result.hand[RIGHT].tilt[0], 0.38f, 0.001f), "to the right (%f)", result.hand[RIGHT].tilt[0]);
+        vr_stick_turn(result.hand[RIGHT].tilt, up, up, turned_up);
+        CHECK(turned_up[0] > 0.3f, "its top to the right (%f)", turned_up[0]);
+        both_moved(0.0f, 0.0f);
+        twisted(RIGHT, 30.0f);
+        step();
+        CHECK(near_to((float)fabs(result.hand[RIGHT].tilt[2]), 30.0f * DEGREES, 0.02f) && result.hand[LEFT].tilt[2] == 0.0f,
+            "twisted with its own hand (%f)", result.hand[RIGHT].tilt[2]);
+        {
+            float back[3] = { 0.0f, -1.0f, 0.0f }, wrist[3];
+
+            /* (as the wrist went: the piece turns as the hand about it does) */
+            vr_stick_turn(result.hand[RIGHT].tilt, up, back, wrist);
+            CHECK(wrist[0] > 0.4f, "the wrist's way (%f)", wrist[0]);
+        }
+        twisted(RIGHT, 0.0f);
+        both_moved(0.0f, 0.09f);
+        controls.hand[LEFT].pressed = controls.hand[RIGHT].pressed = 0;
+        step();
+        CHECK(result.hand[RIGHT].tilt[1] > 0.2f, "let go, it does not jump (%f)", result.hand[RIGHT].tilt[1]);
+        steps(45);
+        CHECK(near_to(result.hand[RIGHT].tilt[1], 0.0f, 0.001f), "but springs upright (%f)", result.hand[RIGHT].tilt[1]);
+        /* one that is no piece of its own stands still, and the hand on it */
+        start_sticks();
+        grab_sticks();
+        both_moved(0.0f, 0.09f);
+        steps(30);
+        CHECK(near_to(result.hand[RIGHT].place[1], 0.0f, 0.001f), "still (%f)", result.hand[RIGHT].place[1]);
+        return 0;
+    }
+    CASE("stick-piece") {
+        /* a hull of two boxes, five units to the metre: a stick 30 cm tall, its corners double at the seams (as a model
+        has them), and the vehicle's side 6 cm from it, larger */
+        static unsigned short const faces[12][3] = { { 0, 1, 2 }, { 1, 3, 2 }, { 4, 6, 5 }, { 5, 6, 7 }, { 0, 4, 1 }, { 1, 4, 5 },
+            { 10, 11, 14 }, { 11, 15, 14 }, { 8, 10, 12 }, { 10, 14, 12 }, { 9, 13, 11 }, { 11, 13, 15 } };
+        static float places[32][4];
+        static unsigned short triangles[24][3];
+        unsigned char piece[32];
+        float const grip[3] = { 0.0f, 0.0f, 0.0f }, up[3] = { 0.0f, 0.0f, 1.0f };
+        float foot = 9.0f;
+        int box, count;
+
+        for (box = 0; box < 2; box++) {
+            for (index = 0; index < 16; index++) {
+                float *place = places[box * 16 + index];
+
+                place[0] = (box ? 0.09f + (index & 1) * 0.5f : -0.03f + (index & 1) * 0.06f) * 5.0f;
+                place[1] = (box ? -0.4f + (index >> 1 & 1) * 0.8f : -0.03f + (index >> 1 & 1) * 0.06f) * 5.0f;
+                place[2] = (box ? -0.4f + (index >> 2 & 1) * 0.8f : -0.15f + (index >> 2 & 1) * 0.22f) * 5.0f;
+            }
+            for (index = 0; index < 36; index++)
+                triangles[box * 12 + index / 3][index % 3] = (unsigned short)(faces[index / 3][index % 3] + box * 16);
+        }
+        count = vr_stick_piece(places, sizeof(places[0]), 32, triangles, 24, 5.0f, grip, up, piece, &foot);
+        CHECK(count == 16, "the stick's corners, the seams' too (%d)", count);
+        for (index = 0; index < 32; index++)
+            CHECK(piece[index] == (index < 16), "corner %d", index);
+        CHECK(near_to(foot, 0.11f, 0.001f), "the ball at its foot (%f)", foot);
+        /* joined to the hull it is no stick */
+        triangles[23][0] = 3;
+        CHECK(!vr_stick_piece(places, sizeof(places[0]), 32, triangles, 24, 5.0f, grip, up, piece, &foot), "one with the hull");
+        triangles[23][0] = 25;
+        {
+            float const away[3] = { -0.9f, 0.0f, 0.0f };
+
+            CHECK(!vr_stick_piece(places, sizeof(places[0]), 32, triangles, 24, 5.0f, away, up, piece, &foot), "none at the hand");
+        }
+        return 0;
+    }
     CASE("sticks-let-go") {
         start_sticks();
         grab_sticks();

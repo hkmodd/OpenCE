@@ -99,6 +99,13 @@ wheels' limits as the vehicle's definition has them (degrees, left positive
 and right negative); mirrored while the vehicle backs, as the game turns the
 wheels against the facing then, so that they turn as the stick does */
 float vr_drive_steer(float x, float left_limit, float right_limit, int backing);
+
+/* the heading (radians, in the world) of a facing pitched `pitch` that a
+vehicle takes as `steer` from its own forward: the game measures that angle
+about the vehicle's up, from its left (vehicles.c), so that on a hull that
+leans a facing up or down is off to a side too, and the vehicle would turn
+for as long as its driver aims or looks there */
+float vr_drive_heading(const float forward[3], const float up[3], float steer, float pitch);
 /* a mounted gun aimed by its handles (vr.vehicle_aim "hand", a gunner's
 seat): the barrel from the grips' place `grip` through the mount's `pivot`
 ahead of them, as handles behind a pivot turn a gun: the hands raised lower

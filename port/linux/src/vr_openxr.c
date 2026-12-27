@@ -40,6 +40,7 @@ Win32 names before SDL_opengl.h's windows.h) */
 #include "port_config.h"
 #include "xgpu.h"
 #include "vr_input.h"
+#include "vr_still.h"
 
 #include <SDL3/SDL.h>
 #include <math.h>
@@ -236,6 +237,17 @@ static struct
 	GLuint vignette_program;
 	GLint vignette_bounds, vignette_radii;
 	float vignette;
+	/* the still edges (vr_still_edges): their programs (0 without them), one
+	that keeps an eye's picture and one that draws the edges from what is
+	kept, half the eye's size each way, with the eye's turn then */
+	struct vr_still still;
+	float still_amount, still_turn;
+	GLuint still_keep_program, still_edges_program, still_sampler;
+	GLint still_keep_bounds, still_keep_scale;
+	GLint still_bounds, still_scale, still_turns, still_middle, still_shape;
+	GLuint still_pictures[2][2];
+	long still_width, still_height;
+	float still_orientation[2][2][4];
 
 	/* this frame */
 	XrFrameState frame_state;
@@ -787,6 +799,110 @@ static GLuint vr_vignette_program(void)
 	return program;
 }
 
+/* what is nearer than this (metres) at the still edges is the game's own */
+#define VR_STILL_NEAR "1.3"
+/* a pixel's ray along the eye's axis from its place in the picture (from its
+top left, as `position` is), and whether what is there is near */
+#define VR_STILL_RAY_TEXT \
+	"uniform sampler2D depths;\n" \
+	"uniform vec4 bounds;\n" \
+	"uniform vec2 scale;\n" \
+	"in vec2 position;\n" \
+	"out vec4 colour;\n" \
+	"vec3 ray_of(vec2 place)\n" \
+	"{\n" \
+	"	return vec3(mix(bounds.x, bounds.y, place.x), mix(bounds.w, bounds.z, place.y), -1.0);\n" \
+	"}\n" \
+	"bool is_near(vec3 ray)\n" \
+	"{\n" \
+	"	return length(ray) < " VR_STILL_NEAR " * (texture(depths, position).r * scale.x + scale.y);\n" \
+	"}\n"
+
+/* the still edges' two programs (vr_still.c): an eye's picture kept, what is
+near left out of it (its alpha 0, the colours by it), its first row the
+picture's top; and the edges over an eye's image. There a pixel past the
+clear field (`middle` its direction, `shape` the cosines of its edge and of
+where the edges are whole, and the newest picture's part) looks up where its
+ray was in each picture kept (`turns`, from this eye's space to that
+picture's). Which of the two it is, and how far the field is clear, is by the
+pixel, not by mixing: two worlds mixed are seen as two */
+static void vr_still_programs(void)
+{
+	static const char *const keep_text =
+		"#version 330 core\n"
+		"uniform sampler2D picture;\n"
+		VR_STILL_RAY_TEXT
+		"void main()\n"
+		"{\n"
+		"	colour = is_near(ray_of(position)) ? vec4(0.0) : vec4(texture(picture, position).rgb, 1.0);\n"
+		"}\n";
+	static const char *const edges_text =
+		"#version 330 core\n"
+		"uniform sampler2D newest, older;\n"
+		"uniform vec4 turns[2];\n"
+		"uniform vec4 middle, shape;\n"
+		VR_STILL_RAY_TEXT
+		"vec3 turned(vec4 q, vec3 v)\n"
+		"{\n"
+		"	return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);\n"
+		"}\n"
+		"vec4 kept(sampler2D from, vec3 ray)\n"
+		"{\n"
+		"	vec2 slope = ray.xy / max(-ray.z, 0.01);\n"
+		"	vec2 place = (slope - bounds.xw) / (bounds.yz - bounds.xw);\n"
+		"	bool inside = ray.z < -0.01 && all(greaterThan(place, vec2(0.0))) && all(lessThan(place, vec2(1.0)));\n"
+		"	return inside ? textureLod(from, place, 0.0) : vec4(0.0);\n"
+		"}\n"
+		"float grain(vec2 pixel)\n"
+		"{\n"
+		"	return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));\n"
+		"}\n"
+		"void main()\n"
+		"{\n"
+		"	vec3 ray = ray_of(position);\n"
+		"	float along = dot(normalize(ray), middle.xyz);\n"
+		"	if ((shape.x - along) <= grain(gl_FragCoord.xy + 37.0) * (shape.x - shape.y) || is_near(ray))\n"
+		"		discard;\n"
+		"	colour = grain(gl_FragCoord.xy) < shape.z ? kept(newest, turned(turns[0], ray)) :\n"
+		"		kept(older, turned(turns[1], ray));\n"
+		"}\n";
+	GLuint keep = vr_image_program(keep_text, "the still edges' picture's");
+	GLuint edges = keep ? vr_image_program(edges_text, "the still edges'") : 0;
+
+	if (!edges)
+	{
+		if (keep)
+			glDeleteProgram(keep);
+		return;
+	}
+	glUseProgram(keep);
+	/* (into the port's own texture, whose row 0 is the picture's top as the
+	game's are, whichever way the runtime takes its images) */
+	glUniform1f(glGetUniformLocation(keep, "rows"), -1.0f);
+	glUniform1i(glGetUniformLocation(keep, "picture"), 0);
+	glUniform1i(glGetUniformLocation(keep, "depths"), 1);
+	vr.still_keep_bounds = glGetUniformLocation(keep, "bounds");
+	vr.still_keep_scale = glGetUniformLocation(keep, "scale");
+	glUseProgram(edges);
+	glUniform1i(glGetUniformLocation(edges, "newest"), 0);
+	glUniform1i(glGetUniformLocation(edges, "depths"), 1);
+	glUniform1i(glGetUniformLocation(edges, "older"), 2);
+	vr.still_bounds = glGetUniformLocation(edges, "bounds");
+	vr.still_scale = glGetUniformLocation(edges, "scale");
+	vr.still_turns = glGetUniformLocation(edges, "turns");
+	vr.still_middle = glGetUniformLocation(edges, "middle");
+	vr.still_shape = glGetUniformLocation(edges, "shape");
+	glUseProgram(0);
+	/* (a depth buffer's texture: one pixel, not several mixed) */
+	glGenSamplers(1, &vr.still_sampler);
+	glSamplerParameteri(vr.still_sampler, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glSamplerParameteri(vr.still_sampler, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glSamplerParameteri(vr.still_sampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glSamplerParameteri(vr.still_sampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	vr.still_keep_program = keep;
+	vr.still_edges_program = edges;
+}
+
 /* a program of vr_image_vertex_text's vertices and `fragment_text`, its
 rows as the runtime takes them; 0 when it does not build */
 static GLuint vr_image_program(const char *fragment_text, const char *what)
@@ -1246,6 +1362,8 @@ static int vr_create_drawing(long width, long height)
 	vr.panel_program = vr_panel_program();
 	/* (without it, no vignette) */
 	vr.vignette_program = vr_vignette_program();
+	/* (nor these) */
+	vr_still_programs();
 	/* (without it, every pixel is drawn) */
 	vr.hidden_program = vr_hidden_program();
 	xgpu_gl_state_invalidate();
@@ -2803,12 +2921,144 @@ int vr_hidden_draw(int eye, int x, int y, int width, int height, float nearest)
 	return 1;
 }
 
+int vr_wants_depth(void)
+{
+	return vr.still_edges_program && vr.still.held;
+}
+
+void vr_still_edges(float amount, float turn, int cut)
+{
+	vr.still_amount = amount > 0.01f ? amount : 0.0f;
+	vr.still_turn = turn;
+	vr_still_step(&vr.still, vr.still_amount, vr.frame.display_period, cut || vr.blink > 0.0f);
+}
+
+/* the pictures the still edges are kept in, for the eyes' size, with nothing
+in them as they are made; 0 when there are none */
+static int vr_still_pictures(void)
+{
+	long width = (vr.eyes[0].width + 1) / 2, height = (vr.eyes[0].height + 1) / 2;
+	int eye, slot;
+
+	if (width <= 0 || height <= 0)
+		return 0;
+	if (vr.still_width == width && vr.still_height == height)
+		return 1;
+	glBindFramebuffer(GL_FRAMEBUFFER, vr.framebuffers[1]);
+	glDisable(GL_SCISSOR_TEST);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+	for (eye = 0; eye < 2; eye++)
+	{
+		for (slot = 0; slot < 2; slot++)
+		{
+			if (!vr.still_pictures[eye][slot])
+				glGenTextures(1, &vr.still_pictures[eye][slot]);
+			glBindTexture(GL_TEXTURE_2D, vr.still_pictures[eye][slot]);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)width, (GLsizei)height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, vr.still_pictures[eye][slot], 0);
+			glClear(GL_COLOR_BUFFER_BIT);
+			memcpy(vr.still_orientation[eye][slot], vr.frame.eye[eye].orientation, sizeof(vr.still_orientation[eye][slot]));
+		}
+	}
+	glBindTexture(GL_TEXTURE_2D, 0);
+	vr.still_width = width;
+	vr.still_height = height;
+	return 1;
+}
+
+/* the still edges (vr.still_edges, vr_still.c) of an eye: its picture kept
+when this frame's is to be (`image` 0), or the edges drawn over its image */
+static void vr_draw_still(int eye, GLuint image, GLuint texture, GLuint depth, const float scale[2])
+{
+	float bounds[4], back[4], turns[8], middle[4] = { 0.0f }, shape[4] = { 0.0f };
+	int slot, unit;
+
+	if (!vr.still_edges_program || !vr.still.held || !depth || !vr_still_pictures() || (!image && vr.still.take < 0))
+		return;
+	bounds[0] = (float)tan(vr.frame.fov[eye].left);
+	bounds[1] = (float)tan(vr.frame.fov[eye].right);
+	bounds[2] = (float)tan(vr.frame.fov[eye].down);
+	bounds[3] = (float)tan(vr.frame.fov[eye].up);
+	glBindFramebuffer(GL_FRAMEBUFFER, vr.framebuffers[1]);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+		image ? image : vr.still_pictures[eye][vr.still.take], 0);
+	glDisable(GL_SCISSOR_TEST);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_BLEND);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glActiveTexture(GL_TEXTURE1);
+	glBindTexture(GL_TEXTURE_2D, depth);
+	glBindSampler(1, vr.still_sampler);
+	glBindSampler(0, 0);
+	if (!image)
+	{
+		glViewport(0, 0, (GLsizei)vr.still_width, (GLsizei)vr.still_height);
+		glUseProgram(vr.still_keep_program);
+		glUniform4fv(vr.still_keep_bounds, 1, bounds);
+		glUniform2f(vr.still_keep_scale, scale[0], scale[1]);
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, texture);
+		memcpy(vr.still_orientation[eye][vr.still.take], vr.frame.eye[eye].orientation,
+			sizeof(vr.still_orientation[eye][vr.still.take]));
+	}
+	else
+	{
+		glViewport(0, 0, (GLsizei)vr.eyes[eye].width, (GLsizei)vr.eyes[eye].height);
+		glUseProgram(vr.still_edges_program);
+		glUniform4fv(vr.still_bounds, 1, bounds);
+		glUniform2f(vr.still_scale, scale[0], scale[1]);
+		for (unit = 0; unit < 2; unit++)
+		{
+			slot = unit ? !vr.still.newest : vr.still.newest;
+			memcpy(back, vr.still_orientation[eye][slot], sizeof(back));
+			back[0] = -back[0];
+			back[1] = -back[1];
+			back[2] = -back[2];
+			vr_quaternion_multiply(back, vr.frame.eye[eye].orientation, &turns[unit * 4]);
+			glActiveTexture(unit ? GL_TEXTURE2 : GL_TEXTURE0);
+			glBindTexture(GL_TEXTURE_2D, vr.still_pictures[eye][slot]);
+			glBindSampler(unit ? 2 : 0, 0);
+		}
+		vr_still_field(vr.still_amount, vr.still_turn, middle, shape);
+		shape[2] = vr.still.fade;
+		glUniform4fv(vr.still_turns, 2, turns);
+		glUniform4fv(vr.still_middle, 1, middle);
+		glUniform4fv(vr.still_shape, 1, shape);
+		glEnable(GL_BLEND);
+		glBlendEquation(GL_FUNC_ADD);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+	}
+	glBindVertexArray(vr.vertex_array);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+	glDisable(GL_BLEND);
+	glUseProgram(0);
+	for (unit = 0; unit < 3; unit++)
+	{
+		glActiveTexture(GL_TEXTURE0 + unit);
+		glBindTexture(GL_TEXTURE_2D, 0);
+		glBindSampler(unit, 0);
+	}
+	glActiveTexture(GL_TEXTURE0);
+	if (image && vr.dumping)
+		vr_dump_texture(image, vr.eyes[eye].width, vr.eyes[eye].height, eye ? "still1" : "still0", vr.rows_from_top, 0);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 void vr_vignette(float amount)
 {
 	vr.vignette = amount > 0.0f && amount <= 1.0f ? amount : amount > 1.0f ? 1.0f : 0.0f;
 }
 
-void vr_resolve_eye(int eye, unsigned int texture, int width, int height)
+void vr_resolve_eye(int eye, unsigned int texture, int width, int height, unsigned int depth,
+	const float near_scale[2])
 {
 	GLuint image;
 
@@ -2816,6 +3066,7 @@ void vr_resolve_eye(int eye, unsigned int texture, int width, int height)
 		return;
 	if (vr.dumping)
 		vr_dump_texture(texture, width, height, eye ? "eye1" : "eye0", 1, 0);
+	vr_draw_still(eye, 0, texture, depth, near_scale);
 	image = vr_acquire(&vr.eyes[eye]);
 	if (image)
 	{
@@ -2832,6 +3083,7 @@ void vr_resolve_eye(int eye, unsigned int texture, int width, int height)
 		else
 		{
 			vr_copy(texture, width, height, image, vr.eyes[eye].width, vr.eyes[eye].height, 1);
+			vr_draw_still(eye, image, texture, depth, near_scale);
 			vr_draw_vignette(eye, image);
 		}
 		vr_release(&vr.eyes[eye]);

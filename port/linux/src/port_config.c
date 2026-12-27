@@ -474,6 +474,13 @@ static const struct config_setting config_settings[] =
 		"edges while the view moves or turns by itself (the stick, a vehicle, a\n"
 		"fall), not when the head does. 0 none, to 1, the field closed to 35\n"
 		"degrees about the eyes' middle at a run." },
+	{ "vr.still_edges", _config_real, "0.75", "HALO_VR_STILL_EDGES", _environment_value, _platform_desktop,
+		"With display.vr, against motion sickness: while the view moves or turns\n"
+		"by itself (the stick, a vehicle, a fall), its edges show the world as\n"
+		"from a place that stands still in the room, a new one every 0.3 s, so\n"
+		"that nothing flows past them, and nothing is dark. The hands, the\n"
+		"weapon and a vehicle's inside are as always. 0 none, to 1, the field\n"
+		"that moves closed to 30 degrees about the eyes' middle at a run." },
 	{ "vr.hud_distance", _config_real, "15.0", "HALO_VR_HUD_DISTANCE", _environment_value, _platform_desktop,
 		"How far ahead of the head the HUD's panel is held, in metres (0.5 to\n"
 		"100). It fills as much of the view at any distance." },
@@ -520,6 +527,11 @@ static const struct config_setting config_settings[] =
 		"by its handles, the grips held), \"stick\", its stick as a gamepad's\n"
 		"right stick, or \"head\"; the head looks around freely with the first\n"
 		"two, the crosshair where the shot lands." },
+	{ "vr.vehicle_screen", _config_boolean, "true", "HALO_VR_VEHICLE_SCREEN", _environment_value,
+		_platform_desktop,
+		"With display.vr, seen from a Ghost's seat, the inside of its hood is a\n"
+		"screen that shows what is ahead, with a compass, a level line and the\n"
+		"speed over it, and not the hood itself, which hides it." },
 	{ "vr.vehicle_steering", _config_string, "\"hands\"", "HALO_VR_VEHICLE_STEERING", _environment_value,
 		_platform_desktop,
 		"With display.vr, how a Warthog's or a Ghost's driver steers:\n"
