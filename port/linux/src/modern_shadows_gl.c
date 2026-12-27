@@ -247,22 +247,50 @@ static void order_by_depth(int *order, int count)
 	}
 }
 
-/* The posed sun tiles share a light direction. Project each box centre
-   once per batch. The common factor of two does not affect the order. */
+/* How far along the sun a caster is: its box's centre, moved by the first bone
+   that the mesh follows. A mesh's box and bones are in the model's space, so
+   any of its bones puts the box about where the pose does. The common factor
+   of two does not affect the order. */
+static float sun_caster_depth(int draw, const float *axis)
+{
+	const struct shadow_mesh *mesh = &meshes[draws[draw].mesh];
+	const float *m = draw_pose(draw);
+	float depth = 0.f, center[3];
+	int node = 0, i;
+	while (node < SHADOW_NODES && !(mesh->nodes[node / 32] & (1U << (node % 32)))) node++;
+	if (!mesh->bounded || node >= draws[draw].nodes) return 0.f;
+	m += node * 16;
+	for (i = 0; i < 3; i++) center[i] = mesh->minimum[i] + mesh->maximum[i];
+	for (i = 0; i < 3; i++)
+		depth += (m[i] * center[0] + m[4 + i] * center[1] + m[8 + i] * center[2] + 2.f * m[12 + i]) * axis[i];
+	/* (a depth that is no number would not order) */
+	return depth > -1.e30f && depth < 1.e30f ? depth : 0.f;
+}
+
+/* The posed sun tiles share a light direction, and their maps keep the
+   nearest surface whatever the order: the order only saves the graphics card
+   hidden work, so a caster's depth can be approximate. Equal depths keep the
+   order they were queued in. */
 static void order_sun_casters(int *order, int count, const float *frame)
 {
-	int i, axis;
+	static struct sun_order { float depth; int draw; } casters[2][SUN_DRAWS];
+	struct sun_order *from = casters[0], *to = casters[1], *swap;
+	int i, width;
 	for (i = 0; i < count; i++)
 	{
-		int draw = order[i];
-		float low[3], high[3], depth = 0.f;
-		if (posed_mesh_bounds(&meshes[draws[draw].mesh], draw_pose(draw),
-			draws[draw].nodes, frame + 12, low, high))
-			for (axis = 0; axis < 3; axis++)
-				depth += (low[axis] + high[axis]) * frame[8 + axis];
-		draws[draw].sort_depth = depth;
+		from[i].draw = order[i];
+		from[i].depth = sun_caster_depth(order[i], frame + 8);
 	}
-	order_by_depth(order, count);
+	for (width = 1; width < count; width *= 2, swap = from, from = to, to = swap)
+		for (i = 0; i < count; i += 2 * width)
+		{
+			int left = i, middle = i + width < count ? i + width : count, right = middle;
+			int end = middle + width < count ? middle + width : count, out;
+			for (out = i; out < end; out++)
+				to[out] = left < middle && (right >= end || from[left].depth <= from[right].depth) ?
+					from[left++] : from[right++];
+		}
+	for (i = 0; i < count; i++) order[i] = from[i].draw;
 }
 
 struct shadow_face_draws

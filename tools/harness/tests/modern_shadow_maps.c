@@ -663,6 +663,42 @@ int main(int argc,char **argv) {
    CHECK(depth>=10,"point order uses the furthest extent of the posed box");
    order_sun_casters(order,3,frame);
    CHECK(order[0]==1 && order[1]==2 && order[2]==0,"sun sorts along its axis and preserves ties");
+   {
+    /* (every length, with ties and a depth that is no number: a stable order of every caster) */
+    static int many[SUN_DRAWS];
+    struct shadow_mesh kept=meshes[0];
+    int count,wrong=0,j;
+    unsigned seed=1;
+    for(count=1;count<=67;count++) {
+     for(i=0;i<count;i++) {
+      many[i]=i;draws[i].mesh=0;draws[i].nodes=1;draws[i].pose=i;
+      memcpy(poses[i],bones,16*sizeof(float));
+      seed=seed*1103515245u+12345u;poses[i][14]=(float)(seed>>16&15)-8.f;
+     }
+     order_sun_casters(many,count,frame);
+     for(i=1;i<count;i++) {
+      float before=poses[many[i-1]][14],after=poses[many[i]][14];
+      if(before<after || (before==after && many[i-1]>=many[i]))wrong++;
+     }
+     for(i=0;i<count;i++) {int found=0;for(j=0;j<count;j++)found+=many[j]==i;wrong+=found!=1;}
+    }
+    CHECK(!wrong,"any number of casters is ordered, each once, equal ones as they were queued");
+    /* a mesh that follows its second bone alone is where that bone is */
+    memset(meshes[0].nodes,0,sizeof(meshes[0].nodes));meshes[0].nodes[0]=2;
+    for(i=0;i<2;i++) {
+     many[i]=i;draws[i].nodes=2;draws[i].pose=2*i;
+     memcpy(poses[2*i],bones,16*sizeof(float));memcpy(poses[2*i+1],bones,16*sizeof(float));
+     poses[2*i][14]=i?1.f:100.f;poses[2*i+1][14]=i?9.f:2.f;
+    }
+    order_sun_casters(many,2,frame);
+    CHECK(many[0]==1 && many[1]==0,"a caster is placed by a bone that its mesh follows");
+    /* no bone of its pose moves it: placed at zero, and never read past the pose */
+    draws[1].nodes=1;
+    CHECK(sun_caster_depth(1,frame+8)==0.f,"a mesh whose bone the pose lacks has no depth");
+    draws[1].nodes=2;poses[3][14]=NAN;
+    CHECK(sun_caster_depth(1,frame+8)==0.f,"a depth that is no number orders as zero");
+    meshes[0]=kept;
+   }
   }
   {
    struct shadow_mesh close;
