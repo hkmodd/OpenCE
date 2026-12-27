@@ -4,7 +4,7 @@
 
 typedef unsigned int DWORD, GLenum, GLuint;
 typedef int GLint, BOOL;
-enum { GL_ZERO, GL_NEVER, GL_ALWAYS, GL_KEEP, GL_REPLACE, GL_STENCIL_TEST };
+enum { GL_ZERO, GL_NEVER, GL_ALWAYS, GL_KEEP, GL_REPLACE, GL_EQUAL, GL_STENCIL_TEST };
 enum { D3DRS_STENCILENABLE, D3DRS_STENCILFUNC, D3DRS_STENCILREF, D3DRS_STENCILMASK,
 	D3DRS_STENCILWRITEMASK, D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL, D3DRS_STENCILPASS };
 static DWORD D3D__RenderState[8] = {1, GL_NEVER, 3, 255, 3, GL_KEEP, GL_REPLACE, GL_KEEP};
@@ -16,7 +16,7 @@ static struct {
 } gl_state;
 static int enabled, changes;
 #ifndef HALO_GLES
-static int marking;
+static int marking, vr_screen_hull;
 #endif
 static GLint reference;
 static GLenum function, operations[3];
@@ -67,5 +67,25 @@ int main(void)
 	CHECK(changes == first + 4, "an external pass invalidates all stencil state");
 	apply_stencil_state(0);
 	CHECK(!enabled, "ordinary drawing without depth disables the stencil test");
+#ifndef HALO_GLES
+	/* A hull with a glass in it (vr_screen_gl.c) keeps off the glass's bit. */
+	vr_screen_hull = 1;
+	D3D__RenderState[D3DRS_STENCILENABLE] = 0;
+	apply_stencil_state(1);
+	CHECK(enabled && function == GL_EQUAL && reference == 0 && compare_mask == VR_SCREEN_STENCIL && write_mask == 0,
+		"a hull is drawn where the glass is not, and marks nothing");
+	D3D__RenderState[D3DRS_STENCILENABLE] = 1;
+	D3D__RenderState[D3DRS_STENCILREF] = 0;
+	D3D__RenderState[D3DRS_STENCILMASK] = 3;
+	apply_stencil_state(1);
+	CHECK(function == GL_EQUAL && reference == 0 && compare_mask == (3 | VR_SCREEN_STENCIL) && write_mask == 0,
+		"a hull keeps the game's own test for what is not marked");
+	D3D__RenderState[D3DRS_STENCILREF] = 3;
+	apply_stencil_state(1);
+	CHECK(function == GL_NEVER && reference == 3 && compare_mask == 3 && write_mask == 3,
+		"a hull drawn with a mark of the game's is the game's");
+	apply_stencil_state(0);
+	CHECK(!enabled, "a hull without depth disables the stencil test");
+#endif
 	return 0;
 }

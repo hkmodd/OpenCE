@@ -112,6 +112,8 @@ def test_world_stencil_state_and_stock_transitions():
     source = read('port/linux/src/d3d8_gl.c')
     code = '\n'.join(function(source, name) for name in
                      ('state_enable', 'stencil_operation', 'apply_stencil_state'))
+    code = next(line for line in read('port/linux/include/vr_screen_gl.h').splitlines(True)
+                if line.startswith('#define VR_SCREEN_STENCIL ')) + code
     for platform in ('', '#define HALO_GLES 1\n'):
         status, output = run(build('environment_stencil', (('under_test.inc', platform + code),)), 'all')
         assert status == 0, output
