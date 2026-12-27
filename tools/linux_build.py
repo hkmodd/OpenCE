@@ -452,8 +452,9 @@ def pgo_mode(sln: Any) -> str:
     return getattr(sln, "port_pgo", "use")
 
 
-def pgo_profile(sln: Any, own: Optional[Path], others: Sequence[Path], cc: str) -> Optional[Path]:
-    """The profile a native build is optimised with: --pgo-profile's; with
+def pgo_profile(sln: Any, build: str, own: Optional[Path], others: Sequence[Path], cc: str) -> Optional[Path]:
+    """The profile a native build ("Linux", "Windows", "Android") is
+    optimised with: --pgo-profile's; with
     --pgo=train, the build's own profile (trained if it is missing);
     otherwise the first committed profile that cc reads, its own first. None
     with --pgo=off, or when cc is too old to read the profiles."""
@@ -474,8 +475,9 @@ def pgo_profile(sln: Any, own: Optional[Path], others: Sequence[Path], cc: str) 
                 return profile
             needed.append(f"{profile} needs clang {oldest}" if oldest else f"{profile} has an unknown format")
     if needed:
-        print(f"{cc} is clang {major}; {', '.join(needed)}: building without profile-guided optimisation",
-              file=sys.stderr)
+        # (configure.py writes every platform's build, the ones this machine never makes too)
+        print(f"{build} build: {cc} is clang {major}; {', '.join(needed)}: "
+              "no profile-guided optimisation in this build", file=sys.stderr)
     return None
 
 
@@ -746,7 +748,7 @@ def generate_linux_build(n: Writer, sln: Any) -> None:
     # --pgo=train one that an instrumented build records while playing
     # (tools/pgo_train.py). A profile is trained once: code changed since
     # simply goes without, and deleting it trains a new one.
-    profile = pgo_profile(sln, LINUX_PROFILE, [], cc)
+    profile = pgo_profile(sln, "Linux", LINUX_PROFILE, [], cc)
     if pgo_mode(sln) == "train" and profile == LINUX_PROFILE:
         instrumented = build_dir / "pgo-generate" / "opence"
         emit(build_dir / "pgo-generate" / "obj", instrumented, ["-fprofile-generate"], ["-fprofile-generate"], [])

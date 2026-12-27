@@ -50,7 +50,8 @@ def test_profile_refuses_pgo_training():
 
 def committed_profile(monkeypatch, major, own, others=(), mode="use"):
     monkeypatch.setattr(linux_build, "clang_major", lambda cc: major)
-    return linux_build.pgo_profile(SimpleNamespace(port_pgo=mode, port_pgo_profile=None), own, others, "clang")
+    return linux_build.pgo_profile(SimpleNamespace(port_pgo=mode, port_pgo_profile=None), "Windows", own, others,
+                                   "clang")
 
 
 def write_profile(path, version):
@@ -66,7 +67,9 @@ def test_a_profile_is_used_by_the_compilers_that_read_its_format(monkeypatch, tm
     assert committed_profile(monkeypatch, None, newer) == newer
     assert capsys.readouterr().err == ""
     assert committed_profile(monkeypatch, 21, newer) is None
-    assert "newer.profdata needs clang 22: building without" in capsys.readouterr().err
+    # (which build goes without: configure.py writes them all)
+    message = capsys.readouterr().err
+    assert message.startswith("Windows build: ") and "newer.profdata needs clang 22: " in message
     # (the next profile that the compiler reads, when it does not read its own)
     assert committed_profile(monkeypatch, 20, newer, [older]) == older
     assert committed_profile(monkeypatch, 20, older, mode="off") is None
