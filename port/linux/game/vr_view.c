@@ -90,6 +90,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "passenger_camera.h"
 #include "vr_places.h"
 #include "vr_wheel.h"
+#include "vr_turret.h"
 #include "vr_screen.h"
 #include "vr_screen_gl.h"
 #include "object_mesh.h"
@@ -120,6 +121,8 @@ void halo_vr_resolve_scope(short x0, short y0, short x1, short y1);
 /* ... and over the scope's, the HUD's picture of the zoomed view */
 void halo_vr_resolve_scope_view(short x0, short y0, short x1, short y1);
 void halo_vr_resolve_reticle(short reticle, short x0, short y0, short x1, short y1);
+/* ... and all of it, the HUD's fixed pieces, onto the visor; 0 for none */
+int halo_vr_resolve_visor(void);
 
 /* the body's neck under the head (first_person_legs.c): this far behind
 the eyes, along the body (metres: further than a person's, 10 cm, as the
@@ -272,19 +275,44 @@ enum
 /* getting into a seat seen from it or out of it, the eyes blink (seconds):
 the view is turned to the seat's forward */
 #define VR_SEAT_BLINK 0.2f
-/* a gunner's seat: the handles' distance behind the gun's pivot (metres):
-the hands moved 10 cm turn the gun about 22 degrees */
-#define VR_HANDLES_LEVER 0.25f
+/* a gunner's seat: the fastest the view goes round with the gun (degrees a
+second) */
+#define VR_TURRET_TURN 150.0f
+/* a driver's seat, moved closer to its controls: a person's shoulders under
+their eyes and to each side, the reach from them to the controls, and the
+most the seat moves ahead and to a side (metres) */
+#define VR_SEAT_SHOULDER_DROP 0.22f
+#define VR_SEAT_SHOULDER_SIDE 0.18f
+#define VR_SEAT_REACH 0.45f
+#define VR_SEAT_CLOSER 0.40f
+#define VR_SEAT_ASIDE 0.35f
 /* the off stick's full turn of a Ghost's facing from its forward (degrees):
 a Ghost turns toward its facing however far it is (it has no wheels whose
 turn limits it: vehicles.c's update_alien_scout_physics), short of the
 hard turn (45 degrees) that slows it on the ground */
 #define VR_DRIVE_SCOUT_TURN 40.0f
+/* how far its stick lifts and sinks its guns, from the vehicle's own pitch
+(degrees), and how slowly they follow that (seconds) */
+#define VR_DRIVE_SCOUT_LIFT 25.0f
+#define VR_DRIVE_SCOUT_EASE 0.25f
 /* the hands' turn of a wheel (a Warthog's) that steers as far as the stick
 pushed all the way, and the turn under which they steer straight (the hands'
 tremor), in degrees */
 #define VR_STEER_WHEEL_LOCK 90.0f
 #define VR_STEER_STILL 2.0f
+/* a gun's handle further than any hand reaches; the pieces at the ends of
+its bars, its handles, within this of their rearmost point, this much behind
+where the game puts the gunner's hands, this tall and no wider; how far from
+its mount's axis one may be; and how far ahead of the gunner's eyes they are
+held (metres) */
+#define VR_TURRET_AWAY 10.0f
+#define VR_TURRET_END 0.20f
+#define VR_TURRET_BEHIND 0.15f
+#define VR_TURRET_LEAST 0.08f
+#define VR_TURRET_MOST 0.60f
+#define VR_TURRET_WIDE 0.12f
+#define VR_TURRET_FAR 1.0f
+#define VR_TURRET_ARMS 0.40f
 /* a Ghost's sticks in its hull: looked for this far around the palm the
 game seats at each, over and under it (metres), once the palms have kept
 within this of where they were (metres; a driver breathes) for this long
@@ -372,6 +400,10 @@ static struct
 	boolean drawing_reticle;
 	/* the HUD's pass draws the game's zoomed view for the scope's image */
 	boolean drawing_scope;
+	/* the HUD's fixed pieces alone are being drawn, for the visor, and they
+	are on it: the rest of this HUD is without them */
+	boolean drawing_visor;
+	boolean visor_drawn;
 	real_vector3d barrel;
 	/* the scope's window this frame, and its field */
 	boolean scope;
@@ -394,6 +426,7 @@ static struct
 	boolean hands_physical;
 	real vignette_strength;
 	real still_strength;
+	boolean still_quick;
 	real aim_pitch;
 
 	/* the weapon in the hand is held as a pistol (vr_pistol_grip) */
@@ -472,6 +505,7 @@ static struct
 	boolean head_top_valid;
 	real head_top;
 	unsigned long head_top_recentres;
+	boolean head_away;
 
 	/* the body's forward this frame (the world's, level: vr_arms_body) */
 	real_vector3d body_forward;
@@ -521,6 +555,10 @@ static struct
 	long seat_vehicle_index;
 	short seat_index;
 	real seat_yaw;
+	/* the way the player faced in the room as they sat (LOCAL's yaw), ahead
+	in the seat; the runtime's recentres then */
+	real seat_ahead;
+	unsigned long seat_recentres;
 	boolean driving;
 	/* a driver's hands on the wheel or the sticks (vr_seat_wheel_update,
 	vr_wheel.c): whether they steer (vr.vehicle_steering "hands"), whether
@@ -557,8 +595,14 @@ static struct
 	real_matrix4x3 stick_node;
 	struct vr_moved_vertices stick_moved[VR_HAND_COUNT];
 	unsigned long stick_serial;
-	/* the hands on them, the thumb aims the guns up and down */
+	/* the turning hand on its stick aims the guns up and down, from the
+	vehicle's own pitch (radians), eased over the ground's bumps */
 	boolean sticks_aim;
+	real sticks_pitch;
+	/* what the hands on the controls were carried by last frame: the seat's
+	view and the player's body in the room */
+	real wheel_seat_yaw;
+	float wheel_body[3];
 	boolean sticks_found;
 	short sticks_asked;
 	real sticks_still;
@@ -572,12 +616,25 @@ static struct
 	long wheel_drawn_frame;
 	boolean wheel_reading;
 	/* a gunner's seat seen from it, aimed by the hands on the gun's handles
-	(vr_handles): the hands that hold them (a bit for each, 0 let go), the
-	gun's pivot in LOCAL space, placed as they took them, and whether they
-	have yet (till then the gun faces ahead of the seat's view) */
-	int handles_held;
-	float handles_pivot[3];
-	boolean handles_taken;
+	(vr_turret.c): the hands that hold them (a bit for each, 0 let go), and
+	whether the player's place in the room was taken again since. The
+	handles are where the game seats the gunner's hands, kept in the frame
+	of the gun's node once they have lain still there (seconds, and where);
+	where they are seen this frame, how far each hand is from its own
+	(metres), and where the gun straight ahead has them from its mount's
+	axis (vr_turret.h's) */
+	struct vr_turret turret;
+	int turret_held;
+	boolean turret_jumped;
+	boolean turret_found;
+	real turret_still;
+	real_point3d turret_from[VR_HAND_COUNT];
+	real_point3d turret_places[VR_HAND_COUNT];
+	real_point3d turret_seen[VR_HAND_COUNT];
+	float turret_distance[VR_HAND_COUNT];
+	float turret_handle[VR_HAND_COUNT][2];
+	/* ... and the way up them and back along the gun, as it is drawn */
+	real_vector3d turret_up, turret_back;
 	/* the seat has a view of the game's own behind it, which the move
 	stick's click switches to and from (vr_seat_view_switch); the clicks
 	taken (vr_input.c's) */
@@ -594,6 +651,14 @@ static struct
 	whether it is taken */
 	real_point3d seat_eye;
 	boolean seat_eye_valid;
+	/* a driver's seat closer to its controls (vr_seat_closer): the eyes as
+	the game seats them in the vehicle's root node's frame, how far they are
+	moved from there, whether that is known, and moved since the hands on
+	the controls were last read */
+	real_point3d seat_unmoved;
+	real_vector2d seat_closer;
+	boolean seat_closer_valid;
+	boolean seat_moved;
 
 	/* the screen in a Ghost's hood (vr.vehicle_screen, vr_screen.c): the
 	vehicle's kind it was last fitted to and whether it has one, the
@@ -618,6 +683,8 @@ static struct
 	/* ... and in a seat, the head's height as the player sat (LOCAL y), a
 	lean's up and down taken from it */
 	float room_body_height;
+	/* (the runtime's recentres then: another takes it again) */
+	unsigned long room_recentres;
 	boolean room;
 	/* the stick's moves are still ending (VR_ROOM_SETTLE; seconds) */
 	float room_settle;
@@ -660,6 +727,7 @@ static void vr_settings_read(
 	vr_view.vignette_strength = PIN(vr_view.vignette_strength, 0.0f, 1.0f);
 	vr_view.still_strength = (real)config_real("vr.still_edges");
 	vr_view.still_strength = PIN(vr_view.still_strength, 0.0f, 1.0f);
+	vr_view.still_quick = !strcmp(config_string("vr.still_change"), "quick");
 }
 
 static boolean vr_gunner_seat(long unit_index);
@@ -739,7 +807,7 @@ static boolean vr_seat_of(
 
 /* the unit is in a gunner's seat (not a driver's: a tank's cannon, a
 flier's guns) seen from it, with vr.vehicle_aim "hand": the hands hold the
-gun's handles (vr_handles), not a weapon of their own */
+gun's handles (vr_turret.c), not a weapon of their own */
 static boolean vr_gunner_seat(
 	long unit_index)
 {
@@ -790,9 +858,10 @@ node turned about the vehicle's up alone. Not the head as drawn, whose
 animations carry the eyes about while the player's head is still: a
 gunner's with the gun's elevation (the eyes sinking as the gun aims up,
 its breech rising into them), a Ghost's driver's leaning into a turn and
-bowing as the facing pitches with the head. A turret's seat (a Warthog's
-gun's) still carries them round as the gun turns, as its gunner stands
-behind it. FALSE: no head to take it from */
+bowing as the facing pitches with the head. A gunner whose hands hold the
+gun stands behind it as the view turns, not as the gun does: its small
+turns in their hands move no eyes. A driver sits closer to the controls
+than the game's (vr_seat_closer). FALSE: no head to take it from */
 static boolean vr_seat_eye(
 	real_point3d *eye)
 {
@@ -832,9 +901,25 @@ static boolean vr_seat_eye(
 		vr_view.seat_eye.z = place.z - origin.z;
 		vr_view.seat_eye_valid = unit->unit.animation.state != _unit_state_entering_seat;
 	}
+	if (vr_gunner_seat(vr_view.unit_index))
+	{
+		real_vector3d ahead;
+
+		yaw = vr_seat_heading(TRUE) + vr_view.seat_ahead;
+		ahead.i = (real)cos(yaw);
+		ahead.j = (real)sin(yaw);
+		ahead.k = 0.0f;
+		matrix4x3_inverse_transform_normal(root, &ahead, &forward);
+		yaw = (real)atan2(forward.j, forward.i);
+		cosine = (real)cos(yaw);
+		sine = (real)sin(yaw);
+	}
 	place.x = origin.x + vr_view.seat_eye.x * cosine - vr_view.seat_eye.y * sine;
 	place.y = origin.y + vr_view.seat_eye.x * sine + vr_view.seat_eye.y * cosine;
 	place.z = origin.z + vr_view.seat_eye.z;
+	vr_view.seat_unmoved = place;
+	place.x += vr_view.seat_closer.i;
+	place.y += vr_view.seat_closer.j;
 	matrix4x3_transform_point(root, &place, eye);
 	return TRUE;
 }
@@ -858,6 +943,12 @@ is level. The eyes pitch with the head; a camera pitched with the facing
 vehicle as the head nodded, a tick or two after it. For the local view
 only: the shots' deterministic camera is the unit's aim
 (following_camera_deterministic) */
+int vr_render_steady(
+	void)
+{
+	return vr_frame_get()->stereo && (!cinematic_in_progress() || vr_view.immersive_cinematics);
+}
+
 int vr_render_chase_level(
 	short local_player_index)
 {
@@ -914,6 +1005,7 @@ static boolean vr_seat_view_update(
 	long vehicle_index;
 	struct unit_seat const *seat;
 	struct unit_datum *unit;
+	boolean sat;
 
 	if (!vr_render_seat_view(local_player_index) ||
 		director_get_perspective(local_player_index) != _director_perspective_first_person ||
@@ -930,8 +1022,10 @@ static boolean vr_seat_view_update(
 		return FALSE;
 	}
 	unit = unit_get(unit_index);
-	if (!vr_view.seat_view || vehicle_index != vr_view.seat_vehicle_index ||
-		unit->unit.parent_seat_index != vr_view.seat_index)
+	sat = !vr_view.seat_view || vehicle_index != vr_view.seat_vehicle_index ||
+		unit->unit.parent_seat_index != vr_view.seat_index;
+	/* (recentred in the seat, the player faces ahead in it again) */
+	if (sat || vr_view.seat_recentres != vr_frame_get()->recentres)
 	{
 		real_vector3d seat_forward, vehicle_forward;
 
@@ -940,11 +1034,23 @@ static boolean vr_seat_view_update(
 		object_get_orientation(vehicle_index, &vehicle_forward, NULL);
 		vr_view.seat_vehicle_index = vehicle_index;
 		vr_view.seat_index = unit->unit.parent_seat_index;
-		vr_view.handles_held = 0;
-		vr_view.handles_taken = FALSE;
-		vr_view.seat_eye_valid = FALSE;
+		vr_view.seat_recentres = vr_frame_get()->recentres;
+		vr_view.turret.yaw = vr_view.turret.middle = vr_view.turret.rate = 0.0f;
+		vr_view.turret_jumped = TRUE;
+		if (sat)
+		{
+			memset(&vr_view.turret, 0, sizeof(vr_view.turret));
+			vr_view.turret_held = 0;
+			vr_view.turret_found = FALSE;
+			vr_view.turret_still = 0.0f;
+			vr_view.turret_distance[VR_HAND_LEFT] = vr_view.turret_distance[VR_HAND_RIGHT] = VR_TURRET_AWAY;
+			vr_view.seat_eye_valid = FALSE;
+			vr_view.seat_closer.i = vr_view.seat_closer.j = 0.0f;
+			vr_view.seat_closer_valid = FALSE;
+		}
+		vr_view.seat_ahead = vr_yaw_of(head_forward, 0.0f);
 		vr_view.seat_yaw = vr_wrap_angle(vr_yaw_of(seat_forward.n, 0.0f) - vr_yaw_of(vehicle_forward.n, 0.0f) -
-			vr_yaw_of(head_forward, 0.0f));
+			vr_view.seat_ahead);
 		vr_blink(VR_SEAT_BLINK);
 		platform_log("vr: seated in vehicle %lx's seat %d, seen from it: the seat %.0f degrees from the vehicle's "
 			"forward", vehicle_index, (int)vr_view.seat_index,
@@ -1333,6 +1439,39 @@ static void vr_carried_by(
 	matrix4x3_transform_normal(root, &level, result);
 }
 
+/* a driver's seat moved so that its controls are at arm's length, straight
+before the player: the game seats its driver by an animation whose arms are
+longer than a person's reach, its head leaning to a side. Once, the eyes
+blinking, as the controls' place is known: `side` metres to each side of
+their middle, the wheel's frame's origin, the hands take them */
+static void vr_seat_closer(
+	real_matrix4x3 const *root,
+	real side)
+{
+	real_point3d controls;
+	real drop, ahead;
+
+	if (vr_view.seat_closer_valid || !vr_view.seat_eye_valid)
+		return;
+	matrix4x3_inverse_transform_point(root, &vr_view.wheel_matrix.position, &controls);
+	drop = (vr_view.seat_unmoved.z - controls.z) / VR_UNITS_PER_METRE - VR_SEAT_SHOULDER_DROP;
+	side -= VR_SEAT_SHOULDER_SIDE;
+	ahead = VR_SEAT_REACH * VR_SEAT_REACH - drop * drop - side * side;
+	ahead = (real)sqrt(MAX(ahead, 0.0f));
+	vr_view.seat_closer.i = PIN((controls.x - vr_view.seat_unmoved.x) / VR_UNITS_PER_METRE - ahead, 0.0f,
+		VR_SEAT_CLOSER) * VR_UNITS_PER_METRE;
+	vr_view.seat_closer.j = PIN((controls.y - vr_view.seat_unmoved.y) / VR_UNITS_PER_METRE, -VR_SEAT_ASIDE,
+		VR_SEAT_ASIDE) * VR_UNITS_PER_METRE;
+	vr_view.seat_closer_valid = TRUE;
+	vr_view.seat_moved = TRUE;
+	vr_blink(VR_SEAT_BLINK);
+	platform_log("vr: the seat %.0f cm closer to its controls and %.0f cm to the left: they are %.0f cm ahead of the eyes, "
+		"%.0f cm below", vr_view.seat_closer.i * 100.0f / VR_UNITS_PER_METRE,
+		vr_view.seat_closer.j * 100.0f / VR_UNITS_PER_METRE,
+		(controls.x - vr_view.seat_unmoved.x - vr_view.seat_closer.i) * 100.0f / VR_UNITS_PER_METRE,
+		(vr_view.seat_unmoved.z - controls.z) * 100.0f / VR_UNITS_PER_METRE);
+}
+
 /* a driver's hands on the wheel (a Warthog's) or the sticks (a Ghost's)
 before them, once a frame: vr_wheel.c's in the wheel's frame. Steering by
 vr.vehicle_steering "hands"; by the others the hands hold it as it turns.
@@ -1351,6 +1490,7 @@ static boolean vr_seat_wheel_update(
 
 	vr_view.wheel_valid = FALSE;
 	vr_view.hands_steer = FALSE;
+	vr_grips_kept(0);
 	if (!vr_view.seat_hands || !TEST_FLAG(seat->flags, _unit_seat_driver_bit) ||
 		TEST_FLAG(seat->flags, _unit_seat_invisible_bit))
 	{
@@ -1382,7 +1522,22 @@ static boolean vr_seat_wheel_update(
 	controls.still = VR_STEER_STILL * (_pi / 180.0f);
 	controls.toggle = config_boolean("vr.grip_toggle");
 	controls.seconds = frame->display_period;
+	controls.mover = vr_input_move_hand();
+	/* (a turn of the view by the thumbstick, or a recentring, takes the hands
+	round with it: they have pushed nothing) */
+	controls.jumped = vr_view.wheel_seat_yaw != vr_view.seat_yaw || vr_view.wheel_body[0] != vr_view.room_body[0] ||
+		vr_view.wheel_body[1] != vr_view.room_body[1] || vr_view.wheel_body[2] != vr_view.room_body_height ||
+		vr_view.seat_moved;
+	vr_view.seat_moved = FALSE;
+	vr_view.wheel_seat_yaw = vr_view.seat_yaw;
+	vr_view.wheel_body[0] = vr_view.room_body[0];
+	vr_view.wheel_body[1] = vr_view.room_body[1];
+	vr_view.wheel_body[2] = vr_view.room_body_height;
 	root = object_get_node_matrix(vehicle_index, 0);
+	if (!controls.sticks || vr_view.sticks_found || vr_view.sticks_asked >= VR_STICK_ASKED)
+	{
+		vr_seat_closer(root, controls.sticks ? (real)fabs(controls.stick[VR_HAND_RIGHT].place[0]) : controls.radius);
+	}
 	yaw = vr_yaw_of(root->forward.n, 0.0f);
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
@@ -1431,6 +1586,7 @@ static boolean vr_seat_wheel_update(
 	vr_wheel_update(&vr_view.wheel, &controls, &vr_view.wheel_result);
 	if (controls.sticks)
 		vr_sticks_tilted(&controls);
+	vr_grips_kept(vr_view.wheel_result.held);
 	vr_view.wheel_valid = TRUE;
 	vr_view.wheel_sticks = (boolean)controls.sticks;
 	vr_view.wheel_turn = controls.sticks ? 0.0f : vr_view.wheel_result.turned - controls.turned;
@@ -1445,8 +1601,9 @@ static boolean vr_seat_wheel_update(
 			platform_log("vr: the %s hand takes hold of the vehicle's controls", hand == VR_HAND_LEFT ? "left" : "right");
 		if (held & ~vr_view.wheel_result.held & (1 << hand))
 		{
-			platform_log("vr: the %s hand lets go of the vehicle's controls%s", hand == VR_HAND_LEFT ? "left" : "right",
-				controls.hand[hand].pressed && !controls.toggle ? ", pulled off them" : "");
+			platform_log("vr: the %s hand lets go of the vehicle's controls (its grip %.2f%s)",
+				hand == VR_HAND_LEFT ? "left" : "right", (double)frame->hand[hand].squeeze,
+				controls.hand[hand].tracked ? "" : ", not tracked");
 		}
 	}
 	return TRUE;
@@ -1472,15 +1629,13 @@ int vr_render_sticks_held(
 /* a driver steered by the off stick (vr.vehicle_steering "drive"), in a
 Warthog or a Ghost: the facing the vehicle's forward turned by the stick
 (vr_drive_steer), level with it, pitched as the head looks (the Ghost's guns
-follow it), or, the hands on the Ghost's sticks, as the turning hand's
-thumbstick has it (`before`, the game's own: a pad's right stick, with its
-rate, its levelling out at speed and the seat's limits), so that a look down
-at the hands moves no shot; FALSE for any other seat or vehicle (a tank's
-facing is its cannon's, a flier's where it flies) */
+follow it), or, the turning hand on the Ghost's stick, as that hand tilts it
+(vr_wheel.c), so that a look down at the hands moves no shot; FALSE for any
+other seat or vehicle (a tank's facing is its cannon's, a flier's where it
+flies) */
 static boolean vr_drive_facing(
 	struct vr_frame const *frame,
 	float const head_forward[3],
-	real_euler_angles2d const *before,
 	real_vector3d *facing)
 {
 	long vehicle_index;
@@ -1511,16 +1666,21 @@ static boolean vr_drive_facing(
 		vr_drive_steer(steer, definition->turn[0], definition->turn[1], vehicle->vehicle.speed < 0.0f);
 	level = (real)sqrt(head_forward[0] * head_forward[0] + head_forward[1] * head_forward[1]);
 	pitch = (real)atan2(head_forward[2], level);
-	if (!vr_view.hands_steer || !vr_view.wheel_sticks || vr_view.seat_aim == _vr_seat_aim_head)
+	if (!vr_view.hands_steer || !vr_view.wheel_sticks || vr_view.seat_aim == _vr_seat_aim_head ||
+		!(vr_view.wheel_result.held & ~(1 << vr_input_move_hand())))
 	{
 		vr_view.sticks_aim = FALSE;
 	}
 	else
 	{
-		/* (as the hands take the sticks, level with the vehicle: where the
-		head looked till then was at them) */
-		pitch = vr_view.sticks_aim ? before->pitch : (real)asin(PIN(vehicle->object.forward.k, -1.0f, 1.0f));
+		/* (from level with the vehicle: a slope carries the guns with it, a
+		bump does not shake them) */
+		real own = (real)asin(PIN(vehicle->object.forward.k, -1.0f, 1.0f));
+
+		vr_view.sticks_pitch = vr_view.sticks_aim ? vr_view.sticks_pitch + (own - vr_view.sticks_pitch) *
+			(1.0f - (real)exp(-frame->display_period / VR_DRIVE_SCOUT_EASE)) : own;
 		vr_view.sticks_aim = TRUE;
+		pitch = vr_view.sticks_pitch + vr_view.wheel_result.lift * (VR_DRIVE_SCOUT_LIFT * (_pi / 180.0f));
 	}
 	yaw = vr_drive_heading(vehicle->object.forward.n, vehicle->object.up.n, steer, pitch);
 	facing->i = (real)(cos(yaw) * cos(pitch));
@@ -1590,48 +1750,64 @@ static void vr_hand_aim(
 	}
 }
 
-/* the gun's aim (LOCAL) from the hands on its handles: the grips held (the
-grip pressed), their middle, through the pivot placed as they took them
-along the gun's `current` aim (again whenever a hand takes them or lets
-go, so that the gun does not jump); FALSE with none held, the gun staying
-where it aims */
-static boolean vr_handles(
+/* the gun's aim (LOCAL) as the gunner's hands turn it by its handles
+(vr_turret.c), the seat's view going round with it; let go, it stays before
+the player */
+static void vr_turret_facing(
 	struct vr_frame const *frame,
-	float const current[3],
 	float aim[3])
 {
-	float grip[3] = { 0.0f, 0.0f, 0.0f };
-	int held = 0, count = 0, hand, axis;
+	static float const local_ahead[3] = { 0.0f, -1.0f, 0.0f };
+	struct vr_turret_controls controls;
+	struct vr_turret_result result;
+	real_vector3d ahead;
+	real yaw, pitch;
+	short hand;
 
+	memset(&controls, 0, sizeof(controls));
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
 		struct vr_hand const *state = &frame->hand[hand];
+		float place[3], turned[3];
 
-		if (!state->tracked || !(state->buttons & VR_BUTTON_GRIP))
-			continue;
-		held |= 1 << hand;
-		count++;
-		for (axis = 0; axis < 3; axis++)
-			grip[axis] += state->grip.position[axis];
+		controls.hand[hand].tracked = state->tracked;
+		controls.hand[hand].pressed = (state->buttons & VR_BUTTON_GRIP) != 0;
+		controls.hand[hand].distance = vr_view.turret_distance[hand];
+		memcpy(controls.hand[hand].handle, vr_view.turret_handle[hand], sizeof(controls.hand[hand].handle));
+		/* (the grip's up is back along the wrist) */
+		vr_rotate(state->grip.orientation, local_ahead, turned);
+		vr_local_to_world(turned, -vr_view.seat_ahead, controls.hand[hand].ahead);
+		place[0] = state->grip.position[0] - vr_view.room_body[0];
+		place[1] = state->grip.position[1] - vr_view.room_body_height;
+		place[2] = state->grip.position[2] - vr_view.room_body[1];
+		vr_local_to_world(place, -vr_view.seat_ahead, controls.hand[hand].place);
 	}
-	if (held != vr_view.handles_held)
+	controls.toggle = config_boolean("vr.grip_toggle");
+	controls.jumped = vr_view.turret_jumped;
+	controls.most = VR_TURRET_TURN * (_pi / 180.0f);
+	controls.seconds = frame->display_period;
+	vr_view.turret_jumped = FALSE;
+	vr_turret_update(&vr_view.turret, &controls, &result);
+	vr_view.turret_held = result.held;
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
-		platform_log("vr: the gun's handles %s", !held ? "let go" : held == 3 ? "held by both hands" :
-			held == 1 << VR_HAND_LEFT ? "held by the left hand" : "held by the right hand");
+		if (result.haptic[hand] > 0.0f)
+			vr_haptic(hand, result.haptic[hand], result.haptic_seconds[hand]);
+		if ((result.took | result.let_go) & (1 << hand))
+		{
+			platform_log("vr: the %s hand %s the gun's handle (its grip %.2f%s)", hand == VR_HAND_LEFT ? "left" : "right",
+				result.took & (1 << hand) ? "takes hold of" : "lets go of", (double)frame->hand[hand].squeeze,
+				controls.hand[hand].tracked ? "" : ", not tracked");
+		}
 	}
-	if (!count)
-	{
-		vr_view.handles_held = 0;
-		return FALSE;
-	}
-	for (axis = 0; axis < 3; axis++)
-		grip[axis] /= (float)count;
-	if (held != vr_view.handles_held)
-	{
-		vr_handles_pivot(grip, current, VR_HANDLES_LEVER, vr_view.handles_pivot);
-		vr_view.handles_held = held;
-	}
-	return vr_handles_aim(grip, vr_view.handles_pivot, VR_HANDLES_LEVER, aim);
+	vr_view.seat_yaw = vr_wrap_angle(vr_view.seat_yaw + result.turn);
+	vr_view.heading = vr_seat_heading(FALSE);
+	yaw = vr_view.seat_ahead + vr_view.turret.yaw;
+	pitch = vr_view.turret.pitch;
+	ahead.i = (real)(cos(yaw) * cos(pitch));
+	ahead.j = (real)(sin(yaw) * cos(pitch));
+	ahead.k = (real)sin(pitch);
+	vr_world_to_local(ahead.n, 0.0f, aim);
 }
 
 /* ---------- the weapon in the hand */
@@ -1709,6 +1885,7 @@ static void vr_throw(
 		local[axis] = place[axis] - frame->head.position[axis];
 	vr_local_to_world(local, vr_view.frame_heading, offset.n);
 	scale_vector3d(&offset, VR_UNITS_PER_METRE, &offset);
+	vr_throw_lift(velocity);
 	vr_local_to_world(velocity, vr_view.frame_heading, world_velocity.n);
 	scale_vector3d(&world_velocity, VR_UNITS_PER_METRE / (real)TICKS_PER_SECOND, &world_velocity);
 	network_vr_throw(unit->unit.player_index, &world_velocity, &offset);
@@ -2610,8 +2787,11 @@ static float vr_room_follow(
 		vr_view.room_anchor_valid = FALSE;
 		return VR_HEAD_REACH;
 	}
-	if (!vr_view.room_valid || state != vr_view.room_state)
+	/* (a recentre moves LOCAL's origin to the player: the body is there, as
+	it was when they sat down) */
+	if (!vr_view.room_valid || state != vr_view.room_state || vr_view.room_recentres != frame->recentres)
 	{
+		vr_view.room_recentres = frame->recentres;
 		vr_view.room_body[0] = frame->head.position[0];
 		vr_view.room_body[1] = frame->head.position[2];
 		vr_view.room_body_height = state == _vr_room_seated ? frame->head.position[1] : 0.0f;
@@ -2728,8 +2908,8 @@ static void vr_head_offset(
 /* vr.eye_height, on foot: where the eyes are over the unit's feet.
 "chief": at the game's camera (the Master Chief's eyes, 0.62 world units,
 1.89 m, its crouch included) while the head is as high as it has been since
-the runtime last recentred (standing, or a seated player sitting), and as
-much lower as the head is below that: the button's crouch and the player's
+the runtime last recentred or the headset was put on (standing, or a seated
+player sitting), and as much lower as the head is below that: the button's crouch and the player's
 own (vr_input.c makes it the unit's) do not add up, the eyes going to the
 lower of the two. The eyes and the body the player sees (the legs, the
 arms' shoulders) are then the cyborg's, whatever the player's height.
@@ -2750,6 +2930,10 @@ static void vr_eye_height(
 	real crouch, height, lowered, ducked;
 	long tick;
 
+	/* (vr_input.c's standing height is taken again there too) */
+	if (vr_view.head_away && frame->focused)
+		vr_view.head_top_valid = FALSE;
+	vr_view.head_away = !frame->focused;
 	if (!vr_view.head_top_valid || vr_view.head_top_recentres != frame->recentres ||
 		frame->head.position[1] > vr_view.head_top)
 	{
@@ -2890,18 +3074,24 @@ static void vr_hud_bounds(
 
 static void vr_shot_origin(real_point3d const *muzzle, real_point3d *origin);
 
-/* how far a hand is on a vehicle's control, from `hold`, `seconds` on, with
-its controller `distance` metres from it: `held` as it takes hold and lets
-go */
+/* whether a hand `distance` metres from where the game seats it lies there:
+taken near, kept a little further */
+static boolean vr_seat_near(
+	boolean held,
+	real distance)
+{
+	return distance < (held ? VR_SEAT_HOLD_KEEP : VR_SEAT_HOLD_REACH);
+}
+
+/* how far a hand is on a vehicle's control, from `hold`, `seconds` on, as
+it takes hold and lets go */
 static real vr_seat_hold_eased(
 	real hold,
-	boolean *held,
-	real distance,
+	boolean held,
 	real seconds)
 {
-	*held = distance < (*held ? VR_SEAT_HOLD_KEEP : VR_SEAT_HOLD_REACH);
-	hold += (*held ? seconds : -seconds) / VR_SEAT_HOLD_SECONDS;
-	return hold < 0.0f ? 0.0f : hold > 1.0f ? 1.0f : hold;
+	hold += (held ? seconds : -seconds) / VR_SEAT_HOLD_SECONDS;
+	return PIN(hold, 0.0f, 1.0f);
 }
 
 /* where the game seats a hand on the vehicle's controls: the palm of its
@@ -2933,12 +3123,195 @@ static boolean vr_seat_hand_place(
 	return FALSE;
 }
 
+/* a gun's handle on one side (`side` 1 the left, -1 the right), in its
+node's frame: the upright piece at the end of the bar that reaches back
+toward the gunner, held by its middle. The game's own gunner, seen from afar,
+holds his hands beside the gun instead, at `palm`. FALSE: no such piece */
+static boolean vr_turret_end(
+	struct object_mesh const *mesh,
+	short node,
+	real side,
+	real_point3d const *palm,
+	real_point3d *place)
+{
+	real_point3d least, most, corners[3];
+	real rear = palm->x, front, back;
+	long index;
+	short corner;
+
+	for (index = 0; index < mesh->vertex_count; index++)
+	{
+		matrix4x3_transform_point(&mesh->inverse[node], &mesh->vertices[index].position, &corners[0]);
+		if (mesh->vertices[index].nodes[0] == node && corners[0].y * side > 0.0f)
+			rear = MIN(rear, corners[0].x);
+	}
+	if (rear > palm->x - VR_TURRET_BEHIND * VR_UNITS_PER_METRE)
+		return FALSE;
+	front = rear + VR_TURRET_END * VR_UNITS_PER_METRE;
+	set_real_point3d(&least, REAL_MAX, REAL_MAX, REAL_MAX);
+	set_real_point3d(&most, -REAL_MAX, -REAL_MAX, -REAL_MAX);
+	for (index = 0; index < mesh->vertex_count; index++)
+	{
+		matrix4x3_transform_point(&mesh->inverse[node], &mesh->vertices[index].position, &corners[0]);
+		if (mesh->vertices[index].nodes[0] != node || corners[0].y * side <= 0.0f || corners[0].x > front)
+			continue;
+		least.y = MIN(least.y, corners[0].y);
+		least.z = MIN(least.z, corners[0].z);
+		most.y = MAX(most.y, corners[0].y);
+		most.z = MAX(most.z, corners[0].z);
+	}
+	if (most.z - least.z < VR_TURRET_LEAST * VR_UNITS_PER_METRE || most.z - least.z > VR_TURRET_MOST * VR_UNITS_PER_METRE ||
+		most.y - least.y > VR_TURRET_WIDE * VR_UNITS_PER_METRE)
+	{
+		return FALSE;
+	}
+	place->y = (least.y + most.y) * 0.5f;
+	place->z = (least.z + most.z) * 0.5f;
+	/* (bowed as it is, how far back it is there, less the bar) */
+	back = front;
+	most.x = rear;
+	for (index = 0; index < mesh->triangle_count; index++)
+	{
+		for (corner = 0; corner < 3; corner++)
+		{
+			struct object_mesh_vertex const *vertex = &mesh->vertices[mesh->triangles[index][corner]];
+
+			matrix4x3_transform_point(&mesh->inverse[node], &vertex->position, &corners[corner]);
+			if (vertex->nodes[0] != node || corners[corner].y * side <= 0.0f || corners[corner].x > front)
+				break;
+		}
+		if (corner < 3)
+			continue;
+		for (corner = 0; corner < 3; corner++)
+		{
+			real_point3d const *from = &corners[corner], *to = &corners[(corner + 1) % 3];
+			real x;
+
+			if ((from->z > place->z) == (to->z > place->z))
+				continue;
+			x = from->x + (to->x - from->x) * (place->z - from->z) / (to->z - from->z);
+			back = MIN(back, x);
+			most.x = MAX(most.x, x);
+		}
+	}
+	place->x = (back + most.x) * 0.5f;
+	return back < front;
+}
+
+/* the gun's handles this frame, as the gun is drawn, and the hands' way to
+them (vr_turret_facing, vr_arms_hand_get): the ends of the bars of the
+vehicle's node that aims (a Warthog's "frame gun", vr_turret_end), found
+once the game's gunner stands still, which carries them from then on; with
+none, where the game has his hands. The player then stands behind them, at
+arm's length, the eyes blinking */
+static void vr_turret_places(
+	long vehicle_index,
+	struct unit_seat const *seat)
+{
+	struct object_datum *vehicle = object_get(vehicle_index);
+	long model_index = object_definition_get(vehicle->definition_index)->object.model.index;
+	struct model const *model = model_index == NONE ? NULL : model_definition_get(model_index);
+	real_matrix4x3 const *root = object_get_node_matrix(vehicle_index, 0), *gun = NULL;
+	struct object_marker marker;
+	real_point3d axis;
+	real_vector3d forward;
+	real cosine, sine, length, moved = 0.0f;
+	short index, hand, node = 0;
+
+	for (index = 0; model && index < model->nodes.count; index++)
+	{
+		char const *name = TAG_BLOCK_GET_ELEMENT(&model->nodes, index, struct model_node)->name;
+		size_t end = strlen(name);
+
+		if (end >= 3 && !strcmp(name + end - 3, "gun"))
+			node = index;
+	}
+	if (node)
+		gun = object_get_node_matrix(vehicle_index, node);
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		vr_view.turret_distance[hand] = VR_TURRET_AWAY;
+		if (vr_view.turret_found)
+			continue;
+		if (!vr_seat_hand_place(vr_view.unit_index, hand, &vr_view.turret_seen[hand]))
+			return;
+		if (gun)
+		{
+			matrix4x3_inverse_transform_point(gun, &vr_view.turret_seen[hand], &vr_view.turret_places[hand]);
+			moved = MAX(moved, (real)distance3d(&vr_view.turret_places[hand], &vr_view.turret_from[hand]));
+		}
+	}
+	if (gun && !vr_view.turret_found)
+	{
+		if (moved < VR_STICK_MOVED * VR_UNITS_PER_METRE)
+		{
+			vr_view.turret_still += vr_frame_get()->display_period;
+		}
+		else
+		{
+			vr_view.turret_still = 0.0f;
+			memcpy(vr_view.turret_from, vr_view.turret_places, sizeof(vr_view.turret_from));
+		}
+		vr_view.turret_found = vr_view.turret_still >= VR_STICK_SETTLED && vr_view.seat_eye_valid;
+		if (vr_view.turret_found)
+		{
+			struct object_mesh const *mesh = object_mesh_get(vehicle_index);
+			real_point3d places[VR_HAND_COUNT];
+			boolean ends = mesh && node < mesh->node_count &&
+				vr_turret_end(mesh, node, 1.0f, &vr_view.turret_places[VR_HAND_LEFT], &places[VR_HAND_LEFT]) &&
+				vr_turret_end(mesh, node, -1.0f, &vr_view.turret_places[VR_HAND_RIGHT], &places[VR_HAND_RIGHT]);
+
+			if (ends)
+				memcpy(vr_view.turret_places, places, sizeof(places));
+			platform_log("vr: the gun's handles are %.0f cm apart, %s",
+				(real)distance3d(&vr_view.turret_places[VR_HAND_LEFT], &vr_view.turret_places[VR_HAND_RIGHT]) * 100.0f /
+				VR_UNITS_PER_METRE, ends ? "the ends of its bars" : "where the game's gunner holds it");
+		}
+	}
+	/* (the mount's axis is the seat's node's: the gunner goes round on it) */
+	index = object_get_marker_by_name(vehicle_index, seat->marker_name, &marker, 1) > 0 ? marker.node_index : 0;
+	matrix4x3_inverse_transform_point(root, &object_get_node_matrix(vehicle_index, index)->position, &axis);
+	matrix4x3_inverse_transform_normal(root, &(gun ? gun : &marker.matrix)->forward, &forward);
+	length = (real)sqrt(forward.i * forward.i + forward.j * forward.j);
+	cosine = length > 1e-3f ? forward.i / length : 1.0f;
+	sine = length > 1e-3f ? forward.j / length : 0.0f;
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		real_point3d place;
+
+		if (vr_view.turret_found)
+			matrix4x3_transform_point(gun, &vr_view.turret_places[hand], &vr_view.turret_seen[hand]);
+		matrix4x3_inverse_transform_point(root, &vr_view.turret_seen[hand], &place);
+		place.x = (place.x - axis.x) / VR_UNITS_PER_METRE;
+		place.y = (place.y - axis.y) / VR_UNITS_PER_METRE;
+		vr_view.turret_handle[hand][0] = PIN(place.x * cosine + place.y * sine, -VR_TURRET_FAR, VR_TURRET_FAR);
+		vr_view.turret_handle[hand][1] = place.y * cosine - place.x * sine;
+		if (vr_view.grip_valid[hand] && (vr_view.turret_found || !gun))
+		{
+			vr_view.turret_distance[hand] =
+				(real)distance3d(&vr_view.grips[hand].position, &vr_view.turret_seen[hand]) / VR_UNITS_PER_METRE;
+		}
+	}
+	if (vr_view.turret_found && !vr_view.seat_closer_valid)
+	{
+		vr_view.seat_eye.x = ((vr_view.turret_handle[VR_HAND_LEFT][0] + vr_view.turret_handle[VR_HAND_RIGHT][0]) * 0.5f -
+			VR_TURRET_ARMS) * VR_UNITS_PER_METRE;
+		vr_view.seat_eye.y = (vr_view.turret_handle[VR_HAND_LEFT][1] + vr_view.turret_handle[VR_HAND_RIGHT][1]) * 0.5f *
+			VR_UNITS_PER_METRE;
+		vr_view.seat_closer_valid = TRUE;
+		vr_blink(VR_SEAT_BLINK);
+	}
+	vr_view.turret_up = gun ? gun->up : root->up;
+	vr_view.turret_back = gun ? gun->forward : root->forward;
+	negate_vector3d(&vr_view.turret_back, &vr_view.turret_back);
+}
+
 /* seen from a driver's or a gunner's seat the arms are the player's, the
 weapon put away: each hand at its controller, and near where the game seats
 it (not in a seat the game hides its occupant in) it takes hold there, on
-a flier's controls or the gun's handles; a wheel and a Ghost's sticks it
-takes with its grip (vr_seat_wheel_update). The shoulders face as the vehicle
-does */
+a flier's controls; a wheel, a Ghost's sticks and a gun's handles it takes
+with its grip (vr_seat_wheel_update, vr_turret_facing). The shoulders face
+as the vehicle does */
 static void vr_seat_hands_update(
 	void)
 {
@@ -2946,7 +3319,8 @@ static void vr_seat_hands_update(
 	long vehicle_index = NONE;
 	struct unit_seat const *seat = NULL;
 	short hand;
-	boolean wheel;
+	boolean wheel, turret = !vr_view.cinematic && !cinematic_in_progress() && vr_gunner_seat(vr_view.unit_index) &&
+		vr_seat_of(vr_view.unit_index, &vehicle_index, &seat);
 
 	vr_view.seat_hands = vr_view.seat_view && vr_view.arms_free && !vr_view.cinematic && !cinematic_in_progress() &&
 		vr_seat_of(vr_view.unit_index, &vehicle_index, &seat) &&
@@ -2958,6 +3332,11 @@ static void vr_seat_hands_update(
 		vr_view.body_forward.k = 0.0f;
 	}
 	wheel = vr_seat_wheel_update(vehicle_index, seat);
+	if (turret)
+	{
+		vr_turret_places(vehicle_index, seat);
+		vr_grips_kept(vr_view.turret_held);
+	}
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
 		real_point3d place;
@@ -2965,13 +3344,23 @@ static void vr_seat_hands_update(
 		real distance = VR_SEAT_HOLD_KEEP;
 		boolean held = vr_view.seat_held[hand];
 
+		if (turret)
+		{
+			vr_view.seat_held[hand] = (vr_view.turret_held & (1 << hand)) != 0;
+			vr_view.seat_hold[hand] = vr_seat_hold_eased(vr_view.seat_hold[hand], vr_view.seat_held[hand],
+				frame->display_period);
+			vector_from_points3d(&vr_view.grips[hand].position, &vr_view.turret_seen[hand], &to);
+			scale_vector3d(&to, vr_view.seat_hold[hand], &vr_view.seat_shift[hand]);
+			continue;
+		}
 		if (vr_view.seat_hands && !wheel && vr_view.grip_valid[hand] &&
 			!TEST_FLAG(seat->flags, _unit_seat_invisible_bit) && vr_seat_hand_place(vr_view.unit_index, hand, &place))
 		{
 			vector_from_points3d(&vr_view.grips[hand].position, &place, &to);
 			distance = (real)magnitude3d(&to) / VR_UNITS_PER_METRE;
 		}
-		vr_view.seat_hold[hand] = vr_seat_hold_eased(vr_view.seat_hold[hand], &vr_view.seat_held[hand], distance,
+		vr_view.seat_held[hand] = vr_seat_near(held, distance);
+		vr_view.seat_hold[hand] = vr_seat_hold_eased(vr_view.seat_hold[hand], vr_view.seat_held[hand],
 			frame->display_period);
 		scale_vector3d(&to, vr_view.seat_hold[hand], &vr_view.seat_shift[hand]);
 		/* (felt, and told) */
@@ -3178,7 +3567,7 @@ static void vr_comfort_none(
 	vr_view.vignette = 0.0f;
 	vr_view.vignette_turn = 0.0f;
 	vr_vignette(0.0f);
-	vr_still_edges(0.0f, 0.0f, TRUE);
+	vr_still_edges(0.0f, 0.0f, 0.0f, TRUE, FALSE);
 }
 
 /* the comfort vignette this frame (vr.vignette) and the still edges
@@ -3235,7 +3624,8 @@ static void vr_comfort(
 	rate = period / VR_VIGNETTE_OPEN;
 	vr_view.vignette_turn += (turn - vr_view.vignette_turn) * (rate < 1.0f ? rate : 1.0f);
 	vr_vignette(vr_view.vignette * vr_view.vignette_strength);
-	vr_still_edges(vr_view.vignette * vr_view.still_strength, vr_view.vignette_turn, cut);
+	vr_still_edges(vr_view.vignette * vr_view.still_strength, vr_view.vignette_turn, heading, cut,
+		vr_view.still_quick);
 }
 
 /* on foot, the head's and the hands' places from the unit's and their axes,
@@ -3318,6 +3708,10 @@ short vr_render_windows(
 		vr_view.cinematic = FALSE;
 		vr_view.flight_weapon = NONE;
 		vr_view.room = FALSE;
+		vr_view.wheel_valid = FALSE;
+		vr_view.hands_steer = FALSE;
+		vr_view.turret_held = 0;
+		vr_grips_kept(0);
 		vr_comfort_none();
 		vr_input_weapon_hands(FALSE);
 		return window_count;
@@ -3325,17 +3719,6 @@ short vr_render_windows(
 	player = windows[0];
 	console = windows[1];
 	anchor = player.render_camera.position;
-	/* (behind a vehicle, the observer's camera: not its shake, which moves
-	the game's camera once a tick, player_effects.c) */
-	if (!vr_view.seat_view && !cinematic_in_progress() &&
-		director_get_perspective(player.local_player_index) == _director_perspective_third_person)
-	{
-		struct observer_result const *camera = render_interpolation_camera(player.local_player_index,
-			observer_get_camera(player.local_player_index));
-
-		if (camera)
-			anchor = camera->position;
-	}
 	/* (seen from a seat, the eyes at the unit's head, held in the seat
 	(vr_seat_eye): the first person's camera there is the unit's standing
 	eye height over its origin, inside the vehicle's body; astromaddie's) */
@@ -3596,7 +3979,8 @@ static void vr_vehicle_screen_update(
 	}
 	definition_index = vehicle_datum_get(vehicle_index)->definition_index;
 	definition = (struct vr_vehicle_definition const *)tag_get(VEHICLE_DEFINITION_TAG, definition_index);
-	if (definition->type != _vr_vehicle_alien_scout || !vr_seat_eye(&eye) || !vr_view.seat_eye_valid)
+	if (definition->type != _vr_vehicle_alien_scout || !vr_seat_eye(&eye) || !vr_view.seat_eye_valid ||
+		(vr_view.seat_hands && !vr_view.seat_closer_valid))
 	{
 		vr_view.screen_vehicle_index = NONE;
 		return;
@@ -3967,6 +4351,20 @@ static void vr_arms_hand_get(
 	out->forward = vr_view.grips[hand].forward;
 	out->up = vr_view.grips[hand].up;
 	point_from_line3d(&vr_view.grips[hand].position, &vr_view.seat_shift[hand], 1.0f, &out->grip);
+	/* (about the gun's handle, upright on it as the gun is) */
+	if (vr_view.seat_hands && hold > 0.0f && vr_gunner_seat(vr_view.unit_index))
+	{
+		scale_vector3d(&out->forward, 1.0f - hold, &out->forward);
+		scale_vector3d(&out->up, 1.0f - hold, &out->up);
+		point_from_line3d((real_point3d const *)&out->forward, &vr_view.turret_up, hold, (real_point3d *)&out->forward);
+		point_from_line3d((real_point3d const *)&out->up, &vr_view.turret_back, hold, (real_point3d *)&out->up);
+		if (!(normalize3d(&out->forward) > 0.0f) || !(normalize3d(&out->up) > 0.0f))
+		{
+			out->forward = vr_view.turret_up;
+			out->up = vr_view.turret_back;
+		}
+		out->valid |= (vr_view.turret_held & (1 << hand)) != 0;
+	}
 	/* (on the wheel, or resting on its face: vr_wheel.c) */
 	if (vr_view.seat_hands && vr_view.wheel_valid)
 	{
@@ -4201,9 +4599,17 @@ void vr_render_hud_begin(
 		local_player_get_player_index(render.local_player_index);
 	int reticle;
 
+	vr_view.visor_drawn = FALSE;
 	halo_vr_clear_transparent();
 	if (player_index == NONE || player_get(player_index)->unit_index == NONE || !hud_scripted_globals->show_hud)
 		return;
+	if (vr_wants_visor())
+	{
+		vr_view.drawing_visor = TRUE;
+		vr_view.visor_drawn = hud_port_draw_fixed() && halo_vr_resolve_visor();
+		vr_view.drawing_visor = FALSE;
+		halo_vr_clear_transparent();
+	}
 	for (reticle = 0; reticle < VR_RETICLE_COUNT; reticle++)
 	{
 		/* (the pull's: the ring) */
@@ -4241,6 +4647,18 @@ void vr_render_hud_begin(
 		halo_vr_resolve_scope_view(320 - 240, 0, 320 + 240, 480);
 		halo_vr_clear_transparent();
 	}
+}
+
+int vr_render_hud_fixed(
+	void)
+{
+	return !VR_RENDER_HUD() || !vr_view.visor_drawn;
+}
+
+int vr_render_hud_marks(
+	void)
+{
+	return !VR_RENDER_HUD() || !vr_view.drawing_visor;
 }
 
 /* ---------- aiming */
@@ -4309,11 +4727,12 @@ void vr_player_control_facing(
 		vr_hand_aim(frame, hand, orientation);
 		vr_rotate(orientation, local_forward, aim);
 	}
-	else if (vr_drive_facing(frame, forward, &before, &facing))
+	else if (vr_drive_facing(frame, forward, &facing))
 	{
 		/* a driver steers with the off stick; the head looks around (seen
 		from behind, the view turns with the facing, which the game's camera
 		follows) */
+		vr_facing_limit(facing.n);
 		player_control_set_facing(local_player_index, &facing);
 		vr_view.set_yaw = vr_view.seat_view ? player_control_get_facing_angles(local_player_index)->yaw : before.yaw;
 		vr_view.driving = TRUE;
@@ -4336,33 +4755,10 @@ void vr_player_control_facing(
 	}
 	else if (frame->controllers && vr_gunner_seat(player_control_get_unit_index(local_player_index)))
 	{
-		/* a gunner's seat seen from it: the hands on the gun's handles turn it
-		about its pivot (vr_handles); let go, it stays where it aims. Till
-		they first take them, the gun faces ahead of the seat's view, not the
-		way the player faced on foot */
-		real_vector3d current;
-		float level[3];
-
-		vector3d_from_euler_angles2d(&current, &before);
-		vr_world_to_local(current.n, vr_view.heading, level);
-		if (!vr_view.handles_taken)
-			memcpy(level, local_forward, sizeof(level));
+		/* a gunner's seat seen from it: the hands on the gun's handles turn
+		it, and the view with it (vr_turret.c) */
 		vr_view.seat_aiming = TRUE;
-		if (vr_handles(frame, level, aim))
-		{
-			vr_view.handles_taken = TRUE;
-		}
-		else if (vr_view.handles_taken)
-		{
-			vr_view.set_yaw = before.yaw;
-			vr_view.aiming = TRUE;
-			vr_input_aim_turn(0.0f);
-			return;
-		}
-		else
-		{
-			memcpy(aim, level, sizeof(aim));
-		}
+		vr_turret_facing(frame, aim);
 	}
 	else if (vr_view.seat_aim == _vr_seat_aim_hand && frame->controllers &&
 		frame->hand[vr_view.main_hand].tracked && player_control_get_unit_index(local_player_index) != NONE &&
@@ -4392,6 +4788,7 @@ void vr_player_control_facing(
 		}
 		return;
 	}
+	vr_facing_limit(facing.n);
 	player_control_set_facing(local_player_index, &facing);
 	angles = player_control_get_facing_angles(local_player_index);
 	vr_view.set_yaw = angles->yaw;
@@ -4490,9 +4887,15 @@ int vr_render_handles(
 	void)
 {
 	/* (or at the wheel: a grip there takes hold of it) */
-	return vr_view.handles_held != 0 || (vr_view.seat_aiming && vr_gunner_seat(vr_view.unit_index)) ||
+	return vr_view.turret_held != 0 || (vr_view.seat_aiming && vr_gunner_seat(vr_view.unit_index)) ||
 		(vr_view.wheel_valid && (vr_view.wheel_result.held || vr_view.wheel.hand[VR_HAND_LEFT].near ||
 			vr_view.wheel.hand[VR_HAND_RIGHT].near));
+}
+
+int vr_render_turret_held(
+	void)
+{
+	return vr_view.seat_aiming && vr_gunner_seat(vr_view.unit_index) ? vr_view.turret_held : 0;
 }
 
 int vr_render_seat_stick(
@@ -4771,28 +5174,6 @@ int vr_render_hand_holds(
 	return vr_view.aiming && vr_view.hand_aiming && unit_index != NONE && unit_index == vr_view.unit_index;
 }
 
-struct icon_hud_element_definition const *vr_render_prompt_icon(
-	struct icon_hud_element_definition const *icon)
-{
-	/* the HUD's first button icons are A, B, X, Y, black and white: the
-	controllers' A (jump), grip (melee: B's icon kept), B (action), Y
-	(weapons), X (grenades) and grip (the flashlight: white's kept), for the
-	right-handed or the left */
-	static short const shown[6] = { 0, 1, 1, 3, 2, 5 };
-	struct icon_hud_element_definition const *buttons;
-	long index;
-
-	if (!vr_active() || !vr_frame_get()->controllers || !hud_globals)
-		return icon;
-	buttons = hud_globals->messaging.button_icons.address;
-	if (!buttons || icon < buttons)
-		return icon;
-	index = (long)(icon - buttons);
-	if (index >= NUMBEROF(shown) || shown[index] >= hud_globals->messaging.button_icons.count)
-		return icon;
-	return buttons + shown[index];
-}
-
 int vr_render_dual_wield(
 	void)
 {
@@ -4890,8 +5271,10 @@ void vr_view_reset(
 	vr_view.screen_vehicle_index = NONE;
 	vr_view.screen_definition_index = NONE;
 	vr_view.driving = FALSE;
-	vr_view.handles_held = 0;
-	vr_view.handles_taken = FALSE;
+	vr_view.turret_held = 0;
+	vr_view.wheel_valid = FALSE;
+	vr_view.hands_steer = FALSE;
+	vr_grips_kept(0);
 	vr_view.steady.valid = 0;
 	vr_view.seat_switch = FALSE;
 	vr_view.view_switches = vr_input_view_switches();

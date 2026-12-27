@@ -28,7 +28,8 @@ Mixed Reality's trackpads stand in for the face buttons
 
 The gestures (vr.gestures). The main hand punched forward, faster than
 VR_PUNCH_SPEED, is a melee attack, but not while a grenade is held or for
-VR_GRENADE_CALM after one is let go (a throw is no punch); its grip pressed
+VR_PUNCH_CALM after one, or a weapon, is let go (a throw is no punch), nor
+as a weapon is drawn or pulled or just out of a seat; its grip pressed
 at a shoulder (beside the head, from the ear back over the shoulder:
 vr_at_shoulder) puts the weapon away there or draws the one there
 (vr_view.c), not its action; either hand's grip pressed with a weapon on
@@ -86,7 +87,7 @@ pad's.
 The turn. The right controller's stick (the left's with vr.left_handed)
 turns the heading (vr_view.c) by
 vr.snap_turn degrees a push, or smoothly at vr.smooth_turn_speed with
-snap_turn 0. In the game the stick's turns are the heading's alone: the
+vr.turning "smooth". In the game the stick's turns are the heading's alone: the
 pad's right stick stays still, so the game's own look speed does not apply.
 */
 
@@ -117,6 +118,9 @@ second before the next */
 head's forward, and the time before another */
 #define VR_PUNCH_SPEED 2.5f
 #define VR_PUNCH_ALONG 0.5f
+/* ... and so for more than a frame: its smoothed speed too (a place that
+jumps as the tracking finds the hand again is no punch) */
+#define VR_PUNCH_SMOOTHED 1.5f
 #define VR_PUNCH_WAIT 0.5f
 /* a grip within this of the head (metres), before the face and not at a
 shoulder, is the flashlight (the visor touched) */
@@ -171,11 +175,17 @@ VR_THROW_TRAVEL (metres) from where it began, or where it took the grenade */
 #define VR_THROW_SWING 0.8f
 #define VR_THROW_TRAVEL 0.10f
 /* while a hand holds a grenade, and this long after it lets go (seconds),
-neither hand's swing is a punch: a throw's arm moves as fast as a punch */
-#define VR_GRENADE_CALM 0.5f
+neither hand's swing is a punch: a throw's arm moves as fast as a punch. So
+too after a weapon is let go, put, drawn or pulled, and out of a seat */
+#define VR_PUNCH_CALM 0.5f
 /* a hand's velocity, for the weapon it lets fall (a VR server's rules):
 its frames' over this long (seconds) */
 #define VR_DROP_SMOOTH 0.05f
+/* a weapon let go by a hand slower than this (metres a second) at no
+shoulder falls after this long (seconds), and not at all if the hand closes
+again first: a grip that slackens is no throw */
+#define VR_LET_GO_STILL 0.5f
+#define VR_LET_GO_SECONDS 0.18f
 /* a hand's grip takes a weapon within its reach by holding the action this
 long at most (seconds: long enough for the game's swap) */
 #define VR_GRAB_SECONDS 0.6f
@@ -268,6 +278,74 @@ int vr_input_bindings_parse(char const *text, unsigned char bindings[VR_ROLE_COU
 		bindings[role][control] = (unsigned char)action;
 	}
 	return bad;
+}
+
+int vr_input_label(struct vr_input_settings const *settings, int weapon_hand, int lettered, int icon, char *label,
+	unsigned int size)
+{
+	/* the icons: the pad's buttons, as the standard preset's actions, and
+	from the 18th the actions themselves (0: neither) */
+	static unsigned char const actions[] =
+	{
+		VR_BIND_JUMP, VR_BIND_MELEE, VR_BIND_ACTION, VR_BIND_SWITCH_WEAPON, VR_BIND_SWITCH_GRENADE, VR_BIND_FLASHLIGHT,
+		VR_BIND_THROW_GRENADE, VR_BIND_FIRE, 0, 0, 0, 0, 0, VR_BIND_SCOREBOARD, VR_BIND_CROUCH, VR_BIND_ZOOM, 0, 0,
+		VR_BIND_ACTION, VR_BIND_THROW_GRENADE, VR_BIND_FIRE, VR_BIND_FLASHLIGHT, VR_BIND_JUMP, VR_BIND_MELEE,
+		VR_BIND_SWITCH_WEAPON, VR_BIND_SWITCH_GRENADE, VR_BIND_CROUCH, VR_BIND_ZOOM
+	};
+	static unsigned char const order[VR_CONTROL_COUNT] =
+		{ VR_CONTROL_LOWER, VR_CONTROL_UPPER, VR_CONTROL_CLICK, VR_CONTROL_TRIGGER, VR_CONTROL_GRIP };
+	static char const *const letters[VR_HAND_COUNT][2] = { { "X", "Y" }, { "A", "B" } };
+	static char const *const sides[VR_HAND_COUNT] = { "L", "R" };
+	int turn_hand = settings->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT;
+	int index, role, action;
+
+	if (icon == 12)
+		return snprintf(label, size, "Menu") > 0;
+	/* (accept and back: any hand's in the menus) */
+	if (icon == 28 || icon == 29)
+		return snprintf(label, size, "%s", letters[VR_HAND_RIGHT][icon - 28]) > 0;
+	/* (moving and looking, the sticks: the move hand's is the other) */
+	if (icon == 16 || icon == 17 || icon == 30 || icon == 31)
+		return snprintf(label, size, "%s Stick", sides[(icon & 1) ? turn_hand : !turn_hand]) > 0;
+	if (icon < 0 || icon >= (int)sizeof(actions) || !actions[icon])
+		return 0;
+	action = actions[icon];
+	for (index = 0; index < VR_CONTROL_COUNT; index++)
+	{
+		int control = order[index];
+
+		for (role = 0; role < VR_ROLE_COUNT; role++)
+		{
+			int hand = control == VR_CONTROL_TRIGGER || control == VR_CONTROL_GRIP ? weapon_hand : turn_hand;
+
+			if (settings->bindings[role][control] != action)
+				continue;
+			if (role == VR_ROLE_OFF)
+				hand = !hand;
+			if (control == VR_CONTROL_CLICK)
+				return snprintf(label, size, "%s Stick", sides[hand]) > 0;
+			if (control == VR_CONTROL_TRIGGER)
+				return snprintf(label, size, "%s Trigger", sides[hand]) > 0;
+			if (control != VR_CONTROL_GRIP)
+			{
+				int upper = control == VR_CONTROL_UPPER;
+
+				if (lettered)
+					return snprintf(label, size, "%s", letters[hand][upper]) > 0;
+				return snprintf(label, size, "%s %s", sides[hand], letters[VR_HAND_RIGHT][upper]) > 0;
+			}
+			/* (with the gestures the main grip is the weapon's, the other's
+			action is at the head) */
+			if (!settings->gestures)
+				return snprintf(label, size, "%s Grip", sides[hand]) > 0;
+			if (role == VR_ROLE_OFF)
+				return snprintf(label, size, "%s Grip at helmet", sides[hand]) > 0;
+		}
+	}
+	if (action == VR_BIND_MELEE && settings->gestures)
+		return snprintf(label, size, "Punch") > 0;
+	/* (the menu button held: the scores) */
+	return snprintf(label, size, action == VR_BIND_SCOREBOARD ? "Menu" : "Unbound") > 0;
 }
 
 /* an action pressed, by `value` (0 to 1: a trigger's pull for an analog
@@ -401,32 +479,17 @@ static short vr_thumb_past_dead_range(short thumb)
 	return (short)(thumb > 0 ? past + VR_STICK_DEAD_RANGE : thumb < 0 ? past - VR_STICK_DEAD_RANGE : 0);
 }
 
-/* the hand punched forward this frame (its last position and whether it
-is known: `position`, `valid`) */
-static int vr_punched(struct vr_input *input, struct vr_frame const *frame, struct vr_hand const *main_hand,
-	float position[3], int *valid, float seconds)
+/* the hand punched forward this frame */
+static int vr_punched(struct vr_input const *input, struct vr_frame const *frame, int hand)
 {
-	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f };
-	float velocity[3], forward[3], speed, along;
-	int punched = 0, axis;
+	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f }, still[3] = { 0.0f, 0.0f, 0.0f };
+	float const *velocity = input->hand_moving[hand];
+	float forward[3], speed = vr_distance(velocity, still);
 
-	if (!main_hand->tracked)
-	{
-		*valid = 0;
-		return 0;
-	}
-	if (*valid && seconds > 0.0f)
-	{
-		for (axis = 0; axis < 3; axis++)
-			velocity[axis] = (main_hand->grip.position[axis] - position[axis]) / seconds;
-		speed = sqrtf(velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]);
-		vr_rotate(frame->head.orientation, local_forward, forward);
-		along = velocity[0] * forward[0] + velocity[1] * forward[1] + velocity[2] * forward[2];
-		punched = speed > VR_PUNCH_SPEED && along > VR_PUNCH_ALONG * speed && input->melee_wait <= 0.0f;
-	}
-	memcpy(position, main_hand->grip.position, sizeof(float) * 3);
-	*valid = 1;
-	return punched;
+	vr_rotate(frame->head.orientation, local_forward, forward);
+	return speed > VR_PUNCH_SPEED && vr_distance(input->hand_velocity[hand], still) > VR_PUNCH_SMOOTHED &&
+		velocity[0] * forward[0] + velocity[1] * forward[1] + velocity[2] * forward[2] > VR_PUNCH_ALONG * speed &&
+		input->melee_wait <= 0.0f && input->punch_calm <= 0.0f;
 }
 
 /* neither hand holds a grenade, nor has swung */
@@ -483,10 +546,13 @@ static int vr_thrown(struct vr_input *input, struct vr_hand const *hand, int ind
 			memcpy(input->throw_peak[index], velocity, sizeof(input->throw_peak[index]));
 		}
 	}
+	/* (none to throw any more: the player died with it in hand) */
+	if (!grenades)
+		input->grenade_held[index] = 0;
 	if (!input->grenade_held[index])
 		return 0;
 	/* (a grenade in a hand, and a moment after it is let go: no punch) */
-	input->grenade_calm = VR_GRENADE_CALM;
+	input->punch_calm = VR_PUNCH_CALM;
 	if (held)
 		return 0;
 	input->grenade_held[index] = 0;
@@ -575,6 +641,7 @@ static void vr_shoulder(struct vr_input *input, int kind, int side)
 	input->shoulder_side = side;
 	input->shoulder_hand = input->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT;
 	input->shoulder_grabs++;
+	input->punch_calm = VR_PUNCH_CALM;
 }
 
 /* the reload by hand (the head of this file): a magazine taken at the hip
@@ -628,6 +695,7 @@ static void vr_hand_velocities(struct vr_input *input, struct vr_frame const *fr
 			float now = state->tracked && input->hand_place_valid[hand] && seconds > 0.0f ?
 				(state->grip.position[axis] - input->hand_place[hand][axis]) / seconds : 0.0f;
 
+			input->hand_moving[hand][axis] = now;
 			input->hand_velocity[hand][axis] += (now - input->hand_velocity[hand][axis]) * blend;
 		}
 		memcpy(input->hand_place[hand], state->grip.position, sizeof(input->hand_place[hand]));
@@ -640,8 +708,6 @@ static void vr_swap_hands(struct vr_input *input)
 {
 	input->left_handed = !input->left_handed;
 	input->swaps++;
-	input->main_position_valid = 0;
-	input->off_position_valid = 0;
 	input->holster = 0;
 	input->handover = 0;
 }
@@ -661,10 +727,37 @@ static int vr_gripping(struct vr_input const *input, int hand)
 	return (input->held[hand] & VR_BUTTON_GRIP) != 0;
 }
 
+/* a weapon the hand lets go of nearly still, at no shoulder, is held
+VR_LET_GO_SECONDS more, and on if the hand closes again: `released`, whether
+its grip lets go of it this frame */
+static unsigned long vr_let_go(struct vr_input *input, struct vr_frame const *frame, int hand, int falls,
+	unsigned long released, float seconds)
+{
+	float const *velocity = input->hand_velocity[hand];
+
+	if (!falls || (frame->hand[hand].buttons & VR_BUTTON_GRIP))
+	{
+		input->let_go_wait[hand] = 0.0f;
+		return released;
+	}
+	if (input->let_go_wait[hand] > 0.0f)
+	{
+		input->let_go_wait[hand] -= seconds;
+		return input->let_go_wait[hand] > 0.0f ? 0 : VR_BUTTON_GRIP;
+	}
+	if (released && vr_at_shoulder(frame, &frame->hand[hand]) < 0 && velocity[0] * velocity[0] +
+		velocity[1] * velocity[1] + velocity[2] * velocity[2] < VR_LET_GO_STILL * VR_LET_GO_STILL)
+	{
+		input->let_go_wait[hand] = VR_LET_GO_SECONDS;
+		return 0;
+	}
+	return released;
+}
+
 /* the hands as they hold (vr.hands "physical"): what this frame's grips
 pressed and let go do (the main hand may change) */
 static void vr_physical_hands(struct vr_input *input, struct vr_frame const *frame,
-	struct vr_input_settings const *settings)
+	struct vr_input_settings const *settings, float seconds)
 {
 	int main_index = input->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT, hand, side;
 	int off_index = main_index == VR_HAND_LEFT ? VR_HAND_RIGHT : VR_HAND_LEFT;
@@ -680,6 +773,11 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 		vr_two_handed_place(frame, input->left_handed, settings->pistol_grip, settings->aim_pitch, orientation) !=
 		VR_HELD_ONE;
 	input->supporting = input->off_at_weapon && (frame->hand[off_index].buttons & VR_BUTTON_GRIP) != 0;
+	/* (a toggled grip lets go by a press, which no slackening makes) */
+	released[main_index] = vr_let_go(input, frame, main_index, input->holding && input->gripped &&
+		!input->supporting && settings->drop && !settings->grip_toggle, released[main_index], seconds);
+	released[off_index] = vr_let_go(input, frame, off_index, input->off_holding && input->off_gripped &&
+		!settings->grip_toggle, released[off_index], seconds);
 	/* (the other hand's weapon let go: kept at the shoulder it is let go at
 	(the one kept there moving to the other) unless both keep one, else
 	falling, thrown as the hand moved; the weapons in their places, held by
@@ -689,6 +787,7 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 		(settings->grip_toggle ? pressed[off_index] : released[off_index]))
 	{
 		pressed[off_index] = 0;
+		input->punch_calm = VR_PUNCH_CALM;
 		side = vr_at_shoulder(frame, &frame->hand[off_index]);
 		if (settings->places && side >= 0 && settings->shoulder_full[side])
 		{
@@ -775,6 +874,7 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 		{
 			input->off_holding = input->off_gripped = 1;
 			input->off_side = side;
+			input->punch_calm = VR_PUNCH_CALM;
 			return;
 		}
 		if (side >= 0 && settings->shoulder_full[side])
@@ -863,6 +963,7 @@ static void vr_pulls(struct vr_input *input, struct vr_frame const *frame, struc
 
 		if (!input->pull_armed[hand])
 			continue;
+		input->punch_calm = VR_PUNCH_CALM;
 		input->pull_seconds[hand] += seconds;
 		if (menus || !input->places || !settings->pull_target[hand] || (input->off_at_weapon && hand == off_index) ||
 			(!settings->grip_toggle && !(state->buttons & VR_BUTTON_GRIP)) ||
@@ -949,11 +1050,16 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 	{
 		input->held[VR_HAND_LEFT] = frame->hand[VR_HAND_LEFT].buttons;
 		input->held[VR_HAND_RIGHT] = frame->hand[VR_HAND_RIGHT].buttons;
-		input->main_position_valid = input->off_position_valid = 0;
+		input->hand_place_valid[VR_HAND_LEFT] = input->hand_place_valid[VR_HAND_RIGHT] = 0;
+		/* (the headset may have been taken off, held high, and put on by a
+		player who sits now) */
+		input->standing_valid = 0;
 		input->unfocused = 0;
 	}
 	/* (in a seat, dead or in the menus before play, the hands hold as the
 	game's; back on foot, the weapon is held, not by its grip) */
+	if (!settings->on_foot)
+		input->punch_calm = VR_PUNCH_CALM;
 	input->physical = settings->physical && settings->gestures && settings->on_foot;
 	input->places = input->physical && settings->places;
 	if (!input->physical)
@@ -967,12 +1073,11 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 	vr_hand_velocities(input, frame, menus ? 0.0f : seconds);
 	if (input->physical && !menus)
 	{
-		vr_physical_hands(input, frame, settings);
+		vr_physical_hands(input, frame, settings, seconds);
 		vr_magazine(input, frame, settings);
-		/* (a hand that held a magazine punches nothing as it comes from the
-		hip: its speed is taken over from where it is when it lets go) */
+		/* (nor does a hand bringing a magazine from the hip punch) */
 		if (input->magazine)
-			input->off_position_valid = 0;
+			input->punch_calm = VR_PUNCH_CALM;
 	}
 	else
 	{
@@ -1001,8 +1106,8 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		seconds = 0.0f;
 	if (input->melee_wait > 0.0f)
 		input->melee_wait -= seconds;
-	if (input->grenade_calm > 0.0f)
-		input->grenade_calm -= seconds;
+	if (input->punch_calm > 0.0f)
+		input->punch_calm -= seconds;
 	if (input->grab_pending > 0.0f)
 		input->grab_pending -= seconds;
 
@@ -1060,11 +1165,9 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		input->grabbing[VR_HAND_LEFT] = input->grabbing[VR_HAND_RIGHT] = 0;
 		input->talk_at_helmet = 0;
 		/* (the hands' speeds start again after the menus, from where the
-		hands are then) */
-		input->main_position_valid = 0;
+		hands are then: vr_hand_velocities) */
 		vr_grenades_kept(input);
-		input->grenade_calm = 0.0f;
-		input->off_position_valid = 0;
+		input->punch_calm = 0.0f;
 	}
 	else
 	{
@@ -1134,10 +1237,10 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 				}
 			}
 		}
-		/* (a stick's trigger is its guns', either hand's) */
-		if (settings->sticks & (1 << main_index))
+		/* (a stick's trigger is its guns', either hand's, and a handle's) */
+		if ((settings->sticks | settings->turret) & (1 << main_index))
 			bindings[VR_ROLE_MAIN][VR_CONTROL_TRIGGER] = VR_BIND_FIRE;
-		if (settings->sticks & (1 << !main_index))
+		if ((settings->sticks | settings->turret) & (1 << !main_index))
 			bindings[VR_ROLE_OFF][VR_CONTROL_TRIGGER] = VR_BIND_FIRE;
 		/* (each controller's buttons its role's, the setting's; the trigger
 		and the grip the role's of the weapon's hand or the other's) */
@@ -1256,8 +1359,9 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			input->room_walking = settings->room && !input->stick_moving &&
 				vr_room_walk(input, frame, settings->room_offset, move);
 			/* (turned to the left by move_turn: ahead of the head; driving,
-			the throttle alone) */
-			if (settings->drive)
+			the throttle alone, but with the hands on a vehicle's sticks, which
+			goes to the sides) */
+			if (settings->drive && !settings->sticks)
 				move[0] = 0.0f;
 			/* (a hand on the wheel, its trigger: the right's the throttle, the
 			left's the brake, and backward) */
@@ -1289,10 +1393,6 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		else
 		{
 			input->turn = vr_stick_turn(input, settings, frame->hand[turn_index].stick[0], seconds);
-			/* (the hands on a vehicle's sticks: under the thumb, its guns up
-			and down) */
-			if (settings->sticks)
-				pad->thumb[3] = vr_thumb(frame->hand[turn_index].stick[1]);
 		}
 
 		if (settings->gestures)
@@ -1300,19 +1400,15 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			/* (with the hands as they hold, the other hand's punch too, but
 			while it holds the weapon with the main; none while a grenade is
 			held or just thrown) */
-			int main_punched = vr_punched(input, frame, main_hand, input->main_position, &input->main_position_valid,
-				seconds);
-			int off_punched = input->physical && !input->supporting && !input->magazine &&
-				vr_punched(input, frame, off_hand, input->off_position, &input->off_position_valid, seconds);
+			int main_punched = vr_punched(input, frame, main_index);
+			int off_punched = input->physical && !input->supporting && vr_punched(input, frame, off_index);
 
-			if ((main_punched || off_punched) && input->grenade_calm <= 0.0f)
+			if (main_punched || off_punched)
 			{
 				input->melee_seconds = VR_PRESS_SECONDS;
 				input->melee_wait = VR_PUNCH_WAIT;
 				input->melee_hand = main_punched ? main_index : off_index;
 			}
-			if (!input->physical || input->supporting)
-				input->off_position_valid = 0;
 			/* (the off grip's action on a press at the head, a tap: the
 			flashlight toggles; at the main hand, the main grip let go, it
 			takes the weapon there: vr_physical_hands' with the hands as they
@@ -1364,7 +1460,6 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 				{
 					input->left_handed = !input->left_handed;
 					input->swaps++;
-					input->main_position_valid = 0;
 					input->holster = 0;
 					input->handover = 0;
 				}
@@ -1374,7 +1469,6 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		}
 		else
 		{
-			input->main_position_valid = 0;
 			input->standing_valid = 0;
 			input->handover = 0;
 			input->grabbing[VR_HAND_LEFT] = input->grabbing[VR_HAND_RIGHT] = 0;
@@ -1604,11 +1698,9 @@ static int vr_input_both_hands;
 
 void platform_log(char const *format, ...);
 
-static void vr_input_settings_read(struct vr_input_settings *settings)
+/* the buttons' settings alone: their actions, hands and gestures */
+static void vr_input_bindings_read(struct vr_input_settings *settings)
 {
-	double snap = config_real("vr.snap_turn");
-	double rate = config_real("vr.smooth_turn_speed");
-
 	if (!vr_input_bindings_valid || vr_input_bindings_read_at != config_changes())
 	{
 		char text[1024];
@@ -1623,9 +1715,19 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	}
 	memcpy(settings->bindings, vr_input_bindings, sizeof(vr_input_bindings));
 	settings->left_handed = config_boolean("vr.left_handed");
-	settings->snap_angle = snap > 0.0 && snap <= 180.0 ? (float)(snap * 0.017453292519943) : 0.0f;
-	settings->turn_rate = (float)((rate > 0.0 && rate <= 720.0 ? rate : 120.0) * 0.017453292519943);
 	settings->gestures = config_boolean("vr.gestures");
+}
+
+static void vr_input_settings_read(struct vr_input_settings *settings)
+{
+	double snap = config_real("vr.snap_turn");
+	double rate = config_real("vr.smooth_turn_speed");
+
+	vr_input_bindings_read(settings);
+	/* (snaps of no angle turn smoothly) */
+	settings->snap_angle = !strcmp(config_string("vr.turning"), "smooth") || snap <= 0.0 ? 0.0f :
+		(float)((snap <= 180.0 ? snap : 30.0) * 0.017453292519943);
+	settings->turn_rate = (float)((rate > 0.0 && rate <= 720.0 ? rate : 120.0) * 0.017453292519943);
 	settings->reload_gesture = config_boolean("vr.reload_gesture");
 	settings->can_reload = vr_render_can_reload();
 	settings->grenades = vr_render_grenades();
@@ -1634,6 +1736,7 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->seat_stick = vr_render_seat_stick();
 	settings->drive = vr_render_drive();
 	settings->handles = vr_render_handles();
+	settings->turret = vr_render_turret_held();
 	settings->wheel = vr_render_wheel_held();
 	settings->sticks = vr_render_sticks_held(settings->stick_push);
 	settings->seat_switch = vr_render_seat_switch();
@@ -1736,6 +1839,38 @@ int vr_input_gamepad(struct vr_pad *pad, int menus)
 		vr_input_throws = vr_input_state.throws;
 		vr_haptic(vr_input_state.throw_hand, 0.3f, 0.04f);
 	}
+	return 1;
+}
+
+int vr_prompts(void)
+{
+	return vr_active() && vr_frame_get()->controllers;
+}
+
+int vr_prompt_label(int icon, char *label, unsigned int size)
+{
+	struct vr_input_settings settings;
+
+	if (!vr_prompts())
+		return 0;
+	memset(&settings, 0, sizeof(settings));
+	vr_input_bindings_read(&settings);
+	return vr_input_label(&settings, vr_input_left_handed() ? VR_HAND_LEFT : VR_HAND_RIGHT, vr_frame_get()->lettered,
+		icon, label, size);
+}
+
+int vr_input_left_off(void)
+{
+	static int worn;
+
+	if (vr_active() && vr_frame_get()->focused)
+	{
+		worn = 1;
+		return 0;
+	}
+	if (!worn)
+		return 0;
+	worn = 0;
 	return 1;
 }
 

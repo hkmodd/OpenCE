@@ -344,12 +344,15 @@ def strings_xml(lists: dict) -> str:
         if our_name(tag) in port_settings.STRING_OVERRIDES:
             strings = port_settings.STRING_OVERRIDES[our_name(tag)]
             originals = port_settings.OVERRIDE_ORIGINALS.get(our_name(tag), [None] * len(strings))
+        platforms = [None] * len(strings)
         for index, texts in port_settings.STRING_INSERTS.get(our_name(tag), []):
-            strings = strings[:index] + texts + strings[index:]
+            texts = [text if isinstance(text, tuple) else (text, None) for text in texts]
+            strings = strings[:index] + [text for text, _ in texts] + strings[index:]
+            platforms = platforms[:index] + [platform for _, platform in texts] + platforms[index:]
             originals = originals[:index] + [None] * len(texts) + originals[index:]
         lines.append(f"\t<strings{attributes([('name', our_name(tag)), ('map', tag)])}>")
-        lines += [f"\t\t<string{attributes([('text', text), ('map', original)])}/>"
-                  for text, original in zip(strings, originals)]
+        lines += [f"\t\t<string{attributes([('text', text), ('map', original), ('platform', platform)])}/>"
+                  for text, original, platform in zip(strings, originals, platforms)]
         lines.append("\t</strings>")
     lines.append("</menus>")
     return "\n".join(lines) + "\n"
@@ -444,7 +447,9 @@ class Art:
         else:
             indices = list(range(len(data)))
         lines = [f"\t<bitmap{attributes([('name', our_name(tag))])}>"]
-        for index in indices:
+        for place, index in enumerate(indices):
+            lines += [self.inserted(*insert) for before, *insert in port_settings.BITMAP_INSERTS.get(our_name(tag), [])
+                      if before == place]
             width, height = data[index]["width"], data[index]["height"]
             name = self.frame_sources(relative, index, len(data))[-1]
             if name in XBOX_FRAMES and not any((self.redraws / f"{source}.svg").is_file()
@@ -469,6 +474,13 @@ class Art:
             lines.append(f"\t\t<frame{attributes([('map', source), ('index', index), ('width', width), ('height', height), ('x', x or None), ('y', y or None)])}/>")
         lines.append("\t</bitmap>")
         return "\n".join(lines)
+
+    def inserted(self, name: str, drawing, width: int, height: int, platform: str) -> str:
+        """a <frame> of this port's own drawing among a PC bitmap's
+        (port_settings.BITMAP_INSERTS)"""
+        png = write_port_frame(name, 0, drawing())
+        self.pngs.append(png)
+        return f"\t\t<frame{attributes([('png', png), ('width', width), ('height', height), ('platform', platform)])}/>"
 
     def painted(self, relative: str, index: int, count: int, width: int, height: int, shown: list) -> list:
         """a painted redraw's frames, (png, platform, width, height), or none:
@@ -675,7 +687,8 @@ def widget_xml(tag: str, widget: dict, tags: Tags, functions: list, inputs: list
         name = patch.get("swap", {}).get(our_name(child_tag), our_name(child_tag))
         lines += [f"{inner}{line}" for line in patch.get("insert_before", {}).get(our_name(child_tag), [])]
         pairs = [("widget", name), ("x", x or None), ("y", y or None),
-                 ("controller", str(child["custom controller index"] + 1) if child["flags"] & 1 else None)]
+                 ("controller", str(child["custom controller index"] + 1) if child["flags"] & 1 else None),
+                 ("platform", patch.get("child_platforms", {}).get(name))]
         lines.append(f"{inner}<child{attributes(pairs)}/>")
     lines += [f"{inner}{line}" for line in patch.get("children", [])]
     lines.append(f"{indent}</widget>")

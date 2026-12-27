@@ -633,7 +633,7 @@ the listing stamp's fifth); a VR build joins it only at its own VR revision,
 and shows it as "VR" before the gametype. Its game's settings say so too (a
 bit of the game's port switches, `_network_game_port_vr_rules_bit`, 5, which
 other builds leave alone): every machine plays its headsets' players by its
-rules. VR revision 7 (its messages numbered after the kill feed's 114), in a
+rules. VR revision 8 (its messages numbered after the kill feed's 114), in a
 VR server's game: each headset's player's machine sends its head and hands,
 from its unit, to the host once a tick (distributed message 115,
 `network_vr.c`, unreliably), which takes a pose only of the sending

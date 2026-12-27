@@ -366,6 +366,37 @@ void vr_quaternion_from_axes(const float x[3], const float y[3], const float z[3
 /* the most a facing's heading is moved for a hull's lean (radians) */
 #define VR_DRIVE_LEAN 0.5f
 
+/* the tangents of a throw's lift, 10 degrees, and of the steepest facing,
+a little within the game's 85.5 degrees */
+#define VR_THROW_LIFT 0.176f
+#define VR_FACING_STEEPEST 12.4f
+
+void vr_throw_lift(float velocity[3])
+{
+	float level = velocity[0] * velocity[0] + velocity[2] * velocity[2];
+	float speed = level + velocity[1] * velocity[1], raised, scale;
+	int axis;
+
+	raised = velocity[1] + VR_THROW_LIFT * (float)sqrt(level);
+	scale = level + raised * raised;
+	if (!(speed > 0.0f) || !(scale > 0.0f))
+		return;
+	scale = (float)sqrt(speed / scale);
+	velocity[1] = raised;
+	for (axis = 0; axis < 3; axis++)
+		velocity[axis] *= scale;
+}
+
+void vr_facing_limit(float facing[3])
+{
+	float steepest = VR_FACING_STEEPEST * (float)sqrt(facing[0] * facing[0] + facing[1] * facing[1]);
+
+	if (facing[2] > steepest)
+		facing[2] = steepest;
+	else if (facing[2] < -steepest)
+		facing[2] = -steepest;
+}
+
 float vr_drive_steer(float x, float left_limit, float right_limit, int backing)
 {
 	float limit, angle;
@@ -401,31 +432,6 @@ float vr_drive_heading(const float forward[3], const float up[3], float steer, f
 		return straight;
 	lean = vr_wrap_angle((float)atan2(-side[0], side[1]) + (float)asin(lean / level) - straight);
 	return straight + (lean > -VR_DRIVE_LEAN ? lean < VR_DRIVE_LEAN ? lean : VR_DRIVE_LEAN : -VR_DRIVE_LEAN);
-}
-
-int vr_handles_aim(const float grip[3], float pivot[3], float lever, float aim[3])
-{
-	float length;
-	int axis;
-
-	for (axis = 0; axis < 3; axis++)
-		aim[axis] = pivot[axis] - grip[axis];
-	length = (float)sqrt(aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2]);
-	if (!vr_finite(aim, 3) || !vr_finite(&lever, 1) || !(length > 1e-3f))
-		return 0;
-	for (axis = 0; axis < 3; axis++)
-		aim[axis] /= length;
-	if (length < lever)
-		vr_handles_pivot(grip, aim, lever, pivot);
-	return 1;
-}
-
-void vr_handles_pivot(const float grip[3], const float aim[3], float lever, float pivot[3])
-{
-	int axis;
-
-	for (axis = 0; axis < 3; axis++)
-		pivot[axis] = grip[axis] + aim[axis] * lever;
 }
 
 #endif

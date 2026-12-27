@@ -34,6 +34,8 @@ void hud_dispose(
 	void);
 void hud_dispose_from_old_map(
 	void);
+boolean hud_port_draw_fixed( /* port: a headset's visor */
+	void);
 boolean scripted_show_hud(
 	boolean show);
 boolean scripted_show_hud_help_text(

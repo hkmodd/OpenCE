@@ -41,6 +41,7 @@ Win32 names before SDL_opengl.h's windows.h) */
 #include "xgpu.h"
 #include "vr_input.h"
 #include "vr_still.h"
+#include "vr_visor.h"
 
 #include <SDL3/SDL.h>
 #include <math.h>
@@ -73,6 +74,10 @@ const void *vr_platform_graphics_binding(void);
 /* the HUD's and the flat screen's image */
 #define VR_PANEL_WIDTH 1280
 #define VR_PANEL_HEIGHT 960
+/* the visor's image, and how far ahead of the head it is held, in metres */
+#define VR_VISOR_WIDTH 1600
+#define VR_VISOR_HEIGHT 1200
+#define VR_VISOR_DISTANCE 2.0f
 /* a menu's panel or the flat screen not shown for this many frames (half
 a second at 90 a second) is placed again ahead of the head */
 #define VR_PLACE_AGAIN 45
@@ -214,13 +219,14 @@ static struct
 	XrSpace grip_spaces[VR_HAND_COUNT], aim_spaces[VR_HAND_COUNT];
 	/* the buttons held last frame, for the triggers' and grips' hysteresis */
 	unsigned long held[VR_HAND_COUNT];
+	int grips_kept;
 	/* each hand's aim pose was logged against its grip's pointing */
 	int aim_logged[VR_HAND_COUNT];
 	XrSessionState state;
 	int running, exiting, lost;
 	int64_t format;
 
-	struct vr_swapchain eyes[2], panel, scope, reticle[VR_RETICLE_COUNT], beam;
+	struct vr_swapchain eyes[2], panel, visor, scope, reticle[VR_RETICLE_COUNT], beam;
 	/* the reticles' pictures, white and red (vr_reticle_pictures), and each
 	weapon's crosshair this frame (vr_resolve_reticle), in place of them */
 	GLuint reticle_pictures[2];
@@ -232,6 +238,12 @@ static struct
 	GLuint mirror;
 	long mirror_width, mirror_height;
 	GLuint panel_program, vertex_array;
+	/* the visor (vr_visor.c): its program (0 without it), its shape and what
+	that was made for, and whether this frame has one */
+	GLuint visor_program;
+	struct vr_visor visor_shape;
+	float visor_spread, visor_size;
+	int visor_drawn;
 	/* the comfort vignette's program (0 without one), its uniforms, and this
 	frame's amount (vr_vignette) */
 	GLuint vignette_program;
@@ -242,7 +254,7 @@ static struct
 	kept, half the eye's size each way, with the eye's turn then */
 	struct vr_still still;
 	float still_amount, still_turn;
-	GLuint still_keep_program, still_edges_program, still_sampler;
+	GLuint still_keep_program, still_edges_program, still_near_program, still_sampler;
 	GLint still_keep_bounds, still_keep_scale;
 	GLint still_bounds, still_scale, still_turns, still_middle, still_shape;
 	GLuint still_pictures[2][2];
@@ -318,6 +330,8 @@ static struct
 } vr;
 
 static int vr_failed;
+/* why, in the player's words (vr_failure) */
+static const char *vr_failed_why;
 
 /* ---------- the manifest */
 
@@ -492,6 +506,8 @@ static int vr_load_runtime(void)
 	if (!vr_platform_runtime_manifest(manifest_path, sizeof(manifest_path)))
 	{
 		platform_log("vr: no OpenXR runtime is installed for 32-bit programs (refer to \"VR\" in port/linux/README.md)");
+		vr_failed_why = "No OpenXR runtime is installed. Install the headset's own program (Meta's app, or SteamVR) "
+			"and make it the active OpenXR runtime in its settings.";
 		return 0;
 	}
 	manifest = config_file_read(manifest_path, &manifest_size);
@@ -617,6 +633,8 @@ static int vr_create_instance(void)
 	{
 		platform_log("vr: the OpenXR runtime cannot draw with OpenGL (XR_KHR_opengl_enable): "
 			"refer to \"VR\" in port/linux/README.md");
+		vr_failed_why = "The active OpenXR runtime cannot show this game's pictures (it takes no OpenGL): make "
+			"Meta's or SteamVR the active one.";
 		return 0;
 	}
 	if (binding_extension && !binding)
@@ -645,6 +663,7 @@ static int vr_create_instance(void)
 	if (result == XR_ERROR_RUNTIME_UNAVAILABLE)
 	{
 		platform_log("vr: the OpenXR runtime is not running (start Meta's app or SteamVR first)");
+		vr_failed_why = "The headset's program is not running: start Meta's app or SteamVR.";
 		return 0;
 	}
 	if (!vr_check(result, "xrCreateInstance"))
@@ -773,6 +792,55 @@ static GLuint vr_panel_program(void)
 	return program;
 }
 
+/* the HUD's fixed pieces on the visor (vr_visor.c): a pixel's ray from the
+eyes meets the piece on its side of the view, and shows what is there in the
+game's picture (four of its places, which is finer than the image) */
+static GLuint vr_visor_program(void)
+{
+	static const char *const fragment_text =
+		"#version 330 core\n"
+		"uniform sampler2D picture;\n"
+		/* (each piece's right, up and ahead; its corner's x and y last in the
+		first two) */
+		"uniform vec4 pieces[18];\n"
+		"uniform vec2 spans;\n"
+		"uniform float units;\n"
+		"uniform float middle;\n"
+		"in vec2 position;\n"
+		"out vec4 colour;\n"
+		"const vec2 screen = vec2(640.0, 480.0);\n"
+		"const vec2 cells = vec2(3.0, 2.0);\n"
+		"vec3 seen(vec2 place)\n"
+		"{\n"
+		"	vec2 slope = vec2(place.x * 2.0 - 1.0, 1.0 - place.y * 2.0) * spans;\n"
+		"	vec2 cell = vec2(slope.x < -middle ? 0.0 : slope.x > middle ? 2.0 : 1.0, slope.y > 0.0 ? 0.0 : 1.0);\n"
+		"	int piece = int(cell.x + cell.y * 3.0) * 3;\n"
+		"	vec3 ray = vec3(slope, -1.0);\n"
+		"	vec2 across = vec2(dot(ray, pieces[piece].xyz), -dot(ray, pieces[piece + 1].xyz));\n"
+		"	vec2 corner = vec2(pieces[piece].w, pieces[piece + 1].w);\n"
+		"	vec2 texel = (corner + across / dot(ray, pieces[piece + 2].xyz) * units) / screen;\n"
+		"	vec2 inside = texel * cells - cell;\n"
+		"	if (any(lessThan(inside, vec2(0.0))) || any(greaterThan(inside, vec2(1.0))))\n"
+		"		return vec3(0.0);\n"
+		"	return textureLod(picture, texel, 0.0).rgb;\n"
+		"}\n"
+		"void main()\n"
+		"{\n"
+		"	vec2 near = vec2(dFdx(position.x), dFdy(position.y)) * 0.25;\n"
+		"	vec3 c = (seen(position + near) + seen(position - near) + seen(position + vec2(near.x, -near.y)) +\n"
+		"		seen(position + vec2(-near.x, near.y))) * 0.25;\n"
+		"	colour = vec4(c, max(c.r, max(c.g, c.b)));\n"
+		"}\n";
+	GLuint program = vr_image_program(fragment_text, "the visor's");
+
+	if (!program)
+		return 0;
+	glUseProgram(program);
+	glUniform1i(glGetUniformLocation(program, "picture"), 0);
+	glUseProgram(0);
+	return program;
+}
+
 /* the comfort vignette over an eye's image: black, as dense as the slope
 of a pixel's ray from the eye's axis (its tangents, from the eye's field:
 `bounds` left, right, down, up) is past the clear field's (`radii`, its
@@ -865,14 +933,24 @@ static void vr_still_programs(void)
 		"		discard;\n"
 		"	colour = grain(gl_FragCoord.xy) < shape.z ? kept(newest, turned(turns[0], ray)) :\n"
 		"		kept(older, turned(turns[1], ray));\n"
+		"	if (shape.w > 0.0 && colour.a == 0.0)\n"
+		"		colour = kept(newest, turned(turns[0], ray));\n"
+		"}\n";
+	static const char *const near_text =
+		"#version 330 core\n"
+		"void main()\n"
+		"{\n"
 		"}\n";
 	GLuint keep = vr_image_program(keep_text, "the still edges' picture's");
 	GLuint edges = keep ? vr_image_program(edges_text, "the still edges'") : 0;
+	GLuint near_program = edges ? vr_image_program(near_text, "the still edges' hands'") : 0;
 
-	if (!edges)
+	if (!near_program)
 	{
 		if (keep)
 			glDeleteProgram(keep);
+		if (edges)
+			glDeleteProgram(edges);
 		return;
 	}
 	glUseProgram(keep);
@@ -901,6 +979,7 @@ static void vr_still_programs(void)
 	glSamplerParameteri(vr.still_sampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	vr.still_keep_program = keep;
 	vr.still_edges_program = edges;
+	vr.still_near_program = near_program;
 }
 
 /* a program of vr_image_vertex_text's vertices and `fragment_text`, its
@@ -1124,6 +1203,8 @@ static int vr_create_session(void)
 	if (result == XR_ERROR_FORM_FACTOR_UNAVAILABLE)
 	{
 		platform_log("vr: the OpenXR runtime finds no headset (is it plugged in, and its service running?)");
+		vr_failed_why = "No headset was found: check that it is plugged in and on, or connected (Link, Air Link, "
+			"Steam Link).";
 		return 0;
 	}
 	if (!vr_check(result, "finding the headset (xrGetSystem)"))
@@ -1234,6 +1315,7 @@ static int vr_create_session(void)
 			return 0;
 	}
 	if (!vr_create_swapchain(&vr.panel, VR_PANEL_WIDTH, VR_PANEL_HEIGHT) ||
+		!vr_create_swapchain(&vr.visor, VR_VISOR_WIDTH, VR_VISOR_HEIGHT) ||
 		!vr_create_swapchain(&vr.scope, VR_SCOPE_SIZE, VR_SCOPE_SIZE) ||
 		!vr_create_swapchain(&vr.beam, VR_BEAM_WIDTH, VR_BEAM_LENGTH))
 	{
@@ -1360,6 +1442,8 @@ static int vr_create_drawing(long width, long height)
 	vr.mirror_width = width;
 	vr.mirror_height = height;
 	vr.panel_program = vr_panel_program();
+	/* (without it, the HUD is all on its panel) */
+	vr.visor_program = vr_visor_program();
 	/* (without it, no vignette) */
 	vr.vignette_program = vr_vignette_program();
 	/* (nor these) */
@@ -1715,6 +1799,16 @@ static int vr_pressed(float value, int was)
 	return was ? value > 0.35f : value > 0.55f;
 }
 
+void vr_grips_kept(int hands)
+{
+	vr.grips_kept = hands;
+}
+
+static int vr_gripped(int hand, float value, int was)
+{
+	return was && (vr.grips_kept & (1 << hand)) ? value > 0.12f : vr_pressed(value, was);
+}
+
 /* the controllers' input and poses for the frame (the session focused:
 else nothing is held) */
 /* (the runtime's aim pose, which the weapon follows (vr_hand_pointing),
@@ -1792,7 +1886,7 @@ static void vr_read_controllers(XrTime time)
 			state->buttons |= VR_BUTTON_MENU;
 		if (vr_pressed(state->trigger, (held & VR_BUTTON_TRIGGER) != 0))
 			state->buttons |= VR_BUTTON_TRIGGER;
-		if (vr_pressed(state->squeeze, (held & VR_BUTTON_GRIP) != 0))
+		if (vr_gripped(hand, state->squeeze, (held & VR_BUTTON_GRIP) != 0))
 			state->buttons |= VR_BUTTON_GRIP;
 		vr.held[hand] = state->buttons;
 		state->tracked = vr_locate_hand(vr.grip_spaces[hand], time, &state->grip);
@@ -1807,7 +1901,8 @@ static void vr_read_controllers(XrTime time)
 	}
 }
 
-/* the runtime's choice of profile for each hand, for the log */
+/* the runtime's choice of profile for each hand: for the prompts
+(vr_prompt_label) and the log */
 static void vr_log_profiles(void)
 {
 	int hand;
@@ -1826,6 +1921,8 @@ static void vr_log_profiles(void)
 			strcpy(text, "none");
 		else if (!XR_SUCCEEDED(xrPathToString(vr.instance, state.interactionProfile, sizeof(text), &length, text)))
 			continue;
+		if (state.interactionProfile != XR_NULL_PATH)
+			vr.frame.lettered = strstr(text, "touch") != NULL;
 		platform_log("vr: %s hand: %s", hand == VR_HAND_LEFT ? "left" : "right", text);
 	}
 }
@@ -1950,6 +2047,10 @@ static int vr_simulate_create(void)
 	vr.panel.height = VR_PANEL_HEIGHT;
 	vr.panel.image_count = 1;
 	vr.panel.images[0] = vr_simulated_image(VR_PANEL_WIDTH, VR_PANEL_HEIGHT);
+	vr.visor.width = VR_VISOR_WIDTH;
+	vr.visor.height = VR_VISOR_HEIGHT;
+	vr.visor.image_count = 1;
+	vr.visor.images[0] = vr_simulated_image(VR_VISOR_WIDTH, VR_VISOR_HEIGHT);
 	vr.scope.width = vr.scope.height = VR_SCOPE_SIZE;
 	vr.scope.image_count = 1;
 	vr.scope.images[0] = vr_simulated_image(VR_SCOPE_SIZE, VR_SCOPE_SIZE);
@@ -2096,6 +2197,8 @@ static void vr_simulate_hands(void)
 			state->buttons |= VR_BUTTON_UPPER;
 		else if (length == 4 && !strncmp(control, "menu", 4))
 			state->buttons |= VR_BUTTON_MENU;
+		else if (length == 4 && !strncmp(control, "away", 4))
+			vr.frame.focused = 0;
 		else if (length == 5 && !strncmp(control, "index", 5) && state != &head)
 			index_touch[state == &vr.frame.hand[VR_HAND_LEFT] ? VR_HAND_LEFT : VR_HAND_RIGHT] = values[0] != 0.0f;
 		else if (length == 5 && !strncmp(control, "thumb", 5) && state != &head)
@@ -2141,11 +2244,11 @@ static void vr_simulate_hands(void)
 		vr_fingers(state, index_touch[hand], thumb_touch[hand]);
 		if (vr_pressed(state->trigger, (vr.held[hand] & VR_BUTTON_TRIGGER) != 0))
 			state->buttons |= VR_BUTTON_TRIGGER;
-		if (vr_pressed(state->squeeze, (vr.held[hand] & VR_BUTTON_GRIP) != 0))
+		if (vr_gripped(hand, state->squeeze, (vr.held[hand] & VR_BUTTON_GRIP) != 0))
 			state->buttons |= VR_BUTTON_GRIP;
 		vr.held[hand] = state->buttons;
 	}
-	vr.frame.controllers = 1;
+	vr.frame.controllers = vr.frame.lettered = 1;
 }
 
 /* a still head, turned by the settings: yaw left, pitch up, roll to the left */
@@ -2167,6 +2270,7 @@ static void vr_simulate_frame(void)
 	lean[3] = (float)cos(roll * 0.5f);
 	vr_quaternion_multiply(turn, tilt, both);
 	vr_quaternion_multiply(both, lean, vr.frame.head.orientation);
+	vr.frame.focused = 1;
 	vr_simulate_hands();
 	for (eye = 0; eye < 2; eye++)
 	{
@@ -2178,7 +2282,6 @@ static void vr_simulate_frame(void)
 		vr.frame.fov[eye] = vr_simulated_fields[eye];
 	}
 	vr.frame.display_period = 1.0f / 90.0f;
-	vr.frame.focused = 1;
 	vr.frame.floor_known = 1;
 	vr.frame.floor_height = VR_SIMULATED_FLOOR;
 	vr.frame.stereo = 1;
@@ -2264,6 +2367,7 @@ void vr_initialize(void)
 		}
 		return;
 	}
+	vr_failed_why = "The headset did not start. The game's log says why.";
 	if (!vr_load_runtime() || !vr_create_instance() || !vr_create_session())
 	{
 		platform_log("vr: the headset is not used; the game is drawn on the display");
@@ -2271,7 +2375,19 @@ void vr_initialize(void)
 		vr_failed = 1;
 		return;
 	}
+	vr_failed_why = NULL;
 	platform_log("vr: session made; waiting for the runtime to start it");
+}
+
+const char *vr_failure(void)
+{
+	return vr_failed ? vr_failed_why : NULL;
+}
+
+void vr_try_again(void)
+{
+	vr_failed = 0;
+	vr_initialize();
 }
 
 void vr_dispose(void)
@@ -2289,6 +2405,8 @@ void vr_dispose(void)
 		}
 		if (vr.panel.handle != XR_NULL_HANDLE)
 			xrDestroySwapchain(vr.panel.handle);
+		if (vr.visor.handle != XR_NULL_HANDLE)
+			xrDestroySwapchain(vr.visor.handle);
 		if (vr.scope.handle != XR_NULL_HANDLE)
 			xrDestroySwapchain(vr.scope.handle);
 		for (eye = 0; eye < VR_RETICLE_COUNT; eye++)
@@ -2315,6 +2433,7 @@ void vr_dispose(void)
 		for (eye = 0; eye < 2; eye++)
 			glDeleteTextures(1, &vr.eyes[eye].images[0]);
 		glDeleteTextures(1, &vr.panel.images[0]);
+		glDeleteTextures(1, &vr.visor.images[0]);
 		glDeleteTextures(1, &vr.scope.images[0]);
 		for (eye = 0; eye < VR_RETICLE_COUNT; eye++)
 			glDeleteTextures(1, &vr.reticle[eye].images[0]);
@@ -2326,6 +2445,10 @@ void vr_dispose(void)
 		glDeleteTextures(1, &vr.beam_picture);
 	if (vr.scope_view)
 		glDeleteTextures(1, &vr.scope_view);
+	if (vr.still_sampler)
+		glDeleteSamplers(1, &vr.still_sampler);
+	/* (0 for those never made, which it passes over) */
+	glDeleteTextures(4, &vr.still_pictures[0][0]);
 	if (vr.crosshair[0])
 		glDeleteTextures(VR_RETICLE_COUNT, vr.crosshair);
 	if (vr.framebuffers[0])
@@ -2607,6 +2730,7 @@ int vr_frame_begin(void)
 		vr.frame_begun = 1;
 		vr.eyes_drawn[0] = vr.eyes_drawn[1] = 0;
 		vr.scope_drawn = 0;
+		vr.visor_drawn = 0;
 		memset(vr.reticle_placed, 0, sizeof(vr.reticle_placed));
 		memset(vr.crosshair_drawn, 0, sizeof(vr.crosshair_drawn));
 		vr.frames++;
@@ -2649,6 +2773,7 @@ int vr_frame_begin(void)
 	vr.frame_begun = 1;
 	vr.eyes_drawn[0] = vr.eyes_drawn[1] = 0;
 	vr.scope_drawn = 0;
+	vr.visor_drawn = 0;
 	memset(vr.reticle_placed, 0, sizeof(vr.reticle_placed));
 	memset(vr.crosshair_drawn, 0, sizeof(vr.crosshair_drawn));
 	vr.frames++;
@@ -2884,6 +3009,31 @@ static void vr_draw_vignette(int eye, GLuint image)
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+void vr_mark_near(int width, int height, float nearest)
+{
+	if (!vr.still_near_program)
+		return;
+	glViewport(0, 0, width, height);
+	glDisable(GL_SCISSOR_TEST);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_BLEND);
+	glEnable(GL_STENCIL_TEST);
+	glStencilFunc(GL_EQUAL, 1, 1);
+	glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_ALWAYS);
+	glDepthMask(GL_TRUE);
+	/* (whatever the triangle's own depth) */
+	glDepthRange(nearest, nearest);
+	glUseProgram(vr.still_near_program);
+	glBindVertexArray(vr.vertex_array);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+	glUseProgram(0);
+	glDepthRange(0.0, 1.0);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_DEPTH_TEST);
+}
+
 /* the hidden area of an eye over the target just cleared: black and nearest,
 so that nothing behind it is shaded; 1 when it drew (the GL state is then
 the caller's to forget). The clip space's y is up the picture, as the eye's
@@ -2926,11 +3076,12 @@ int vr_wants_depth(void)
 	return vr.still_edges_program && vr.still.held;
 }
 
-void vr_still_edges(float amount, float turn, int cut)
+void vr_still_edges(float amount, float turn, float heading, int cut, int quick)
 {
+	vr.still.quick = quick;
 	vr.still_amount = amount > 0.01f ? amount : 0.0f;
 	vr.still_turn = turn;
-	vr_still_step(&vr.still, vr.still_amount, vr.frame.display_period, cut || vr.blink > 0.0f);
+	vr_still_step(&vr.still, vr.still_amount, heading, vr.frame.display_period, cut || vr.blink > 0.0f);
 }
 
 /* the pictures the still edges are kept in, for the eyes' size, with nothing
@@ -2975,7 +3126,7 @@ static int vr_still_pictures(void)
 when this frame's is to be (`image` 0), or the edges drawn over its image */
 static void vr_draw_still(int eye, GLuint image, GLuint texture, GLuint depth, const float scale[2])
 {
-	float bounds[4], back[4], turns[8], middle[4] = { 0.0f }, shape[4] = { 0.0f };
+	float bounds[4], back[4], turns[8], middle[4] = { 0.0f }, shape[4] = { 0.0f }, about[4] = { 0.0f }, now[4];
 	int slot, unit;
 
 	if (!vr.still_edges_program || !vr.still.held || !depth || !vr_still_pictures() || (!image && vr.still.take < 0))
@@ -3021,13 +3172,18 @@ static void vr_draw_still(int eye, GLuint image, GLuint texture, GLuint depth, c
 			back[0] = -back[0];
 			back[1] = -back[1];
 			back[2] = -back[2];
-			vr_quaternion_multiply(back, vr.frame.eye[eye].orientation, &turns[unit * 4]);
+			/* (the older one's world where the newest has it: vr_still.c) */
+			about[1] = (float)sin(unit ? vr_still_older_turn(&vr.still) * 0.5f : 0.0f);
+			about[3] = (float)cos(unit ? vr_still_older_turn(&vr.still) * 0.5f : 0.0f);
+			vr_quaternion_multiply(about, vr.frame.eye[eye].orientation, now);
+			vr_quaternion_multiply(back, now, &turns[unit * 4]);
 			glActiveTexture(unit ? GL_TEXTURE2 : GL_TEXTURE0);
 			glBindTexture(GL_TEXTURE_2D, vr.still_pictures[eye][slot]);
 			glBindSampler(unit ? 2 : 0, 0);
 		}
 		vr_still_field(vr.still_amount, vr.still_turn, middle, shape);
 		shape[2] = vr.still.fade;
+		shape[3] = vr.still.quick ? 1.0f : 0.0f;
 		glUniform4fv(vr.still_turns, 2, turns);
 		glUniform4fv(vr.still_middle, 1, middle);
 		glUniform4fv(vr.still_shape, 1, shape);
@@ -3323,6 +3479,8 @@ void vr_resolve_reticle(int reticle, unsigned int texture, int width, int height
 }
 
 static void vr_draw_picture_blended(GLuint source, GLuint destination, GLsizei width, GLsizei height, int blended);
+static void vr_draw_program(GLuint program, GLuint source, GLuint destination, GLsizei width, GLsizei height,
+	int blended);
 
 void vr_resolve_scope_view(unsigned int texture, int width, int height, int x0, int y0, int x1, int y1)
 {
@@ -3345,6 +3503,51 @@ void vr_resolve_scope_view(unsigned int texture, int width, int height, int x0, 
 	vr_scope_finish();
 }
 
+int vr_wants_visor(void)
+{
+	return vr.visor_program && vr.frame_begun && vr.frame.stereo && !strcmp(config_string("vr.hud"), "helmet");
+}
+
+int vr_resolve_visor(unsigned int texture)
+{
+	float spread = (float)config_real("vr.hud_spread"), size = (float)config_real("vr.hud_width") * 0.1f;
+	const struct vr_visor *shape = &vr.visor_shape;
+	GLuint image, program = vr.visor_program;
+	int index;
+
+	if (!vr_wants_visor() || !vr.frame_state.shouldRender || !(image = vr_acquire(&vr.visor)))
+		return 0;
+	glUseProgram(program);
+	if (vr.visor_spread != spread || vr.visor_size != size)
+	{
+		float pieces[VR_VISOR_PIECES][3][4];
+
+		vr.visor_spread = spread;
+		vr.visor_size = size;
+		vr_visor_shape(&vr.visor_shape, spread >= 18.0f ? spread <= 45.0f ? spread : 45.0f : spread == spread ? 18.0f : 34.0f,
+			size >= 0.4f ? size <= 2.0f ? size : 2.0f : size == size ? 0.4f : 1.0f);
+		for (index = 0; index < VR_VISOR_PIECES; index++)
+		{
+			memcpy(pieces[index][0], shape->pieces[index].right, sizeof(float[3]));
+			memcpy(pieces[index][1], shape->pieces[index].up, sizeof(float[3]));
+			memcpy(pieces[index][2], shape->pieces[index].ahead, sizeof(float[3]));
+			pieces[index][0][3] = shape->pieces[index].corner[0];
+			pieces[index][1][3] = shape->pieces[index].corner[1];
+			pieces[index][2][3] = 0.0f;
+		}
+		glUniform4fv(glGetUniformLocation(program, "pieces"), VR_VISOR_PIECES * 3, &pieces[0][0][0]);
+		glUniform2f(glGetUniformLocation(program, "spans"), shape->across, shape->along);
+		glUniform1f(glGetUniformLocation(program, "units"), shape->units);
+		glUniform1f(glGetUniformLocation(program, "middle"), shape->middle);
+	}
+	vr_draw_program(program, texture, image, VR_VISOR_WIDTH, VR_VISOR_HEIGHT, 0);
+	if (vr.dumping)
+		vr_dump_texture(image, VR_VISOR_WIDTH, VR_VISOR_HEIGHT, "visor", 0, 1);
+	vr_release(&vr.visor);
+	vr.visor_drawn = 1;
+	return 1;
+}
+
 void vr_scope_place(const struct vr_pose *pose, float width)
 {
 	vr.scope_pose = *pose;
@@ -3355,6 +3558,13 @@ void vr_scope_place(const struct vr_pose *pose, float width)
 `source`, rows from the top as the back buffer's, into the runtime's image
 `destination`, width by height */
 static void vr_draw_picture_blended(GLuint source, GLuint destination, GLsizei width, GLsizei height, int blended)
+{
+	vr_draw_program(vr.panel_program, source, destination, width, height, blended);
+}
+
+/* ... by another program of the image's vertices (vr_image_program) */
+static void vr_draw_program(GLuint program, GLuint source, GLuint destination, GLsizei width, GLsizei height,
+	int blended)
 {
 	glBindFramebuffer(GL_FRAMEBUFFER, vr.framebuffers[1]);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, destination, 0);
@@ -3375,7 +3585,7 @@ static void vr_draw_picture_blended(GLuint source, GLuint destination, GLsizei w
 	glDisable(GL_STENCIL_TEST);
 	glDisable(GL_CULL_FACE);
 	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-	glUseProgram(vr.panel_program);
+	glUseProgram(program);
 	glBindVertexArray(vr.vertex_array);
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, source);
@@ -3452,6 +3662,24 @@ static void vr_draw_flat(GLuint texture, long width, long height)
 		GL_COLOR_BUFFER_BIT, GL_LINEAR);
 	glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+}
+
+/* the visor's image before the eyes, turning with the head at the
+compositor's rate */
+static void vr_visor_layer(XrCompositionLayerQuad *quad)
+{
+	memset(quad, 0, sizeof(*quad));
+	quad->type = XR_TYPE_COMPOSITION_LAYER_QUAD;
+	quad->layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+	quad->space = vr.view;
+	quad->eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+	quad->subImage.swapchain = vr.visor.handle;
+	quad->subImage.imageRect.extent.width = VR_VISOR_WIDTH;
+	quad->subImage.imageRect.extent.height = VR_VISOR_HEIGHT;
+	quad->pose.orientation.w = 1.0f;
+	quad->pose.position.z = -VR_VISOR_DISTANCE;
+	quad->size.width = vr.visor_shape.across * 2.0f * VR_VISOR_DISTANCE;
+	quad->size.height = vr.visor_shape.along * 2.0f * VR_VISOR_DISTANCE;
 }
 
 /* a panel's pose: the HUD's ahead of the head (VIEW space, so that it
@@ -3585,8 +3813,8 @@ int vr_present(unsigned int texture, int width, int height)
 {
 	XrCompositionLayerProjectionView views[2];
 	XrCompositionLayerProjection projection;
-	XrCompositionLayerQuad quad, scope, reticles[VR_RETICLE_COUNT], beam;
-	const XrCompositionLayerBaseHeader *layers[4 + VR_RETICLE_COUNT];
+	XrCompositionLayerQuad quad, visor, scope, reticles[VR_RETICLE_COUNT], beam;
+	const XrCompositionLayerBaseHeader *layers[5 + VR_RETICLE_COUNT];
 	uint32_t layer_count = 0;
 	GLuint image;
 	int eye, stereo, reticle;
@@ -3620,6 +3848,12 @@ int vr_present(unsigned int texture, int width, int height)
 	else
 	{
 		vr.frames_without_eyes++;
+	}
+	/* the visor, under the panel: a menu is over it */
+	if (stereo && vr.visor_drawn)
+	{
+		vr_visor_layer(&visor);
+		layers[layer_count++] = (const XrCompositionLayerBaseHeader *)&visor;
 	}
 	image = vr.frame_state.shouldRender ? vr_acquire(&vr.panel) : 0;
 	if (image)

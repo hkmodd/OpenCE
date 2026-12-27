@@ -806,6 +806,38 @@ static BOOL platform_window_fullscreen(void)
 		height >= (int)(mode->h * mode->pixel_density + 0.5f);
 }
 
+#ifndef HALO_GLES
+/* the headset asked for (display.vr) does not start: says why, and tries
+again as often as the player likes, before the game goes on on the display */
+static void platform_vr_failed(void)
+{
+	static const char *const labels[] = { "Try again", "Play without it" };
+	const char *why = vr_failure();
+	BOOL fullscreen;
+
+	/* (a run nobody watches: the log only) */
+	if (!why || config_boolean("debug.hidden_window") || config_real("debug.exit_after") > 0.0)
+		return;
+	/* (a box cannot show above a fullscreen game) */
+	fullscreen = platform_window_fullscreen();
+	if (fullscreen)
+		platform_window_set_fullscreen(FALSE);
+	while (why)
+	{
+		char text[600];
+
+		snprintf(text, sizeof(text), "%s\n\n(The game starts in VR because display.vr is on: VR SETUP in the "
+			"settings, or config.toml.)", why);
+		if (platform_ask("OpenCE: VR", text, labels, 2, 1) != 0)
+			break;
+		vr_try_again();
+		why = vr_failure();
+	}
+	if (fullscreen)
+		platform_window_set_fullscreen(TRUE);
+}
+#endif
+
 /* the size in pixels the game draws its picture at (d3d8_gl.c): the
 window's, the display's while fullscreen, or display.resolution's while
 fullscreen (either kind) where the display has room for it; before the
@@ -1573,6 +1605,7 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 #ifndef HALO_GLES
 	/* display.vr: the headset, on this context */
 	vr_initialize();
+	platform_vr_failed();
 #endif
 	/* (init.txt can start a map without ever opening a menu) */
 	platform_mouse_capture(TRUE);

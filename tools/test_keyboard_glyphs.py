@@ -21,12 +21,15 @@ static int automatic=1, enabled;
 static char const *manual="classic";
 int config_boolean(char const *n){if(!strcmp(n,"display.keyboard_glyphs"))return enabled;assert(!strcmp(n,"input.auto_button_detection"));return automatic;}
 char const *config_string(char const *n){(void)n;return manual;}
+static int headset;
+int vr_prompts(void){return headset;}
 ''' + code('port/linux/src/keyboard_prompts.c') + r'''
 int main(void){
  unsigned char keys[512]={0};
  assert(!keyboard_prompt_enabled(0));enabled=1;
  assert(!keyboard_prompt_enabled(0));
  keyboard_prompt_keyboard(1);
+ headset=1;assert(!keyboard_prompt_active(0)&&!keyboard_prompt_enabled(0));headset=0;
  assert(keyboard_prompt_enabled(0)&&!keyboard_prompt_enabled(1));
  keyboard_prompt_pad(1,1,1);assert(keyboard_prompt_enabled(0));
  keyboard_prompt_pad(0,0,1);assert(!keyboard_prompt_enabled(0));
@@ -75,6 +78,8 @@ static char const *binding="E";static char drawn[64];
 static long local_player_get_player_index(short p){return p==3?-1:p;}
 #define player_get(p) (&test_player)
 static int keyboard_prompt_enabled(short port){return enabled&&port==0;}
+static int headset;
+static int vr_prompt_label(int icon,char *out,unsigned int size){(void)size;if(!headset||icon!=18)return 0;strcpy(out,"B");return 1;}
 static int halo_keyboard_binding_label(int action,int slot,char *out,unsigned int size){
  (void)size;seen=action;if(absent==2 || (absent==1&&slot==0))return 0;strcpy(out,binding);return 1;
 }
@@ -95,7 +100,9 @@ int main(void){
  calls=0;for(i=32;i<256;i++)assert(!keyboard_hud_prompt(0,i,&r,0xffffffff));
  for(i=0;i<12;i++)assert(!keyboard_hud_prompt(0,i,&r,0xffffffff));
  assert(!calls);enabled=0;assert(!keyboard_hud_prompt(0,18,&r,0xffffffff));enabled=1;
- test_player.local_player_index=1;assert(!keyboard_hud_prompt(0,18,&r,0xffffffff));
+ headset=1;enabled=0;assert(keyboard_hud_prompt(0,18,&r,0xffffffff)&&!strcmp(drawn,"B"));
+ assert(!keyboard_hud_prompt(0,32,&r,0xffffffff));
+ enabled=1;test_player.local_player_index=1;assert(!keyboard_hud_prompt(0,18,&r,0xffffffff));headset=0;
  assert(!keyboard_hud_prompt(3,18,&r,0xffffffff)&&!keyboard_hud_prompt(-1,18,&r,0xffffffff));return 0;
 }
 ''')
@@ -200,6 +207,8 @@ static int enabled=1;
 static struct {short local_player_index;} test_player={0};
 #define player_get(p) (&test_player)
 static int keyboard_prompt_enabled(short p){return enabled&&p==0;}
+static int headset;
+static int vr_prompts(void){return headset;}
 ''' + function(source,'keyboard_score_hint') + r'''
 int main(void){
  wchar_t text[80]=L"Hold BACK for score";
@@ -208,6 +217,7 @@ int main(void){
  wcscpy(text,L"Hold %s for score");keyboard_score_hint(0,text,80);assert(!wcscmp(text,L"Hold %back-button for score"));
  wcscpy(text,L"Unrecognized authored wording");keyboard_score_hint(0,text,80);assert(!wcscmp(text,L"Unrecognized authored wording"));
  enabled=0;wcscpy(text,L"Hold BACK for score");keyboard_score_hint(0,text,80);assert(!wcscmp(text,L"Hold BACK for score"));
+ headset=1;keyboard_score_hint(0,text,80);assert(!wcscmp(text,L"Hold %back-button for score"));
  return 0;
 }
 ''')

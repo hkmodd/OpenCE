@@ -11,6 +11,8 @@ The edges of the headset's view held still while the game moves it
 /* a picture of the edges is held this long, in seconds, as it fades into the
 next: the edges are where the player was this long ago */
 #define VR_STILL_PERIOD 0.3f
+/* vr.still_change "quick": fades into the next this soon, then stands whole */
+#define VR_STILL_QUICK 0.1f
 /* the clear field about the middle, its edge from the middle in radians:
 with no motion (past an eye's own corners) and at the fullest; and how much
 further out the edges are whole */
@@ -31,12 +33,20 @@ struct vr_still
 	the edges is the newest's (the rest the other's) */
 	int take;
 	float fade;
+	/* the way each picture's player faced (radians to the left), and whether
+	they change quickly, the older seen turned to the newest's */
+	float heading[2];
+	int quick;
 };
 
-/* a frame, `seconds` long: `amount` of the edges held (0 none, 1 all), and
+/* a frame, `seconds` long: `amount` of the edges held (0 none, 1 all), the
+way the game faces the player (`heading`, radians to the left), and
 `cut` when the view was put elsewhere, not moved there (a snap turn, a
 teleport, a blink): what was held is of another place */
-void vr_still_step(struct vr_still *still, float amount, float seconds, int cut);
+void vr_still_step(struct vr_still *still, float amount, float heading, float seconds, int cut);
+/* how far left the older picture is looked up, for the world in it to be
+where the newest has it: 0 but for quick changes */
+float vr_still_older_turn(struct vr_still const *still);
 /* the clear field for that amount and a turn (-1 a full one to the right, 1
 to the left): its middle's direction in the eye's space (x right, y up, -z
 ahead), and the cosines of its edge and of where the edges are whole */

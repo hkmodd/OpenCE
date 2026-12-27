@@ -1430,6 +1430,7 @@
 		<string text="The display, the graphics and\nthe multiplayer HUD.\n\nProfile:"/>
 		<string text="Internet play, map sharing\nand updates.\n\nProfile:"/>
 		<string text="Change the current profile's\nfree-for-all multiplayer color.\n\nProfile:" map="7"/>
+		<string text="The headset: turning, comfort,\nhands, vehicles and picture.\n\nProfile:" platform="vr"/>
 		<string text="Halo: Combat Evolved, the Xbox\ngame, on this computer.\n\nProfile:"/>
 	</strings>
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/profile_edit_options" map="ui\shell\main_menu\settings_select\player_setup\player_profile_edit\profile_edit_options">

@@ -696,6 +696,7 @@ struct widget_instance;
 #include "mcc_menu_preview.h" /* port: port/linux/game/mcc_menu_preview.c */
 #include "mcc_menu_text.h" /* port: port/linux/game/mcc_menu_text.c */
 #include "mcc_maps.h" /* port: port/linux/game/mcc_maps.h */
+#include "halo_vr.h" /* port: port/linux/src/vr_input.c */
 /* port: port/linux/game/menu_functions.c: a text's colour in place of its
 own (the server browser's pings) */
 boolean pc_menu_text_color(struct widget_instance *widget, real_argb_color *color);
@@ -9290,6 +9291,13 @@ static boolean ui_check_for_pause_game(
 				controller_index = gamepad_index;
 				break;
 			}
+		}
+		/* port: a campaign pauses when its player's headset is taken off */
+		if (!pause_pressed && !network_game && !game_engine_running() &&
+			local_player_exists(0) && !widget_globals.active_widgets[0] && vr_input_left_off())
+		{
+			pause_pressed = TRUE;
+			controller_index = 0;
 		}
 	}
 	if (pause_pressed)

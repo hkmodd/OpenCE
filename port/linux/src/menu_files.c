@@ -397,7 +397,7 @@ static long current_line(struct reader *reader)
 #endif
 
 /* the headset is in use (display.vr) as the menus are read: their "vr"
-platform's elements are there */
+platform's elements are there, else a desktop's "flat" ones */
 static int menu_headset(void)
 {
 #ifdef HALO_GLES
@@ -409,7 +409,7 @@ static int menu_headset(void)
 
 /* whether the element is for this platform (its platform attribute: the
 platforms it is for, separated by spaces; "vr" is the desktop's with the
-headset in use) */
+headset in use, "flat" the desktop's without) */
 static int for_this_platform(struct reader *reader, const XML_Char **attributes)
 {
 	int index;
@@ -428,15 +428,18 @@ static int for_this_platform(struct reader *reader, const XML_Char **attributes)
 				if (length)
 				{
 					if ((length != 7 || strncmp(name, "desktop", 7)) && (length != 7 || strncmp(name, "android", 7)) &&
-						(length != 3 || strncmp(name, "web", 3)) && (length != 2 || strncmp(name, "vr", 2)))
+						(length != 3 || strncmp(name, "web", 3)) && (length != 2 || strncmp(name, "vr", 2)) &&
+						(length != 4 || strncmp(name, "flat", 4)))
 					{
-						reader_error(reader, "platform=\"%s\" names one that is not desktop, android, web or vr",
+						reader_error(reader, "platform=\"%s\" names one that is not desktop, android, web, vr or flat",
 							attributes[index + 1]);
 						return 1;
 					}
 					if (length == strlen(MENU_PLATFORM) && !strncmp(name, MENU_PLATFORM, length))
 						found = 1;
 					if (length == 2 && !strncmp(name, "vr", 2) && menu_headset())
+						found = 1;
+					if (length == 4 && !strncmp(name, "flat", 4) && !strcmp(MENU_PLATFORM, "desktop") && !menu_headset())
 						found = 1;
 				}
 				name += length;

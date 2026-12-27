@@ -54,6 +54,9 @@ struct vr_wheel_controls
 	float turned;  /* how far the game has turned the wheel it draws */
 	float lock;    /* the turn that steers all the way; 0: the hands do not steer */
 	float still;   /* the turn under which they steer straight */
+	int mover;     /* the hand whose stick moves the vehicle; the other's turns it */
+	int jumped;    /* the player's view has turned in the vehicle, or been put
+		elsewhere: the hands with it, which have done nothing */
 	int toggle;    /* a press of the grip takes hold, another lets go (vr.grip_toggle) */
 	float seconds; /* since the last update */
 	struct vr_wheel_hand hand[VR_WHEEL_HANDS];
@@ -75,19 +78,20 @@ struct vr_wheel
 		float angle;  /* its controller's angle about the origin, last frame */
 		float turn;   /* the turn of the wheel its hand asks for */
 		float offset[3]; /* from its carried place to where it took hold */
-		float from[3];   /* where that was, as carried */
-		float tip[3];    /* the top of its stick there */
+		float last[3];   /* its place so carried, last frame */
+		float tip[3];    /* the top of its stick as it took hold */
 		float push[2];   /* how far that has gone since */
 		float wrist;     /* its wrist's way about the stick, last frame */
 		float twist;     /* the stick's twist since, to the left */
 		float tilt[3];   /* the stick as drawn: to the right, ahead, and its twist */
+		int felt;        /* its stick: 1 off its middle, 2 at its end */
 		float hold;   /* eased, 0 to 1 */
 	} hand[VR_WHEEL_HANDS];
 	float turn;  /* the wheel's, by the hands and as drawn */
 	float kept;  /* where the hands left it */
 	float mix;   /* of the hands' turn in the wheel drawn, 0 to 1 */
 	float notch; /* the turn last felt */
-	int locked;  /* at its lock; sticks: 1 off their middle, 2 at their end */
+	int locked;  /* at its lock */
 };
 
 struct vr_wheel_result
@@ -96,7 +100,8 @@ struct vr_wheel_result
 	int took;     /* ... that took hold just now */
 	int steering; /* the hands steer */
 	float steer;  /* 1 all the way to the right, -1 to the left */
-	float push[2]; /* the sticks': to the right and ahead, -1 to 1 */
+	float push[2]; /* the moving stick's: to the right and ahead, -1 to 1 */
+	float lift;    /* the turning stick's: the guns up, -1 to 1 */
 	float turned; /* how far the wheel is to be drawn turned */
 	struct
 	{

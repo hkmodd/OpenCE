@@ -42,8 +42,8 @@ VOLUMES = [(str(step), f"{step / 10:g}") for step in range(11)]
 # menu opens), its header (widget, bitmap), the row spacing, and its rows:
 # (label, setting, [(shown, value)], help, platform[, key]): platform is None
 # for every platform, else the platforms the row is for, separated by spaces
-# ("desktop", "android", "web", or "vr", the desktop's with display.vr on as
-# the menus are read: the menus' platform attribute,
+# ("desktop", "android", "web", or "vr" or "flat", the desktop's with
+# display.vr on or off as the menus are read: the menus' platform attribute,
 # port/linux/src/menu_files.c); key names the row's widgets where two rows set
 # one setting (one for each platform), else the setting's name does
 SCREENS = {
@@ -654,23 +654,17 @@ SCREENS["network_setup/in_game"] = {
                    if category[1] not in ("network_setup/server_browser", "network_setup/steam_workshop")],
 }
 
-# the headset's settings (display.vr, port/linux/game/vr_view.c): a screen of
-# its own, a category of Gamepad Setup's (the controllers), the desktop's
-# alone, and of the pause menu's SETTINGS (in the headset, the menus a hand
-# points at), the headset's alone. Without the headset the screen has its
-# switch alone ("vr": menu_files.c), and the body's screen is not there
-_vr_help = "The headset: aiming, the weapon's hand, the room\nand vehicles."
-_vr_body_category = ("HANDS AND BODY:", "gamepad_setup/vr_body",
-                     "The height, the arms, the aim's angle, gestures\nand grenades.", "vr")
-_vr_buttons_category = ("BUTTONS:", "gamepad_setup/vr_buttons",
-                        "What the controllers' face buttons and the\nsticks pressed do.", "vr")
+# the headset's settings (display.vr, port/linux/game/vr_view.c): screens of
+# their own, the desktop's alone. With the headset they are VR SETUP in the
+# main list of the settings (VR_ITEM), the pause menu's too; without it that
+# item is not there ("vr": menu_files.c), and Gamepad Setup's last row opens
+# their first screen ("flat"), which then has its switch alone
+_vr_header = ("header_vr_setup", f"{PE}/vr_setup/header_vr_setup")
 _vr_actions = [("JUMP", "jump"), ("ACTION", "action"), ("MELEE", "melee"), ("NEXT WEAPON", "switch_weapon"),
                ("NEXT GRENADE", "switch_grenade"), ("FLASHLIGHT", "flashlight"), ("CROUCH", "crouch"),
                ("ZOOM", "zoom"), ("SCORES", "scoreboard"), ("TALK", "talk"), ("NOTHING", "none")]
-_vr_view_category = ("VIEW AND COMFORT:", "gamepad_setup/vr_view",
-                     "Turning, motion sickness, cinematics, and the size\nand distance of the HUD and the menus.", "vr")
-SCREENS["gamepad_setup/vr"] = {
-    "screen": "vr_settings_screen", "header": SCREENS["gamepad_setup"]["header"], "spacing": 24, "compact": True,
+SCREENS["vr_setup"] = {
+    "screen": "vr_settings_screen", "header": _vr_header, "spacing": 30,
     # (every row above the help, its two lines lower)
     "help_top": 372, "help_height": 40,
     "rows": [
@@ -685,6 +679,84 @@ SCREENS["gamepad_setup/vr"] = {
          "The hand the weapon starts in, the other stick\nmoves. Pass it hand to hand: the buttons stay.", "vr"),
         ("ROOM SCALE:", "vr.roomscale", ON_OFF,
          "Step in the room and the player follows; off,\nthe head leans 35 cm at most.", "vr"),
+        ("VR SERVER:", "network.vr_rules", ON_OFF,
+         "Games you host are VR servers: the browser shows\nVR, and headsets play there by the hands' rules.",
+         "vr"),
+    ],
+    "categories": [
+        ("TURNING AND COMFORT:", "vr_setup/comfort",
+         "Turning by snaps or smoothly, motion sickness\nand cinematics.", "vr"),
+        ("HANDS AND BODY:", "vr_setup/body",
+         "The height, the arms, the aim's angle, gestures,\ngrenades and the controllers' buttons.", "vr"),
+        ("VEHICLES:", "vr_setup/vehicles", "The view from the seat, the aim and the steering.", "vr"),
+        ("HUD AND DISPLAY:", "vr_setup/display",
+         "The size and distance of the HUD and the menus,\nand the headset's refresh rate.", "vr"),
+    ],
+}
+SCREENS["vr_setup/comfort"] = {
+    "screen": "vr_comfort_settings_screen", "header": _vr_header, "spacing": 30,
+    "rows": [
+        ("TURNING:", "vr.turning", [("SNAP", "snap"), ("SMOOTH", "smooth")],
+         "SNAP: each push of the turning stick turns by\nSNAP ANGLE. SMOOTH: it turns while it is pushed.", "vr"),
+        ("SNAP ANGLE:", "vr.snap_turn", [(f"{value}", f"{value}") for value in (15, 30, 45, 60, 90)],
+         "With TURNING on SNAP: the degrees each push\nturns.", "vr"),
+        ("SMOOTH SPEED:", "vr.smooth_turn_speed", [(f"{value}", f"{value}") for value in (60, 90, 120, 150, 180, 240)],
+         "With TURNING on SMOOTH: the degrees a second at\nthe stick's full push.", "vr"),
+        ("STILL EDGES:", "vr.still_edges", [("OFF", "0"), ("LOW", "0.5"), ("MEDIUM", "0.75"), ("HIGH", "1")],
+         "Against motion sickness: the view's edges stand\nstill while it moves by itself. Nothing darkens.", "vr"),
+        ("EDGES CHANGE:", "vr.still_change", [("SOFT", "soft"), ("QUICK", "quick")],
+         "SOFT: the still edges fade all the while. QUICK:\nby steps, never two worlds in a smooth turn.", "vr"),
+        ("VIGNETTE:", "vr.vignette", [("OFF", "0"), ("LOW", "0.35"), ("MEDIUM", "0.65"), ("HIGH", "1")],
+         "The view's edges darken while it moves or\nturns by itself, not with the head.", "vr"),
+        ("CINEMATICS:", "vr.cinematics", [("AROUND", "immersive"), ("SCREEN", "screen")],
+         "Cinematics around the head, a blink at each cut,\nor on a screen ahead.", "vr"),
+    ],
+}
+SCREENS["vr_setup/body"] = {
+    "screen": "vr_body_settings_screen", "header": _vr_header, "spacing": 30,
+    "categories": [("BUTTONS:", "vr_setup/buttons",
+                    "What the controllers' face buttons and the\nsticks pressed do.", "vr")],
+    "rows": [
+        ("EYE HEIGHT:", "vr.eye_height", [("CHIEF", "chief"), ("PLAYER", "player")],
+         "CHIEF: the Master Chief's eyes, 1.89 m, as high\nas the head stands. PLAYER: the player's own.", "vr"),
+        ("ARMS:", "vr.arms", [("FREE", "free"), ("ON WEAPON", "weapon")],
+         "FREE: each arm its own, the other hand free\nuntil it holds the weapon. ON WEAPON: the game's.",
+         "vr"),
+        ("AIM ANGLE:", "vr.aim_pitch", [(f"{value}", f"{value}") for value in range(-20, 25, 5)],
+         "The barrel from where the hand points, degrees\nup: raise it if shots go lower than it points.",
+         "vr"),
+        ("GESTURES:", "vr.gestures", ON_OFF,
+         "A punch strikes, a grip at the visor is the\nflashlight, over the shoulder it holsters.", "vr"),
+        ("HANDS:", "vr.hands", [("PHYSICAL", "physical"), ("GAME", "game")],
+         "PHYSICAL: hold the weapon by the grip, let go\nto put it back. GAME: always in the hand.", "vr"),
+        ("GRIP:", "vr.grip_toggle", [("HOLD", "false"), ("TOGGLE", "true")],
+         "HOLD: the grip held holds the weapon. TOGGLE:\na press holds it, another lets go.", "vr"),
+        ("RELOAD:", "vr.reload_gesture", [("BY HAND", "true"), ("BUTTON", "false")],
+         "BY HAND: grip at the hip with the free hand, bring\nthe magazine to the weapon. The button works too.", "vr"),
+        ("GRENADES:", "vr.throw_gesture", [("THROWN", "true"), ("BUTTON", "false")],
+         "THROWN: hold the trigger, throw with the arm.\nBUTTON: the trigger throws at once.", "vr"),
+    ],
+}
+SCREENS["vr_setup/buttons"] = {
+    "screen": "vr_buttons_settings_screen", "header": _vr_header, "spacing": 30,
+    "rows": [
+        ("AIM HAND LOWER:", "vr.main_lower", _vr_actions,
+         "The lower face button of the controller whose\nstick turns: A, for the right-handed.", "vr"),
+        ("AIM HAND UPPER:", "vr.main_upper", _vr_actions,
+         "The upper face button of the controller whose\nstick turns: B, for the right-handed.", "vr"),
+        ("AIM HAND STICK:", "vr.main_click", _vr_actions,
+         "The stick that turns, pressed.", "vr"),
+        ("MOVE HAND LOWER:", "vr.off_lower", _vr_actions,
+         "The lower face button of the controller whose\nstick moves: X, for the right-handed.", "vr"),
+        ("MOVE HAND UPPER:", "vr.off_upper", _vr_actions,
+         "The upper face button of the controller whose\nstick moves: Y, for the right-handed.", "vr"),
+        ("MOVE HAND STICK:", "vr.off_click", _vr_actions,
+         "The stick that moves, pressed.", "vr"),
+    ],
+}
+SCREENS["vr_setup/vehicles"] = {
+    "screen": "vr_vehicle_settings_screen", "header": _vr_header, "spacing": 30,
+    "rows": [
         ("VEHICLE VIEW:", "vr.vehicle_view", [("SEAT", "first_person"), ("CHASE", "chase")],
          "Ride in the seat, the view level with the\nvehicle, or behind it as the game does.", "vr"),
         ("VEHICLE AIM:", "vr.vehicle_aim", [("HAND", "hand"), ("STICK", "stick"), ("HEAD", "head")],
@@ -694,86 +766,38 @@ SCREENS["gamepad_setup/vr"] = {
          "vr"),
         ("GHOST SCREEN:", "vr.vehicle_screen", ON_OFF,
          "In a Ghost's seat its hood is a screen that\nshows what is ahead. Off, the hood hides it.", "vr"),
-        ("VR SERVER:", "network.vr_rules", ON_OFF,
-         "Games you host are VR servers: the browser shows\nVR, and headsets play there by the hands' rules.",
-         "vr"),
-    ],
-    "categories": [_vr_body_category, _vr_view_category],
-}
-SCREENS["gamepad_setup/vr_body"] = {
-    "screen": "vr_body_settings_screen", "header": SCREENS["gamepad_setup"]["header"], "spacing": 30,
-    "categories": [_vr_buttons_category],
-    "rows": [
-        ("EYE HEIGHT:", "vr.eye_height", [("CHIEF", "chief"), ("PLAYER", "player")],
-         "CHIEF: the Master Chief's eyes, 1.89 m, as high\nas the head stands. PLAYER: the player's own.", None),
-        ("ARMS:", "vr.arms", [("FREE", "free"), ("ON WEAPON", "weapon")],
-         "FREE: each arm its own, the other hand free\nuntil it holds the weapon. ON WEAPON: the game's.",
-         None),
-        ("AIM ANGLE:", "vr.aim_pitch", [(f"{value}", f"{value}") for value in range(-20, 25, 5)],
-         "The barrel from where the hand points, degrees\nup: raise it if shots go lower than it points.",
-         None),
-        ("GESTURES:", "vr.gestures", ON_OFF,
-         "A punch strikes, a grip at the visor is the\nflashlight, over the shoulder it holsters.", None),
-        ("HANDS:", "vr.hands", [("PHYSICAL", "physical"), ("GAME", "game")],
-         "PHYSICAL: hold the weapon by the grip, let go\nto put it back. GAME: always in the hand.", None),
-        ("GRIP:", "vr.grip_toggle", [("HOLD", "false"), ("TOGGLE", "true")],
-         "HOLD: the grip held holds the weapon. TOGGLE:\na press holds it, another lets go.", None),
-        ("RELOAD:", "vr.reload_gesture", [("BY HAND", "true"), ("BUTTON", "false")],
-         "BY HAND: grip at the hip with the free hand, bring\nthe magazine to the weapon. The button works too.", None),
-        ("GRENADES:", "vr.throw_gesture", [("THROWN", "true"), ("BUTTON", "false")],
-         "THROWN: hold the trigger, throw with the arm.\nBUTTON: the trigger throws at once.", None),
     ],
 }
-SCREENS["gamepad_setup/vr_buttons"] = {
-    "screen": "vr_buttons_settings_screen", "header": SCREENS["gamepad_setup"]["header"], "spacing": 30,
+SCREENS["vr_setup/display"] = {
+    "screen": "vr_display_settings_screen", "header": _vr_header, "spacing": 30,
     "rows": [
-        ("AIM HAND LOWER:", "vr.main_lower", _vr_actions,
-         "The lower face button of the controller whose\nstick turns: A, for the right-handed.", None),
-        ("AIM HAND UPPER:", "vr.main_upper", _vr_actions,
-         "The upper face button of the controller whose\nstick turns: B, for the right-handed.", None),
-        ("AIM HAND STICK:", "vr.main_click", _vr_actions,
-         "The stick that turns, pressed.", None),
-        ("MOVE HAND LOWER:", "vr.off_lower", _vr_actions,
-         "The lower face button of the controller whose\nstick moves: X, for the right-handed.", None),
-        ("MOVE HAND UPPER:", "vr.off_upper", _vr_actions,
-         "The upper face button of the controller whose\nstick moves: Y, for the right-handed.", None),
-        ("MOVE HAND STICK:", "vr.off_click", _vr_actions,
-         "The stick that moves, pressed.", None),
-    ],
-}
-SCREENS["gamepad_setup/vr_view"] = {
-    "screen": "vr_view_settings_screen", "header": SCREENS["gamepad_setup"]["header"], "spacing": 30,
-    "help_top": 372, "help_height": 40,
-    "rows": [
-        ("TURNING:", "vr.snap_turn", [("SMOOTH", "0"), ("15", "15"), ("30", "30"), ("45", "45"), ("90", "90")],
-         "The aiming stick turns by snaps of so many\ndegrees, or smoothly.", None),
-        ("TURN SPEED:", "vr.smooth_turn_speed", [(f"{value}", f"{value}") for value in (60, 90, 120, 150, 180, 240)],
-         "Degrees a second the aiming stick turns at, when\nit turns smoothly.", None),
-        ("STILL EDGES:", "vr.still_edges", [("OFF", "0"), ("LOW", "0.5"), ("MEDIUM", "0.75"), ("HIGH", "1")],
-         "Against motion sickness: the view's edges stand\nstill while it moves by itself. Nothing darkens.", None),
-        ("VIGNETTE:", "vr.vignette", [("OFF", "0"), ("LOW", "0.35"), ("MEDIUM", "0.65"), ("HIGH", "1")],
-         "The view's edges darken while it moves or\nturns by itself, not with the head.", None),
-        ("CINEMATICS:", "vr.cinematics", [("AROUND", "immersive"), ("SCREEN", "screen")],
-         "Cinematics around the head, a blink at each cut,\nor on a screen ahead.", None),
+        ("HUD:", "vr.hud", [("HELMET", "helmet"), ("PANEL", "panel")],
+         "HELMET: shield, ammo and radar at the edges, as on\na visor. PANEL: all on a flat panel ahead.", "vr"),
+        ("HUD SPREAD:", "vr.hud_spread", [(f"{value}", f"{value}") for value in (22, 26, 30, 34, 38)],
+         "With HUD on HELMET: the degrees from the middle to\nthe edges. Bring them in if they look blurred.", "vr"),
         ("HUD SIZE:", "vr.hud_width", [("60%", "6"), ("80%", "8"), ("100%", "10"), ("120%", "12"), ("140%", "14")],
-         "How much of the view the HUD fills, at any\ndistance: 100% is 37 degrees across.", None),
+         "How much of the view the HUD fills, at any\ndistance: 100% is 37 degrees across.", "vr"),
         ("HUD DISTANCE:", "vr.hud_distance", [("2 M", "2"), ("5 M", "5"), ("10 M", "10"), ("15 M", "15"), ("30 M", "30")],
-         "How far ahead the HUD seems to float. Nearer\nthan what you look at, it doubles.", None),
+         "How far ahead the messages and marks seem to float.\nNearer than what you look at, they double.", "vr"),
         ("MENU SIZE:", "vr.screen_width", [("1.8 M", "1.8"), ("2.4 M", "2.4"), ("3.0 M", "3"), ("3.6 M", "3.6")],
-         "The width of the panel of the menus, loading\nscreens and cutscenes on a screen.", None),
+         "The width of the panel of the menus, loading\nscreens and cutscenes on a screen.", "vr"),
         ("MENU DISTANCE:", "vr.screen_distance", [("1.5 M", "1.5"), ("2 M", "2"), ("3 M", "3"), ("4 M", "4")],
-         "How far ahead that panel is held, from where\nthe headset faces when it was last recentred.", None),
+         "How far ahead that panel is held, from where\nthe headset faces when it was last recentred.", "vr"),
         ("REFRESH RATE:", "vr.refresh_rate",
          [("AUTOMATIC", "0.0"), ("72 HZ", "72.0"), ("80 HZ", "80.0"), ("90 HZ", "90.0"), ("120 HZ", "120.0")],
-         "The nearest the headset has, if its runtime can\nchange it. Applied at once.", None),
+         "The nearest the headset has, if its runtime can\nchange it. Applied at once.", "vr"),
     ],
 }
-SCREENS["gamepad_setup"]["categories"] += [("VR HEADSET:", "gamepad_setup/vr", _vr_help, "desktop")]
+SCREENS["gamepad_setup"]["categories"] += [
+    ("VR HEADSET:", "vr_setup", "Play in a VR headset. Once it is on, VR SETUP is in\nthe settings' first list.", "flat")]
 # (a row more than the help's place leaves room for: the help lower, its two lines)
 SCREENS["gamepad_setup"]["help_top"] = 372
 SCREENS["gamepad_setup"]["help_height"] = 40
-SCREENS["network_setup/in_game"]["categories"] += [
-    ("VR HEADSET:", "gamepad_setup/vr", _vr_help, "vr")]
+# VR SETUP in the profile settings' list, before About, which goes a row down
+# (WIDGET_PATCHES), its description and picture at its place among theirs
+# (STRING_INSERTS, BITMAP_INSERTS)
+VR_ITEM = f"{PE}/vr_setup_profile_item"
+VR_ITEM_PLACE = 8
 
 # Controls Setup: the keyboard and mouse's actions, in groups (the order of
 # port/linux/game/menu_functions.c's table of them)
@@ -924,7 +948,7 @@ def _placed(row: str, platform, members: list, places: dict) -> list:
 
 # (the platforms whose places a platform's rows take: the headset's are the
 # desktop's)
-PLACE_OF = {"vr": "desktop"}
+PLACE_OF = {"vr": "desktop", "flat": "desktop"}
 
 
 def _members(platform, places: dict) -> list:
@@ -1181,6 +1205,13 @@ def settings_files() -> dict:
     files[f"{PE}/network_setup/mcc_download".replace("/", ".") + ".xml"] = _mcc_download()
     files[STEAM_WORKSHOP.replace("/", ".") + ".xml"] = _steam_workshop()
     files[f"{PE}/controls_setup".replace("/", ".") + ".xml"] = _controls_screen()
+    # (as the list's other items are, a row below Change Color's place)
+    files[f"{PE}.port".replace("/", ".") + ".xml"] = _widget(
+        VR_ITEM, [("type", "text"), ("left", 51), ("top", 342), ("width", 232), ("height", 32),
+                  ("bitmap", "bitmaps/list_item_bkd"), ("text", "VR SETUP"), ("font", "ui\\large_ui"),
+                  ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 5), ("platform", "vr")],
+        [f'<on event="{event}" open="{PE}/vr_setup/{SCREENS["vr_setup"]["screen"]}"/>' for event in ("a", "start")] +
+        ['<on event="left_mouse" run="mouse emit accept event"/>'])
     files["main_menu.settings_select.player_setup.xml"] = _widget(
         "main_menu/settings_select/player_setup/profile_to_edit_screen",
         [("width", 640), ("height", 480), ("flags", "pass_unhandled_to_focused_child"), ("bitmap", "bitmaps/gradient")],
@@ -1316,7 +1347,10 @@ KILL_FEED_ROWS = [
         "No kill feed for anyone. Players see only their\\nown kills and deaths."]),
 ]
 
+# (a string of some platforms' alone: the text and the platforms)
 STRING_INSERTS = {
+    f"{PE}/profile_edit_descriptions": [(VR_ITEM_PLACE, [
+        ("The headset: turning, comfort,\\nhands, vehicles and picture.\\n\\nProfile:", "vr")])],
     f"{INDICATOR_EDIT}/var_radar display": [(3, ["IN VIEW"])],
     f"{INDICATOR_EDIT}/cap_indicator_options": [
         (8, KILL_FEED_ROWS[0][3]), (3, ["Show objective markers only while they are in view."])],
@@ -1457,8 +1491,14 @@ OVERRIDE_ORIGINALS = {
 MAP_KIND_CHOOSER = "main_menu/new_select/list_item_0_map_kind"
 
 # changes to the PC version's widgets (by our names): attributes set, all
-# their handlers replaced, children added, game data inputs added
+# their handlers replaced, children added, game data inputs added, a child
+# kept for some platforms alone (child_platforms)
 WIDGET_PATCHES = {
+    # (the headset's VR SETUP, and About a row below its own place then)
+    f"{PE}/profile_edit_select_list": {
+        "insert_before": {f"{PE}/about_item": [f'<child widget="{VR_ITEM}" platform="vr"/>',
+                                               f'<child widget="{PE}/about_item" y="65" platform="vr"/>']},
+        "child_platforms": {f"{PE}/about_item": "flat android web"}},
     f"{KOTH_EDIT}/koth_options_menu": {
         "insert_before": {
             f"{KOTH_EDIT}/op_team_play": [f'<child widget="{KOTH_EDIT}/op_skulls_to_win" x="54" y="103"/>'],
@@ -1685,11 +1725,68 @@ BITMAP_FRAMES = {
     f"{PE}/profile_options": [(XBOX_CONTROLLER_PICTURES, 4 + preset, 279, 279, 0, 34) for preset in range(5)],
 }
 
+
+def vr_picture() -> str:
+    """VR SETUP's picture in the profile settings' list, drawn for the port:
+    a headset over a ring, and its two controllers"""
+    controller = """
+    <ellipse cx="0" cy="-20" rx="21" ry="17" fill="none" stroke="url(#shell)" stroke-width="6"/>
+    <ellipse cx="0" cy="-20" rx="24.2" ry="20.2" fill="none" stroke="#2896ff" stroke-opacity="0.75" stroke-width="1.1"/>
+    <path d="M-12 -12 C-14 -4 -9 2 -8.500 10 L-6.500 34 C-6 40 6 40 6.500 34 L8.500 10 C9 2 14 -4 12 -12 C7 -17 -7 -17 -12 -12 Z"
+      fill="url(#shell)" stroke="#5db4ff" stroke-width="1.1"/>
+    <circle cx="-3.500" cy="-7" r="4.200" fill="#06101f" stroke="#5db4ff" stroke-width="1"/>
+    <circle cx="6" cy="-8.500" r="1.900" fill="#7cc6ff"/><circle cx="6.500" cy="-2.500" r="1.900" fill="#7cc6ff"/>"""
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="279" height="202" viewBox="0 0 279 202">
+  <defs>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#1c6fc4" stop-opacity="0.55"/><stop offset="1" stop-color="#0a2649" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f5f86"/><stop offset="0.45" stop-color="#1b3354"/><stop offset="1" stop-color="#0a1628"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#223c60"/><stop offset="0.5" stop-color="#0c1a30"/><stop offset="1" stop-color="#050b16"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2896ff" stop-opacity="0.15"/><stop offset="0.5" stop-color="#7cc6ff" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#2896ff" stop-opacity="0.15"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="139.500" cy="98" rx="136" ry="98" fill="url(#glow)"/>
+  <ellipse cx="139.500" cy="112" rx="122" ry="30" fill="none" stroke="url(#ring)" stroke-width="5"/>
+  <ellipse cx="139.500" cy="112" rx="114" ry="25.500" fill="none" stroke="#2896ff" stroke-opacity="0.35" stroke-width="1.2"/>
+  <path d="M84 70 C86 26 193 26 195 70" fill="none" stroke="url(#shell)" stroke-width="11"/>
+  <path d="M84 70 C86 26 193 26 195 70" fill="none" stroke="#5db4ff" stroke-opacity="0.5" stroke-width="1"/>
+  <path d="M131 30 L148 30 L150 58 L129 58 Z" fill="url(#shell)" stroke="#5db4ff" stroke-opacity="0.6" stroke-width="1"/>
+  <path d="M76 66 C76 57 82 53 91 53 L188 53 C197 53 203 57 203 66 L203 100 C203 112 196 118 185 118 L163 118
+    C154 118 151 104 139.500 104 C128 104 125 118 116 118 L94 118 C83 118 76 112 76 100 Z"
+    fill="url(#shell)" stroke="#5db4ff" stroke-width="1.4"/>
+  <path d="M83 68 C83 62 87 59.500 93 59.500 L186 59.500 C192 59.500 196 62 196 68 L196 98 C196 107 191 111 183 111 L166 111
+    C158 111 153 97.500 139.500 97.500 C126 97.500 121 111 113 111 L96 111 C88 111 83 107 83 98 Z" fill="url(#face)"/>
+  <path d="M90 66 L186 66" stroke="#9fd6ff" stroke-opacity="0.45" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M100 88 L126 88 M153 88 L179 88" stroke="#2896ff" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="139.500" cy="79" r="3" fill="#7cc6ff"/>
+  <g transform="translate(74 152) rotate(16)">{controller}
+  </g>
+  <g transform="translate(205 152) scale(-1 1) rotate(16)">{controller}
+  </g>
+</svg>
+"""
+
+
+# pictures of this port's drawing among a PC bitmap's frames: (the frame it
+# is before, its picture's name in port_svg/, the SVG, width, height,
+# platforms) of each bitmap
+BITMAP_INSERTS = {
+    f"{PE}/profile_options": [(VR_ITEM_PLACE, f"{PE}/vr_setup/picture", vr_picture, 279, 202, "vr")],
+}
+
 # the titles this port has that the PC version has not, set as its headers
 # are (port/assets/menus/port_svg): bitmap name, text
 TITLES = {
     "main_menu/header_enter_name": "ENTER NAME",
     "main_menu/mods/header_mods": "MODS",
+    f"{PE}/vr_setup/header_vr_setup": "VR SETUP",
     f"{MT}/join_game/header_server_browser": "SERVER BROWSER",
     f"{MT}/join_game/header_direct_link": "DIRECT LINK",
     f"{MT}/join_game/header_password": "PASSWORD",

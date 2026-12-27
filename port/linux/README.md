@@ -615,12 +615,15 @@ the setting for one start of the game. It has priority over the file.
 | `display.vr` | `false` | `HALO_VR` | Not on Android or in a browser. `true`: play in a VR headset through its OpenXR runtime. `false`: nothing of OpenXR is loaded. Read at start. Refer to "VR". |
 | `vr.refresh_rate` | `0.0` | `HALO_VR_REFRESH_RATE` | With `display.vr`, the frames a second asked of a headset whose runtime can change them (`XR_FB_display_refresh_rate`): the nearest it has, at once; the rates it has are in the log. `0` leaves it to the runtime. |
 | `vr.visibility_mask` | `true` | `HALO_VR_VISIBILITY_MASK` | With `display.vr`, nothing is drawn where the runtime says the lenses show nothing (`XR_KHR_visibility_mask`). |
-| `vr.resolution_scale` | `1.0` | `HALO_VR_RESOLUTION_SCALE` | With `display.vr`, the eyes' resolution each way as a multiple of the runtime's recommended one, from `0.5` to `2.0` (RESOLUTION on the VR HEADSET screen; Meta's runtime has no such setting of its own), up to the most the runtime allows, which the log's `vr: eyes` line tells. Applied at once. |
+| `vr.resolution_scale` | `1.0` | `HALO_VR_RESOLUTION_SCALE` | With `display.vr`, the eyes' resolution each way as a multiple of the runtime's recommended one, from `0.5` to `2.0` (RESOLUTION on the VR SETUP screen; Meta's runtime has no such setting of its own), up to the most the runtime allows, which the log's `vr: eyes` line tells. Applied at once. |
 | `vr.arms` | `"free"` | `HALO_VR_ARMS` | With `display.vr` and the weapon in the hand: `"free"`, each arm its own, from the shoulder: the weapon's hand holds the weapon, the other its controller, until it holds the weapon too (grip near it) or the weapon is reloaded; `"weapon"`, both arms on the weapon as the game animates them, moved with the hand. |
 | `vr.eye_height` | `"chief"` | `HALO_VR_EYE_HEIGHT` | With `display.vr`, on foot: `"chief"` puts the eyes at the Master Chief's, 1.89 m, while the head is as high as it has been since the runtime last recentred (standing, or sitting for a seated player), and as much lower as the head goes lower: the player's eyes are the cyborg's, over its legs and shoulders. `"player"` puts them as high over the ground as the player's are over the floor (where the runtime knows it: its STAGE space). A crouch of the button and a real one do not add up. The game's view and shots are unchanged. |
 | `vr.vignette` | `0.0` | `HALO_VR_VIGNETTE` | With `display.vr`, a comfort vignette: the eyes' field darkens from its edges while the view moves or turns by itself (the stick, a vehicle, a fall, smooth turning), not as the head moves, nor at a snap turn. From `0`, none, to `1`: at a run (3 m/s) or a turn of 86 degrees a second, the clear field closes from 85 degrees about the eyes' middle to 35, the dark 20 degrees past it, in a tenth of a second, and opens again in 0.3 s. |
 | `vr.still_edges` | `0.75` | `HALO_VR_STILL_EDGES` | With `display.vr`, against motion sickness, without a dark edge: while the view moves or turns by itself (the stick, a vehicle, a fall), the edges of the eyes' field show the world as from a place that stands still in the room, a new one every 0.3 s, so that nothing flows past them. What is there is seen 0.3 s late; the hands, the weapon and a vehicle's inside (nearer than 1.3 m) are as always. From `0`, none, to `1`: at a run or a fast turn, the field that moves closes from 70 degrees about the eyes' middle to 30 (40 at `0.75`). |
+| `vr.still_change` | `"soft"` | `HALO_VR_STILL_CHANGE` | With `vr.still_edges`, how the edges change from one picture to the next: `"soft"` fades all the while; `"quick"` within 0.1 s, a turn by the stick or a vehicle at once, so that the world is not seen twice while turning smoothly. |
 | `vr.image_rows` | `"auto"` | `HALO_VR_IMAGE_ROWS` | With `display.vr`, how the OpenXR runtime takes the rows of the game's images: `"bottom"` first (OpenGL's and OpenXR's way), `"top"` first, or `"auto"`: from the top for SteamVR, which otherwise shows the game upside down, from the bottom for any other runtime. Read at start. |
+| `vr.hud` | `"helmet"` | `HALO_VR_HUD` | With `display.vr`, where the HUD's shield, health, ammunition, grenades and motion sensor are: `"helmet"`, each out at its edge of the view, as on a visor's glass, or `"panel"`, on the flat panel ahead with the rest of the HUD (the messages, and the marks on the world). |
+| `vr.hud_spread` | `34.0` | `HALO_VR_HUD_SPREAD` | With `vr.hud` `"helmet"`, how far out to each side its pieces reach, in degrees from straight ahead, from `18` to `45`. Further, a lens blurs them. |
 | `vr.hud_distance` | `15.0` | `HALO_VR_HUD_DISTANCE` | With `display.vr`, how far before the head the HUD's panel is held, in metres, from `0.5` to `100`. It fills as much of the view at any distance. |
 | `vr.hud_width` | `10.0` | `HALO_VR_HUD_WIDTH` | With `display.vr`, the HUD panel's width as it would be at 15 m, in metres, from `0.2` to `100`: `10` is about 37 degrees across. |
 | `vr.screen_distance` | `2.0` | `HALO_VR_SCREEN_DISTANCE` | With `display.vr`, how far the panel of the menus, loading screens and cinematics is, in metres, from `0.5` to `100`, before where the headset faced when the runtime last recentred it. |
@@ -629,19 +632,20 @@ the setting for one start of the game. It has priority over the file.
 | `vr.roomscale` | `true` | `HALO_VR_ROOMSCALE` | With `display.vr`, the room is the player's: on foot the player walks after the head as the person steps (the off stick still), and in the menus and cinematics the head goes anywhere in the room; `false`, the view leans up to 35 cm from the game's camera. |
 | `vr.cinematics` | `"immersive"` | `HALO_VR_CINEMATICS` | With `display.vr`, the cinematics: `"immersive"`, around the head (each shot ahead of where it faces as the shot begins, a blink at a cut, no letterbox), or `"screen"`, on a screen ahead. |
 | `vr.vehicle_view` | `"first_person"` | `HALO_VR_VEHICLE_VIEW` | With `display.vr`, how a vehicle's seat is seen: `"first_person"`, from the seat, the view level and turning with the vehicle (the player's own view only: shots are aimed as always), or `"chase"`, the game's camera. In a seat that has a view behind it (a driver's, a gunner's), the moving hand's stick click switches between the two and writes this setting. |
-| `vr.vehicle_aim` | `"hand"` | `HALO_VR_VEHICLE_AIM` | With `display.vr`, what aims in a vehicle's seat (a gun, a tank's cannon, where a Banshee flies): `"hand"`, where the aiming controller points (a passenger's own weapon in that hand, in the first-person seat; in a gunner's seat, a Warthog's or a Shade's gun, the hands work the gun's handles instead: the grips held, raising them lowers the barrel and moving them left turns it right, as a mounted gun's handles behind its pivot; let go, it stays where it aims), `"stick"`, its stick as a gamepad's right stick, or `"head"`; with the first two the head looks around freely and the crosshair is where the shot lands. |
-| `vr.vehicle_steering` | `"hands"` | `HALO_VR_VEHICLE_STEERING` | With `display.vr`, how a Warthog's or a Ghost's driver steers: `"hands"`, seen from the seat (with `vr.arms` not `"weapon"`) a grip pressed at the Warthog's wheel or at the Ghost's stick on its side takes hold there. The wheel drawn turns one to one with the hands, from hand to hand as far as its lock, a quarter turn; a hand that takes hold or lets go never turns it, and a holding hand's trigger is a pedal: the right's the throttle, the left's the brake and backward. The Ghost's two are flight sticks: both hands moved or tilted together go that way, forward, back and sideways; one ahead of the other, or the wrists twisted, turns; either trigger fires, and the turning hand's thumbstick aims the guns up and down as a pad's right stick does (with `vr.vehicle_aim` `"head"`, the head does). The sticks drawn tilt with the hands. While no hand holds, and seen from behind, the other controller's stick steers as with `"drive"`; `"drive"`, that stick alone (sideways turns the wheels as far as it is pushed, mirrored backing, as a car's; forward and back are the throttle; the Ghost does not strafe), the hands on the wheel only carried by it; or `"aim"`, toward where `vr.vehicle_aim` aims, as the game does. From behind, the view turns with the steering. |
+| `vr.vehicle_aim` | `"hand"` | `HALO_VR_VEHICLE_AIM` | With `display.vr`, what aims in a vehicle's seat (a gun, a tank's cannon, where a Banshee flies): `"hand"`, where the aiming controller points (a passenger's own weapon in that hand, in the first-person seat; in a gunner's seat, a Warthog's or a Shade's gun, the hands work the gun's handles instead, the ends of the Warthog gun's bars: the grips held, the hands or the controllers raised lower the barrel, and the right hand drawn back, both moved left or the controllers turned right turn it right, as a mounted gun's handles behind its pivot; held turned further than about 7 degrees the view goes round after it, the faster the further and without end; let go, it stays where it aims), `"stick"`, its stick as a gamepad's right stick, or `"head"`; with the first two the head looks around freely and the crosshair is where the shot lands. |
+| `vr.vehicle_steering` | `"hands"` | `HALO_VR_VEHICLE_STEERING` | With `display.vr`, how a Warthog's or a Ghost's driver steers: `"hands"`, seen from the seat (with `vr.arms` not `"weapon"`) a grip pressed at the Warthog's wheel or at the Ghost's stick on its side takes hold there, and holds, however far the hand strays, till the grip lets go; the seat is moved to where an arm reaches them. The wheel drawn turns one to one with the hands, from hand to hand as far as its lock, a quarter turn; a hand that takes hold or lets go never turns it, and a holding hand's trigger is a pedal: the right's the throttle, the left's the brake and backward. The Ghost's two are flight sticks, each its own: the moving hand's (the left) moved or tilted goes that way, forward, back and sideways; the aiming hand's (the right) commands the view: moved, tilted or twisted to a side it turns, and moved back or its wrist raised it aims the guns up (with `vr.vehicle_aim` `"head"`, the head does). One hand alone on the moving stick turns by twisting it. Either trigger fires. The sticks drawn tilt with the hands. While no hand holds, and seen from behind, the other controller's stick steers as with `"drive"`; `"drive"`, that stick alone (sideways turns the wheels as far as it is pushed, mirrored backing, as a car's; forward and back are the throttle; the Ghost does not strafe), the hands on the wheel only carried by it; or `"aim"`, toward where `vr.vehicle_aim` aims, as the game does. From behind, the view turns with the steering. |
 | `vr.vehicle_screen` | `true` | `HALO_VR_VEHICLE_SCREEN` | With `display.vr`, seen from a Ghost's driver's seat, the inside of its hood is a screen: what is ahead is seen through it, with a compass, a level line that stays with the world and the speed. `false`: the hood, as the model has it, which hides what is ahead. |
 | `vr.left_handed` | `false` | `HALO_VR_LEFT_HANDED` | With `display.vr`, the controllers' layouts swap: the left stick turns and the right moves, the left's face buttons are the right's, and the weapon starts in the left hand. In play the weapon passes from hand to hand; the sticks and the face buttons stay, the trigger and the grip go with the weapon. The weapon is never mirrored. |
-| `vr.snap_turn` | `30.0` | `HALO_VR_SNAP_TURN` | With `display.vr`, how far a push of the aiming hand's stick turns, in degrees; `0` turns smoothly instead. |
-| `vr.smooth_turn_speed` | `120.0` | `HALO_VR_SMOOTH_TURN_SPEED` | With `vr.snap_turn` `0`, the stick's turn at full push, in degrees a second. |
+| `vr.turning` | `"snap"` | `HALO_VR_TURNING` | With `display.vr`, how the aiming hand's stick turns: `"snap"`, each push at once by `vr.snap_turn`, or `"smooth"`, while it is pushed, at `vr.smooth_turn_speed`. |
+| `vr.snap_turn` | `30.0` | `HALO_VR_SNAP_TURN` | With `vr.turning` `"snap"`, how far each push of the stick turns, in degrees. |
+| `vr.smooth_turn_speed` | `120.0` | `HALO_VR_SMOOTH_TURN_SPEED` | With `vr.turning` `"smooth"`, the stick's turn at full push, in degrees a second. |
 | `vr.gestures` | `true` | `HALO_VR_GESTURES` | With `display.vr`, a punch is a melee attack (not while a grenade is held or for half a second after), the other hand's grip at the visor's front does its action, the flashlight (`false`: the grip alone), and taking the weapon at the aiming hand hands it over if the aiming hand then pulls away (both staying together, both hold it), the aiming hand's grip at a shoulder (beside the head, by the ear or over the shoulder) puts the weapon away there (bare hands, which strike but do not fire) or draws the weapon kept there, either hand's grip at a weapon on the ground takes it into that hand, and lowering the head crouches. |
 | `vr.hands` | `"physical"` | `HALO_VR_HANDS` | With `display.vr` and `vr.gestures`, how the hands hold the weapon: `"physical"`, by its grip (let go at a shoulder it is kept there, let go elsewhere it goes back to its own, the hands bare; held by the other hand too, it is handed over to it; an empty hand's grip at a shoulder draws the weapon kept there into that hand), a trigger firing in the hand that holds the weapon and taking a grenade in an empty one, a punch of either hand striking; `"game"`, always in the aiming hand, its grip a melee attack. |
 | `vr.grip_toggle` | `false` | `HALO_VR_GRIP_TOGGLE` | With `vr.hands` `"physical"`, a press of the grip holds the weapon and another lets go; `false`, the grip held holds it. |
 | `vr.reload_gesture` | `true` | `HALO_VR_RELOAD_GESTURE` | With `display.vr` and `vr.hands` `"physical"`, the free hand's grip pressed at the hip takes a magazine, felt in the hand, if the weapon has one to take, and brought to the weapon it presses the reload button, so any server takes it. The button works too. |
 | `vr.throw_gesture` | `true` | `HALO_VR_THROW_GESTURE` | With `display.vr`, a grenade is thrown with the arm: its button (the other hand's trigger) held takes one, let go in a throwing swing (1.8 m/s and 10 cm of way at least; 3.5 m/s steeply downward, where a hand is lowered) it leaves the hand the way the hand threw it, a firm throw (7.5 m/s) as far as the game's own and a softer or harder one shorter or further; let go without one, the grenade is kept. With both hands on the weapon the button throws at once, where the weapon points. `false`: the button always throws so, as a gamepad's does. In a vehicle's seat the button is the seat's secondary trigger (the Scorpion's machine gun, the Banshee's fuel rod), held as a gamepad's. |
 | `vr.aim_pitch` | `0.0` | `HALO_VR_AIM_PITCH` | With `display.vr`, the weapon's barrel from where the hand points, in degrees up, from `-45` to `45`. The hand points along its controller's aim pose, the pointing ray the runtime gives it. Raise it if shots go lower than the hand seems to point, lower it if they go higher. |
-| `vr.main_lower`, `vr.main_upper`, `vr.main_click`, `vr.off_lower`, `vr.off_upper`, `vr.off_click` | `"jump"`, `"action"`, `"zoom"`, `"switch_grenade"`, `"switch_weapon"`, `"crouch"` | `HALO_VR_MAIN_LOWER` and so on | With `display.vr`, what the face buttons and the pressed stick of the aiming controller and of the other do: an action of `vr.bindings`'s. Settings > VR HEADSET > HANDS AND BODY > BUTTONS. |
+| `vr.main_lower`, `vr.main_upper`, `vr.main_click`, `vr.off_lower`, `vr.off_upper`, `vr.off_click` | `"jump"`, `"action"`, `"zoom"`, `"switch_grenade"`, `"switch_weapon"`, `"crouch"` | `HALO_VR_MAIN_LOWER` and so on | With `display.vr`, what the face buttons and the pressed stick of the aiming controller and of the other do: an action of `vr.bindings`'s. Settings > VR SETUP > HANDS AND BODY > BUTTONS. |
 | `vr.bindings` | `""` | `HALO_VR_BINDINGS` | With `display.vr`, controller buttons bound to other actions than the settings above: items such as `"main.trigger=fire off.click=none"`, each a hand (`main`, the one that aims, or `off`), a button (`trigger`, `grip`, `lower`, `upper`, `click`) and an action (`fire`, `throw_grenade`, `jump`, `action`, `melee`, `switch_weapon`, `switch_grenade`, `flashlight`, `crouch`, `zoom`, `scoreboard`, `talk`, `none`), separated by spaces or commas. An item not understood is left out (and logged). |
 | `audio.enabled` | `true` | `HALO_NO_AUDIO=1` sets `false` | `false`: no audio device. The sound continues without output. |
 | `audio.volume` | `1.0` | `HALO_VOLUME` | The master volume. |
@@ -700,7 +704,7 @@ the setting for one start of the game. It has priority over the file.
 | `network.public_lobby` | `true` | `HALO_NET_PUBLIC_LOBBY` | `true`: the server browser. Public games are listed, and Join Game > Server Browser shows them. `false`: no games are listed or shown. Refer to "Server browser". |
 | `network.host_public` | `true` | `HALO_NET_HOST_PUBLIC` | `true`: a new game of Create Game > Internet starts as PUBLIC. `false`: it starts as PRIVATE. LISTING in Server Setup changes it for each game. Refer to "Server browser". |
 | `network.coop_friendly_fire` | `"on"` | `HALO_NET_COOP_FRIENDLY_FIRE` | Whether the players of an online co-op game hurt each other: `"off"`, `"on"`, `"shields_only"` or `"explosives_only"`. FRIENDLY FIRE in co-op's Server Setup > Co-op Options writes its choice here. Their AI allies they hurt as `network.coop_ally_friendly_fire` says. |
-| `network.vr_rules` | `false` | `HALO_NET_VR_RULES` | The games this machine hosts are VR servers: the server browser shows "VR" before their gametype (LAN and internet), and the headsets' players play there by the hands' rules (`docs/vr.md`). VR SERVER on the VR HEADSET screen writes its choice here; the host sends it with the game's settings. Only VR builds of the same VR revision join a VR server (other builds see a newer version). `false`: an ordinary server, which every build of this network version joins, where a headset's player plays as any other. |
+| `network.vr_rules` | `false` | `HALO_NET_VR_RULES` | The games this machine hosts are VR servers: the server browser shows "VR" before their gametype (LAN and internet), and the headsets' players play there by the hands' rules (`docs/vr.md`). VR SERVER on the VR SETUP screen writes its choice here; the host sends it with the game's settings. Only VR builds of the same VR revision join a VR server (other builds see a newer version). `false`: an ordinary server, which every build of this network version joins, where a headset's player plays as any other. |
 | `network.coop_ally_friendly_fire` | `true` | `HALO_NET_COOP_ALLY_FRIENDLY_FIRE` | Whether the players of an online co-op game hurt their AI allies (the Marines, Captain Keyes, the Sentinels while they are allies), as in the campaign. `false`: the players' weapons, grenades, melee and vehicles do them no harm, so that no player can kill the allies a level needs. The allies' and enemies' own damage is unchanged. ALLY FRIENDLY FIRE in co-op's Server Setup > Co-op Options writes its choice here; the host sends it with the game's settings. |
 | `network.coop_own_friendly_fire` | `true` | `HALO_NET_COOP_OWN_FRIENDLY_FIRE` | Whether this machine's players hurt, and are hurt by, the other players of an online co-op game. Two players hurt each other only if both have it `true`, and then as the host's `network.coop_friendly_fire` says. FRIENDLY FIRE in that game's pause menu writes its choice here. A player away from the controls for over 70 seconds is hurt by every player, whatever either chose. |
 | `network.coop_player_collisions` | `true` | `HALO_NET_COOP_PLAYER_COLLISIONS` | Whether the players of an online co-op game bump into each other. `false`: they walk through each other, so that one cannot block a doorway or stand on another; they still bump into the AI's characters. PLAYER COLLISIONS in co-op's Server Setup > Co-op Options writes its choice here. |
@@ -1113,20 +1117,23 @@ screen, with the cause in the log.
   The aiming controller points where a tank's cannon aims and a Banshee
   flies (`vr.vehicle_aim`), and a passenger holds their own weapon in it;
   a gunner's hands take the gun's handles with the grips and work it as
-  handles behind a pivot (raised, the barrel goes down; moved left, it
-  turns right); the reticle is where the shot lands. The eyes stay where
-  the head sat, not moved by the seat's animations. A Warthog's
+  handles behind a pivot (raised, the barrel goes down; the right hand
+  drawn back, it turns right), and held turned, the view goes round after
+  the gun, all the way; the reticle is where the shot lands. The eyes stay where
+  the head sat, not moved by the seat's animations, or closer, where an
+  arm reaches the wheel, the sticks or the handles; what a hand has taken,
+  only its grip lets go. A Warthog's
   driver takes hold of the wheel with the grips and turns it
   (`vr.vehicle_steering`), the triggers of the hands that hold the
   throttle (right) and the brake (left); a Ghost's takes its two sticks:
-  both hands together go forward, back or sideways, one ahead of the other
-  turns, and either trigger fires. With the hands off them, and
+  the left goes forward, back or sideways, the right turns and, its wrist
+  up or down, aims the guns, and either trigger fires. With the hands off them, and
   seen from behind, the off stick drives: sideways turns the wheels as far
   as it is pushed, forward and back are the throttle: in a seat that has a
   view behind it, the moving hand's stick click switches between the two.
   Seen from behind, the camera is level and turns smoothly with the
   vehicle, as the game's camera is drawn between the ticks.
-  The aiming stick turns (`vr.snap_turn`), and
+  The aiming stick turns, by snaps or smoothly (`vr.turning`), and
   the mouse, the gamepad's stick and the game's own turns (a respawn, a
   script) turn the world around the player, as a turn of the body. Aim
   assist is off.
@@ -1184,7 +1191,7 @@ screen, with the cause in the log.
   (`docs/vr.md`).
   A grenade is thrown with the arm (`vr.throw_gesture`): the trigger held
   takes it, let go in a swing throws it from the hand, the way the hand
-  threw it: a firm throw (the hand at 7.5 m/s) as fast as the game's own,
+  threw it: a firm throw (the hand at 4 m/s) as fast as the game's own,
   a softer or a harder one in proportion (0.4 to 1.25 times the game's),
   let go without a swing keeps it. With both hands on the weapon the
   trigger throws it at once, where the weapon points. In a vehicle's seat the trigger is the seat's
@@ -1199,20 +1206,29 @@ screen, with the cause in the log.
   the player there (while the off stick is still), and in the menus,
   cinematics and while dead the head goes anywhere; in a seat it leans up
   to 35 cm. The view never goes through a wall.
-- The HUD is drawn on a panel held before the head (`vr.hud_distance`,
-  `vr.hud_width`), which the runtime keeps there as the head moves.
+- The HUD is the helmet's (`vr.hud`): the shield, the health, the
+  ammunition, the grenades and the motion sensor are each out at their edge
+  of the view (`vr.hud_spread`), as on a visor's glass. The messages, the
+  crosshair and the marks on the world are on a panel held before the head
+  (`vr.hud_distance`, `vr.hud_width`), and with `"panel"` so is the rest.
+  The runtime keeps both there as the head moves.
+- The HUD's messages name the controllers' buttons as they are set, or the
+  gesture ("Punch", the grip at the helmet).
+- Taking the headset off, or opening its own menu, pauses the campaign (not
+  a network game). Put on again, the height the head has then is the one it
+  crouches from.
 - The menus are on a panel in the room (`vr.screen_distance`,
   `vr.screen_width`), where the head faced as they came up: the main
   menu's over its scene, seen in the headset all around; the pause menu
   over the game. The loading screens (and the cinematics with
   `vr.cinematics = "screen"`) are drawn flat on a panel placed so too.
-- Gamepad Setup's VR HEADSET sets the headset's settings: the headset
-  itself (from the next start), and with it in use, what aims, the
-  weapon's hand, turning, room scale, the vehicles' view, aim and
-  steering, and HANDS AND BODY: the eyes' height, the arms, the aim's
-  angle, the gestures, the grenades' throw, the vignette and the
-  cinematics. With the headset in use, they are in the pause menu's
-  Settings too; without it, only the switch is there.
+- Gamepad Setup's VR HEADSET turns the headset on, from the next start.
+  With it in use the settings' first list, the pause menu's too, has VR
+  SETUP in its place: the headset, what aims, the weapon's hand, room
+  scale and the picture's resolution, and four screens: TURNING AND
+  COMFORT (turning by snaps or smoothly, the snaps' angle and the smooth
+  turn's speed, motion sickness, cinematics), HANDS AND BODY (with the
+  controllers' BUTTONS), VEHICLES, and HUD AND DISPLAY.
 - The window shows the left eye, or that panel's picture.
 - The game draws a frame for each of the headset's, at the time the runtime
   gives, and blends the game's 30 ticks a second for each, as SMOOTH

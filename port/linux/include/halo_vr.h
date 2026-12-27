@@ -112,6 +112,9 @@ struct vr_frame
 	/* the controllers, for the frame's display time; `controllers` is set
 	once the runtime has given any of their input */
 	int controllers;
+	/* ... whose buttons' names are each one hand's (Touch: A and B the
+	right's, X and Y the left's), not both's */
+	int lettered;
 	struct vr_hand hand[VR_HAND_COUNT];
 };
 
@@ -121,6 +124,11 @@ struct vr_frame
 current OpenGL context; without it, or if that fails, the game is drawn as
 always */
 void vr_initialize(void);
+/* why the headset asked for could not be used, for the player to read; NULL
+when it is, or was not asked for. vr_initialize then tries again only after
+vr_try_again */
+const char *vr_failure(void);
+void vr_try_again(void);
 void vr_dispose(void);
 /* the session is running: the game's frames are the headset's */
 int vr_active(void);
@@ -147,6 +155,12 @@ void vr_resolve_eye(int eye, unsigned int texture, int width, int height, unsign
 	const float near_scale[2]);
 /* whether the eyes' depth is wanted this frame (vr_still_edges) */
 int vr_wants_depth(void);
+/* the hands and the weapon made the nearest there is, in the depth and stencil
+bound, `width` by `height`: the game draws them in a projection of their own
+(rasterizer_set_frustum_z), whose depths mean other distances than the
+world's, and marks them in the stencil's first bit, which keeps the world off
+them. The GL state is then the caller's to forget */
+void vr_mark_near(int width, int height, float nearest);
 int vr_hidden_draw(int eye, int x, int y, int width, int height, float nearest);
 /* D3DDevice_Present: the back buffer's picture is the HUD over the eyes
 drawn this frame, or (no eyes drawn) the menus' and loading screens' flat
@@ -160,6 +174,10 @@ void vr_resolve_scope(unsigned int texture, int width, int height, int x0, int y
 /* ... and the picture in another rectangle over it, drawn over a clear ground
 (the game's zoomed view: its crosshair, ticks and numbers) */
 void vr_resolve_scope_view(unsigned int texture, int width, int height, int x0, int y0, int x1, int y1);
+/* the HUD's fixed pieces go on the visor this frame (vr.hud "helmet"), and
+their picture in the back buffer (the whole of it) onto it; 0 for not */
+int vr_wants_visor(void);
+int vr_resolve_visor(unsigned int texture);
 /* where the scope's image is held this frame (LOCAL space, facing +z) and
 its width in metres */
 void vr_scope_place(const struct vr_pose *pose, float width);
@@ -182,8 +200,9 @@ its middle (vr.vignette, vr_view.c) */
 void vr_vignette(float amount);
 /* the edges of the eyes' field held still this frame (vr.still_edges,
 vr_still.c): how much (0 none, 1 all), the view's own turn (-1 a full one to
-the right, 1 to the left), and whether it was cut, not moved */
-void vr_still_edges(float amount, float turn, int cut);
+the right, 1 to the left), the way it faces (radians to the left), whether it
+was cut, not moved, and whether the edges change quickly (vr.still_change) */
+void vr_still_edges(float amount, float turn, float heading, int cut, int quick);
 
 /* ---------- the game side (vr_view.c) */
 
@@ -234,6 +253,8 @@ int vr_render_seat_stick(void);
 /* in a gunner's seat with vr.vehicle_aim "hand": the grips hold the gun's
 handles and press nothing (vr_input.c) */
 int vr_render_handles(void);
+/* the hands that hold them, a bit for each: their triggers fire */
+int vr_render_turret_held(void);
 /* the hands that hold the wheel the player drives with, a bit for each
 (vr_wheel.c): their triggers are its pedals (vr_input.c) */
 int vr_render_wheel_held(void);
@@ -255,6 +276,9 @@ int vr_render_seat_view(short local_player_index);
 /* following_camera_update: the headset's player's camera behind a vehicle
 is level, the eyes pitching with the head (vr_view.c) */
 int vr_render_chase_level(short local_player_index);
+/* main.c, player_effects.c: the headset shows the world, its eyes the
+player's own: no effect shakes them, and no hit turns them */
+int vr_render_steady(void);
 /* a driver steered by the off stick (vr.vehicle_steering "drive"): its
 sideways push turns the facing, not the pad's left stick (vr_input.c) */
 int vr_render_drive(void);
@@ -347,10 +371,22 @@ int vr_render_dual_wield(void);
 weapons, each in its place (two hands, two shoulders: by a VR server's
 rules, the hands as they hold; vr_places.c) */
 int vr_render_carries_four(long unit_index);
-/* hud_messaging.c: a prompt's button (one of the HUD's button icons) as the
-headset's controllers name it (vr_input.c's buttons): the right B acts, the
-left X switches grenades */
-struct icon_hud_element_definition const *vr_render_prompt_icon(struct icon_hud_element_definition const *icon);
+/* ui_widget.c: the headset was taken off, or its runtime's own menu opened
+(vr_input.c), since this last said so or was asked with it worn: once */
+int vr_input_left_off(void);
+/* keyboard_prompts.c: the game is played with the headset's controllers,
+which its prompts name (vr_input.c) */
+int vr_prompts(void);
+/* keyboard_glyphs.c: what a prompt's icon (hud_messaging.c's and
+ui_widget.c's: a pad's button or an action) is on the headset's controllers,
+as they are set: a button, or the gesture; 0 for the icon as it is */
+int vr_prompt_label(int icon, char *label, unsigned int size);
+/* hud.c, hud_weapon.c: which of the HUD is drawn now: its fixed pieces
+(the shield, the ammunition, the motion sensor, the clock), which a helmet's
+visor shows apart (vr.hud), and what has its place by the world (the
+crosshair, the marks, the names) with the messages; both without a visor */
+int vr_render_hud_fixed(void);
+int vr_render_hud_marks(void);
 /* hud_weapon.c: the zoomed view is the scope's: the HUD's zoom-only
 elements are not drawn */
 int vr_render_zoom_hidden(void);
@@ -388,17 +424,21 @@ void vr_render_rumble_hands(float const body[2], float const weapon[2], float co
 #define vr_render_hands_drawing(drawing, weapon) ((void)0)
 #define vr_render_other_hand_camera(unit_index, camera) 0
 #define vr_render_hud_begin() ((void)0)
+#define vr_render_hud_fixed() 1
+#define vr_render_hud_marks() 1
 #define vr_view_reset() ((void)0)
 #define vr_player_control_facing(local_player_index) ((void)0)
 #define vr_render_aiming() 0
 #define vr_render_reticle() 0
 #define vr_render_seat_stick() 0
 #define vr_render_handles() 0
+#define vr_render_turret_held() 0
 #define vr_render_vehicle_begin(object_index, nodes) ((void)(object_index), (void)(nodes))
 #define vr_render_vehicle_end() ((void)0)
 #define vr_render_vehicle_screen() ((void)0)
 #define vr_render_seat_view(local_player_index) 0
 #define vr_render_chase_level(local_player_index) 0
+#define vr_render_steady() 0
 #define vr_render_drive() 0
 #define vr_render_weapon_hidden() 0
 #define vr_render_seat_body(unit_index) 0
@@ -426,7 +466,9 @@ void vr_render_rumble_hands(float const body[2], float const weapon[2], float co
 #define vr_render_other_hand_muzzle(unit_index, origin, forward) 0
 #define vr_render_dual_wield() 0
 #define vr_render_carries_four(unit_index) 0
-#define vr_render_prompt_icon(icon) (icon)
+#define vr_input_left_off() 0
+#define vr_prompts() 0
+#define vr_prompt_label(icon, label, size) 0
 #define vr_render_zoom_hidden() 0
 #define vr_render_rumble(gamepad_index) 0
 #define vr_render_melee_point(unit_index, point) 0

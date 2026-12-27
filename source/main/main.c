@@ -1256,7 +1256,9 @@ void set_window_camera_values(
 					observer->field_of_view),
 				1.0f));
 
+		/* port: no effect shakes a headset's eyes (vr_view.c) */
 		if (window->local_player_index != NONE &&
+			!vr_render_steady() &&
 			!console_is_active() &&
 			!game_time_get_paused() &&
 			director_get_perspective(window->local_player_index) !=

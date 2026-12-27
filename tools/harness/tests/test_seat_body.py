@@ -1,5 +1,5 @@
 """A headset's hands in a vehicle's seat: how far a hand is on the vehicle's control as its controller comes near and goes
-away (port/linux/game/vr_view.c's vr_seat_hold_eased)."""
+away (port/linux/game/vr_view.c's vr_seat_near and vr_seat_hold_eased)."""
 import re
 import sys
 from pathlib import Path
@@ -13,7 +13,7 @@ from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E
 def generated(fault=None):
     source = read('port/linux/game/vr_view.c')
     defines = re.findall(r'^#define VR_SEAT_HOLD_\w+ [^\n]*$', source, re.M)
-    code = '\n'.join(defines + [function(source, 'vr_seat_hold_eased')])
+    code = '\n'.join(defines + [function(source, name) for name in ('vr_seat_near', 'vr_seat_hold_eased')])
     if fault:
         code = mutated(code, *fault)
     return (('under_test.inc', code),)
@@ -25,10 +25,10 @@ def test_hold():
 
 
 @pytest.mark.parametrize('fault', [
-    ('*held ? VR_SEAT_HOLD_KEEP : VR_SEAT_HOLD_REACH', 'VR_SEAT_HOLD_REACH'),
-    ('*held ? VR_SEAT_HOLD_KEEP : VR_SEAT_HOLD_REACH', 'VR_SEAT_HOLD_KEEP'),
-    ('hold > 1.0f ? 1.0f : hold', 'hold'),
-    ('hold < 0.0f ? 0.0f : ', ''),
+    ('held ? VR_SEAT_HOLD_KEEP : VR_SEAT_HOLD_REACH', 'VR_SEAT_HOLD_REACH'),
+    ('held ? VR_SEAT_HOLD_KEEP : VR_SEAT_HOLD_REACH', 'VR_SEAT_HOLD_KEEP'),
+    ('PIN(hold, 0.0f, 1.0f)', 'PIN(hold, 0.0f, 9.0f)'),
+    ('PIN(hold, 0.0f, 1.0f)', 'PIN(hold, -9.0f, 1.0f)'),
     (' / VR_SEAT_HOLD_SECONDS', ''),
 ])
 def test_negative_control(fault):

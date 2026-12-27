@@ -481,6 +481,18 @@ static const struct config_setting config_settings[] =
 		"that nothing flows past them, and nothing is dark. The hands, the\n"
 		"weapon and a vehicle's inside are as always. 0 none, to 1, the field\n"
 		"that moves closed to 30 degrees about the eyes' middle at a run." },
+	{ "vr.still_change", _config_string, "\"soft\"", "HALO_VR_STILL_CHANGE", _environment_value, _platform_desktop,
+		"With vr.still_edges, how the edges change from one picture to the next:\n"
+		"\"soft\", fading all the while; \"quick\", within 0.1 s, a turn by the\n"
+		"stick or a vehicle at once, so that the world is not seen twice in it." },
+	{ "vr.hud", _config_string, "\"helmet\"", "HALO_VR_HUD", _environment_value, _platform_desktop,
+		"With display.vr, where the HUD's shield, health, ammunition, grenades and\n"
+		"motion sensor are: \"helmet\", each out at its edge of the view, as on\n"
+		"a visor's glass, or \"panel\", on the flat panel ahead with the rest of\n"
+		"the HUD (the messages, and the marks on the world)." },
+	{ "vr.hud_spread", _config_real, "34.0", "HALO_VR_HUD_SPREAD", _environment_value, _platform_desktop,
+		"With hud \"helmet\", how far out to each side its pieces reach, in\n"
+		"degrees from straight ahead (18 to 45). Further, a lens blurs them." },
 	{ "vr.hud_distance", _config_real, "15.0", "HALO_VR_HUD_DISTANCE", _environment_value, _platform_desktop,
 		"How far ahead of the head the HUD's panel is held, in metres (0.5 to\n"
 		"100). It fills as much of the view at any distance." },
@@ -524,7 +536,8 @@ static const struct config_setting config_settings[] =
 		"With display.vr, what aims in a vehicle's seat (a gun's, a tank's\n"
 		"cannon, where a Banshee flies): \"hand\", where the aiming controller\n"
 		"points (a passenger's own weapon in that hand; a gunner's seat's gun\n"
-		"by its handles, the grips held), \"stick\", its stick as a gamepad's\n"
+		"by its handles, the grips held: raised, it points down, and held\n"
+		"turned, the view goes round after it), \"stick\", its stick as a gamepad's\n"
 		"right stick, or \"head\"; the head looks around freely with the first\n"
 		"two, the crosshair where the shot lands." },
 	{ "vr.vehicle_screen", _config_boolean, "true", "HALO_VR_VEHICLE_SCREEN", _environment_value,
@@ -538,18 +551,22 @@ static const struct config_setting config_settings[] =
 		"\"hands\", the grips take hold of the Warthog's wheel, which turns one\n"
 		"to one with the hands (a holding hand's trigger: the right's the\n"
 		"throttle, the left's the brake and backward), or of the Ghost's two\n"
-		"sticks (both together: forward, back and sideways; one ahead of the\n"
-		"other: turns; either trigger fires), and the other controller's\n"
-		"stick while no hand holds them; \"drive\", that stick\n"
+		"sticks (the moving hand's: forward, back and sideways; the aiming\n"
+		"hand's: turns, and its wrist raised aims the guns up; either trigger\n"
+		"fires), and only the grip lets go of them; the moving hand's\n"
+		"thumbstick while no hand holds them; \"drive\", that thumbstick\n"
 		"alone (sideways turns the wheels as far as it is pushed, forward and\n"
 		"back are the throttle); or \"aim\", toward where vr.vehicle_aim aims,\n"
 		"as the game does." },
+	{ "vr.turning", _config_string, "\"snap\"", "HALO_VR_TURNING", _environment_value, _platform_desktop,
+		"With display.vr, how the aiming hand's stick turns: \"snap\", each push at\n"
+		"once by snap_turn degrees, or \"smooth\", while it is pushed, at\n"
+		"smooth_turn_speed." },
 	{ "vr.snap_turn", _config_real, "30.0", "HALO_VR_SNAP_TURN", _environment_value, _platform_desktop,
-		"How far a push of the aiming hand's stick turns, in degrees; 0 turns\n"
-		"smoothly instead, at smooth_turn_speed." },
+		"With turning \"snap\", how far each push of the stick turns, in degrees." },
 	{ "vr.smooth_turn_speed", _config_real, "120.0", "HALO_VR_SMOOTH_TURN_SPEED", _environment_value,
 		_platform_desktop,
-		"With snap_turn 0, the stick's turn at full push, in degrees a second." },
+		"With turning \"smooth\", the stick's turn at full push, in degrees a second." },
 	{ "vr.gestures", _config_boolean, "true", "HALO_VR_GESTURES", _environment_value, _platform_desktop,
 		"The hands' and head's motions: a punch is a melee attack (not while\n"
 		"a grenade is held or just thrown), the other hand's grip at the visor's\n"
@@ -1804,7 +1821,7 @@ static const struct config_setting config_settings[] =
 		"items (frames from 1; HAND left or right; CONTROL trigger, grip,\n"
 		"stick=X,Y, click, lower, upper, menu, aim=YAW,PITCH,ROLL degrees,\n"
 		"at=X,Y,Z metres, index=TOUCH, thumb=TOUCH, 0 or 1), separated by\n"
-		"spaces or semicolons." },
+		"spaces or semicolons; head.away is the headset taken off." },
 #endif
 	{ "debug.texture_dump_directory", _config_string, "\"\"", "HALO_TEXTURE_DUMP", _environment_value, _platform_all,
 		"A folder to write every texture to as it is uploaded; empty none." },

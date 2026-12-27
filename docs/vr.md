@@ -11,7 +11,7 @@ Two VR conversions of the decompilation, both released under CC0, showed
 that the game's side of it can be done, and much of the design comes from
 them: [astromaddie/HaloCE-VR](https://github.com/astromaddie/HaloCE-VR)
 (stereo windows in `main_game_render`, the gun at the controller, arm IK,
-a picture-in-picture scope, the HUD on a quad layer) and
+a picture-in-picture scope, the HUD on quad layers) and
 [moistman42069/HaloCE-DecompRemix-VR-PC-Android](https://github.com/moistman42069/HaloCE-DecompRemix-VR-PC-Android)
 (the hook points in `source/`, immersive cinematics, holsters, the
 left-handed mirror of the buttons, a first network pose). None of their code
@@ -163,7 +163,9 @@ What sets the size the world is seen at, each measured or derived:
   at the edges a pixel looks up where its ray was in the two last kept, and
   the older fades into the newer over the 0.3 s, by a grain of pixels and
   not by mixing. A turn of the head moves them as the world would move; the
-  game's own motion never does. The rest frame that moves by steps, the
+  game's own motion does so only by those steps. With `vr.still_change` "quick" the
+  fade takes 0.1 s and the older picture is looked up turned by what the
+  game turned between the two: a smooth turn steps, never seen double. The rest frame that moves by steps, the
   steps' fade, the grain and the 17 degrees are Nie and others' ("Peripheral
   Teleportation", IEEE VR 2025: less discomfort than with a black vignette
   or with nothing, 90 people); they draw the world twice more, from where the
@@ -171,13 +173,22 @@ What sets the size the world is seen at, each measured or derived:
   second drawing (so the edges are 0.3 s late), the shorter step and what
   follows are this port's, not studied: what is nearer than 1.3 m, by the
   eye's own depth, is left out of the pictures and is drawn as always, so
-  that hands, weapon and cockpit never lag or double. A cut (a snap turn, a
+  that hands, weapon and cockpit never lag or double. (The game draws the hands
+  and the weapon in a projection of their own, whose depths read as five times
+  the distance: they are known by the stencil bit that keeps the world off
+  them, `vr_mark_near`.) A cut (a snap turn, a
   teleport, a blink) lets go of what was kept. At rest there is no pass at
   all.
 - What moves once a frame (the sky's animation, weather, glows, the
   first-person weapon's pose) moves in the left eye only.
 - The HUD is drawn alone over a clear ground and shown on a quad layer held
-  before the head. While a menu is up its picture is a quad held in the
+  before the head. With `vr.hud = "helmet"` it is drawn in two passes: its
+  fixed pieces (`vr_render_hud_fixed`, `hud.c`), then what has its place by
+  the world and the messages (`vr_render_hud_marks`). The first picture is
+  cut into three columns of two rows, and `vr_visor.c` places each by its
+  corner: out to `vr.hud_spread` degrees, facing the eyes, its lines tilted
+  as a curved glass's. A shader draws them into one image, a second quad
+  layer. While a menu is up its picture is a quad held in the
   room instead, where the head faced as the menu came up; the main menu's
   scene is seen in stereo behind it. Loading screens and cinematics are
   shown on a quad held in the room. The window shows the left eye.
@@ -263,7 +274,7 @@ What sets the size the world is seen at, each measured or derived:
   game with no network, keeps them a second), and when the game lets
   the grenade go (`unit_throw_grenade_release`) it leaves from the hand,
   unless a wall is between the hand and the eyes, the way the hand threw
-  it: a firm throw (the hand at 7.5 m/s) as fast as the game's own throw
+  it: a firm throw (the hand at 4 m/s) as fast as the game's own throw
   (30 m/s by the world's metres, which no hand throws), a softer or a
   harder one in proportion, between 0.4 and 1.25 times the game's
   (`network_vr_grenade_throw`). The hands' speeds start again after the menus,
@@ -274,7 +285,7 @@ What sets the size the world is seen at, each measured or derived:
   harness (`tools/harness/tests/test_vr_input.py`). Rebinding is the
   setting's, not the runtime's: actions bound by each runtime's own tool
   (SteamVR's has one, Oculus's none) would not follow a swap of hands.
-- The main hand's stick turns the heading by snaps or smoothly; it never
+- The main hand's stick turns the heading by snaps or smoothly (`vr.turning`); it never
   reaches the game's right stick.
 - The hand aims on foot (`vr.aim`): the facing is where the hand points,
   its aim pose's -z (the pointing ray each runtime gives its controllers;
@@ -389,10 +400,15 @@ What sets the size the world is seen at, each measured or derived:
   seats it, under the head as on foot and turned with the vehicle
   (`first_person_legs.c`, `vr_render_seat_body`), but not in a seat the game
   hides its occupant in. Seen from such a seat the weapon is put away and
-  the arms are the player's, from the shoulders to the controllers; a hand
-  within 25 cm of where the game seats it takes hold there, on the wheel,
-  the sticks or the gun's handles, with a light pulse, and lets go beyond
-  35 cm (`vr_seat_hands_update`). This is what is seen: the stick steers.
+  the arms are the player's, from the shoulders to the controllers; in a
+  seat with nothing to take hold of, a hand within 25 cm of where the game
+  seats it lies there, with a light pulse, and leaves it beyond 35 cm
+  (`vr_seat_hands_update`). The Warthog's wheel, the Ghost's sticks and a
+  gun's handles are taken with the grips, and only the grips let go: a hand
+  strays far from them in a fight and is not to lose them. One the headset
+  no longer sees keeps them while its grip is closed, and for two seconds
+  else; a grip held on them lets go below 0.12 of its way
+  (`vr_grips_kept`), not where a press begins.
   The heading is the vehicle's yaw, blended between
   the ticks as the vehicle is drawn, and the seat's own turn: level, the
   vehicle's pitch and roll not tilting the horizon. Getting in, the seat's
@@ -408,7 +424,12 @@ What sets the size the world is seen at, each measured or derived:
   the frame of its seat's node turned about the vehicle's up alone
   (`vr_seat_eye`): the head as drawn sank as a gunner's gun aimed up (its
   breech rising into the eyes) and bowed with a Ghost's driver's facing;
-  a turret's gunner is still carried round as the gun turns. A seated
+  a turret's gunner is still carried round as the gun turns. The game
+  seats its driver too far back for a player's arms: once the controls are
+  found the eyes are moved, by a blink, to where the shoulders are 45 cm
+  from them and the middle of the controls is ahead (`vr_seat_closer`, 40 cm
+  closer and 35 aside at most), and a gunner's to 40 cm behind the handles
+  (`vr_turret_places`). A seated
   lean's height is taken from where the player sat, as its sideways and
   ahead are.
 - Behind a vehicle (the director's following camera), while the facing
@@ -427,14 +448,21 @@ What sets the size the world is seen at, each measured or derived:
   the hand as on foot), its stick as the pad's right stick (`vr_input.c`:
   the facing turns as a pad turns it, the view with the facing or, seen
   from the seat, with the vehicle), or the head. In a gunner's seat (not
-  a driver's) the hands work the gun's handles (`vr_handles`,
-  `vr_handles_aim`): the gun aims from the grips held (their middle)
-  through a pivot `VR_HANDLES_LEVER` ahead of them, placed along the gun's
-  aim as a hand takes them or lets go, so that it does not jump, and
-  pushed ahead by hands nearer it than that, so that they never come
-  round it; till they first take them the gun faces ahead of the seat's
-  view, and let go it stays. The grips there press nothing and make no
-  gesture (`vr_input.c`'s settings' handles). A Warthog's or a Ghost's
+  a driver's) the hands work the gun's handles (`vr_turret.c`). They are
+  where the model has them: the upright pieces at the rear ends of its bars
+  (`vr_turret_end`), or without such pieces where the game puts the
+  gunner's palms. The gun's yaw before the player is the turn about its
+  mount that best takes the handles to the hands, one to one, with a little
+  of the controllers' own turn; its pitch is the hands' height over a lever
+  of half a metre and the controllers' tilt, upside down as a gun on a
+  mount is. Up to 7 degrees off its middle the view is still, for fine
+  aim; further, the seat turns after the gun, the faster the further (150
+  degrees a second at 29 degrees), eased, so that it goes all the way
+  round with the hands ahead of the player. A hand that takes hold or lets
+  go never moves the gun. Till they first take them the gun faces ahead of
+  the seat's view, and let go it stays. The grips there press nothing and
+  make no gesture (`vr_input.c`'s settings' handles), and either holding
+  hand's trigger fires. A Warthog's or a Ghost's
   driver steers with the off stick (`vr.vehicle_steering`,
   `vr_drive_steer`): the facing is the vehicle's forward turned in
   proportion to its sideways push up to the wheels' limits (read from the
@@ -464,13 +492,12 @@ What sets the size the world is seen at, each measured or derived:
   in a cut 5 cm over it and one 5 cm under it (`vr_stick_section`,
   `vr_stick_grip`), and each is a flight stick. A stick's push is how far
   its top, 15 cm over the hand, has moved from where it was taken (so a
-  push and the wrist's tilt add up; 9 cm are all the way), and the two
-  hands' mean is the pad's left stick, sideways too: the game's Ghost
-  strafes. One hand ahead of the other, or the wrists twisted, turns it.
-  The guns' pitch is the turning hand's thumbstick's, as a pad's right
-  stick (`vr_drive_facing`: the game's own rate, levelling and the seat's
-  limits, 30 degrees each way), level with the vehicle as the hands take
-  the sticks; a look down at the hands moves no shot. The hands' places are
+  push and the wrist's tilt add up; 9 cm are all the way). The moving
+  hand's is the pad's left stick, sideways too: the game's Ghost strafes.
+  The other commands the view: to a side, or twisted, it turns, and ahead
+  or back it aims the guns down and up (`vr_drive_facing`: from level with
+  the vehicle, 30 degrees each way at the end of its travel). The game
+  still turns the Ghost at its own rate toward the facing it is given. The hands' places are
   taken from the player's body, not from the eyes, which go no further from
   the seat than `VR_HEAD_REACH`: a player who leans over neither steers nor
   lets go. Each stick is a piece of the hull of its own, found from the
@@ -511,13 +538,15 @@ What sets the size the world is seen at, each measured or derived:
   faced as it came up, and kept there through a moment of the other (a
   menu's change).
 - The headset's settings have screens of their own (`tools/port_settings.py`:
-  VR HEADSET, under Gamepad Setup and the pause menu's Settings, and its
-  HANDS AND BODY), whose changes the game takes at once (`config_changes`),
+  VR SETUP, in the settings' first list and so the pause menu's, and the
+  screens under it), whose changes the game takes at once (`config_changes`),
   but `display.vr`'s. Their rows but the switch are the menus' platform
   `vr` (`menu_files.c`): the desktop's with `display.vr` on as the menus
-  are read, so without the headset the screen has the switch alone and the
-  pause menu no VR HEADSET; the generator keeps those rows after the
-  desktop's others, so that they leave no gap.
+  are read; the generator keeps those rows after the desktop's others, so
+  that they leave no gap. The list's VR SETUP, its text and its picture
+  are `vr` too, each at the same place among its kind (the list numbers
+  them alike). Without the headset ("flat") Gamepad Setup's VR HEADSET
+  opens the first screen instead, with the switch alone.
 - `debug.vr_simulate` gives a headset and two hands of the game's own, and
   `debug.vr_simulate_input` scripts their buttons, sticks and poses, so the
   views and the controls can be checked without a headset
@@ -526,7 +555,7 @@ What sets the size the world is seen at, each measured or derived:
 ## VR servers
 
 A host decides how its game's headsets play (`network.vr_rules`, VR SERVER
-on the VR HEADSET screen, false by default). On any other server, a VR
+on the VR SETUP screen, false by default). On any other server, a VR
 player plays as any player does: the hands' holding, shoulders, bare hands
 and taking with the hand all come down to the buttons and the weapon
 switches a gamepad presses, a melee strikes where the weapon aims (not

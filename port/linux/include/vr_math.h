@@ -106,18 +106,6 @@ about the vehicle's up, from its left (vehicles.c), so that on a hull that
 leans a facing up or down is off to a side too, and the vehicle would turn
 for as long as its driver aims or looks there */
 float vr_drive_heading(const float forward[3], const float up[3], float steer, float pitch);
-/* a mounted gun aimed by its handles (vr.vehicle_aim "hand", a gunner's
-seat): the barrel from the grips' place `grip` through the mount's `pivot`
-ahead of them, as handles behind a pivot turn a gun: the hands raised lower
-the barrel, moved left turn it right. The handles are held `lever` metres
-from the pivot at the least: hands pushed nearer push it ahead, and so
-turn nothing and never come round it (LOCAL space, metres; `aim` of length
-1). 0 with the grips at the pivot or not finite, nothing changed */
-int vr_handles_aim(const float grip[3], float pivot[3], float lever, float aim[3]);
-/* where the pivot of handles taken at `grip` goes: `lever` metres ahead of
-them along the barrel's `aim` (of length 1), so that the gun does not jump
-as they are taken */
-void vr_handles_pivot(const float grip[3], const float aim[3], float lever, float pivot[3]);
 /* a two-bone arm (in any one frame of axes): the elbow of an arm from
 `shoulder` to `wrist`, its bones `upper` and `lower` long, bent toward
 `bend` (a direction off the line between them). A wrist beyond the arm's
@@ -126,6 +114,12 @@ line until it is reached. 1 when the shoulder moved, 0 when not, -1 for
 what makes no arm (nothing changed) */
 int vr_arm_elbow(float shoulder[3], const float wrist[3], float upper, float lower, const float bend[3],
 	float elbow[3]);
+/* a throw's velocity (LOCAL's axes, y up) as the thrower meant it: an arm
+lets go after its hand has begun to come down, so the way is raised by about
+10 degrees, less the steeper it is, none straight up or down; as fast */
+void vr_throw_lift(float velocity[3]);
+/* a facing (the game's axes) no steeper than the game's own, 85.5 degrees */
+void vr_facing_limit(float facing[3]);
 /* the angle (radians, -pi to pi) the rotation `q` turns about the unit
 `axis`: its twist, the part of it about that axis */
 float vr_twist_about(const float q[4], const float axis[3]);

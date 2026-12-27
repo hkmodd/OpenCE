@@ -2,6 +2,7 @@
  * Only port zero receives keyboard input; another player's pad cannot steal it. */
 #include "keyboard_prompts.h"
 #include "port_config.h"
+#include "halo_vr.h"
 #include <string.h>
 
 static unsigned char previous_keys[512];
@@ -43,7 +44,8 @@ void keyboard_prompt_touch(void)
 
 int keyboard_prompt_active(short port)
 {
-    return port == 0 && !connected_ports[port] && keyboard_active;
+    /* (a headset's controllers are a pad's) */
+    return port == 0 && !connected_ports[port] && keyboard_active && !vr_prompts();
 }
 
 int keyboard_prompt_pad_connected(short port)

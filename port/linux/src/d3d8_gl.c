@@ -10271,6 +10271,8 @@ void halo_vr_resolve_eye(int eye, const float clip[2])
 	{
 		/* (z over w is clip[0] + clip[1] / w, w the distance) */
 		render_target_resolve(&depth->target);
+		glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_get(0, depth->target.texture));
+		vr_mark_near((int)depth->target.gl_width, (int)depth->target.gl_height, xgpu_reversed_depth ? 1.0f : 0.0f);
 		near_scale[0] = (xgpu_reversed_depth ? -1.0f : 1.0f) / clip[1];
 		near_scale[1] = ((xgpu_reversed_depth ? 1.0f : 0.0f) - clip[0]) / clip[1];
 	}
@@ -10325,6 +10327,22 @@ void halo_vr_resolve_scope(short x0, short y0, short x1, short y1)
 		(int)back_buffer->target.gl_height, (int)(x0 * scale_x + 0.5f), (int)(y0 * scale_y + 0.5f),
 		(int)(x1 * scale_x + 0.5f), (int)(y1 * scale_y + 0.5f));
 	xgpu_gl_state_invalidate();
+}
+
+/* the back buffer's picture, the HUD's fixed pieces, onto the visor; 0 for
+no visor */
+int halo_vr_resolve_visor(void)
+{
+	struct render_target_entry *back_buffer;
+	int drawn;
+
+	if (!device.gl_ready || !vr_wants_visor() || !(back_buffer = render_target_get(&device.back_buffer)))
+		return 0;
+	draw_flush();
+	render_target_resolve(&back_buffer->target);
+	drawn = vr_resolve_visor(back_buffer->target.texture);
+	xgpu_gl_state_invalidate();
+	return drawn;
 }
 
 void halo_vr_resolve_scope_view(short x0, short y0, short x1, short y1)

@@ -10,14 +10,20 @@ place on the rim turns with the wheel, and the wheel turns by as much as the
 hand has moved about its middle since, one to one. Two hands turn it by the
 middle of what each asks: moved together, neither up nor sideways, they do
 not turn it. A hand that takes hold or lets go never moves the wheel, so
-that it can be fed from hand to hand; it lets go with the grip, or pulled
-VR_WHEEL_KEEP away from the rim.
+that it can be fed from hand to hand. It lets go with the grip alone: however
+far its controller goes, in a fight nobody looks after it.
 
 A hand that holds is drawn on the rim: the tube through its closed palm, its
 thumb along the rim, its wrist free to lean about the tube as the
 controller does, within what a wrist can. One that does not hold is its
 controller, but for a wheel's face: a hand resting in it lies on it instead
 of through it.
+
+Two sticks are two controls. The moving hand's is the way the vehicle goes:
+ahead, back and to the sides, at once. The other's is where it faces: to the
+side or twisted, it turns; back, its guns rise, ahead, they sink. A hand's
+push and its wrist's tilt count alike, so that a wrist alone does all of it.
+With the moving hand's alone held, its twist turns.
 
 A stick held tilts about its foot with its hand, as far as that hand pushes
 it, and twists with it: the hand drawn stays closed about its grip and goes
@@ -35,10 +41,11 @@ game's own once they have let go.
 #define VR_WHEEL_REACH 0.13f
 /* ... or that reaches it this soon after (seconds) */
 #define VR_WHEEL_WANTED 0.25f
-/* a hand pulled this far from where it holds lets go (metres) */
-#define VR_WHEEL_KEEP 0.32f
-/* a controller not tracked keeps its hold this long (seconds) */
-#define VR_WHEEL_LOST 0.5f
+/* a controller neither tracked nor gripped (it is off, or its battery is
+flat) keeps its hold this long (seconds) */
+#define VR_WHEEL_LOST 2.0f
+/* out of any reach (metres) */
+#define VR_WHEEL_FAR 1.0f
 /* the way onto the rim and off it, and the drawn wheel's way back to the
 game's (seconds) */
 #define VR_WHEEL_HOLD_SECONDS 0.12f
@@ -64,7 +71,8 @@ far past the rim, and is its controller again this far behind the face */
 and the stick stands upright where the hand is: only what the hand does from
 there moves it. What is measured is the stick's top, this far up from the
 hand, so that a push and a tilt of the wrist count alike and add up; all the
-way, and the little that does nothing. A stick's twist turns too */
+way, and the little that does nothing (of the turning hand's, less: it
+aims). A stick's twist turns too */
 #define VR_STICK_REACH 0.20f
 #define VR_STICK_JOINED 0.002f
 #define VR_STICK_THIN 0.02f
@@ -73,8 +81,9 @@ way, and the little that does nothing. A stick's twist turns too */
 #define VR_STICK_TOP 0.15f
 #define VR_STICK_TRAVEL 0.09f
 #define VR_STICK_STILL 0.012f
+#define VR_STICK_FINE 0.006f
 #define VR_STICK_TWIST 0.70f
-#define VR_STICK_TWIST_STILL 0.14f
+#define VR_STICK_TWIST_STILL 0.06f
 /* the stick drawn, tilted all the way (radians), and its way back upright
 once let go (seconds) */
 #define VR_STICK_TILT 0.38f
@@ -156,7 +165,7 @@ static float vr_wheel_distance(
 	}
 	out = (float)sqrt(x * x + y * y);
 	if (out < VR_WHEEL_MIDDLE)
-		return VR_WHEEL_KEEP;
+		return VR_WHEEL_FAR;
 	out = out > controls->radius ? out - controls->radius : 0.0f;
 	return (float)sqrt(out * out + z * z);
 }
@@ -306,10 +315,9 @@ static float vr_stick_push(
 	return value < 0.0f ? -push : push;
 }
 
-/* what the hands that hold the sticks ask for: moved together, that way;
-one ahead of the other or twisted, a turn (the left hand ahead: to the
-right). `at`, the hands as the vehicle carries them, from where they took
-hold */
+/* what the hands that hold the sticks ask for: the moving hand's stick, the
+way it is pushed; the other's, a turn and the guns' height. `at`, the hands
+as the vehicle carries them, from where they took hold */
 static void vr_sticks_steer(
 	struct vr_wheel *wheel,
 	struct vr_wheel_controls const *controls,
@@ -317,71 +325,73 @@ static void vr_sticks_steer(
 	int held,
 	struct vr_wheel_result *result)
 {
-	float push[2] = { 0.0f, 0.0f }, apart = 0.0f, twist = 0.0f, most;
 	int hand, axis, moved;
 
 	for (hand = 0; hand < VR_WHEEL_HANDS; hand++)
 	{
 		struct vr_wheel_hand const *state = &controls->hand[hand];
-		float tip[2], angle;
+		float *push = wheel->hand[hand].push;
+		float most, twist;
 
 		if (!wheel->hand[hand].held)
 			continue;
-		if (result->took & (1 << hand))
+		if (state->tracked)
 		{
-			for (axis = 0; axis < 3; axis++)
-				wheel->hand[hand].tip[axis] = at[hand][axis] + state->carried_thumb[axis] * VR_STICK_TOP;
-			wheel->hand[hand].wrist = (float)atan2(state->carried_wrist[1], state->carried_wrist[0]);
-			wheel->hand[hand].twist = 0.0f;
-			wheel->hand[hand].push[0] = wheel->hand[hand].push[1] = 0.0f;
-		}
-		else if (state->tracked)
-		{
+			float tip[2], angle = wheel->hand[hand].wrist;
+			int took = result->took & (1 << hand);
+
 			for (axis = 0; axis < 2; axis++)
 			{
 				tip[axis] = at[hand][axis] + state->carried_thumb[axis] * VR_STICK_TOP;
-				wheel->hand[hand].push[axis] = tip[axis] - wheel->hand[hand].tip[axis];
+				if (took)
+					push[axis] = 0.0f;
+				if (took || controls->jumped)
+					wheel->hand[hand].tip[axis] = tip[axis] - push[axis];
+				push[axis] = tip[axis] - wheel->hand[hand].tip[axis];
 			}
 			/* (a wrist straight over its stick has no way about it) */
-			if (state->carried_wrist[0] * state->carried_wrist[0] + state->carried_wrist[1] * state->carried_wrist[1] > 0.1f)
+			if (took || state->carried_wrist[0] * state->carried_wrist[0] +
+				state->carried_wrist[1] * state->carried_wrist[1] > 0.1f)
 			{
 				angle = (float)atan2(state->carried_wrist[1], state->carried_wrist[0]);
-				wheel->hand[hand].twist += vr_wheel_wrap(angle - wheel->hand[hand].wrist);
-				wheel->hand[hand].wrist = angle;
 			}
+			if (took)
+				wheel->hand[hand].twist = 0.0f;
+			else if (!controls->jumped)
+				wheel->hand[hand].twist += vr_wheel_wrap(angle - wheel->hand[hand].wrist);
+			wheel->hand[hand].wrist = angle;
 		}
-		push[0] += wheel->hand[hand].push[0] / (float)held;
-		push[1] += wheel->hand[hand].push[1] / (float)held;
-		twist += wheel->hand[hand].twist / (float)held;
-		if (held == VR_WHEEL_HANDS)
-			apart += wheel->hand[hand].push[1] * (hand ? -0.5f : 0.5f);
-	}
-	/* (its still middle is a circle: ahead stays straight ahead) */
-	most = (float)sqrt(push[0] * push[0] + push[1] * push[1]);
-	if (most > 0.0f)
-	{
-		float part = vr_stick_push(most, VR_STICK_STILL, VR_STICK_TRAVEL) / most;
+		most = (float)sqrt(push[0] * push[0] + push[1] * push[1]);
+		twist = wheel->hand[hand].twist;
+		if (hand == controls->mover)
+		{
+			/* (its still middle is a circle: ahead stays straight ahead) */
+			float part = most > 0.0f ? vr_stick_push(most, VR_STICK_STILL, VR_STICK_TRAVEL) / most : 0.0f;
 
-		result->push[0] = push[0] * part;
-		result->push[1] = push[1] * part;
-	}
-	result->steering = 1;
-	result->steer = vr_wheel_pin(vr_stick_push(apart, VR_STICK_STILL, VR_STICK_TRAVEL) -
-		vr_stick_push(twist, VR_STICK_TWIST_STILL, VR_STICK_TWIST), -1.0f, 1.0f);
-	/* (felt as they leave their middle and at the end of their way) */
-	most = most > (float)fabs(apart) ? most : (float)fabs(apart);
-	moved = most >= VR_STICK_TRAVEL ? 2 : most > VR_STICK_STILL * (wheel->locked ? 0.5f : 1.0f) ? 1 : 0;
-	if (moved == 1 && wheel->locked == 2 && most > VR_STICK_TRAVEL * 0.9f)
-		moved = 2;
-	for (hand = 0; moved > wheel->locked && hand < VR_WHEEL_HANDS; hand++)
-	{
-		if (wheel->hand[hand].held && result->hand[hand].haptic < 0.4f)
+			result->push[0] = push[0] * part;
+			result->push[1] = push[1] * part;
+			if (held == VR_WHEEL_HANDS)
+				twist = 0.0f;
+		}
+		else
+		{
+			result->steer += vr_stick_push(push[0], VR_STICK_FINE, VR_STICK_TRAVEL);
+			result->lift = -vr_stick_push(push[1], VR_STICK_FINE, VR_STICK_TRAVEL);
+		}
+		result->steer = vr_wheel_pin(result->steer - vr_stick_push(twist, VR_STICK_TWIST_STILL, VR_STICK_TWIST), -1.0f, 1.0f);
+		/* (felt as it leaves its middle and at the end of its way) */
+		twist = (float)fabs(twist) * (VR_STICK_TRAVEL / VR_STICK_TWIST);
+		most = most > twist ? most : twist;
+		moved = most >= VR_STICK_TRAVEL * (wheel->hand[hand].felt == 2 ? 0.9f : 1.0f) ? 2 :
+			most > VR_STICK_STILL * (wheel->hand[hand].felt ? 0.5f : 1.0f) ? 1 : 0;
+		if (moved > wheel->hand[hand].felt && result->hand[hand].haptic < 0.4f)
 		{
 			result->hand[hand].haptic = moved == 2 ? 0.4f : 0.12f;
 			result->hand[hand].haptic_seconds = moved == 2 ? 0.03f : 0.01f;
 		}
+		wheel->hand[hand].felt = moved;
 	}
-	wheel->locked = moved;
+	result->steering = 1;
 }
 
 /* the sticks as they are drawn: each tilted as its hand pushes it, and
@@ -443,26 +453,21 @@ void vr_wheel_update(
 	{
 		struct vr_wheel_hand const *state = &controls->hand[hand];
 		int press = state->pressed && !wheel->hand[hand].pressed;
-		float distance = state->tracked ? vr_wheel_distance(controls, hand) : VR_WHEEL_KEEP;
+		float distance = state->tracked ? vr_wheel_distance(controls, hand) : VR_WHEEL_FAR;
 
 		wheel->hand[hand].pressed = state->pressed;
 		for (axis = 0; axis < 3; axis++)
+		{
+			/* (the view turned, and the hands with it: each goes on from
+			where it was) */
+			if (controls->jumped && wheel->hand[hand].held && state->tracked)
+				wheel->hand[hand].offset[axis] = wheel->hand[hand].last[axis] - state->carried[axis];
 			at[hand][axis] = state->carried[axis] + wheel->hand[hand].offset[axis];
+		}
 		if (wheel->hand[hand].held)
 		{
-			float place[3], thumb[3], wrist[3], base[3], away[3];
-
-			vr_wheel_rim(wheel, controls, hand, place, thumb, wrist, base, away);
-			/* (off a stick: as far from where it took hold) */
-			for (axis = 0; axis < 3; axis++)
-			{
-				place[axis] = controls->sticks ? state->carried[axis] - wheel->hand[hand].from[axis] :
-					place[axis] - at[hand][axis];
-			}
-			wheel->hand[hand].lost = state->tracked ? 0.0f : wheel->hand[hand].lost + seconds;
-			if ((controls->toggle ? press : !state->pressed && state->tracked) ||
-				(state->tracked && vr_wheel_dot(place, place) > VR_WHEEL_KEEP * VR_WHEEL_KEEP) ||
-				wheel->hand[hand].lost > VR_WHEEL_LOST)
+			wheel->hand[hand].lost = state->tracked || state->pressed ? 0.0f : wheel->hand[hand].lost + seconds;
+			if ((controls->toggle ? press : !state->pressed && state->tracked) || wheel->hand[hand].lost > VR_WHEEL_LOST)
 			{
 				wheel->hand[hand].held = 0;
 				wheel->hand[hand].wanted = 0.0f;
@@ -484,7 +489,6 @@ void vr_wheel_update(
 			{
 				at[hand][axis] = state->place[axis];
 				wheel->hand[hand].offset[axis] = state->place[axis] - state->carried[axis];
-				wheel->hand[hand].from[axis] = state->carried[axis];
 			}
 			wheel->hand[hand].angle = angle;
 			wheel->hand[hand].at = angle - wheel->turn;
@@ -526,6 +530,7 @@ void vr_wheel_update(
 			float out = (float)sqrt(at[hand][0] * at[hand][0] + at[hand][1] * at[hand][1]);
 			float angle = (float)atan2(at[hand][1], at[hand][0]);
 
+			memcpy(wheel->hand[hand].last, at[hand], sizeof(at[hand]));
 			wheel->hand[hand].turn += vr_wheel_wrap(angle - wheel->hand[hand].angle) *
 				vr_wheel_pin((out - VR_WHEEL_MIDDLE) / (VR_WHEEL_ARM - VR_WHEEL_MIDDLE), 0.0f, 1.0f);
 			wheel->hand[hand].angle = angle;

@@ -50,12 +50,13 @@ m/s), and the ticks before a player's next */
 #define NETWORK_VR_DROP_TICKS 15
 /* a grenade thrown with the arm: the ticks the game's throw that follows
 may take it in, and its speed: the game's own throw's for a hand's firm
-throw, NETWORK_VR_THROW_FULL (world units a tick: 7.5 m/s; the game's
+throw, NETWORK_VR_THROW_FULL (world units a tick: 4 m/s, a player's in the
+headset being 2.8 to 4.2; the game's
 throw, 30 m/s by the world's metres, is no hand's), a softer or a harder
 one's in proportion, between NETWORK_VR_THROW_LEAST and
 NETWORK_VR_THROW_MOST of the game's */
 #define NETWORK_VR_THROW_TICKS 30
-#define NETWORK_VR_THROW_FULL 0.082f
+#define NETWORK_VR_THROW_FULL 0.0437f
 #define NETWORK_VR_THROW_LEAST 0.4f
 #define NETWORK_VR_THROW_MOST 1.25f
 /* a weapon taken from the ground by a hand: no further than this from the

@@ -19,7 +19,7 @@ int main(int argc, char **argv)
         int taken = 0;
 
         for (index = 0; index < 900; index++, time += SECONDS) {
-            vr_still_step(&still, 1.0f, SECONDS, 0);
+            vr_still_step(&still, 1.0f, 0.0f, SECONDS, 0);
             if (still.take >= 0) {
                 CHECK(still.take == still.newest && still.take < 2, "the newest");
                 kept[still.take] = time;
@@ -37,38 +37,66 @@ int main(int argc, char **argv)
     }
     CASE("starts") {
         /* the first picture is all of the edges, the frame's own; the other joins it a period later, unseen yet */
-        vr_still_step(&still, 0.4f, SECONDS, 0);
+        vr_still_step(&still, 0.4f, 0.0f, SECONDS, 0);
         CHECK(still.held == 1 && still.take == 0 && still.fade == 1.0f, "one (%d %d %f)", still.held, still.take, still.fade);
-        vr_still_step(&still, 0.4f, SECONDS, 0);
+        vr_still_step(&still, 0.4f, 0.0f, SECONDS, 0);
         CHECK(still.take == -1 && still.fade == 1.0f, "kept once");
         for (index = 0; index < 40 && still.take < 0; index++)
-            vr_still_step(&still, 0.4f, SECONDS, 0);
+            vr_still_step(&still, 0.4f, 0.0f, SECONDS, 0);
         CHECK(still.held == 2 && still.take == 1 && still.fade < 0.05f, "the second, faded in from none (%f)", still.fade);
         return 0;
     }
     CASE("stops") {
         /* at rest nothing is held; cut elsewhere, nothing of the other place */
         for (index = 0; index < 60; index++)
-            vr_still_step(&still, 1.0f, SECONDS, 0);
+            vr_still_step(&still, 1.0f, 0.0f, SECONDS, 0);
         CHECK(still.held == 2, "held");
-        vr_still_step(&still, 1.0f, SECONDS, 1);
+        vr_still_step(&still, 1.0f, 0.0f, SECONDS, 1);
         CHECK(still.held == 0 && still.take == -1, "cut");
-        vr_still_step(&still, 1.0f, SECONDS, 0);
+        vr_still_step(&still, 1.0f, 0.0f, SECONDS, 0);
         CHECK(still.held == 1 && still.take == 0 && still.fade == 1.0f, "the new place's alone (%d %f)", still.held, still.fade);
-        vr_still_step(&still, 0.0f, SECONDS, 0);
+        vr_still_step(&still, 0.0f, 0.0f, SECONDS, 0);
         CHECK(still.held == 0 && still.take == -1, "at rest");
         return 0;
     }
     CASE("hitch") {
         /* a frame of seconds, or of no time: a part from 0 to 1 still */
         for (index = 0; index < 60; index++)
-            vr_still_step(&still, 1.0f, SECONDS, 0);
-        vr_still_step(&still, 1.0f, 5.0f, 0);
+            vr_still_step(&still, 1.0f, 0.0f, SECONDS, 0);
+        vr_still_step(&still, 1.0f, 0.0f, 5.0f, 0);
         CHECK(still.take >= 0 && still.fade == 0.0f, "a new one, from now (%f)", still.fade);
-        vr_still_step(&still, 1.0f, 0.0f, 0);
+        vr_still_step(&still, 1.0f, 0.0f, 0.0f, 0);
         CHECK(still.take == -1 && still.fade == 0.0f, "no time");
-        vr_still_step(&still, 1.0f, -1.0f, 0);
+        vr_still_step(&still, 1.0f, 0.0f, -1.0f, 0);
         CHECK(still.fade == 0.0f, "nor back");
+        return 0;
+    }
+    CASE("quick") {
+        /* a player who turns evenly, faster than the head follows: the older picture's world is where the newest has it,
+        and after the short fade the newest stands alone until the next */
+        float heading = 3.0f, faced[2] = { 0.0f, 0.0f };
+        int whole = 0, frames = 0;
+
+        still.quick = 1;
+        for (index = 0; index < 900; index++, heading += 2.0f * SECONDS) {
+            vr_still_step(&still, 1.0f, heading, SECONDS, 0);
+            if (still.take >= 0)
+                faced[still.take] = heading;
+            if (still.held == 1)
+                CHECK(vr_still_older_turn(&still) == 0.0f, "no older one yet");
+            if (still.held == 2) {
+                CHECK(fabsf(faced[!still.newest] + vr_still_older_turn(&still) - faced[still.newest]) < 0.0001f,
+                    "one world (%f)", vr_still_older_turn(&still));
+                CHECK(fabsf(vr_still_older_turn(&still) - 2.0f * VR_STILL_PERIOD) < 0.03f, "to the left, as the player turned");
+                CHECK(still.fade >= 0.0f && still.fade <= 1.0f, "a part (%f)", still.fade);
+                CHECK(still.age >= VR_STILL_QUICK - 0.0001f ? still.fade > 0.99f : still.fade < 1.0f, "by then (%f %f)", still.age, still.fade);
+                whole += still.fade == 1.0f;
+                frames++;
+            }
+        }
+        CHECK(whole > frames / 2, "whole most of the time (%d of %d)", whole, frames);
+        still.quick = 0;
+        CHECK(vr_still_older_turn(&still) == 0.0f, "soft: each where it was");
         return 0;
     }
     CASE("field") {

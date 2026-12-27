@@ -2159,13 +2159,18 @@ void hud_render_weapon_interface(
 			weapon_index,
 			&weapon_state);
 		hud_index = definition->weapon.interface_definition.hud_interface.index;
-		if (hud_index != NONE)
+		/* port: a headset's visor has the weapon's pieces, not its crosshair
+		(vr_render_hud_fixed, port/linux/game/vr_view.c) */
+		if (hud_index != NONE && vr_render_hud_marks())
 		{
 			crosshairs_draw(
 				player,
 				weapon_index,
 				hud_index,
 				&weapon_state);
+		}
+		if (hud_index != NONE && vr_render_hud_fixed())
+		{
 			/* port: keep MCC child and inherited HUD components in one safe frame. */
 			mcc_hud_weapon_frame_begin(hud_index);
 			render_weapon_hud(
@@ -2183,7 +2188,8 @@ void hud_render_weapon_interface(
 				&weapon_state);
 		}
 	}
-	else if (!seat_disallows_hud && !unit_get_weapon_count(player->unit_index))
+	else if (!seat_disallows_hud && !unit_get_weapon_count(player->unit_index) &&
+		vr_render_hud_marks()) /* port: as above */
 	{
 		struct weapon_interface_state weapon_state = { 0 };
 
@@ -2194,9 +2200,10 @@ void hud_render_weapon_interface(
 			&weapon_state);
 	}
 
-	render_grenade_hud(
-		player->local_player_index,
-		player->unit_index);
+	if (vr_render_hud_fixed()) /* port: as above */
+		render_grenade_hud(
+			player->local_player_index,
+			player->unit_index);
 	if (player->local_player_index != NONE)
 	{
 		get_hud_state(player->local_player_index)->last_weapon_index = weapon_index;

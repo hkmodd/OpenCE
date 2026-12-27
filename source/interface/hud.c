@@ -110,6 +110,7 @@ symbols in this file:
 #include "sound/game_sound.h"
 #include "tag_files/tag_files.h"
 #include "text/draw_string.h"
+#include "halo_vr.h" /* port: port/linux/game/vr_view.c */
 #include "coop_spectate.h" /* port: port/linux/game/coop_spectate.c */
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
 #include "network_chat.h" /* port: port/linux/game/network_chat.c */
@@ -1486,6 +1487,41 @@ static void hud_draw_match_timer(
 	return;
 }
 
+/* port: the HUD's fixed pieces alone (the weapon's, the grenades, the unit's
+and the motion sensor, the match clock), for a headset's visor
+(port/linux/game/vr_view.c); hud_draw_screen then draws the rest. FALSE where
+the view shows none */
+boolean hud_port_draw_fixed(
+	void)
+{
+	long player_index = local_player_get_player_index(render.local_player_index);
+	director_perspective perspective = director_get_perspective(render.local_player_index);
+	struct player_datum *player;
+
+	if (player_index == NONE ||
+		perspective == _director_perspective_neutral ||
+		perspective == _director_perspective_scripted ||
+		!hud_scripted_globals->show_hud)
+	{
+		return FALSE;
+	}
+	player = player_get(player_index);
+	if (player->unit_index == NONE)
+		return FALSE;
+	rasterizer_hud_begin();
+	halo_mod_hud_draw(TRUE);
+	mcc_hud_view_begin(player->unit_index);
+	if (game_engine_running() && !cinematic_in_progress())
+		hud_draw_match_timer();
+	hud_render_weapon_interface(player);
+	hud_render_unit_interface(player);
+	mcc_hud_view_end();
+	halo_mod_hud_draw(FALSE);
+	rasterizer_hud_end();
+
+	return TRUE;
+}
+
 void hud_draw_screen(
 	void)
 {
@@ -1518,7 +1554,8 @@ void hud_draw_screen(
 
 		/* port: the match clock, in multiplayer */
 		if (game_engine_running() && !cinematic_in_progress() &&
-			hud_scripted_globals->show_hud)
+			hud_scripted_globals->show_hud &&
+			vr_render_hud_fixed()) /* port: not when a headset's visor has it */
 		{
 			hud_draw_match_timer();
 		}
@@ -1538,7 +1575,8 @@ void hud_draw_screen(
 				hud_render_weapon_interface(player);
 				hud_show_action_response(player_index);
 				hud_play_unit_sounds(player, hud_scripted_globals->show_hud);
-				hud_render_unit_interface(player);
+				if (vr_render_hud_fixed()) /* port: not when a headset's visor has it */
+					hud_render_unit_interface(player);
 				hud_render_nav_points(render.local_player_index);
 				hud_render_damage_indicators(render.local_player_index);
 			}

@@ -2441,11 +2441,13 @@ profile's button settings as the Xbox's Controller Setup shows them */
 
 /* the picture's frames (the bitmap's: tools/port_settings.py's
 BITMAP_FRAMES): Gamepad Setup's row's, as the list numbers its rows
-(player_profile_edit_select_menu_update_extended_description), and after
-the PC version's nine the Xbox's five of the button settings */
+(player_profile_edit_select_menu_update_extended_description), and last,
+after the rows' (nine, and the headset's), the Xbox's five of the button
+settings */
 #define PROFILE_GAMEPAD_FRAME 2
-#define PROFILE_FIRST_LAYOUT_FRAME 9
 #define PROFILE_LAYOUT_FRAMES (_button_preset_swap_b_and_right_thumb + 1)
+
+extern short menu_tags_picture_frames(long definition_tag_index); /* menu_tags.c */
 
 /* "port gamepad layout preview" (the picture's own): on Gamepad Setup's
 row, the edited profile's button settings; the port's own (Bumper Jumper),
@@ -2454,14 +2456,16 @@ static void profile_gamepad_layout(struct widget_instance *picture)
 {
 	struct player_profile *profile = player_ui_get_edit_player_profile();
 	short frame = picture->animation.current_frame_index;
+	short first_layout = (short)(menu_tags_picture_frames(picture->definition_tag_index) - PROFILE_LAYOUT_FRAMES);
 
-	if (frame == PROFILE_GAMEPAD_FRAME ||
-		(frame >= PROFILE_FIRST_LAYOUT_FRAME && frame < PROFILE_FIRST_LAYOUT_FRAME + PROFILE_LAYOUT_FRAMES))
+	if (first_layout <= PROFILE_GAMEPAD_FRAME)
+		return;
+	if (frame == PROFILE_GAMEPAD_FRAME || frame >= first_layout)
 	{
 		byte preset = profile ? profile->controller_settings.button_preset : (byte)_button_preset_standard;
 
 		picture->animation.current_frame_index = preset < PROFILE_LAYOUT_FRAMES ?
-			(short)(PROFILE_FIRST_LAYOUT_FRAME + preset) : PROFILE_GAMEPAD_FRAME;
+			(short)(first_layout + preset) : PROFILE_GAMEPAD_FRAME;
 	}
 }
 

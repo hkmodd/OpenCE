@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure
 
-CASES = ["bounds", "pose", "helpers", "between", "axes", "steer", "heading", "elbow", "twist", "handles", "steady"]
+CASES = ["bounds", "pose", "helpers", "between", "axes", "steer", "heading", "throw", "elbow", "twist", "steady"]
 CONTROLS = {
     "bottom-is-top": (("bounds[2] = (float)tan(fov->down);", "bounds[2] = (float)tan(fov->up);"), "bounds"),
     "no-aspect": (("bounds[0] = (float)tan(fov->left) / aspect;", "bounds[0] = (float)tan(fov->left);"), "bounds"),
@@ -40,6 +40,9 @@ CONTROLS = {
     "steer-backing-unmirrored": (("return backing ? -angle : angle;", "return angle;"), "steer"),
     "elbow-cosine-rule-swapped": (("out = (upper * upper + reach * reach - lower * lower) / (2.0f * reach);",
                                    "out = (lower * lower + reach * reach - upper * upper) / (2.0f * reach);"), "elbow"),
+    "throw-unraised": (("raised = velocity[1] + VR_THROW_LIFT * (float)sqrt(level);", "raised = velocity[1];"), "throw"),
+    "throw-raised-faster": (("scale = (float)sqrt(speed / scale);", "scale = 1.0f;"), "throw"),
+    "facing-unlimited": (("else if (facing[2] < -steepest)", "else if (0)"), "throw"),
     "elbow-away-from-bend": (("elbow[axis] = shoulder[axis] + along[axis] * out + across[axis] / length * off;",
                               "elbow[axis] = shoulder[axis] + along[axis] * out - across[axis] / length * off;"), "elbow"),
     "elbow-shoulder-stays": (("\t\tmoved = 1;\n\t}\n\t/* the elbow's", "\t\tmoved = 0;\n\t}\n\t/* the elbow's"),
@@ -48,17 +51,10 @@ CONTROLS = {
                       "return vr_wrap_angle((float)atan2(along, q[3]));"), "twist"),
     "twist-unwrapped": (("return vr_wrap_angle(2.0f * (float)atan2(along, q[3]));",
                          "return 2.0f * (float)atan2(along, q[3]);"), "twist"),
-    # (the hand as a pointer: the controller's way, which the hands raised turn up)
-    "handles-as-pointer": (("aim[axis] = pivot[axis] - grip[axis];", "aim[axis] = grip[axis] - pivot[axis];"),
-                           "handles"),
-    "handles-pivot-behind": (("pivot[axis] = grip[axis] + aim[axis] * lever;",
-                              "pivot[axis] = grip[axis] - aim[axis] * lever;"), "handles"),
-    "handles-not-pushed": (("\tif (length < lever)\n\t\tvr_handles_pivot(grip, aim, lever, pivot);\n", ""), "handles"),
     "steady-unfiltered": (("vr_quaternion_toward(state->steady, raw,\n\t\tvr_steady_share(VR_STEADY_CUTOFF + VR_STEADY_SPEED_CUTOFF * state->speed, seconds), state->steady);",
                            "vr_quaternion_toward(state->steady, raw, 1.0f, state->steady);"), "steady"),
     "steady-no-speed": (("VR_STEADY_CUTOFF + VR_STEADY_SPEED_CUTOFF * state->speed", "VR_STEADY_CUTOFF"), "steady"),
     "toward-long-way": (("float sign = dot < 0.0f ? -1.0f : 1.0f;", "float sign = 1.0f;"), "steady"),
-    "handles-always-pulled": (("\tif (length < lever)\n", "\tif (1)\n"), "handles"),
 }
 
 

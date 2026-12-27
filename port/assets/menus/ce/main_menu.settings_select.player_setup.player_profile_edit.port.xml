@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The port's settings screen, in the PC version's style (tools/port_settings.py) -->
+<menus>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup_profile_item" type="text" left="51" top="342" width="232" height="32" bitmap="bitmaps/list_item_bkd" text="VR SETUP" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="5" platform="vr">
+		<on event="a" open="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/vr_settings_screen"/>
+		<on event="start" open="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/vr_settings_screen"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+</menus>

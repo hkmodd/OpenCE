@@ -24,6 +24,7 @@ static struct vr_input_settings settings_of(int left_handed, float snap_angle, i
     settings.seat_stick = 0;
     settings.drive = 0;
     settings.handles = 0;
+    settings.turret = 0;
     settings.wheel = settings.sticks = 0;
     settings.stick_push[0] = settings.stick_push[1] = 0.0f;
     settings.seat_switch = 0;
@@ -363,11 +364,16 @@ int main(int argc, char **argv)
         CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 255 && pad.analog[VR_PAD_LEFT_TRIGGER] == 0, "the left's fires, no grenade (%d %d)",
             pad.analog[VR_PAD_RIGHT_TRIGGER], pad.analog[VR_PAD_LEFT_TRIGGER]);
         CHECK(pad.thumb[1] < -32700, "and brakes nothing (%d)", pad.thumb[1]);
-        /* the turning hand's thumb aims up and down */
+        /* the moving hand's thumb still moves it, to the sides too */
+        settings.stick_push[0] = settings.stick_push[1] = 0.0f;
+        frame.hand[VR_HAND_LEFT].stick[0] = 1.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.thumb[0] > 32700 && pad.thumb[1] == 0, "the thumb to the right (%d %d)", pad.thumb[0], pad.thumb[1]);
+        frame.hand[VR_HAND_LEFT].stick[0] = 0.0f;
+        /* (the wrist aims, vr_wheel.c: not the turning hand's thumb) */
         frame.hand[VR_HAND_RIGHT].stick[1] = 1.0f;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
-        CHECK(pad.thumb[3] > 32700 && pad.thumb[2] == 0 && pad.thumb[1] < -32700, "the thumb aims up (%d %d %d)",
-            pad.thumb[3], pad.thumb[2], pad.thumb[1]);
+        CHECK(pad.thumb[3] == 0 && pad.thumb[2] == 0, "the other thumb aims nothing (%d %d)", pad.thumb[3], pad.thumb[2]);
         settings.sticks = 0;
         settings.stick_push[0] = settings.stick_push[1] = 0.0f;
         frame.hand[VR_HAND_RIGHT].trigger = 0.0f;
@@ -425,8 +431,8 @@ int main(int argc, char **argv)
                 frame.hand[VR_HAND_RIGHT].grip.position[2] -= 0.05f;
             vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
             strikes += pad.analog[VR_PAD_B] == 255;
-            if (index == 2)
-                CHECK(pad.analog[VR_PAD_B] == 255, "a punch ahead strikes at once");
+            if (index == 3)
+                CHECK(pad.analog[VR_PAD_B] == 255, "a punch ahead strikes by its second frame");
         }
         CHECK(strikes >= 8 && strikes <= 10, "one strike, held a tenth of a second (%d frames)", strikes);
         CHECK(input.melee_hand == VR_HAND_RIGHT, "the main hand's (%d)", input.melee_hand);
@@ -446,6 +452,8 @@ int main(int argc, char **argv)
         }
         /* turned left, a punch to the left is ahead */
         yawed(1.5707963f, frame.head.orientation);
+        for (index = 0; index < 20; index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         for (index = 0; index < 3; index++)
         {
             frame.hand[VR_HAND_RIGHT].grip.position[0] -= 0.05f;
@@ -501,6 +509,15 @@ int main(int argc, char **argv)
         frame.recentres = 1;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(!(pad.buttons & VR_PAD_LEFT_THUMB), "a recentre takes the standing height again");
+        /* the headset taken off, held high, and put on by a player who sits */
+        frame.head.position[1] = 0.6f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        frame.focused = 0;
+        frame.head.position[1] = -0.5f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        frame.focused = 1;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!(pad.buttons & VR_PAD_LEFT_THUMB), "and so does putting the headset on");
 
         /* without gestures: none of them */
         memset(&input, 0, sizeof(input));
@@ -822,6 +839,66 @@ int main(int argc, char **argv)
         CHECK((pad.buttons & VR_PAD_RIGHT_THUMB) && pad.analog[VR_PAD_WHITE] == 0, "at the visor it zooms");
         return 0;
     }
+    CASE("labels") {
+        char label[64];
+        int icon;
+
+#define LABEL(weapon_hand, lettered, icon, text) \
+        CHECK(vr_input_label(&settings, weapon_hand, lettered, icon, label, sizeof(label)) && !strcmp(label, text), text)
+        CHECK(vr_input_bindings_parse("", settings.bindings) == 0, "the defaults");
+        settings.left_handed = 0;
+        settings.gestures = 1;
+        LABEL(VR_HAND_RIGHT, 1, 18, "B");
+        LABEL(VR_HAND_RIGHT, 1, 22, "A");
+        LABEL(VR_HAND_RIGHT, 1, 24, "Y");
+        LABEL(VR_HAND_RIGHT, 1, 25, "X");
+        LABEL(VR_HAND_RIGHT, 1, 19, "L Trigger");
+        LABEL(VR_HAND_RIGHT, 1, 20, "R Trigger");
+        LABEL(VR_HAND_RIGHT, 1, 26, "L Stick");
+        LABEL(VR_HAND_RIGHT, 1, 27, "R Stick");
+        LABEL(VR_HAND_RIGHT, 1, 30, "L Stick");
+        LABEL(VR_HAND_RIGHT, 1, 31, "R Stick");
+        LABEL(VR_HAND_RIGHT, 1, 12, "Menu");
+        LABEL(VR_HAND_RIGHT, 1, 13, "Menu");
+        LABEL(VR_HAND_RIGHT, 1, 28, "A");
+        LABEL(VR_HAND_RIGHT, 1, 29, "B");
+        /* a pad's own buttons are the actions they are on it */
+        LABEL(VR_HAND_RIGHT, 1, 2, "B");
+        LABEL(VR_HAND_RIGHT, 1, 3, "Y");
+        LABEL(VR_HAND_RIGHT, 1, 7, "R Trigger");
+        /* the gestures' */
+        LABEL(VR_HAND_RIGHT, 1, 23, "Punch");
+        LABEL(VR_HAND_RIGHT, 1, 21, "L Grip at helmet");
+        settings.gestures = 0;
+        LABEL(VR_HAND_RIGHT, 1, 23, "R Grip");
+        LABEL(VR_HAND_RIGHT, 1, 21, "L Grip");
+        /* both controllers with the same letters (Index) */
+        LABEL(VR_HAND_RIGHT, 0, 18, "R B");
+        LABEL(VR_HAND_RIGHT, 0, 25, "L A");
+        /* the weapon in the left hand: the triggers' and the grips' alone */
+        LABEL(VR_HAND_LEFT, 1, 20, "L Trigger");
+        LABEL(VR_HAND_LEFT, 1, 19, "R Trigger");
+        LABEL(VR_HAND_LEFT, 1, 23, "L Grip");
+        LABEL(VR_HAND_LEFT, 1, 18, "B");
+        settings.left_handed = 1;
+        LABEL(VR_HAND_LEFT, 1, 18, "Y");
+        LABEL(VR_HAND_LEFT, 1, 31, "L Stick");
+        LABEL(VR_HAND_LEFT, 1, 30, "R Stick");
+        settings.left_handed = 0;
+        /* as they are set */
+        CHECK(vr_input_bindings_parse("main.lower=action main.upper=jump off.click=none", settings.bindings) == 0, "set");
+        LABEL(VR_HAND_RIGHT, 1, 18, "A");
+        LABEL(VR_HAND_RIGHT, 1, 22, "B");
+        LABEL(VR_HAND_RIGHT, 1, 26, "Unbound");
+        for (icon = -1; icon < 256; icon++)
+        {
+            int named = (icon >= 0 && icon < 8) || (icon >= 12 && icon < 32);
+
+            CHECK(vr_input_label(&settings, VR_HAND_RIGHT, 1, icon, label, sizeof(label)) == named, "the icons with a name");
+        }
+#undef LABEL
+        return 0;
+    }
     CASE("reload") {
         memset(&input, 0, sizeof(input));
         settings = settings_of(0, 0.5f, 1);
@@ -1075,7 +1152,7 @@ int main(int argc, char **argv)
         CHECK(pad.analog[VR_PAD_B] == 0, "no punch from where the main hand was before the menus");
 
         /* the main hand's punch while a grenade is held, or just let go, is none (a throw's swing is no melee); a
-        punch once VR_GRENADE_CALM has passed is */
+        punch once VR_PUNCH_CALM has passed is */
         for (index = 0; index < 90; index++)
             vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         frame_of(&frame);
@@ -1429,9 +1506,11 @@ int main(int argc, char **argv)
         CHECK(input.supporting && pad.analog[VR_PAD_LEFT_TRIGGER] == 255 && pad.analog[VR_PAD_RIGHT_TRIGGER] == 0,
             "held with both, the other hand's trigger throws as a pad's (%d, %d)", input.supporting,
             pad.analog[VR_PAD_LEFT_TRIGGER]);
-        /* nor its punch */
+        /* nor its punch (the weapon's draw past) */
         frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;
         frame.hand[VR_HAND_RIGHT].trigger = 0.0f;
+        for (index = 0; index < 50; index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         for (index = 0; index < 4; index++)
         {
             frame.hand[VR_HAND_LEFT].grip.position[2] -= 0.04f;
@@ -1549,6 +1628,108 @@ int main(int argc, char **argv)
         CHECK(!input.physical && !input.holding && pad.analog[VR_PAD_B] == 255, "the game's hands: the grip strikes");
         return 0;
     }
+    CASE("calm") {
+        /* by a VR server's rules, a weapon hurled away: the arm's swing on is no punch, a punch VR_PUNCH_CALM later is */
+        int punches = 0, still;
+
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        settings.physical = settings.on_foot = settings.drop = 1;
+        frame_of(&frame);
+        for (index = 0; index < 60; index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        vr_input_weapon_taken(&input);
+        frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.holding && input.gripped, "the weapon held by its grip");
+        for (index = 0; index < 8; index++)
+        {
+            frame.hand[VR_HAND_RIGHT].grip.position[2] -= 0.02f;
+            if (index == 3)
+                frame.hand[VR_HAND_RIGHT].buttons = 0;
+            if (index > 3)
+                frame.hand[VR_HAND_RIGHT].grip.position[2] -= 0.02f;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            punches += pad.analog[VR_PAD_B] != 0;
+        }
+        CHECK(!input.holding && input.shoulder_kind == VR_SHOULDER_DROP, "hurled away (%d)", input.holding);
+        CHECK(punches == 0, "the arm's swing on is no punch (%d)", punches);
+        frame_of(&frame);
+        for (index = 0; index < 60; index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        for (index = 0; index < 6; index++)
+        {
+            frame.hand[VR_HAND_RIGHT].grip.position[2] -= 0.04f;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        }
+        CHECK(pad.analog[VR_PAD_B] == 255, "a punch with the empty hand later is");
+
+        /* the place jumps 4 cm ahead for a frame: the tracking's, no punch */
+        frame_of(&frame);
+        for (index = 0; index < 90; index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        frame.hand[VR_HAND_RIGHT].grip.position[2] -= 0.04f;
+        for (index = 0; index < 5; index++)
+        {
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(pad.analog[VR_PAD_B] == 0, "a jump of the tracking is no punch");
+        }
+
+        /* out of a seat, the hand let go of the wheel swings up: no punch */
+        settings.on_foot = 0;
+        settings.seated = 1;
+        frame_of(&frame);
+        for (index = 0; index < 90; index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        settings.on_foot = 1;
+        settings.seated = 0;
+        for (index = 0; index < 8; index++)
+        {
+            frame.hand[VR_HAND_RIGHT].grip.position[2] -= 0.04f;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(pad.analog[VR_PAD_B] == 0, "out of a seat, no punch");
+        }
+
+        /* the grip slackens with the hand still, then closes: held; open for longer: it falls */
+        for (still = 0; still < 2; still++)
+        {
+            unsigned long grabs;
+
+            frame_of(&frame);
+            vr_input_weapon_taken(&input);
+            frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;
+            for (index = 0; index < 60; index++)
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(input.holding && input.gripped, "held by its grip again");
+            grabs = input.shoulder_grabs;
+            frame.hand[VR_HAND_RIGHT].buttons = 0;
+            for (index = 0; index < 10; index++)
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(input.holding && input.shoulder_grabs == grabs, "a grip slackened a moment lets nothing fall");
+            if (!still)
+                frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;
+            for (index = 0; index < 20; index++)
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(input.holding == !still && input.shoulder_grabs == grabs + (still ? 1 : 0),
+                "closed again it is held, left open it falls (%d, %lu)", input.holding, input.shoulder_grabs - grabs);
+        }
+
+        /* the player dies with a grenade in hand: none thrown when the button is let go in a swing */
+        settings.throw_gesture = 1;
+        settings.grenades = 1;
+        frame_of(&frame);
+        for (index = 0; index < 60; index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        frame.hand[VR_HAND_LEFT].trigger = 1.0f;
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_TRIGGER;
+        for (index = 0; index < 3; index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.grenade_held[VR_HAND_LEFT], "a grenade in hand");
+        settings.grenades = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!input.grenade_held[VR_HAND_LEFT], "dead: it is in no hand");
+        return 0;
+    }
     CASE("dual") {
         unsigned long grabs;
         int still;
@@ -1589,7 +1770,8 @@ int main(int argc, char **argv)
         /* the right hand lets go: the left's weapon is the one in hand, the left aims */
         frame.hand[VR_HAND_RIGHT].buttons = 0;
         grabs = input.shoulder_grabs;
-        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        for (still = 0; still < 20; still++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(!input.off_holding && input.off_transfers == 1 && input.holding && input.gripped && input.left_handed &&
             input.shoulder_grabs == grabs + 1, "the right let go: the left's weapon in hand (%d, %lu, %d, %d)",
             input.off_holding, input.off_transfers, input.holding, input.left_handed);
@@ -2200,6 +2382,18 @@ int main(int argc, char **argv)
                 pad.analog[VR_PAD_B], pad.analog[VR_PAD_WHITE]);
             CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 255, "the trigger fires (%d)", pad.analog[VR_PAD_RIGHT_TRIGGER]);
         }
+        /* a hand on a handle fires with its own trigger, the left's too */
+        frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;
+        frame.hand[VR_HAND_RIGHT].trigger = 0.0f;
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP | VR_BUTTON_TRIGGER;
+        frame.hand[VR_HAND_LEFT].trigger = 1.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 0, "not on it, it does not (%d)", pad.analog[VR_PAD_RIGHT_TRIGGER]);
+        settings.turret = 1 << VR_HAND_LEFT;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 255 && pad.analog[VR_PAD_LEFT_TRIGGER] == 0, "the left fires (%d %d)",
+            pad.analog[VR_PAD_RIGHT_TRIGGER], pad.analog[VR_PAD_LEFT_TRIGGER]);
+        settings.turret = 0;
         /* with the gestures, one hand on them by the other: no weapon handed over */
         memset(&input, 0, sizeof(input));
         settings.gestures = 1;

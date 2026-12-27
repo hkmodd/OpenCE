@@ -127,15 +127,16 @@ struct vr_input_settings
 	sideways push turns the facing (vr_view.c), its forward push is the
 	throttle, and the pad's left stick has no sideways (no strafing) */
 	int drive;
-	/* a gunner's seat aimed by its handles (vr_view.c's vr_handles): the
-	grips hold them, pressing nothing and making no gesture */
+	/* a gunner's seat aimed by its handles (vr_turret.c): the grips hold
+	them, pressing nothing and making no gesture; and the hands that do, a
+	bit for each: their triggers are the gun's */
 	int handles;
+	int turret;
 	/* the hands that hold a wheel (vr_wheel.c), a bit for each: their
 	triggers are the pedals */
 	int wheel;
 	/* the hands that hold a vehicle's sticks (vr_wheel.c), a bit for each:
-	their triggers fire, the sticks' push is the pad's left stick, and the
-	turning hand's thumbstick up and down the pad's right */
+	their triggers fire, and the moving stick's push is the pad's left stick */
 	int sticks;
 	float stick_push[2];
 	/* in a seat with a view of the game's own behind it (vr_view.c): the
@@ -218,11 +219,8 @@ struct vr_input
 	int snapped;
 	/* this frame's turn, radians to the left */
 	float turn;
-	/* the main hand's last position (a punch's speed), the melee's press
-	and the time until another, the press of the off grip's action at the
-	head, in seconds */
-	float main_position[3];
-	int main_position_valid;
+	/* the melee's press and the time until another, the press of the off
+	grip's action at the head, in seconds */
 	float melee_seconds, melee_wait, tap_seconds;
 	/* the hand that punched last (VR_HAND_LEFT or VR_HAND_RIGHT, the main's
 	when both did; -1: none): its strike, vr_input_melee_hand */
@@ -267,8 +265,6 @@ struct vr_input
 	int off_gripped;
 	unsigned long off_exchanges;
 	int off_exchange_side;
-	float off_position[3];
-	int off_position_valid;
 	/* each hand's grip took a weapon within its reach: the action held
 	while it is held there, VR_GRAB_SECONDS at most, and for how long; the
 	last hand to take one, and the seconds since (a weapon that comes to
@@ -318,11 +314,15 @@ struct vr_input
 	float throw_peak_speed[VR_HAND_COUNT];
 	float throw_velocity[3];
 	float throw_place[3];
-	float grenade_calm;
+	float punch_calm;
 	/* each hand's velocity of late (metres a second, LOCAL's axes, its
 	frames' over VR_DROP_SMOOTH seconds) and last place; the velocity of
 	the hand that last let the weapon fall (VR_SHOULDER_DROP) */
 	float hand_velocity[VR_HAND_COUNT][3];
+	/* ... and this frame's alone, for a punch */
+	float hand_moving[VR_HAND_COUNT][3];
+	/* a weapon let go by a hand nearly still: the seconds until it falls */
+	float let_go_wait[VR_HAND_COUNT];
 	float hand_place[VR_HAND_COUNT][3];
 	int hand_place_valid[VR_HAND_COUNT];
 	float drop_velocity[3];
@@ -403,6 +403,13 @@ off.click=none": the hand, the button, the action, separated by spaces,
 commas or semicolons); the count of items not understood, which are left
 out */
 int vr_input_bindings_parse(char const *text, unsigned char bindings[VR_ROLE_COUNT][VR_CONTROL_COUNT]);
+
+/* what a prompt's icon is on the controllers (vr_prompt_label), by the
+settings' buttons, their hands (left_handed) and gestures, the hand that
+holds the weapon (weapon_hand: the triggers' and the grips'), and whether
+the buttons are lettered (struct vr_frame) */
+int vr_input_label(struct vr_input_settings const *settings, int weapon_hand, int lettered, int icon, char *label,
+	unsigned int size);
 
 /* where `position` (LOCAL's) is from the head along its yaw, in metres:
 to its right, up and back (0: the head looks straight up or down) */
@@ -557,6 +564,11 @@ LOCAL space, and its size in metres; 0 if none */
 int vr_panel_pose(struct vr_pose *pose, float *width, float *height);
 /* vr_openxr.c: a hand's vibration (0 to 1) for a time */
 void vr_haptic(int hand, float amplitude, float seconds);
+
+/* the hands that hold something they should not drop for a slack finger, a
+bit for each: their grip counts as pressed till it is all but let go
+(vr_openxr.c) */
+void vr_grips_kept(int hands);
 
 #endif
 

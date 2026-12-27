@@ -109,6 +109,7 @@ symbols in this file:
 
 #include <stddef.h>
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
+#include "halo_vr.h" /* port: port/linux/include, vr_render_steady */
 
 /* ---------- constants */
 
@@ -1269,7 +1270,9 @@ static void player_effect_update_camera_impulse(
 		delta.pitch = dot_product3d(&facing, direction) *
 			camera_impulse->permanent_angle * permanent_intensity;
 
-		player_control_permanent_impulse(local_player_index, &delta);
+		/* port: a hit does not turn a headset's view (vr_view.c) */
+		if (!vr_render_steady())
+			player_control_permanent_impulse(local_player_index, &delta);
 	}
 
 	return;

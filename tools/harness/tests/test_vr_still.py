@@ -9,11 +9,16 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
-CASES = ["late", "starts", "stops", "hitch", "field"]
+CASES = ["late", "starts", "stops", "hitch", "quick", "field"]
 CONTROLS = {
     "one-picture": (("still->newest = still->held ? !still->newest : 0;", "still->newest = 0;"), "late"),
     "drifts": (("still->age - VR_STILL_PERIOD : 0.0f", "0.02f : 0.0f"), "late"),
-    "fades-out": (("still->age / VR_STILL_PERIOD :", "1.0f - still->age / VR_STILL_PERIOD :"), "late"),
+    "fades-out": (("still->held == 2 ? still->age", "still->held == 2 ? 1.0f - still->age"), "late"),
+    "late-fade": (("still->quick ? VR_STILL_QUICK : VR_STILL_PERIOD", "VR_STILL_PERIOD"), "quick"),
+    "two-worlds": (("still->heading[still->newest] - still->heading[!still->newest]", "0.0f"), "quick"),
+    "turned-back": (("still->heading[still->newest] - still->heading[!still->newest]",
+                     "still->heading[!still->newest] - still->heading[still->newest]"), "quick"),
+    "soft-turned": (("still->quick && still->held", "still->held"), "quick"),
     "starts-empty": (("still->held = still->held ? 2 : 1;", "still->held = 2;"), "starts"),
     "keeps-the-other-place": (("if (cut || ", "if ("), "stops"),
     "never-rests": ((" || !(amount > 0.0f)", ""), "stops"),

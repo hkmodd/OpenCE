@@ -4,6 +4,7 @@
 #include "keyboard_glyphs.h"
 #include "keyboard_prompts.h"
 #include "halo_keyboard.h"
+#include "halo_vr.h"
 #include "game/players.h"
 #include "render/render.h"
 #include "text/draw_string.h"
@@ -112,6 +113,11 @@ int keyboard_hud_prompt(short local_player, short icon, rectangle2d *cursor, pix
     player = local_player_get_player_index(local_player);
     if (player == NONE) return FALSE;
     port = player_get(player)->local_player_index;
+    if (port == 0 && vr_prompt_label(icon, label, sizeof(label)))
+    {
+        keyboard_glyph_draw(label, cursor, color, FALSE);
+        return TRUE;
+    }
     if (!keyboard_prompt_enabled(port)) return FALSE;
     if (icon == 28 || icon == 29 || icon == 31)
     {
@@ -156,7 +162,8 @@ void keyboard_score_hint(long player, wchar_t *text, long capacity)
     wchar_t *at;
     wchar_t const *token = L"%back-button";
     size_t old_length, tail, replacement = wcslen(token), length;
-    if (player == NONE || !keyboard_prompt_enabled(player_get(player)->local_player_index)) return;
+    if (player == NONE || !(keyboard_prompt_enabled(player_get(player)->local_player_index) ||
+        (player_get(player)->local_player_index == 0 && vr_prompts()))) return;
     at = wcsstr(text, L"BACK"); old_length = 4;
     if (!at) { at = wcsstr(text, L"%s"); old_length = 2; }
     if (!at) return;

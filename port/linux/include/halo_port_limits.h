@@ -116,7 +116,7 @@ VR server's machines send each other alone, which a VR build must match to
 join one. A host that is no VR server advertises as any build does, and
 plays with any build that plays with it. */
 #define HALO_PORT_NETWORK_VR_SERVER_BIT 0x8000
-#define HALO_PORT_NETWORK_VR_REVISION 7
+#define HALO_PORT_NETWORK_VR_REVISION 8
 /* ... the advertisement's reserved bytes: the version (a little-endian word),
 then flags, then the game's kind (an OpenCE gametype's mode, and Hardcore:
 port/linux/game/game_modes.h's game_modes_kind), for the server browser, then

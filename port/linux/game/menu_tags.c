@@ -81,6 +81,7 @@ void menu_tags_loaded(char const *map_name);
 void menu_tags_unloaded(void);
 char const *pc_menus_root_name(void);
 char const *menu_tags_main_menu_name(void);
+short menu_tags_picture_frames(long definition_tag_index);
 boolean menu_tags_pc_chosen(void);
 char const *pc_menu_function_name(long function_index);
 char const *pc_menu_game_data_input_name(long function_index);
@@ -2924,6 +2925,16 @@ char const *pc_menus_root_name(
 		platform_log("menus: debug.menu_open: there is no widget named %s", open);
 	}
 	return menu_tags_main_menu_name();
+}
+
+/* the frames of a widget's picture (0 without one) */
+short menu_tags_picture_frames(
+	long definition_tag_index)
+{
+	struct ui_widget_definition *definition = tag_get(UI_WIDGET_DEFINITION_TAG, definition_tag_index);
+
+	return definition->background_bitmap.index == NONE ? 0 :
+		(short)bitmap_group_get(definition->background_bitmap.index)->bitmaps.count;
 }
 
 /* the main menu's screen: the PC version's, when they are there, else the
