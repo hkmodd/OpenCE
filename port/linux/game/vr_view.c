@@ -57,6 +57,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "cseries.h"
 #include "vr_arms.h"
 #include "vr_magazine.h"
+#include "vr_dropped.h"
 #include "vr_reload.h"
 #include "vr_reload_sound.h"
 #include "vr_scope.h"
@@ -814,6 +815,16 @@ static struct
 	often the hands have begun one, and the trigger as it was */
 	boolean reload_steps, reload_trigger;
 	unsigned long reload_presses;
+	/* the weapon in hand, and the other hand's, as it last was idle, from its
+	camera (vr_arms_mirror) */
+	struct vr_weapon_rest
+	{
+		long weapon_index;
+		short count;
+		real_matrix4x3 nodes[MAXIMUM_NODES_PER_ANIMATION];
+	} rests[2];
+	/* the whips seen of each hand (vr_input_whipped) */
+	unsigned long whips[VR_HAND_COUNT];
 	boolean hints_on, reload_by_hand, reload_waits, hip_holsters;
 	struct vr_hints hints;
 	/* the hands whose trigger was held, a frame ago */
@@ -5158,14 +5169,43 @@ static void vr_weapon_learn(
 		fit->forward[axis] /= length;
 }
 
+/* a matrix across the plane through `middle` */
+static void vr_matrix_mirror(
+	real_matrix4x3 *matrix,
+	real_point3d const *middle,
+	real_vector3d const *normal)
+{
+	real_vector3d *axes[3];
+	real_vector3d offset;
+	real along;
+	int axis;
+
+	axes[0] = &matrix->forward;
+	axes[1] = &matrix->left;
+	axes[2] = &matrix->up;
+	vector_from_points3d(middle, &matrix->position, &offset);
+	along = 2.0f * dot_product3d(&offset, normal);
+	matrix->position.x -= normal->i * along;
+	matrix->position.y -= normal->j * along;
+	matrix->position.z -= normal->k * along;
+	for (axis = 0; axis < 3; axis++)
+	{
+		along = 2.0f * dot_product3d(axes[axis], normal);
+		axes[axis]->i -= normal->i * along;
+		axes[axis]->j -= normal->j * along;
+		axes[axis]->k -= normal->k * along;
+	}
+}
+
 /* in the left hand, the arms (the nodes the hands' model has and the
 weapon's has not) mirrored across the
 weapon's own upright plane, along its barrel (the weapon camera's left its
 normal, the barrel's side of the camera from the model's learnt muzzle):
 the right hand that holds the weapon becomes a left hand on its grip, the
 other a right hand. The weapon stays as it is, as the right hand holds it,
-its markers (its muzzle's, its flashlight's) with it; FALSE if not
-mirrored. The first-person weapon `weapon`'s (the weapon in hand's or the
+its markers (its muzzle's, its flashlight's) with it; but how an animation
+moves it from there is mirrored, each part of it, or a reload would turn it
+out of the hand. FALSE if not mirrored. The first-person weapon `weapon`'s (the weapon in hand's or the
 other hand's, first_person_weapons.h), the weapon `weapon_index`, posed from
 `camera` */
 static boolean vr_arms_mirror(
@@ -5177,12 +5217,22 @@ static boolean vr_arms_mirror(
 {
 	struct vr_weapon_fit const *fit = vr_weapon_fit(weapon_index);
 	boolean arms[MAXIMUM_NODES_PER_ANIMATION];
+	struct vr_weapon_rest *rest = &vr_view.rests[weapon >= FIRST_PERSON_WEAPON_OTHER_HAND];
+	real_matrix4x3 from_camera;
 	real_vector3d normal;
 	real_point3d middle;
 	short index;
 
 	if (node_count > MAXIMUM_NODES_PER_ANIMATION)
 		return FALSE;
+	matrix4x3_from_point_and_vectors(&from_camera, &camera->position, &camera->forward, &camera->up);
+	if (first_person_weapon_idle(weapon))
+	{
+		rest->weapon_index = weapon_index;
+		rest->count = node_count;
+		for (index = 0; index < node_count; index++)
+			vr_arms_detach(&from_camera, &matrices[index], &rest->nodes[index]);
+	}
 	if (first_person_weapon_arm_nodes(weapon, arms, node_count) <= 0)
 		return FALSE;
 	cross_product3d(&camera->up, &camera->forward, &normal);
@@ -5194,28 +5244,23 @@ static boolean vr_arms_mirror(
 	for (index = 0; index < node_count; index++)
 	{
 		real_matrix4x3 *matrix = &matrices[index];
-		real_vector3d *axes[3];
-		real_vector3d offset;
-		real along;
-		int axis;
 
 		if (!arms[index])
-			continue;
-		axes[0] = &matrix->forward;
-		axes[1] = &matrix->left;
-		axes[2] = &matrix->up;
-		vector_from_points3d(&middle, &matrix->position, &offset);
-		along = 2.0f * dot_product3d(&offset, &normal);
-		matrix->position.x -= normal.i * along;
-		matrix->position.y -= normal.j * along;
-		matrix->position.z -= normal.k * along;
-		for (axis = 0; axis < 3; axis++)
 		{
-			along = 2.0f * dot_product3d(axes[axis], &normal);
-			axes[axis]->i -= normal.i * along;
-			axes[axis]->j -= normal.j * along;
-			axes[axis]->k -= normal.k * along;
+			real_matrix4x3 at_rest, mirrored, local;
+
+			if (rest->weapon_index != weapon_index || rest->count != node_count)
+				continue;
+			vr_arms_attach(&from_camera, &rest->nodes[index], &at_rest);
+			mirrored = at_rest;
+			vr_matrix_mirror(&mirrored, &middle, &normal);
+			vr_matrix_mirror(matrix, &middle, &normal);
+			vr_arms_detach(&mirrored, &at_rest, &local);
+			mirrored = *matrix;
+			vr_arms_attach(&mirrored, &local, matrix);
+			continue;
 		}
+		vr_matrix_mirror(matrix, &middle, &normal);
 	}
 	return TRUE;
 }
@@ -5392,6 +5437,27 @@ static void vr_weapon_twirl(
 hand (first_person_weapon_other_hand_render_update): where its model's
 barrel is; in the left hand its arms mirrored (the weapon never is); its
 weapon's arm from that hand's shoulder, its other arm not drawn */
+/* a weapon with another in the other hand: a whip flings its magazine out of
+it, and its reload's animation puts the next one in */
+static void vr_magazine_whipped(
+	short whose,
+	int hand,
+	short weapon,
+	long weapon_index,
+	struct animation_graph *graph,
+	real_matrix4x3 *matrices,
+	short count)
+{
+	real seconds = vr_frame_get()->display_period;
+	unsigned long whips = vr_input_whipped(hand);
+
+	vr_dropped_moves(whose, graph, matrices, count, seconds);
+	if (whips != vr_view.whips[hand])
+		vr_dropped_fling(whose, weapon_index, graph, matrices, count);
+	vr_view.whips[hand] = whips;
+	vr_dropped_hide(whose, weapon_index, graph, matrices, count, first_person_weapon_idle(weapon), seconds);
+}
+
 static void vr_other_hand_posed(
 	void)
 {
@@ -5407,6 +5473,7 @@ static void vr_other_hand_posed(
 		return;
 	vr_weapon_learn(weapon, &vr_view.other_camera, weapon_index);
 	vr_weapon_twirl(1, graph, matrices, count);
+	vr_magazine_whipped(_vr_dropped_other, !vr_view.main_hand, weapon, weapon_index, graph, matrices, count);
 	if (vr_view.main_hand == VR_HAND_RIGHT)
 	{
 		vr_view.other_arms_mirrored = vr_arms_mirror(matrices, count, weapon, &vr_view.other_camera,
@@ -5522,6 +5589,7 @@ static void vr_magazine_update(
 	struct vr_magazine_reload reload;
 	struct weapon_magazine const *magazine;
 	struct vr_hand const *off;
+	unsigned long bits;
 	float place[3];
 	boolean trigger;
 	short most;
@@ -5564,7 +5632,16 @@ static void vr_magazine_update(
 	frame.trigger = trigger && !vr_view.reload_trigger;
 	vr_view.reload_trigger = trigger;
 	vr_reload_palm(&frame);
-	vr_reload_felt(graph, frame.weapon_index, vr_magazine_weapon(matrices, count, &frame));
+	bits = vr_magazine_weapon(matrices, count, &frame);
+	if (bits & (1UL << _vr_reload_dropped_bit))
+	{
+		boolean from_hand;
+		real_matrix4x3 const *fallen = vr_magazine_fallen(&from_hand);
+
+		vr_dropped_fall(from_hand ? _vr_dropped_hand : _vr_dropped_main, frame.weapon_index, graph, fallen, count);
+	}
+	vr_dropped_moves(_vr_dropped_main, graph, matrices, count, frame.seconds);
+	vr_reload_felt(graph, frame.weapon_index, bits);
 }
 
 real_matrix4x3 const *vr_render_magazine(
@@ -5583,6 +5660,11 @@ void vr_render_weapon_posed(
 	vr_view.empty_count = 0;
 	vr_view.arms_mirrored = FALSE;
 	vr_view.scope_node_valid = FALSE;
+	if (vr_view.stereo && !game_time_get_paused())
+	{
+		vr_dropped_update(vr_frame_get()->display_period, &vr_view.head_camera.position,
+			&vr_view.head_camera.forward);
+	}
 	if (!vr_view.stereo || (!vr_view.weapon_in_hand && !vr_view.seat_hands) || render.local_player_index == NONE)
 		return;
 	if (vr_view.seat_hands)
@@ -5602,12 +5684,18 @@ void vr_render_weapon_posed(
 	vr_magazine_update(graph, matrices, count);
 	vr_weapon_learn(render.local_player_index, &vr_view.weapon_camera, vr_held_weapon());
 	vr_weapon_twirl(0, graph, matrices, count);
+	if (first_person_weapon_get_animation_graph(render.local_player_index + FIRST_PERSON_WEAPON_OTHER_HAND))
+	{
+		vr_magazine_whipped(_vr_dropped_main, vr_view.main_hand, render.local_player_index, vr_held_weapon(), graph,
+			matrices, count);
+	}
 	if (vr_view.main_hand == VR_HAND_LEFT)
 	{
 		vr_view.arms_mirrored = vr_arms_mirror(matrices, count, render.local_player_index,
 			&vr_view.weapon_camera, vr_held_weapon());
 	}
 	vr_arms_update(graph, matrices, count, FALSE);
+	vr_dropped_moves(_vr_dropped_hand, graph, vr_magazine_drawn(), count, vr_frame_get()->display_period);
 	if (vr_scope_screen_of(vr_held_weapon()))
 	{
 		short node;
@@ -6852,6 +6940,8 @@ void vr_view_reset(
 	vr_view.cinematic = FALSE;
 	vr_arms_reset();
 	vr_magazine_reset();
+	vr_dropped_reset();
+	vr_view.rests[0].weapon_index = vr_view.rests[1].weapon_index = NONE;
 	vr_melee_reset();
 	vr_twirl_reset();
 	vr_view.room = FALSE;

@@ -3107,6 +3107,11 @@ int vr_input_reload(int role)
 	return vr_active() && vr_input_state.reload[role];
 }
 
+unsigned long vr_input_whipped(int hand)
+{
+	return vr_input_state.whips[hand];
+}
+
 int vr_input_move_hand(void)
 {
 	struct vr_input_settings settings;

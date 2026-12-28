@@ -727,6 +727,8 @@ int vr_input_magazine_held(unsigned long *reloads);
 gesture, xinput_sdl.c gives it the game as the keyboard's reload key) or in
 the other (VR_ROLE_OFF: by a gesture or the button, dual_wield.c's) */
 int vr_input_reload(int role);
+/* how many times a hand has whipped its weapon, with one in each */
+unsigned long vr_input_whipped(int hand);
 /* vr_view.c: the grenades thrown with the arm (vr.throw_gesture), how many,
 and the last's velocity (metres a second, LOCAL's axes), the place of the
 hand as it let go (LOCAL's) and the hand */

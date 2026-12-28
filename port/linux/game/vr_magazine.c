@@ -112,6 +112,10 @@ static struct
 
 	boolean drawn_valid;
 	real_matrix4x3 drawn[MAXIMUM_NODES_PER_ANIMATION];
+
+	/* the magazine let fall, as it was */
+	boolean fallen_from_hand;
+	real_matrix4x3 fallen[MAXIMUM_NODES_PER_ANIMATION];
 } vr_magazine = { NULL, NULL, 0, FALSE, NONE, NONE, NONE };
 
 /* ---------- private code */
@@ -246,7 +250,6 @@ static void vr_magazine_learn(
 	struct vr_magazine_frame const *frame,
 	short count)
 {
-	static char const *const names[] = { "magazine", "tubes", "ammo" };
 	struct animation_graph *graph = frame->graph;
 	boolean of_hand[MAXIMUM_NODES_PER_ANIMATION];
 	real best = VR_MAGAZINE_SLIP;
@@ -268,8 +271,7 @@ static void vr_magazine_learn(
 	}
 	else
 	{
-		for (index = 0; index < (short)(sizeof(names) / sizeof(names[0])) && vr_magazine.node == NONE; index++)
-			vr_magazine.node = vr_magazine_node(graph, names[index], count);
+		vr_magazine.node = vr_magazine_find(graph, count);
 	}
 	if (vr_magazine.node == NONE)
 		return;
@@ -424,6 +426,8 @@ static unsigned long vr_magazine_steps(
 	struct vr_reload_hand hand;
 	real_matrix4x3 gun, palm, from_gun;
 	unsigned long bits;
+	boolean in_hand = vr_magazine.reload.in_hand;
+	short index;
 	int k;
 
 	if (!vr_magazine.reload.begun)
@@ -452,6 +456,20 @@ static unsigned long vr_magazine_steps(
 	hand.seconds = vr_magazine.seconds;
 	hand.metre = VR_UNITS_PER_METRE;
 	bits = vr_reload_update(&vr_magazine.reload, &vr_magazine.scripts[vr_magazine.script], &hand);
+	if (bits & (1UL << _vr_reload_dropped_bit))
+	{
+		/* (from the hand, where it was drawn last; or out of the weapon) */
+		vr_magazine.fallen_from_hand = in_hand;
+		for (index = 0; index < vr_magazine.count; index++)
+		{
+			if (!vr_magazine.of_magazine[index])
+				continue;
+			if (in_hand)
+				vr_magazine.fallen[index] = vr_magazine.drawn[index];
+			else
+				vr_arms_attach(&frame->camera, &vr_magazine.rest[index], &vr_magazine.fallen[index]);
+		}
+	}
 	vr_magazine.near = vr_magazine.reload.held || vr_magazine.reload.in_hand ||
 		vr_reload_reach(&vr_magazine.reload, &vr_magazine.scripts[vr_magazine.script], &hand) != NONE;
 	if (vr_magazine.reload.begun)
@@ -469,6 +487,25 @@ static unsigned long vr_magazine_steps(
 }
 
 /* ---------- public code */
+
+short vr_magazine_find(
+	struct animation_graph *graph,
+	short count)
+{
+	static char const *const names[] = { "magazine", "tubes", "ammo" };
+	short index, node = NONE;
+
+	for (index = 0; index < (short)(sizeof(names) / sizeof(names[0])) && node == NONE; index++)
+		node = vr_magazine_node(graph, names[index], count);
+	return node;
+}
+
+real_matrix4x3 const *vr_magazine_fallen(
+	boolean *from_hand)
+{
+	*from_hand = vr_magazine.fallen_from_hand;
+	return vr_magazine.fallen;
+}
 
 void vr_magazine_reset(
 	void)

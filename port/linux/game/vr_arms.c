@@ -518,6 +518,21 @@ static void vr_arms_vector_out(
 }
 
 /* `local`, a matrix from `parent`'s, in the world */
+void vr_arms_graph_parents(
+	struct animation_graph *graph,
+	short count,
+	short *parents)
+{
+	short index;
+
+	for (index = 0; index < count; index++)
+	{
+		short parent = vr_arms_node_get(graph, index)->parent_node_index;
+
+		parents[index] = parent >= 0 && parent < index ? parent : NONE;
+	}
+}
+
 void vr_arms_attach(
 	real_matrix4x3 const *parent,
 	real_matrix4x3 const *local,

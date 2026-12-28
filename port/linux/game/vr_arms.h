@@ -87,6 +87,8 @@ short vr_arms_weapon_hand(struct animation_graph *graph, struct model *hands, sh
 void vr_arms_animated(struct animation *animation, short frame, short const *parents, short count,
 	real_matrix4x3 *matrices);
 char const *vr_arms_graph_node_name(struct animation_graph *graph, short index);
+/* each of the graph's nodes' parent, before it (NONE: a root, or not so) */
+void vr_arms_graph_parents(struct animation_graph *graph, short count, short *parents);
 /* `local`, a matrix from `parent`'s, in the world; and the other way (the
 parent's axes square) */
 void vr_arms_attach(real_matrix4x3 const *parent, real_matrix4x3 const *local, real_matrix4x3 *out);

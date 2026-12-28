@@ -593,6 +593,44 @@ static void first_person_weapon_draw_grenade(
 	return;
 }
 
+/* port: the magazines a headset's player let fall: in the world, not before
+it as what the hands hold (port/linux/game/vr_dropped.c) */
+static void first_person_weapon_draw_dropped(
+	long unit_index)
+{
+	static real const functions[4]= { 1.0f, 1.0f, 1.0f, 1.0f };
+	struct real_matrix4x3 matrices[MAXIMUM_NODES_PER_MODEL];
+	struct render_model_effect model_effect;
+	short index;
+
+	model_effect.modifier_shader= NULL;
+	model_effect.type= _render_model_effect_type_none;
+	for (index= 0; index<VR_RENDER_DROPPED; index++)
+	{
+		long model_index= vr_render_dropped(index, matrices);
+
+		if (model_index!=NONE)
+		{
+			render_model(
+				model_index,
+				0.0f,
+				matrices,
+				NULL,
+				unit_get(unit_index)->object.outgoing_change_colors,
+				functions,
+				object_get_cached_render_lighting(unit_index, FLT_MAX),
+				&render.camera.position,
+				0.0f,
+				&model_effect,
+				unit_index,
+				0,
+				0);
+		}
+	}
+
+	return;
+}
+
 /* port: first_person_weapon_draw's, for a local player's weapon in hand or
 in the other hand */
 static void first_person_weapon_draw_weapon(
@@ -734,6 +772,7 @@ static void first_person_weapon_draw_weapon(
 			if (unit_index!=NONE && index<FIRST_PERSON_WEAPON_OTHER_HAND)
 			{
 				first_person_weapon_draw_grenade(unit_index);
+				first_person_weapon_draw_dropped(unit_index);
 			}
 		}
 	}

@@ -440,6 +440,17 @@ What sets the size the world is seen at, each measured or derived:
   and the square at its middle goes over that image; so the middle of the
   lens is where the shot goes. The eyes keep their field, and the HUD
   leaves out those elements (`hud_weapon.c`).
+- A magazine let fall falls (`vr_dropped.c`, `vr_drop.c`): the old one the
+  hand opens on, the one a new one pushes out, and with a weapon in each
+  hand the one a whip flings out of the weapon, whose own stays unseen until
+  the animation has put the next one in. It is the weapon's model with
+  nothing but the magazine, in the world and not before it: gravity, the
+  ground's grip, and it goes over onto its flat side; it strikes with the
+  sound the weapon does, quietly. Eight at most, gone after ten seconds once
+  the player looks elsewhere. It is this machine's alone.
+- In the left hand the arms are mirrored and the weapon is not; how an
+  animation moves the weapon from its rest is (`vr_arms_mirror`), or its
+  reload takes it out of the hand.
 - The sniper rifle's scope is its own screen. Its model has a black glass
   plate at the scope's back, 11.7 by 4.2 cm, facing the eye, with a lamp
   painted at its right, "IR". The picture is drawn there in each eye

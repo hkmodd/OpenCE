@@ -86,6 +86,12 @@ void vr_magazine_place(real_matrix4x3 *matrices, short count);
 /* the weapon's nodes with nothing of it but the magazine in the free hand,
 to be drawn too; NULL with none there */
 real_matrix4x3 const *vr_magazine_drawn(void);
+/* the graph's node that is its weapon's magazine (NONE: none has the name) */
+short vr_magazine_find(struct animation_graph *graph, short count);
+/* the magazine that vr_magazine_weapon said was let fall
+(_vr_reload_dropped_bit), where it was: the weapon's nodes, those of the
+magazine alone set; and whether it was in the hand */
+real_matrix4x3 const *vr_magazine_fallen(boolean *from_hand);
 /* no weapon in hand this frame */
 void vr_magazine_none(void);
 /* a new map, a new view */
