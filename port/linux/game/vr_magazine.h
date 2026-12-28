@@ -59,6 +59,8 @@ struct vr_magazine_reload
 	boolean near, part;
 	/* begun; the new magazine just went in; the weapon is not whole */
 	boolean begun, fed, dry;
+	/* the hand has done all of it */
+	boolean done;
 	short step;
 };
 

@@ -359,6 +359,9 @@ int vr_render_grenades(void);
 /* first_person_weapons.c: the grenade a hand holds (vr.throw_gesture), its
 button held: its model (NONE: none held) and its nodes in the closed palm */
 long vr_render_grenade_held(struct real_matrix4x3 *matrices);
+/* whether a reload `elapsed` ticks old, of `whole`, ends now: the headset's
+player has done it by hand, in a campaign of this machine's alone */
+int vr_player_reload_ends(long weapon_index, short elapsed, short whole);
 /* a magazine the headset's player let fall, the index-th: its model (NONE:
 none there) and that one's nodes in the world (vr_dropped.c) */
 #define VR_RENDER_DROPPED 8
@@ -545,6 +548,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_grenades() 0
 #define vr_render_grenade_held(matrices) ((void)(matrices), NONE)
 #define VR_RENDER_DROPPED 0
+#define vr_player_reload_ends(weapon_index, elapsed, whole) ((void)(weapon_index), (void)(elapsed), (void)(whole), 0)
 #define vr_render_dropped(index, matrices) ((void)(index), (void)(matrices), NONE)
 #define vr_render_empty_hands(matrices) ((void)(matrices), 0)
 #define vr_render_grab_reach(hand) 0

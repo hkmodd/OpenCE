@@ -6536,6 +6536,27 @@ long vr_render_grenade_held(
 	return model_index;
 }
 
+/* a reload done by hand sooner than the game's ends with the hand, and no
+sooner than this much of the game's: it is quicker for who does it well,
+where no other player is */
+#define VR_RELOAD_SOONEST 0.6f
+
+int vr_player_reload_ends(
+	long weapon_index,
+	short elapsed,
+	short whole)
+{
+	struct vr_magazine_reload reload;
+
+	if (!vr_view.stereo || weapon_index != vr_held_weapon() || game_connection() != _game_connection_local ||
+		game_engine_running() || elapsed < VR_RELOAD_SOONEST * whole)
+	{
+		return FALSE;
+	}
+	vr_magazine_reload(&reload);
+	return reload.done;
+}
+
 int vr_render_can_reload(
 	int role)
 {

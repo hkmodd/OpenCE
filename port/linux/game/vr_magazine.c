@@ -613,6 +613,7 @@ void vr_magazine_reload(
 	for (index = 0; index < reload->next && reload->begun; index++)
 		out->fed |= script->steps[index].kind == _vr_reload_in;
 	out->dry = reload->begun && !reload->whole && (reload->pressed || reload->reloaded);
+	out->done = reload->begun && reload->whole && !reload->finishing;
 	out->step = reload->next;
 }
 

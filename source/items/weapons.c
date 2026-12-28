@@ -3310,6 +3310,16 @@ boolean weapon_update(
 			}
 		}
 
+		/* port: a headset's player who has done the reload by hand waits for
+		no more of it, in a campaign (port/linux/game/vr_view.c) */
+		if (magazine->state==_magazine_reloading && magazine->state_timer>1 &&
+			vr_player_reload_ends(weapon_index, (short)(magazine->original_time-magazine->state_timer), magazine->original_time))
+		{
+			magazine->state_timer= 1;
+			weapon_state_next(weapon_index);
+			first_person_weapon_reload_ends(weapon_index);
+		}
+
 		if (magazine->state_timer)
 		{
 			magazine->state_timer--;

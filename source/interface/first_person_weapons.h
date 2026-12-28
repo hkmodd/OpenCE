@@ -59,6 +59,9 @@ void first_person_weapons_update(
 	void);
 long first_person_weapon_get_local_index(
 	long weapon_index);
+/* port: a reload that ended before its animation (weapons.c) */
+void first_person_weapon_reload_ends(
+	long weapon_index);
 void first_person_weapon_draw(
 	void);
 short first_person_weapon_get_marker_by_name(

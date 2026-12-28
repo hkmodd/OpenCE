@@ -440,6 +440,9 @@ What sets the size the world is seen at, each measured or derived:
   and the square at its middle goes over that image; so the middle of the
   lens is where the shot goes. The eyes keep their field, and the HUD
   leaves out those elements (`hud_weapon.c`).
+- In a campaign of this machine's alone, a reload done by hand ends with the
+  hand (`vr_player_reload_ends`), from 60 in a hundred of the game's own
+  time on. In every other game it takes the time it always does.
 - A magazine let fall falls (`vr_dropped.c`, `vr_drop.c`): the old one the
   hand opens on, the one a new one pushes out, and with a weapon in each
   hand the one a whip flings out of the weapon, whose own stays unseen until

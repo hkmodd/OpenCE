@@ -1263,6 +1263,21 @@ void first_person_weapon_message_from_weapon(
 	return;
 }
 
+/* port: a reload that ended before its animation (weapons.c): the weapon is
+idle, as at the animation's end */
+void first_person_weapon_reload_ends(
+	long weapon_index)
+{
+	short index= first_person_weapon_index_from_weapon_index(weapon_index);
+
+	if (index!=NONE && first_person_weapon_off_hand_busy(index))
+	{
+		first_person_weapon_next_state(index);
+	}
+
+	return;
+}
+
 struct real_matrix4x3 *first_person_weapon_get_node_matrix(
 	short local_player_index,
 	short node_index)
