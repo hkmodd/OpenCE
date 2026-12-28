@@ -432,6 +432,9 @@ visor shows apart (vr.hud), and what has its place by the world (the
 crosshair, the marks, the names) with the messages; both without a visor */
 int vr_render_hud_fixed(void);
 int vr_render_hud_marks(void);
+/* hud_weapon.c: the weapon in the player's other hand (NONE: none, or no
+headset's), and whether that hand is the left */
+long vr_render_hud_other_weapon(long unit_index, unsigned char *left);
 /* hud_weapon.c: the zoomed view is the scope's: the HUD's zoom-only
 elements are not drawn */
 int vr_render_zoom_hidden(void);
@@ -480,6 +483,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_hud_begin() ((void)0)
 #define vr_render_hud_fixed() 1
 #define vr_render_hud_marks() 1
+#define vr_render_hud_other_weapon(unit_index, left) ((void)(unit_index), (void)(left), NONE)
 #define vr_view_reset() ((void)0)
 #define vr_player_control_facing(local_player_index) ((void)0)
 #define vr_render_aiming() 0

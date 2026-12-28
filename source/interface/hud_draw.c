@@ -111,6 +111,7 @@ symbols in this file:
 #include "cache_file_formats.h" /* port: port/linux/game/cache_file_formats.c */
 #include "custom_edition_cache.h"
 #include "view_fov.h" /* port: port/linux/game/view_fov.c */
+#include "hud_corner.h" /* port: port/linux/game/hud_corner.c */
 
 /* ---------- constants */
 
@@ -1123,6 +1124,17 @@ void hud_calculate_point(
 		}
 	}
 
+	/* port: a weapon's drawn at the bottom right (port/linux/game/hud_corner.c) */
+	if (corner == _hud_anchor_top_left)
+	{
+		hud_corner_point(
+			placement->offset.x * scale,
+			placement->offset.y * scale,
+			(real)(render.camera.window_bounds.x1 - render.camera.window_bounds.x0),
+			(real)(render.camera.window_bounds.y1 - render.camera.window_bounds.y0),
+			&point);
+	}
+
 	result->x = (short)fast_ftol(point.x);
 	result->y = (short)fast_ftol(point.y);
 
@@ -1711,6 +1723,9 @@ static void hud_draw_bitmap_with_meter(
 		clip,
 		&bounds,
 		is_interface_bitmap);
+	/* port: how far a weapon's HUD reaches (port/linux/game/hud_corner.c) */
+	if (absolute_placement->corner == _hud_anchor_top_left)
+		hud_corner_piece(bounds.x1 * xy_scale.i, bounds.y1 * xy_scale.j);
 	hud_draw_bitmap_internal(
 		meter_parameters,
 		bitmap,

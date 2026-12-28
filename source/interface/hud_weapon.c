@@ -79,6 +79,7 @@ symbols in this file:
 #include "units/unit_definitions.h"
 #include "units/units.h"
 #include "halo_vr.h" /* port: port/linux/game/vr_view.c */
+#include "hud_corner.h" /* port: port/linux/game/hud_corner.c */
 #include "mcc_hud_draw.h" /* port: port/linux/game/mcc_hud_draw.c */
 #include "custom_edition_hud.h" /* port: CE warning placement and reticle classification */
 #include "cache_file_formats.h" /* port: CE ammo counter spacing */
@@ -2109,6 +2110,54 @@ void hud_update_weapon(
 	return;
 }
 
+/* port: the weapon in a headset's player's other hand
+(port/linux/game/dual_wield.c), its flashes timed apart from the weapon in
+hand's */
+static void hud_render_other_weapon(
+	short local_player_index,
+	long weapon_index)
+{
+	static struct weapon_hud_state other_state;
+	struct weapon_hud_state *hud_state = get_hud_state(local_player_index);
+	struct weapon_hud_state state = *hud_state;
+	struct weapon_definition *definition = weapon_definition_get(
+		weapon_get(weapon_index)->definition_index);
+	struct weapon_interface_state weapon_state;
+	long hud_index = definition->weapon.interface_definition.hud_interface.index;
+	short index;
+
+	if (hud_index == NONE)
+	{
+		return;
+	}
+	if (other_state.last_weapon_index != weapon_index)
+	{
+		for (index = 0; index < NUMBER_OF_WEAPON_HUD_FLASH_REFERENCES; index++)
+		{
+			other_state.last_weapon_flash_time[index] = NONE;
+		}
+		other_state.last_weapon_index = weapon_index;
+	}
+	weapon_build_weapon_interface_state(
+		weapon_index,
+		&weapon_state);
+	*hud_state = other_state;
+	mcc_hud_weapon_frame_begin(hud_index);
+	render_weapon_hud(
+		hud_index,
+		local_player_index,
+		definition,
+		&weapon_state,
+		NULL,
+		NULL,
+		NULL);
+	mcc_hud_weapon_frame_end();
+	other_state = *hud_state;
+	*hud_state = state;
+
+	return;
+}
+
 void hud_render_weapon_interface(
 	struct player_datum *player)
 {
@@ -2171,6 +2220,13 @@ void hud_render_weapon_interface(
 		}
 		if (hud_index != NONE && vr_render_hud_fixed())
 		{
+			/* port: with a weapon in each of a headset's player's hands, the
+			left's here and the right's at the bottom right (hud_corner.c) */
+			boolean other_left = FALSE;
+			long other_index = vr_render_hud_other_weapon(player->unit_index, &other_left);
+
+			if (other_index != NONE && other_left)
+				hud_corner_begin(hud_index);
 			/* port: keep MCC child and inherited HUD components in one safe frame. */
 			mcc_hud_weapon_frame_begin(hud_index);
 			render_weapon_hud(
@@ -2182,6 +2238,15 @@ void hud_render_weapon_interface(
 				NULL,
 				NULL);
 			mcc_hud_weapon_frame_end(); /* port: do not affect later HUD draws. */
+			hud_corner_end();
+			if (other_index != NONE)
+			{
+				if (!other_left)
+					hud_corner_begin(weapon_definition_get(
+						weapon_get(other_index)->definition_index)->weapon.interface_definition.hud_interface.index);
+				hud_render_other_weapon(player->local_player_index, other_index);
+				hud_corner_end();
+			}
 			play_weapon_hud_sounds(
 				player->local_player_index,
 				hud_index,

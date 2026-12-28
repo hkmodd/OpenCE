@@ -5230,6 +5230,14 @@ int vr_render_hud_fixed(
 	return !VR_RENDER_HUD() || !vr_view.visor_drawn;
 }
 
+long vr_render_hud_other_weapon(
+	long unit_index,
+	unsigned char *left)
+{
+	*left = vr_view.main_hand == VR_HAND_RIGHT;
+	return vr_view.stereo && unit_index == vr_view.unit_index ? dual_wield_weapon(unit_index) : NONE;
+}
+
 int vr_render_hud_marks(
 	void)
 {

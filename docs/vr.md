@@ -206,7 +206,10 @@ What sets the size the world is seen at, each measured or derived:
   the world and the messages (`vr_render_hud_marks`). The first picture is
   cut into three columns of two rows, and `vr_visor.c` places each by its
   corner: out to `vr.hud_spread` degrees, facing the eyes, its lines tilted
-  as a curved glass's. A shader draws them into one image, a second quad
+  as a curved glass's. With a weapon in each hand the left hand's ammunition
+  is at the top left, where one weapon's is, and the right hand's at the
+  bottom right (`hud_corner.c` moves the whole group its tag lays out). A
+  shader draws them into one image, a second quad
   layer. While a menu is up its picture is a quad held in the
   room instead, where the head faced as the menu came up; the main menu's
   scene is seen in stereo behind it. Loading screens and cinematics are
