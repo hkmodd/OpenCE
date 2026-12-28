@@ -2019,6 +2019,9 @@ void _rasterizer_model_draw(
 				ammo_counter_lighting_screen(shader, &self_illumination_color);
 				/* port: optional masked needle emission in both weapon models. */
 				needler_lighting_material(shader, &self_illumination_color);
+				/* port: a Ghost's display before its driver in a headset
+				(port/linux/game/vr_view.c) */
+				vr_render_cockpit_material(shader, &self_illumination_color.red);
 
 				if (shader_model->model.change_color_source>0 &&
 					shader_model->model.change_color_source<

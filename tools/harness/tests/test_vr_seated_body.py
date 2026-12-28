@@ -1,0 +1,38 @@
+"""The player's own body in a headset, seated and on foot (port/linux/game/first_person_legs.c): in a vehicle's seat it was
+turned by the vehicle's heading once too much, its forward being the seat's and not the world's."""
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from harness import CHECK_FAILED, build, function, mutated, read, run
+
+FUNCTIONS = ('first_person_legs_name_has', 'first_person_legs_node', 'first_person_legs_headset_node', 'first_person_legs_stance',
+             'first_person_legs_face', 'first_person_legs_node_matrices')
+
+
+def generated(fault=None):
+    source = read('port/linux/game/first_person_legs.c').replace('\r\n', '\n')
+    code = '\n'.join(re.findall(r'^#define FIRST_PERSON_LEGS_.*$', source, flags=re.M))
+    code += '\n' + '\n'.join(function(source, name) for name in FUNCTIONS)
+    if fault:
+        code = mutated(code, *fault)
+    return (('under_test.inc', code),)
+
+
+@pytest.mark.parametrize('case', ['seated', 'foot'])
+def test_case(case):
+    status, output = run(build('vr_seated_body', generated()), case)
+    assert status == 0, output
+
+
+@pytest.mark.parametrize('fault,case', [
+    (('if (headset && !seated)\n\t{', 'if (headset)\n\t{'), 'seated'),
+    (('headset && !seated ? first_person_legs_headset_node', 'headset ? first_person_legs_headset_node'), 'seated'),
+    (('if (headset && !seated)\n\t{', 'if (0)\n\t{'), 'foot'),
+])
+def test_negative_control(fault, case):
+    status, output = run(build('vr_seated_body', generated(fault)), case)
+    assert status == CHECK_FAILED, output

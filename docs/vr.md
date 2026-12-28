@@ -552,8 +552,8 @@ What sets the size the world is seen at, each measured or derived:
   seat view): `director_choose_game_perspective` takes the first person's
   camera there for the local view only (`director_camera_deterministic`,
   which aims the shots, is unchanged), so the eyes are at the unit's and
-  a passenger's body is not drawn. A driver's or a gunner's is, as the game
-  seats it, under the head as on foot and turned with the vehicle
+  a passenger's body is not drawn. A driver's or a gunner's is, from the
+  waist down, exactly where the game seats it, whatever the head does
   (`first_person_legs.c`, `vr_render_seat_body`), but not in a seat the game
   hides its occupant in. Seen from such a seat the weapon is put away and
   the arms are the player's, from the shoulders to the controllers; in a
@@ -584,7 +584,8 @@ What sets the size the world is seen at, each measured or derived:
   seats its driver too far back for a player's arms: once the controls are
   found the eyes are moved, by a blink, to where the shoulders are 45 cm
   from them and the middle of the controls is ahead (`vr_seat_closer`, 40 cm
-  closer and 35 aside at most), and a gunner's to 40 cm behind the handles
+  closer and 35 aside at most; a Ghost's 15 cm at once as they sit, which
+  leaves 20 for a head to lean before the hood), and a gunner's to 40 cm behind the handles
   (`vr_turret_places`). A seated
   lean's height is taken from where the player sat, as its sideways and
   ahead are.
@@ -675,9 +676,16 @@ What sets the size the world is seen at, each measured or derived:
   eyes, level and ahead, to where the hood ends, less a rim), marked in the
   stencil before the hull, which is then not drawn there
   (`halo_vr_screen_hull`), so that the world itself is seen, in depth and
-  with no second rendering. The rim's glow, the compass, the level line and
-  the speed are drawn on it, the instruments at infinity
-  (`vr_screen_gl.c`). Only for the player in the headset, in the driver's
+  with no second rendering. The rim's glow, the compass and the level line
+  are drawn on it, the instruments at infinity (`vr_screen_gl.c`). Under
+  the glass is the display the hood's lining has painted, a shield 52 cm
+  wide that the game leaves black: its material is lit
+  (`vr_render_cockpit_material`), and the speed drawn on the hull's own
+  triangles there, a number and a band round its edge
+  (`vr_display_fit`, `vr_screen_gl_display_draw`). The light the campaign's
+  Ghost has in its hood, lit for who sees it from outside, is not lit for
+  its driver's eyes, where its flare covered the middle of the view
+  (`vr_render_own_cockpit_light`). Only for the player in the headset, in the driver's
   seat, and not in a cinematic; it opens as they sit down.
 - A cinematic (`vr.cinematics`) is seen around the head, from its camera:
   each shot is set ahead of where the head faced as it began and turns as

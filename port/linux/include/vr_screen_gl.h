@@ -1,8 +1,8 @@
 /*
 VR_SCREEN_GL.H
 
-A Ghost's screen drawn (port/linux/src/vr_screen_gl.c), for the game's side
-of it (port/linux/game/vr_view.c).
+A Ghost's screen and its display drawn (port/linux/src/vr_screen_gl.c), for the game's side
+of them (port/linux/game/vr_view.c).
 */
 
 #ifndef VR_SCREEN_GL_H
@@ -22,12 +22,19 @@ struct vr_screen_view
 	float up[4];
 	float heading; /* the vehicle's, in radians to the left */
 	float speed;   /* of its most */
+	float kilometres; /* ... and an hour */
+	float seat[4]; /* its frame's origin in the vehicle's model: ahead and up (metres) */
 };
 
 int vr_screen_gl_store(const void *vertices, int vertex_bytes, int stride, int rim_offset,
 	const unsigned short *indices, int glass_indices, int index_count);
 int vr_screen_gl_mark(const struct vr_screen_view *view);
 void vr_screen_gl_draw(const struct vr_screen_view *view);
+/* the vehicle's own display: `count` corners of the hull's triangles it is
+painted on (three floats each, the glass's frame), 0 for none; and what it
+shows, drawn on it over the world */
+void vr_screen_gl_display_store(const float *corners, int count);
+void vr_screen_gl_display_draw(const struct vr_screen_view *view);
 /* d3d8_gl.c: the draws that follow are the vehicle's hull, or no longer */
 void halo_vr_screen_hull(int drawing);
 

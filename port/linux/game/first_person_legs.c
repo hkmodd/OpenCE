@@ -24,9 +24,10 @@ any height of the head, the feet on the ground), and the body faces as the
 shoulders' body that follows the head does (vr_view.c).
 
 Seated in a headset's driver's or gunner's seat seen from it the same body
-is drawn, as the game seats it, under the head and turned with the vehicle
-(vr_render_seat_body): seen from the head it sat with, a body is looked into
-from above, through the hollow of its neck, its shoulders at the eyes.
+is drawn (vr_render_seat_body) exactly where the game seats it, its hips on
+the saddle and its feet on their rests, however the player leans; from the
+waist down, as without a headset: the eyes are over the hollow of a chest
+that stays where the vehicle has it.
 */
 
 #include "cseries.h"
@@ -331,7 +332,7 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 	real_matrix4x3 skin;
 	real set_back;
 	float under[3], body[3];
-	boolean headset;
+	boolean headset, seated;
 
 	if (!object || !nodes)
 		return NULL;
@@ -368,6 +369,7 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 	/* (set back away from the way the eye looks, level; in a headset not:
 	the neck goes under the head) */
 	headset = vr_render_legs(under, body) != 0;
+	seated = object->object.parent_object_index != NONE;
 	back.i = -global_window_parameters.camera.forward.i;
 	back.j = -global_window_parameters.camera.forward.j;
 	back.k = 0.f;
@@ -412,7 +414,7 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 		struct model_node const *node = TAG_BLOCK_GET_ELEMENT(&model->nodes, index, struct model_node);
 
 		folded[index] = node->parent_node_index != NONE &&
-			!(headset ? first_person_legs_headset_node(node->name) : first_person_legs_node(node->name));
+			!(headset && !seated ? first_person_legs_headset_node(node->name) : first_person_legs_node(node->name));
 		if (neck == NONE && first_person_legs_name_has(node->name, "neck"))
 			neck = index;
 		if (first_person_legs_name_has(node->name, "foot") &&
@@ -428,7 +430,7 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 		*matrix = nodes[index];
 		/* (in a headset, into the joint the folded part hangs from: its
 		topmost folded node's) */
-		if (folded[index] && headset)
+		if (folded[index] && headset && !seated)
 		{
 			short joint = index, parent;
 
@@ -449,8 +451,10 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 		matrix->position.y += back.j * set_back;
 		matrix->position.z += back.k * set_back;
 	}
-	/* (grown or shrunk from the lower foot; none without one) */
-	if (headset)
+	/* (grown or shrunk from the lower foot; none without one. Not a seated
+	body: its vehicle has it, and its forward is its seat's, not the
+	world's) */
+	if (headset && !seated)
 	{
 		short anchor = neck != NONE ? neck : pelvis;
 

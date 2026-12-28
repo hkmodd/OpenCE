@@ -102,6 +102,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "models/model_definitions.h"
 #include "game/game_globals.h"
 #include "scenario/scenario.h"
+#include "shaders/shader_definitions.h"
 #include <math.h>
 
 double config_real(const char *name);
@@ -313,6 +314,10 @@ most the seat moves ahead and to a side (metres) */
 #define VR_SEAT_REACH 0.45f
 #define VR_SEAT_CLOSER 0.40f
 #define VR_SEAT_ASIDE 0.35f
+/* ... a Ghost's, a constant: the least that brings its sticks to a hand's
+reach (they are taken from VR_STICK_REACH off, vr_wheel.c) and leaves a
+head's room to lean 20 cm before the hood, whose end stays in the view */
+#define VR_SEAT_HOOD_CLOSER 0.15f
 /* the off stick's full turn of a Ghost's facing from its forward (degrees):
 a Ghost turns toward its facing however far it is (it has no wheels whose
 turn limits it: vehicles.c's update_alien_scout_physics), short of the
@@ -702,6 +707,9 @@ static struct
 	boolean screen_fits;
 	long screen_vehicle_index;
 	real_point3d screen_eye;
+	/* (in the model, metres) */
+	float screen_seat[3];
+	void const *display_shader;
 	real screen_open;
 	boolean screen_marked;
 	struct vr_screen_view screen;
@@ -1527,6 +1535,23 @@ static void vr_seat_closer(
 		(vr_view.seat_unmoved.z - controls.z) * 100.0f / vr_player_metre);
 }
 
+/* ... a Ghost's, under its hood: once, as the player sits, whether its
+sticks are known yet or held already; on the model's middle */
+static void vr_seat_closer_hood(
+	void)
+{
+	if (vr_view.seat_closer_valid || !vr_view.seat_eye_valid)
+		return;
+	vr_view.seat_closer.i = VR_SEAT_HOOD_CLOSER * VR_UNITS_PER_METRE;
+	vr_view.seat_closer.j = PIN(-vr_view.seat_unmoved.y / VR_UNITS_PER_METRE, -VR_SEAT_ASIDE, VR_SEAT_ASIDE) *
+		VR_UNITS_PER_METRE;
+	vr_view.seat_closer_valid = TRUE;
+	vr_view.seat_moved = TRUE;
+	vr_blink(VR_SEAT_BLINK);
+	platform_log("vr: the seat %.0f cm closer to its hood and %.0f cm to the left", VR_SEAT_HOOD_CLOSER * 100.0f,
+		vr_view.seat_closer.j * 100.0f / VR_UNITS_PER_METRE);
+}
+
 /* a driver's hands on the wheel (a Warthog's) or the sticks (a Ghost's)
 before them, once a frame: vr_wheel.c's in the wheel's frame. Steering by
 vr.vehicle_steering "hands"; by the others the hands hold it as it turns.
@@ -1567,10 +1592,13 @@ static boolean vr_seat_wheel_update(
 	memset(&controls, 0, sizeof(controls));
 	if (definition->type == _vr_vehicle_human_jeep && vr_view.wheel_node != NONE)
 		controls.turned = vr_wheel_place(vehicle_index);
-	else if (definition->type == _vr_vehicle_alien_scout && vr_sticks_place(vehicle_index, &controls))
-		;
-	else
+	else if (definition->type != _vr_vehicle_alien_scout)
 		return FALSE;
+	else if (!vr_sticks_place(vehicle_index, &controls))
+	{
+		vr_seat_closer_hood();
+		return FALSE;
+	}
 	controls.radius = vr_view.wheel_radius / vr_player_metre;
 	controls.lock = !vr_view.steer_by_hands ? 0.0f :
 		VR_STEER_WHEEL_LOCK * (_pi / 180.0f);
@@ -1589,10 +1617,10 @@ static boolean vr_seat_wheel_update(
 	vr_view.wheel_body[1] = vr_view.room_body[1];
 	vr_view.wheel_body[2] = vr_view.room_body_height;
 	root = object_get_node_matrix(vehicle_index, 0);
-	if (!controls.sticks || vr_view.sticks_found || vr_view.sticks_asked >= VR_STICK_ASKED)
-	{
-		vr_seat_closer(root, controls.sticks ? (real)fabs(controls.stick[VR_HAND_RIGHT].place[0]) : controls.radius);
-	}
+	if (controls.sticks)
+		vr_seat_closer_hood();
+	else
+		vr_seat_closer(root, controls.radius);
 	yaw = vr_yaw_of(root->forward.n, 0.0f);
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
@@ -4224,6 +4252,64 @@ static int vr_screen_source_triangle(
 	return 1;
 }
 
+/* the hood's lining, whose lower wall the vehicle's display is painted on */
+#define VR_DISPLAY_SHADER "vehicles\\ghost\\shaders\\ghost self illuminated"
+/* the hull's triangles that reach the display (vr_screen_gl.c's outline), in
+the model: ahead, aside and up (metres); and laid this much before the hull */
+#define VR_DISPLAY_AHEAD_LEAST 0.75f
+#define VR_DISPLAY_AHEAD_MOST 1.06f
+#define VR_DISPLAY_ASIDE 0.26f
+#define VR_DISPLAY_LOWEST 0.60f
+#define VR_DISPLAY_HIGHEST 0.90f
+#define VR_DISPLAY_BEFORE 0.004f
+#define VR_DISPLAY_TRIANGLES 128
+
+static void vr_display_fit(
+	struct vr_screen_hull_source const *source)
+{
+	/* (the hull's frame is its root node's, which the model has ahead of its
+	origin and over it) */
+	real_point3d seat;
+	static float corners[VR_DISPLAY_TRIANGLES * 3][3];
+	static float const least[3] = { VR_DISPLAY_AHEAD_LEAST, -VR_DISPLAY_ASIDE, VR_DISPLAY_LOWEST };
+	static float const most[3] = { VR_DISPLAY_AHEAD_MOST, VR_DISPLAY_ASIDE, VR_DISPLAY_HIGHEST };
+	float triangle[3][3];
+	long index, count = 0;
+	short corner, axis;
+
+	matrix4x3_inverse_transform_point(&source->mesh->inverse[0], &source->eye, &seat);
+	for (axis = 0; axis < 3; axis++)
+		vr_view.screen_seat[axis] = seat.n[axis] / VR_UNITS_PER_METRE;
+	index = tag_loaded('soso', VR_DISPLAY_SHADER);
+	vr_view.display_shader = index == NONE ? NULL : shader_definition_get(index);
+	for (index = 0; vr_view.display_shader && count < VR_DISPLAY_TRIANGLES &&
+		vr_screen_source_triangle(source, index, triangle); index++)
+	{
+		boolean out = FALSE;
+
+		for (axis = 0; axis < 3; axis++)
+		{
+			float from = vr_view.screen_seat[axis];
+
+			out |= (triangle[0][axis] + from < least[axis] && triangle[1][axis] + from < least[axis] &&
+				triangle[2][axis] + from < least[axis]) || (triangle[0][axis] + from > most[axis] &&
+				triangle[1][axis] + from > most[axis] && triangle[2][axis] + from > most[axis]);
+		}
+		if (out)
+			continue;
+		for (corner = 0; corner < 3; corner++)
+		{
+			real_vector3d way = *(real_vector3d const *)triangle[corner];
+			real away = normalize3d(&way);
+
+			scale_vector3d(&way, away - VR_DISPLAY_BEFORE, (real_vector3d *)corners[count * 3 + corner]);
+		}
+		count++;
+	}
+	vr_screen_gl_display_store(corners[0], (int)count * 3);
+	platform_log("vr: the vehicle's own display %s", count ? "lit" : "not found");
+}
+
 /* once a frame: the screen of the Ghost the player drives, seen from its
 seat, fitted to its hood once its driver sits still, and opening then */
 static void vr_vehicle_screen_update(
@@ -4272,6 +4358,7 @@ static void vr_vehicle_screen_update(
 			vr_view.screen_fits = (boolean)vr_screen_gl_store(fitted.vertices, sizeof(fitted.vertices),
 				sizeof(fitted.vertices[0]), offsetof(struct vr_screen_vertex, edge), fitted.indices,
 				VR_SCREEN_GLASS_INDICES, VR_SCREEN_INDICES);
+			vr_display_fit(&source);
 		}
 		platform_log("vr: %s", vr_view.screen_fits ? "the vehicle's hood is its screen" : "no hood for a screen in the vehicle");
 	}
@@ -4340,6 +4427,9 @@ void vr_render_vehicle_begin(
 	most = ((struct vr_vehicle_definition const *)tag_get(VEHICLE_DEFINITION_TAG, vr_view.screen_definition_index))->speed[0];
 	object_get_velocities(object_index, &velocity, NULL);
 	view->speed = most > 0.0f ? PIN(magnitude3d(&velocity) / most, 0.0f, 1.0f) : 0.0f;
+	view->kilometres = magnitude3d(&velocity) * (real)TICKS_PER_SECOND * 3.6f / VR_UNITS_PER_METRE;
+	view->seat[0] = vr_view.screen_seat[0];
+	view->seat[1] = vr_view.screen_seat[2];
 	vr_view.screen_marked = (boolean)vr_screen_gl_mark(view);
 	if (vr_view.screen_marked)
 		halo_vr_screen_hull(TRUE);
@@ -4357,7 +4447,10 @@ void vr_render_vehicle_screen(
 	void)
 {
 	if (VR_RENDER_EYE() && vr_view.screen_marked)
+	{
 		vr_screen_gl_draw(&vr_view.screen);
+		vr_screen_gl_display_draw(&vr_view.screen);
+	}
 	vr_view.screen_marked = FALSE;
 }
 
@@ -5393,6 +5486,34 @@ int vr_render_seat_body(
 	return VR_RENDER_EYE() && vr_view.stereo && vr_view.seat_hands && unit_index != NONE &&
 		unit_index == vr_view.unit_index && vr_seat_of(unit_index, &vehicle_index, &seat) &&
 		!TEST_FLAG(seat->flags, _unit_seat_invisible_bit);
+}
+
+int vr_render_own_cockpit_light(
+	long object_index,
+	char const *marker)
+{
+	long vehicle_index;
+	struct unit_seat const *seat;
+
+	return VR_RENDER_EYE() && vr_view.stereo && vr_view.seat_view && marker && !strcmp(marker, "cockpit light") &&
+		vr_seat_of(vr_view.unit_index, &vehicle_index, &seat) && vehicle_index == object_index &&
+		TEST_FLAG(seat->flags, _unit_seat_driver_bit) &&
+		((struct vr_vehicle_definition const *)tag_get(VEHICLE_DEFINITION_TAG,
+			vehicle_datum_get(vehicle_index)->definition_index))->type == _vr_vehicle_alien_scout;
+}
+
+void vr_render_cockpit_material(
+	void const *shader,
+	float color[3])
+{
+	static float const lit[3] = { 0.1f, 1.0f, 1.0f };
+	short channel;
+
+	/* (between vr_render_vehicle_begin and _end: the player's own) */
+	if (!vr_view.screen_marked || !shader || shader != vr_view.display_shader)
+		return;
+	for (channel = 0; channel < 3; channel++)
+		color[channel] = MAX(color[channel], lit[channel] * vr_view.screen_open);
 }
 
 int vr_render_room(

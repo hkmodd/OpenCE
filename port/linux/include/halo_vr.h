@@ -298,6 +298,14 @@ driver's or a gunner's seat seen from it, not a seat the game hides its
 occupant in: its body is drawn as the game seats it, the hands on the
 vehicle's controls, the head and the neck folded */
 int vr_render_seat_body(long unit_index);
+/* object_lights.c: in an eye's pass, the light at `marker` of the Ghost the
+player drives seen from its seat is the one inside its hood, lit for who
+sees it from outside: a violet flare 60 degrees wide from the seat */
+int vr_render_own_cockpit_light(long object_index, char const *marker);
+/* rasterizer_xbox_models.c: that Ghost's real display, lit: the hood's
+lining has the mask of its lamps and its edge, and black to light it with.
+`color` (red, green, blue) made at least the display's */
+void vr_render_cockpit_material(void const *shader, float color[3]);
 /* vr_input.c: the player's seat has a view of the game's own behind it,
 which the move stick's click switches to and from (vr.vehicle_view
 written: vr_view.c) */
@@ -475,6 +483,8 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_drive() 0
 #define vr_render_weapon_hidden() 0
 #define vr_render_seat_body(unit_index) 0
+#define vr_render_own_cockpit_light(object_index, marker) 0
+#define vr_render_cockpit_material(shader, color) ((void)0)
 #define vr_render_seat_switch() 0
 #define vr_render_room(offset) 0
 #define vr_render_hand_holds(unit_index) 0

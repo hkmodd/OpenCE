@@ -191,6 +191,7 @@ symbols in this file:
 #include "object_emitter_lighting.h" /* port: port/linux/game/object_emitter_lighting.c */
 #include "plasma_lighting.h" /* port: port/linux/game/plasma_lighting.c */
 #include "shield_glow.h" /* port: port/linux/game/shield_glow.c */
+#include "halo_vr.h" /* port: port/linux/game/vr_view.c */
 
 /* port: port/linux/src (halo.log) */
 void platform_log(const char *format, ...);
@@ -1300,6 +1301,17 @@ void lights_preprocess_scene(
 						light->color.blue >=0.0f && light->color.blue <=1.0f);
 				}
 			}
+		}
+
+		/* port: not the light in the hood before a headset's driver's eyes
+		(port/linux/game/vr_view.c) */
+		if (object && !TEST_FLAG(light->flags, _point_light_port_glow_bit)
+			&& light->parent_light_index == NONE
+			&& vr_render_own_cockpit_light(
+				light->object_index,
+				object_get_attachment_marker_name(light->object_index, light->attachment_marker_index)))
+		{
+			light->color.red = light->color.green = light->color.blue = 0.0f;
 		}
 
 		if (light->color.red != 0.0f

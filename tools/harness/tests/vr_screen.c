@@ -74,7 +74,7 @@ int main(int argc, char **argv)
             highest = edge[index].angle[1] > highest ? edge[index].angle[1] : highest;
         }
         CHECK(widest / DEGREES > 24.0f && highest / DEGREES > 24.0f, "and wide (%f %f)", widest / DEGREES, highest / DEGREES);
-        CHECK(lowest / DEGREES > -20.1f && lowest / DEGREES < -17.0f, "down to the vehicle's body (%f)", lowest / DEGREES);
+        CHECK(lowest / DEGREES > -15.6f && lowest / DEGREES < -12.5f, "down to the vehicle's body (%f)", lowest / DEGREES);
         for (index = 0; index < 1 + VR_SCREEN_RINGS * VR_SCREEN_SECTORS; index++) {
             struct vr_screen_vertex const *vertex = &screen.vertices[index];
             float away = sqrtf(vertex->place[0] * vertex->place[0] + vertex->place[1] * vertex->place[1] +

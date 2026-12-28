@@ -13,7 +13,7 @@ The glass is found in the hull, not written down for one model. From the
 eyes, level and ahead, the hood is followed outward in each direction to
 where it ends; the glass stops VR_SCREEN_INSET short of that, all round, so
 that a rim of the hood frames it, and no lower than VR_SCREEN_LOWEST, where
-the vehicle's body begins. At its edge it lies on the hood and between its
+the vehicle's own display begins. At its edge it lies on the hood and between its
 edges it is as smooth as a blown pane, never behind the hood: both eyes see
 one surface, and no part of the hull before it. Both halves are the same.
 */
@@ -26,7 +26,7 @@ one surface, and no part of the hull before it. Both halves are the same.
 /* the glass's middle, over the level (radians) */
 #define VR_SCREEN_MIDDLE (7.0f * VR_SCREEN_DEGREES)
 /* its lowest, and how near the hood's end it comes */
-#define VR_SCREEN_LOWEST (-13.0f * VR_SCREEN_DEGREES)
+#define VR_SCREEN_LOWEST (-8.5f * VR_SCREEN_DEGREES)
 #define VR_SCREEN_INSET (3.0f * VR_SCREEN_DEGREES)
 /* the frame, past the edge */
 #define VR_SCREEN_FRAME (1.6f * VR_SCREEN_DEGREES)
