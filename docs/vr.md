@@ -283,9 +283,14 @@ What sets the size the world is seen at, each measured or derived:
   grip binds nothing, and a swing of the off hand strikes too while it is
   empty. vr_view.c is told what a grip did at a shoulder (pressed, drew, or
   let go) and keeps the slots as above. The grenade's button held takes a
-  grenade (`vr.throw_gesture`), if the player has one. Let go in a throw,
-  it presses the button a tenth of a second, the game's throw; let go
-  otherwise it presses nothing, and the grenade is kept. A throw is the
+  grenade (`vr.throw_gesture`), if the player has one: it is seen in the
+  palm, the fingers about it (`vr_render_grenade_held`). Let go in a throw,
+  by a VR server's rules and in a game of one machine it leaves the hand that
+  tick (`unit_throw_grenade_by_hand`), with none of the game's animation: that
+  takes a third of a second to let go of the grenade and more than a second
+  till the weapon in the other hand may fire, which here goes on as it was. On
+  another server it presses the button a tenth of a second, the game's throw.
+  Let go otherwise it throws nothing, and the grenade is kept. A throw is the
   hand's smoothed speed at 1.8 m/s, its fastest of the last moments,
   falling by 8 m/s a second (a hand slows to let go, and the tracking may
   lose it in the swing), counted only once the hand is 10 cm from where the
@@ -297,9 +302,9 @@ What sets the size the world is seen at, each measured or derived:
   secondary trigger). The throw keeps the hand's smoothed velocity
   at its fastest and where the hand let go; `vr_view.c` gives them, in
   the world's axes, to `network_vr_throw` (a VR server's client sends
-  them to the host, distributed message 111, reliably; the host, or a
-  game with no network, keeps them a second), and when the game lets
-  the grenade go (`unit_throw_grenade_release`) it leaves from the hand,
+  them to the host, distributed message 118, reliably, which tells the
+  other machines by message 120; each throws the grenade in its own game at
+  the unit's next update), and it leaves from the hand,
   unless a wall is between the hand and the eyes, the way the hand threw
   it: a firm throw (the hand at 4 m/s) as fast as the game's own throw
   (30 m/s by the world's metres, which no hand throws), a softer or a

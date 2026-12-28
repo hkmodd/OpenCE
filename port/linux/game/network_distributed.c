@@ -6298,7 +6298,8 @@ void network_distributed_handle_message(
 	case _distributed_message_vr_pose_up:
 	case _distributed_message_vr_pose_down: entry_size = network_vr_entry_size(); break;
 	case _distributed_message_vr_drop: entry_size = network_vr_drop_entry_size(); break;
-	case _distributed_message_vr_throw: entry_size = network_vr_throw_entry_size(); break;
+	case _distributed_message_vr_throw:
+	case _distributed_message_vr_thrown: entry_size = network_vr_throw_entry_size(); break;
 	case _distributed_message_vr_grab: entry_size = network_vr_grab_entry_size(); break;
 	case _distributed_message_player_inputs: entry_size = sizeof(struct distributed_player_input); break;
 	case _distributed_message_relayed_actions: entry_size = DISTRIBUTED_RELAYED_ACTION_MINIMUM_SIZE; break;
@@ -6335,6 +6336,7 @@ void network_distributed_handle_message(
 	case _distributed_message_vr_pose_down:
 	case _distributed_message_vr_drop:
 	case _distributed_message_vr_throw:
+	case _distributed_message_vr_thrown:
 	case _distributed_message_vr_grab:
 		if (header.count < 1)
 			return;
@@ -6472,6 +6474,9 @@ void network_distributed_handle_message(
 		break;
 	case _distributed_message_vr_throw:
 		network_vr_handle_throw(machine_index, entries, header.count, distributed_handling_stream_message);
+		break;
+	case _distributed_message_vr_thrown:
+		network_vr_handle_thrown(entries, header.count, !network_connection_last_read_was_unreliable());
 		break;
 	case _distributed_message_vr_grab:
 		network_vr_handle_grab(machine_index, entries, header.count, distributed_handling_stream_message);

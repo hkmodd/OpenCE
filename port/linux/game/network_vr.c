@@ -79,12 +79,15 @@ static boolean network_vr_any_pose = FALSE;
 static long network_vr_drop_times[MAXIMUM_TRACKED_PLAYERS];
 /* each player's weapon last taken with the hand: the tick (NONE: none) */
 static long network_vr_grab_times[MAXIMUM_TRACKED_PLAYERS];
-/* each player's grenade last thrown with the arm, for the game's throw
-that follows: the tick it was taken at (NONE: none), the hand's velocity
-(world units a tick) and its place from the eyes (world units) */
+/* each player's grenade last thrown with the arm: the tick it was taken at
+(NONE: none waits), the tick the last one left the hand (NONE: none), its
+kind, the hand's velocity (world units a tick) and its place from the eyes
+(world units) */
 static struct
 {
 	long time;
+	long thrown_time;
+	short type;
 	real_vector3d velocity;
 	real_vector3d offset;
 } network_vr_throws[MAXIMUM_TRACKED_PLAYERS];
@@ -98,7 +101,7 @@ void network_vr_reset(void)
 		network_vr_poses[index].time = NONE;
 		network_vr_drop_times[index] = NONE;
 		network_vr_grab_times[index] = NONE;
-		network_vr_throws[index].time = NONE;
+		network_vr_throws[index].time = network_vr_throws[index].thrown_time = NONE;
 	}
 	network_vr_sent_time = NONE;
 	network_vr_any_pose = FALSE;
@@ -512,13 +515,13 @@ void network_vr_handle_drop(long machine_index, void const *entries, short count
 
 /* ---------- the grenade thrown with the arm */
 
-/* a client's word to the host: its player's grenade thrown with the arm,
-the hand's velocity and its place from the eyes as it let go (the
-world's axes: world units a tick, world units) */
+/* a client's word to the host, and the host's to its clients: a player's
+grenade thrown with the arm, its kind, the hand's velocity and its place from
+the eyes as it let go (the world's axes: world units a tick, world units) */
 struct distributed_vr_throw
 {
 	byte player_index;
-	byte pad;
+	byte type;
 	struct distributed_vector velocity;
 	struct distributed_vector offset;
 };
@@ -536,15 +539,20 @@ word network_vr_throw_entry_size(void)
 	return (word)sizeof(struct distributed_vr_throw);
 }
 
-/* the throw kept for the player's next grenade: its place no further
-than a hand's reach (a part not a number, or past any throw: none) */
-static boolean network_vr_throw_take(short player_index, real_vector3d const *velocity, real_vector3d const *offset)
+/* the throw kept for the player's unit: its place no further than a hand's
+reach (a part not a number, past any throw or of no kind: none) */
+static boolean network_vr_throw_take(short player_index, real_vector3d const *velocity, real_vector3d const *offset,
+	short type)
 {
 	real speed = (real)sqrt(velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k);
 	real reach = (real)sqrt(offset->i * offset->i + offset->j * offset->j + offset->k * offset->k);
 
-	if (player_index < 0 || player_index >= MAXIMUM_TRACKED_PLAYERS || !(speed <= 1e3f) || !(reach <= 1e3f))
+	if (player_index < 0 || player_index >= MAXIMUM_TRACKED_PLAYERS || !(speed <= 1e3f) || !(reach <= 1e3f) ||
+		type < 0 || type >= NUMBER_OF_UNIT_GRENADE_TYPES)
+	{
 		return FALSE;
+	}
+	network_vr_throws[player_index].type = type;
 	network_vr_throws[player_index].velocity = *velocity;
 	network_vr_throws[player_index].offset = *offset;
 	if (reach > NETWORK_VR_HAND_REACH)
@@ -556,7 +564,27 @@ static boolean network_vr_throw_take(short player_index, real_vector3d const *ve
 	return TRUE;
 }
 
-void network_vr_throw(long player, real_vector3d const *velocity, real_vector3d const *offset)
+static void network_vr_throw_pack(short player_index, real_vector3d const *velocity, real_vector3d const *offset,
+	short type, struct distributed_vr_throw_message *message)
+{
+	csmemset(message, 0, sizeof(*message));
+	message->entry.player_index = (byte)player_index;
+	message->entry.type = (byte)type;
+	distributed_vector_pack(velocity, NETWORK_VR_VELOCITY_SCALE, &message->entry.velocity);
+	distributed_vector_pack(offset, NETWORK_VR_VELOCITY_SCALE, &message->entry.offset);
+}
+
+/* (the host) to its clients: the one it came from has thrown it already */
+static void network_vr_throw_relay(short player_index)
+{
+	struct distributed_vr_throw_message message;
+
+	network_vr_throw_pack(player_index, &network_vr_throws[player_index].velocity,
+		&network_vr_throws[player_index].offset, network_vr_throws[player_index].type, &message);
+	distributed_send(&message, _distributed_message_vr_thrown, 1, sizeof(message), _distributed_to_clients_reliably);
+}
+
+void network_vr_throw(long player, real_vector3d const *velocity, real_vector3d const *offset, short type)
 {
 	struct distributed_vr_throw_message message;
 	short player_index = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player);
@@ -568,16 +596,14 @@ void network_vr_throw(long player, real_vector3d const *velocity, real_vector3d 
 	if (game_connection() == _game_connection_local ||
 		(game_connection() == _game_connection_network_server && (network_vr_server() || vr_rules_active())))
 	{
-		network_vr_throw_take(player_index, velocity, offset);
+		if (network_vr_throw_take(player_index, velocity, offset, type) && network_vr_server())
+			network_vr_throw_relay(player_index);
 	}
 	else if (game_connection() == _game_connection_network_client && network_vr_server())
 	{
-		/* (kept here too, for a throw this machine predicts) */
-		network_vr_throw_take(player_index, velocity, offset);
-		csmemset(&message, 0, sizeof(message));
-		message.entry.player_index = (byte)player_index;
-		distributed_vector_pack(velocity, NETWORK_VR_VELOCITY_SCALE, &message.entry.velocity);
-		distributed_vector_pack(offset, NETWORK_VR_VELOCITY_SCALE, &message.entry.offset);
+		/* (thrown here too, at once: the host's word comes later) */
+		network_vr_throw_take(player_index, velocity, offset, type);
+		network_vr_throw_pack(player_index, velocity, offset, type, &message);
 		distributed_send(&message, _distributed_message_vr_throw, 1, sizeof(message), _distributed_to_host_reliably);
 	}
 }
@@ -597,23 +623,84 @@ void network_vr_handle_throw(long machine_index, void const *entries, short coun
 	}
 	distributed_vector_unpack(&entry.velocity, NETWORK_VR_VELOCITY_SCALE, &velocity);
 	distributed_vector_unpack(&entry.offset, NETWORK_VR_VELOCITY_SCALE, &offset);
-	network_vr_throw_take(entry.player_index, &velocity, &offset);
+	if (network_vr_throw_take(entry.player_index, &velocity, &offset, entry.type))
+		network_vr_throw_relay(entry.player_index);
+}
+
+void network_vr_handle_thrown(void const *entries, short count, boolean stream)
+{
+	struct distributed_vr_throw entry;
+	real_vector3d velocity, offset;
+	long player;
+
+	if (!network_vr_server() || !stream || count != 1)
+		return;
+	csmemcpy(&entry, entries, sizeof(entry));
+	if (entry.player_index >= MAXIMUM_TRACKED_PLAYERS)
+		return;
+	player = distributed_player_from_byte(entry.player_index);
+	/* (this machine's own has left the hand already) */
+	if (player == NONE || distributed_player_is_local(player))
+		return;
+	distributed_vector_unpack(&entry.velocity, NETWORK_VR_VELOCITY_SCALE, &velocity);
+	distributed_vector_unpack(&entry.offset, NETWORK_VR_VELOCITY_SCALE, &offset);
+	network_vr_throw_take(entry.player_index, &velocity, &offset, entry.type);
+}
+
+/* the unit's player's throw kept, or NONE */
+static short network_vr_thrower(long unit_index)
+{
+	struct unit_datum *unit = unit_try_and_get(unit_index);
+	short player_index;
+
+	if (!unit || unit->unit.player_index == NONE)
+		return NONE;
+	player_index = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index);
+	return player_index >= 0 && player_index < MAXIMUM_TRACKED_PLAYERS && network_vr_throws[player_index].time != NONE ?
+		player_index : NONE;
+}
+
+boolean network_vr_throw_waits(long unit_index)
+{
+	short player_index = network_vr_thrower(unit_index);
+	long now = game_time_get();
+
+	return player_index != NONE && now >= network_vr_throws[player_index].time &&
+		now - network_vr_throws[player_index].time <= NETWORK_VR_THROW_WAIT &&
+		(network_vr_throws[player_index].thrown_time == NONE || now < network_vr_throws[player_index].thrown_time ||
+			now - network_vr_throws[player_index].thrown_time >= NETWORK_VR_THROW_APART);
+}
+
+boolean network_vr_throw_type(long unit_index, short *type)
+{
+	short player_index = network_vr_thrower(unit_index);
+	struct unit_datum *unit = unit_try_and_get(unit_index);
+
+	if (player_index == NONE)
+		return FALSE;
+	*type = network_vr_throws[player_index].type;
+	/* (another's on a client: the host has counted it, and its count may be
+	here before its word) */
+	if (unit->unit.grenade_counts[*type] <= 0 && (game_connection() != _game_connection_network_client ||
+		distributed_player_is_local(unit->unit.player_index)))
+	{
+		network_vr_throws[player_index].time = NONE;
+		return FALSE;
+	}
+	network_vr_throws[player_index].thrown_time = game_time_get();
+	return TRUE;
 }
 
 boolean network_vr_grenade_throw(long unit_index, real_point3d *origin, real_vector3d *velocity)
 {
-	struct unit_datum *unit = unit_try_and_get(unit_index);
-	short player_index;
+	short player_index = network_vr_thrower(unit_index);
 	long age;
 	real game_speed, speed, scale;
 	real_point3d eyes, hand;
 	real_vector3d thrown, offset;
 	struct collision_result collision;
 
-	if (!unit || unit->unit.player_index == NONE)
-		return FALSE;
-	player_index = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index);
-	if (player_index < 0 || player_index >= MAXIMUM_TRACKED_PLAYERS || network_vr_throws[player_index].time == NONE)
+	if (player_index == NONE)
 		return FALSE;
 	age = game_time_get() - network_vr_throws[player_index].time;
 	thrown = network_vr_throws[player_index].velocity;

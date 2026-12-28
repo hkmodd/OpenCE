@@ -213,12 +213,15 @@ enum
 	_distributed_message_vr_drop = 117,
 	/* a headset's player's grenade thrown with the arm in a VR server's
 	game (network_vr.c): the hand's velocity and place, from the player's
-	machine to the host, reliably, for the game's throw that follows */
+	machine to the host, reliably, which throws it at once */
 	_distributed_message_vr_throw = 118,
 	/* a headset's player's hand takes a weapon from the ground in a VR
 	server's game (network_vr.c): the player's machine's request to the
 	host, reliably, which checks it and adds the weapon, readied by nothing */
 	_distributed_message_vr_grab = 119,
+	/* the throw above, from the host to its clients, reliably: each throws
+	that player's grenade in its own simulation */
+	_distributed_message_vr_thrown = 120,
 
 	NUMBER_OF_DISTRIBUTED_MESSAGES
 };

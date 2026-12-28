@@ -2044,7 +2044,9 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		{
 			if (vr_thrown(input, &frame->hand[hand], hand, hand_gestures[hand], settings->grenades, seconds))
 			{
-				input->throw_seconds = VR_PRESS_SECONDS;
+				/* (by a VR server's rules the arm throws it, not the game) */
+				if (!settings->drop)
+					input->throw_seconds = VR_PRESS_SECONDS;
 				input->throws++;
 				input->throw_hand = hand;
 				memcpy(input->throw_velocity, input->throw_peak[hand], sizeof(input->throw_velocity));

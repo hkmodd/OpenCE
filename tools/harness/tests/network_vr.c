@@ -60,6 +60,7 @@ static boolean distributed_machine_sees_player(long machine_index, short player_
 static int sent_up;
 static int asked_drops;
 static int sent_throws;
+static int relayed_throws;
 static int sent_grabs;
 static int sent_down[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static byte last_message[128];
@@ -68,6 +69,7 @@ static void distributed_send(void *message, byte type, short count, word size, s
  if (type == _distributed_message_vr_pose_up && count == 1 && destination == _distributed_to_host) sent_up++;
  if (type == _distributed_message_vr_drop && count == 1 && destination == _distributed_to_host_reliably) asked_drops++;
  if (type == _distributed_message_vr_throw && count == 1 && destination == _distributed_to_host_reliably) sent_throws++;
+ if (type == _distributed_message_vr_thrown && count == 1 && destination == _distributed_to_clients_reliably) relayed_throws++;
  if (type == _distributed_message_vr_grab && count == 1 && destination == _distributed_to_host_reliably) sent_grabs++;
  memcpy(last_message, message, size);
 }
@@ -81,7 +83,8 @@ none), riding or dead; the drops done and the last weapon's acceleration */
 enum { _object_dead_bit };
 struct player_datum { long unit_index; short local_player_index; };
 struct unit_datum { struct { long parent_object_index; word damage_flags; real_point3d position; } object;
- struct { short current_weapon_index, desired_weapon_index; long player_index; } unit; };
+ struct { short current_weapon_index, desired_weapon_index; long player_index; char grenade_counts[2]; } unit; };
+enum { NUMBER_OF_UNIT_GRENADE_TYPES = 2 };
 static struct player_datum player_data[MAXIMUM_TRACKED_PLAYERS];
 static struct unit_datum unit_data[MAXIMUM_TRACKED_PLAYERS];
 /* (each unit's weapon in slot 0, in hand, and in slot 1; the other
@@ -814,14 +817,14 @@ int main(int argc,char **argv)
   follows: from the hand, the hand's way, the game's own speed by the
   hand's against a firm throw's */
   vector_set(&hand,0.0f,0.04f,0.02f);vector_set(&offset,0.1f,0.05f,-0.1f);
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   origin.x=origin.y=origin.z=0.0f;velocity=game_velocity;
   CHECK(network_vr_grenade_throw(0,&origin,&velocity),"the throw taken by the player's grenade");
   speed=sqrtf(hand.j*hand.j+hand.k*hand.k)/NETWORK_VR_THROW_FULL*0.5f;
   CHECK(fabsf(velocity.i)<1e-5f && fabsf(velocity.j-0.04f/sqrtf(0.002f)*speed)<1e-4f &&
    fabsf(velocity.k-0.02f/sqrtf(0.002f)*speed)<1e-4f,"the hand's way and speed: %f %f %f",velocity.i,velocity.j,velocity.k);
   vector_set(&hand,NETWORK_VR_THROW_FULL,0.0f,0.0f);
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   velocity=game_velocity;network_vr_grenade_throw(0,&origin,&velocity);
   CHECK(fabsf(velocity.i-0.5f)<1e-5f,"a firm throw's: the game's own speed: %f",velocity.i);
   CHECK(fabsf(origin.x-10.1f)<1e-4f && fabsf(origin.y-20.05f)<1e-4f && fabsf(origin.z-0.9f)<1e-4f,
@@ -829,59 +832,59 @@ int main(int argc,char **argv)
   velocity=game_velocity;
   CHECK(!network_vr_grenade_throw(0,&origin,&velocity) && velocity.i==0.5f,"one throw, one grenade");
   /* too old, of no player, or another player's: the game's own throw */
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   now+=NETWORK_VR_THROW_TICKS+1;
   CHECK(!network_vr_grenade_throw(0,&origin,&velocity) && velocity.i==0.5f,"a throw too old not taken");
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   CHECK(!network_vr_grenade_throw(2,&origin,&velocity),"a unit no player's: the game's throw");
   CHECK(!network_vr_grenade_throw(1,&origin,&velocity),"another player's throw not taken");
   now+=NETWORK_VR_THROW_TICKS;
   CHECK(network_vr_grenade_throw(0,&origin,&velocity),"the throw at NETWORK_VR_THROW_TICKS old taken");
   /* the speed between the game's least and most */
   vector_set(&hand,0.01f,0.0f,0.0f);
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   velocity=game_velocity;network_vr_grenade_throw(0,&origin,&velocity);
   CHECK(fabsf(velocity.i-0.5f*NETWORK_VR_THROW_LEAST)<1e-5f,"a slow hand's: the least: %f",velocity.i);
   vector_set(&hand,0.0f,0.0f,9.0f);
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   vector_set(&velocity,0.2f,0.0f,0.0f);network_vr_grenade_throw(0,&origin,&velocity);
   CHECK(fabsf(velocity.k-0.2f*NETWORK_VR_THROW_MOST)<1e-5f && velocity.i==0.0f,"a fast hand's: the most: %f",velocity.k);
   /* a wall between the eyes and the hand: from where the game throws */
   vector_set(&hand,0.0f,0.2f,0.0f);
   wall_before_hand=TRUE;
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   origin.x=origin.y=origin.z=0.0f;velocity=game_velocity;
   CHECK(network_vr_grenade_throw(0,&origin,&velocity) && origin.x==0.0f && velocity.j>0.0f,
    "a wall: the hand's way, the game's place");
   wall_before_hand=FALSE;
   /* a hand out of reach brought to it; not a number refused */
   vector_set(&offset,3.0f,0.0f,0.0f);
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   network_vr_grenade_throw(0,&origin,&velocity);
   CHECK(fabsf(origin.x-10.0f-NETWORK_VR_HAND_REACH)<1e-4f,"no further than a hand's reach: %f",origin.x);
   vector_set(&hand,sqrtf(-1.0f),0.0f,0.0f);vector_set(&offset,0.1f,0.0f,0.0f);
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   velocity=game_velocity;
   CHECK(!network_vr_grenade_throw(0,&origin,&velocity) && velocity.i==0.5f,"a velocity not a number refused");
   vector_set(&hand,0.0f,0.2f,0.0f);vector_set(&offset,0.0f,sqrtf(-1.0f),0.0f);
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   origin.x=origin.y=origin.z=0.0f;
   CHECK(!network_vr_grenade_throw(0,&origin,&velocity) && origin.y==0.0f,"a place not a number refused");
   /* an ordinary server's host keeps none; a VR server's client tells the
   host, reliably, and keeps none itself */
   vector_set(&hand,0.0f,0.04f,0.0f);vector_set(&offset,0.1f,0.0f,0.0f);
   connection=_game_connection_network_server;game.cooperative_flags=0;
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   CHECK(!network_vr_grenade_throw(0,&origin,&velocity),"an ordinary server's host: none kept");
   server_alone=TRUE;
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   CHECK(network_vr_grenade_throw(0,&origin,&velocity),"a local game's server: kept");
   server_alone=FALSE;
   connection=_game_connection_network_client;
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   CHECK(sent_throws==0 && !network_vr_grenade_throw(0,&origin,&velocity),"an ordinary server's client: nothing sent, none kept");
   game.cooperative_flags=FLAG(_network_game_port_vr_rules_bit);
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   CHECK(sent_throws==1 && ((struct distributed_vr_throw_message *)last_message)->entry.player_index==0,
    "a VR server's client: sent reliably, of its player");
   CHECK(network_vr_grenade_throw(0,&origin,&velocity),"kept by the client too, for the throw it predicts");
@@ -905,6 +908,72 @@ int main(int argc,char **argv)
   velocity=game_velocity;
   CHECK(network_vr_grenade_throw(1,&origin,&velocity) && fabsf(velocity.j-0.5f*0.04f/NETWORK_VR_THROW_FULL)<1e-3f,
    "its own player's taken, its velocity through the wire: %f",velocity.j);
+ } else CASE("thrown") {
+  /* when a unit throws it: at once, its kind, the machines told */
+  struct distributed_vr_throw entry;
+  real_vector3d hand,offset;
+  short type;
+  players();
+  unit_data[0].unit.player_index=distributed_player_from_byte(0);
+  unit_data[1].unit.player_index=distributed_player_from_byte(1);
+  unit_data[2].unit.player_index=NONE;
+  vector_set(&hand,0.0f,0.04f,0.0f);vector_set(&offset,0.1f,0.1f,0.0f);
+  connection=_game_connection_local;
+  CHECK(!network_vr_throw_waits(0),"none thrown: none waits");
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,1);
+  CHECK(relayed_throws==0,"no one to tell");
+  CHECK(network_vr_throw_waits(0) && !network_vr_throw_waits(1) && !network_vr_throw_waits(2),"the player's unit alone");
+  unit_data[0].unit.grenade_counts[0]=2;unit_data[0].unit.grenade_counts[1]=0;
+  CHECK(!network_vr_throw_type(0,&type),"none of its kind");
+  CHECK(!network_vr_throw_waits(0),"and it waits no more");
+  unit_data[0].unit.grenade_counts[1]=1;
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,1);
+  now+=NETWORK_VR_THROW_WAIT;
+  CHECK(network_vr_throw_waits(0),"the unit could not yet: it waits");
+  now++;
+  CHECK(!network_vr_throw_waits(0),"not longer");
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,1);
+  CHECK(network_vr_throw_waits(0) && network_vr_throw_type(0,&type) && type==1,"its kind: %d",type);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
+  CHECK(!network_vr_throw_waits(0),"two in one tick: the second waits its turn");
+  now+=NETWORK_VR_THROW_APART;
+  CHECK(network_vr_throw_waits(0),"then leaves");
+  network_vr_reset();
+  CHECK(!network_vr_throw_waits(0),"a new game: none");
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,NUMBER_OF_UNIT_GRENADE_TYPES);
+  CHECK(!network_vr_throw_waits(0),"no such kind");
+  /* the host's own player's, and a client's it takes: its clients told */
+  connection=_game_connection_network_server;
+  game.cooperative_flags=FLAG(_network_game_port_vr_rules_bit);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,1);
+  CHECK(relayed_throws==1,"the host's own told");
+  entry=((struct distributed_vr_throw_message *)last_message)->entry;
+  CHECK(entry.player_index==0 && entry.type==1,"whose and which");
+  entry.player_index=1;
+  network_vr_handle_throw(2,&entry,1,TRUE);
+  CHECK(relayed_throws==2 && network_vr_throw_waits(1),"a client's told on, and waits here");
+  entry.type=9;
+  network_vr_handle_throw(2,&entry,1,TRUE);
+  CHECK(relayed_throws==2,"one of no kind not told on");
+  /* a client: another's thrown here, though its count came first; its own not twice */
+  network_vr_reset();
+  connection=_game_connection_network_client;
+  entry.type=0;entry.player_index=1;local[0]=TRUE;local[1]=FALSE;
+  unit_data[1].unit.grenade_counts[0]=0;
+  network_vr_handle_thrown(&entry,1,FALSE);
+  CHECK(!network_vr_throw_waits(1),"in a datagram: refused");
+  network_vr_handle_thrown(&entry,1,TRUE);
+  CHECK(network_vr_throw_waits(1) && network_vr_throw_type(1,&type) && type==0,"another's thrown");
+  entry.player_index=0;
+  network_vr_handle_thrown(&entry,1,TRUE);
+  CHECK(!network_vr_throw_waits(0),"its own: thrown already");
+  entry.player_index=200;
+  network_vr_handle_thrown(&entry,1,TRUE);
+  game.cooperative_flags=0;
+  entry.player_index=1;
+  network_vr_reset();
+  network_vr_handle_thrown(&entry,1,TRUE);
+  CHECK(!network_vr_throw_waits(1),"an ordinary server's: refused");
  } else return 2;
  return 0;
 }

@@ -172,6 +172,8 @@ flying, at most */
 #define VR_PULL_KEPT_REACH 3.5f
 #define VR_PULL_KEEP 0.08f
 #define VR_PULL_NODES 32
+/* the fingers about a grenade held, of closed */
+#define VR_GRENADE_CLOSED 0.6f
 /* a weapon in hand exchanged for one on the ground: its trigger let be for
 this long (seconds), pointed down by more than this (the sine: 25 degrees) */
 #define VR_SWAP_QUIET 0.5f
@@ -1963,8 +1965,8 @@ static void vr_let_fall(
 /* a grenade thrown with the arm (vr.throw_gesture): the way and the speed
 the hand threw it with and where the hand let go of it from the eyes (the
 room's turned into the world's: world units a tick, world units), for the
-game's throw, which the game itself or its host then makes from the hand
-(network_vr.c) */
+throw: by a VR server's rules it leaves the hand at once (network_vr.c), on
+another server the game's button is pressed for it (vr_input.c) */
 static void vr_throw(
 	void)
 {
@@ -1989,7 +1991,7 @@ static void vr_throw(
 	vr_throw_lift(velocity);
 	vr_local_to_world(velocity, vr_view.frame_heading, world_velocity.n);
 	scale_vector3d(&world_velocity, VR_UNITS_PER_METRE / (real)TICKS_PER_SECOND, &world_velocity);
-	network_vr_throw(unit->unit.player_index, &world_velocity, &offset);
+	network_vr_throw(unit->unit.player_index, &world_velocity, &offset, unit->unit.current_grenade_index);
 	vr_input_from_head(frame, place, from_head);
 	platform_log("vr: a grenade thrown by the %s hand at %.1f m/s, let go %.2f right, %.2f up, %.2f back of the head",
 		hand == VR_HAND_LEFT ? "left" : "right",
@@ -4888,7 +4890,9 @@ static void vr_arms_hand_get(
 		hold = vr_view.wheel_result.hand[hand].hold;
 		out->valid |= (vr_view.wheel_result.held & (1 << hand)) != 0;
 	}
-	/* (closed about a control of the seat's) */
+	/* (closed about a control of the seat's, or a grenade) */
+	if (vr_input_grenade_held(hand) && vr_render_grenades())
+		hold = MAX(hold, VR_GRENADE_CLOSED);
 	out->squeeze = MAX(state->squeeze, hold);
 	out->index = MAX(state->index, hold);
 	out->thumb = MAX(state->thumb, hold);
@@ -5849,6 +5853,48 @@ int vr_render_grenades(
 	short type = unit ? unit->unit.current_grenade_index : NONE;
 
 	return type >= 0 && type < NUMBER_OF_UNIT_GRENADE_TYPES && unit->unit.grenade_counts[type] > 0;
+}
+
+long vr_render_grenade_held(
+	real_matrix4x3 *matrices)
+{
+	struct unit_datum const *unit = unit_try_and_get(vr_view.unit_index);
+	int hand = vr_input_grenade_held(VR_HAND_LEFT) ? VR_HAND_LEFT : VR_HAND_RIGHT;
+	struct game_globals_grenade const *grenade;
+	struct model const *model;
+	long model_index;
+	short index;
+
+	if (!vr_view.stereo || !vr_input_grenade_held(hand) || !vr_view.grip_valid[hand] || !vr_render_grenades() ||
+		unit->object.parent_object_index != NONE || unit->unit.current_grenade_index >=
+		scenario_get_game_globals()->grenades.count)
+	{
+		return NONE;
+	}
+	grenade = TAG_BLOCK_GET_ELEMENT(&scenario_get_game_globals()->grenades, unit->unit.current_grenade_index,
+		struct game_globals_grenade);
+	model_index = grenade->projectile.index == NONE ? NONE :
+		object_definition_get(grenade->projectile.index)->object.model.index;
+	if (model_index == NONE)
+		return NONE;
+	model = model_definition_get(model_index);
+	if (model->nodes.count < 1 || model->nodes.count > MAXIMUM_NODES_PER_MODEL)
+		return NONE;
+	for (index = 0; index < model->nodes.count; index++)
+	{
+		struct model_node const *node = TAG_BLOCK_GET_ELEMENT(&model->nodes, index, struct model_node);
+		real_matrix4x3 local;
+
+		if (index == 0 || node->parent_node_index < 0 || node->parent_node_index >= index)
+		{
+			matrix4x3_from_point_and_vectors(&matrices[index], &vr_view.grips[hand].position,
+				&vr_view.grips[hand].forward, &vr_view.grips[hand].up);
+			continue;
+		}
+		matrix4x3_from_point_and_quaternion(&local, &node->default_translation, &node->default_rotation);
+		matrix4x3_multiply(&matrices[node->parent_node_index], &local, &matrices[index]);
+	}
+	return model_index;
 }
 
 int vr_render_can_reload(

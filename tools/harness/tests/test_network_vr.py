@@ -43,7 +43,7 @@ def generated(fault=None):
     return (('enums.inc', enums), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['wire', 'valid', 'host', 'send', 'client', 'drop', 'four', 'waits', 'throw',
+@pytest.mark.parametrize('case', ['wire', 'valid', 'host', 'send', 'client', 'drop', 'four', 'waits', 'throw', 'thrown',
                                   'melee', 'grab'])
 def test_case(case):
     status, output = run(build('network_vr', generated()), case)
@@ -133,8 +133,8 @@ def test_case(case):
       'network_vr_server()))\n\t{\n\t\tnetwork_vr_drop_weapon'), 'drop'),
     (('(network_vr_server() || vr_rules_active())))\n\t{\n\t\tnetwork_vr_drop_weapon',
       'TRUE))\n\t{\n\t\tnetwork_vr_drop_weapon'), 'drop'),
-    (('(network_vr_server() || vr_rules_active())))\n\t{\n\t\tnetwork_vr_throw_take',
-      'network_vr_server()))\n\t{\n\t\tnetwork_vr_throw_take'), 'throw'),
+    (('(network_vr_server() || vr_rules_active())))\n\t{\n\t\tif (network_vr_throw_take',
+      'network_vr_server()))\n\t{\n\t\tif (network_vr_throw_take'), 'throw'),
     (('return network_vr_server() && network_vr_pose_get(unit->unit.player_index) != NULL &&\n'
       '\t\tTEST_FLAG(network_vr_pose_get(unit->unit.player_index)->flags, _network_vr_pose_places_bit);',
       'return network_vr_server();'), 'four'),
@@ -183,14 +183,24 @@ def test_case(case):
       'FALSE)\n\t{\n\t\treturn;\n\t}\n'
       '\tdistributed_vector_unpack(&entry.velocity, NETWORK_VR_VELOCITY_SCALE, &velocity);\n'
       '\tdistributed_vector_unpack(&entry.offset'), 'throw'),
-    (('\t\t/* (kept here too, for a throw this machine predicts) */\n\t\tnetwork_vr_throw_take(player_index, velocity, offset);\n',
+    (('\t\t/* (thrown here too, at once: the host\'s word comes later) */\n\t\tnetwork_vr_throw_take(player_index, velocity, offset, type);\n',
       ''), 'throw'),
     (('_distributed_message_vr_throw, 1, sizeof(message), _distributed_to_host_reliably);',
       '_distributed_message_vr_throw, 1, sizeof(message), _distributed_to_host);'), 'throw'),
-    (('\t\tnetwork_vr_throw_take(player_index, velocity, offset);\n\t}\n\telse if (game_connection() == '
+    (('\t\t\tnetwork_vr_throw_relay(player_index);\n\t}\n\telse if (game_connection() == '
       '_game_connection_network_client && network_vr_server())',
-      '\t\tnetwork_vr_throw_take(player_index, velocity, offset);\n\t}\n\telse if (game_connection() == '
+      '\t\t\tnetwork_vr_throw_relay(player_index);\n\t}\n\telse if (game_connection() == '
       '_game_connection_network_client)'), 'throw'),
+    (('time <= NETWORK_VR_THROW_WAIT &&', 'time <= 99 &&'), 'thrown'),
+    (('thrown_time >= NETWORK_VR_THROW_APART)', 'thrown_time >= 0)'), 'thrown'),
+    (('type < 0 || type >= NUMBER_OF_UNIT_GRENADE_TYPES)', 'type < 0)'), 'thrown'),
+    (('if (!network_vr_server() || !stream || count != 1)', 'if (!network_vr_server() || count != 1)'), 'thrown'),
+    (('if (!network_vr_server() || !stream || count != 1)', 'if (!stream || count != 1)'), 'thrown'),
+    (('if (player == NONE || distributed_player_is_local(player))', 'if (player == NONE)'), 'thrown'),
+    (('if (network_vr_throw_take(entry.player_index, &velocity, &offset, entry.type))\n\t\t',
+      'if (network_vr_throw_take(entry.player_index, &velocity, &offset, entry.type), 1)\n\t\t'), 'thrown'),
+    (('grenade_counts[*type] <= 0 && (game_connection()', 'grenade_counts[*type] <= 0 && (1 || game_connection()'), 'thrown'),
+    (('grenade_counts[*type] <= 0 && (game_connection()', 'grenade_counts[*type] < 0 && (game_connection()'), 'thrown'),
 ])
 def test_negative_control(fault, case):
     status, output = run(build('network_vr', generated(fault)), case)

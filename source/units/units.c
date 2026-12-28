@@ -978,6 +978,7 @@ static boolean unit_animation_set_state(
 
 static boolean unit_vectors_are_valid(long unit_index);
 static void unit_throw_grenade_release(long unit_index, boolean premature);
+static void unit_throw_grenade_by_hand(long unit_index); /* port */
 
 static void unit_seat_update(long object_index);
 
@@ -6051,7 +6052,14 @@ boolean unit_update(
 			switch (unit->unit.grenade_throw_state)
 			{
 			case _unit_grenade_throw_idle:
-				if (throw_grenade)
+				/* port: one a headset's player threw with the arm by a VR
+				server's rules leaves the hand now, with no animation
+				(port/linux/game/network_vr.c) */
+				if (network_vr_throw_waits(unit_index))
+				{
+					unit_throw_grenade_by_hand(unit_index);
+				}
+				else if (throw_grenade)
 				{
 					unit_throw_grenade_begin(unit_index, NULL);
 				}
@@ -12189,6 +12197,61 @@ static void unit_throw_grenade_release(
 			unit->unit.grenade_throw_state = _unit_grenade_throw_ending;
 		}
 	}
+
+	return;
+}
+
+/* port: a headset's player's grenade thrown with the arm by a VR server's
+rules, and in a game of one machine: no wind-up and no animation, as the arm
+was the throw. The grenade is in the hand and leaves it this tick, the weapon
+in the other hand goes on as it was */
+static void unit_throw_grenade_by_hand(
+	long unit_index)
+{
+	struct unit_datum *unit = unit_get(unit_index);
+	long weapon_index = unit_get_current_weapon_index(unit_index);
+	short grenade_type = unit->unit.current_grenade_index;
+	short thrown_type;
+
+	switch (unit->unit.animation.state)
+	{
+	case _unit_state_dying_airborne:
+	case _unit_state_dying:
+	case _unit_state_entering_seat:
+	case _unit_state_exiting_seat:
+	case _unit_state_ai_impulse:
+	case _unit_state_throw_grenade:
+	case _unit_state_resurrect_front:
+	case _unit_state_resurrect_back:
+	case _unit_state_leap_start:
+	case _unit_state_leap_melee:
+		return;
+	default:
+		break;
+	}
+	if (unit->unit.parent_seat_index != NONE ||
+		(weapon_index != NONE && weapon_prevents_grenade_throwing(weapon_index)) ||
+		!network_vr_throw_type(unit_index, &thrown_type))
+	{
+		return;
+	}
+	/* (the kind that was in the hand, whatever is chosen since) */
+	unit->unit.current_grenade_index = (char)thrown_type;
+	unit_throw_grenade_move_to_hand(unit_index);
+	if (unit->unit.grenade_throw_state == _unit_grenade_throw_in_hand)
+	{
+		struct game_globals_grenade *grenade = TAG_BLOCK_GET_ELEMENT(
+			&scenario_get_game_globals()->grenades,
+			thrown_type,
+			struct game_globals_grenade);
+
+		if (grenade->throwing_effect.index != NONE)
+		{
+			effect_new_from_object(grenade->throwing_effect.index, unit_index, unit_index, NONE, 0.f, 0.f, NULL, NULL);
+		}
+		unit_throw_grenade_release(unit_index, FALSE);
+	}
+	unit->unit.current_grenade_index = (char)grenade_type;
 
 	return;
 }

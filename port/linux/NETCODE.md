@@ -633,7 +633,7 @@ the listing stamp's fifth); a VR build joins it only at its own VR revision,
 and shows it as "VR" before the gametype. Its game's settings say so too (a
 bit of the game's port switches, `_network_game_port_vr_rules_bit`, 5, which
 other builds leave alone): every machine plays its headsets' players by its
-rules. VR revision 11 (its messages numbered after the kill feed's 114), in a
+rules. VR revision 12 (its messages numbered after the kill feed's 114), in a
 VR server's game: each headset's player's machine sends its head and hands,
 from its unit, to the host once a tick (distributed message 115,
 `network_vr.c`, unreliably), which takes a pose only of the sending
@@ -678,9 +678,13 @@ their last, no faster than 0.3 world units a tick on top of the unit's own,
 and drops the weapon as the game drops one; the other machines get the
 weapon as any dropped one. A client tells the host how its player's arm
 threw a grenade (distributed message 118, over its stream: the hand's
-velocity and its place from the eyes, no further than 0.4 world units,
-taken only for the machine's own player); the host's next throw of that
-player's grenade within a second leaves from the hand the way the hand
+velocity, its place from the eyes, no further than 0.4 world units, and,
+since revision 12, the grenade's kind; taken only for the machine's own
+player). Since revision 12 no button is pressed for it: the host throws one
+of that kind, if the player has it, at the unit's next update that can (within
+10 ticks, 8 after the player's last), with no animation, and tells its clients
+(message 120, over their streams), which do the same; the player's own machine
+did as the hand let go. It leaves from the hand the way the hand
 threw it, between 0.4 and 1.25 times the game's own speed. Elsewhere a
 headset's player plays as any: shots leave the unit's eyes, a melee strikes
 what the hand touched on its own machine and where the weapon aims on the

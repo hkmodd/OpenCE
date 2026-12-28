@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "hold", "held-aim", "feel", "ray",
-         "bindings", "labels", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "recentre", "punch-speed", "touch"]
+         "bindings", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "recentre", "punch-speed", "touch"]
 CONTROLS = {
     "pad-slides": (("	if (was)\n		return was;\n	return y >", "	return y >"), "trackpad"),
     "pad-upside-down": (("y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_UPPER", "y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_LOWER"), "trackpad"),
@@ -327,6 +327,8 @@ CONTROLS = {
     "swap-apart": (("vr_distance(off_hand->grip.position, main_hand->grip.position) < VR_SWAP_REACH",
                     "vr_distance(off_hand->grip.position, main_hand->grip.position) < 1.0f"), "swap"),
     "swap-kept-past-setting": (("input->setting_left_handed != settings->left_handed)", "0)"), "swap"),
+    "throw-by-arm-pressed": (("if (!settings->drop)\n\t\t\t\t\tinput->throw_seconds", "if (1)\n\t\t\t\t\tinput->throw_seconds"), "throw-by-arm"),
+    "throw-by-arm-only": (("if (!settings->drop)\n\t\t\t\t\tinput->throw_seconds", "if (0)\n\t\t\t\t\tinput->throw_seconds"), "throw-by-arm"),
     "throw-button-presses": (("bindings[role][control] = VR_BIND_NONE;", ";"), "throw"),
     "throw-let-go-slowly": (("return thrown && input->throw_peak_speed[index] >", "return thrown || input->throw_peak_speed[index] >"), "throw"),
     "throw-speed-of-the-moment": (("input->throw_peak_speed[index] -= VR_THROW_FALL * seconds;",

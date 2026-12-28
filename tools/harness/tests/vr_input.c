@@ -1646,6 +1646,41 @@ int main(int argc, char **argv)
         CHECK(!input.talking, "not in the menus");
         return 0;
     }
+    CASE("throw-by-arm") {
+        int rules;
+
+        /* a VR server's rules: the arm's throw presses nothing, on another server the game's button */
+        for (rules = 0; rules < 2; rules++)
+        {
+            int pressed = 0;
+
+            memset(&input, 0, sizeof(input));
+            settings = settings_of(0, 0.5f, 1);
+            settings.throw_gesture = 1;
+            settings.drop = rules;
+            frame_of(&frame);
+            frame.hand[VR_HAND_LEFT].trigger = 1.0f;
+            frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_TRIGGER;
+            for (index = 0; index < 8; index++)
+            {
+                frame.hand[VR_HAND_LEFT].grip.position[1] += 0.02f;
+                frame.hand[VR_HAND_LEFT].grip.position[2] -= 0.03f;
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            }
+            CHECK(input.grenade_held[VR_HAND_LEFT] && input.throws == 0, "held (%d)", rules);
+            frame.hand[VR_HAND_LEFT].trigger = 0.0f;
+            frame.hand[VR_HAND_LEFT].buttons = 0;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(input.throws == 1 && !input.grenade_held[VR_HAND_LEFT], "thrown the frame it is let go (%d)", rules);
+            for (index = 0; index < 20; index++)
+            {
+                pressed += pad.analog[VR_PAD_LEFT_TRIGGER] != 0;
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            }
+            CHECK((pressed == 0) == rules, "the game's button (%d: %d)", rules, pressed);
+        }
+        return 0;
+    }
     CASE("throw") {
         int thrown = 0;
 

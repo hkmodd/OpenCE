@@ -62,13 +62,16 @@ units: 1.5 m and 1.2 m) */
 m/s), and the ticks before a player's next */
 #define NETWORK_VR_DROP_SPEED 0.3f
 #define NETWORK_VR_DROP_TICKS 15
-/* a grenade thrown with the arm: the ticks the game's throw that follows
-may take it in, and its speed: the game's own throw's for a hand's firm
+/* a grenade thrown with the arm: the ticks it may wait for the unit to be
+able to throw, the least between two of a player's, the ticks a throw of the
+game's going on may take it in, and its speed: the game's own throw's for a hand's firm
 throw, NETWORK_VR_THROW_FULL (world units a tick: 4 m/s, a player's in the
 headset being 2.8 to 4.2; the game's
 throw, 30 m/s by the world's metres, is no hand's), a softer or a harder
 one's in proportion, between NETWORK_VR_THROW_LEAST and
 NETWORK_VR_THROW_MOST of the game's */
+#define NETWORK_VR_THROW_WAIT 10
+#define NETWORK_VR_THROW_APART 8
 #define NETWORK_VR_THROW_TICKS 30
 #define NETWORK_VR_THROW_FULL 0.0437f
 #define NETWORK_VR_THROW_LEAST 0.4f
@@ -149,15 +152,22 @@ hand's reach of a weapon along its length: vr_view.c's too) */
 real network_vr_segment_distance_squared(real_point3d const *point, real_point3d const *a, real_point3d const *b);
 /* (a headset's player's machine) the player's grenade thrown with the
 arm (vr.throw_gesture): the hand's velocity and its place from the eyes as
-it let go (the world's axes: world units a tick, world units), for the
-game's throw that follows: kept by a game with no network itself, by a
-VR server's host when it is told, which checks it; nothing on another
-server */
-void network_vr_throw(long player, real_vector3d const *velocity, real_vector3d const *offset);
+it let go (the world's axes: world units a tick, world units), and its
+kind: thrown by the unit's next update (units.c), in a game with no network
+by itself, in a VR server's on this machine and, told, on the host, which
+checks it and tells the other machines; nothing on another server */
+void network_vr_throw(long player, real_vector3d const *velocity, real_vector3d const *offset, short type);
+/* (units.c) a throw with the arm waits for the unit's player, to leave the
+hand now; and its kind, FALSE (and it waits no more) if the player has none
+of it to throw (another's player on a client: the host says so) */
+boolean network_vr_throw_waits(long unit_index);
+boolean network_vr_throw_type(long unit_index, short *type);
 /* the word's entry size and its handler (the host: over the machine's
 stream alone) */
 word network_vr_throw_entry_size(void);
 void network_vr_handle_throw(long machine_index, void const *entries, short count, boolean stream);
+/* (a client) another's player's throw, by the host's word */
+void network_vr_handle_thrown(void const *entries, short count, boolean stream);
 /* (units.c, the game's throw of a player's grenade) a throw with the arm
 kept for the unit's player (taken once): `velocity`, the game's, becomes
 the hand's way, as fast as the hand (between the least and the most of
