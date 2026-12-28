@@ -11,6 +11,9 @@ enum { VR_TOUCH_NONE, VR_TOUCH_ANY, VR_TOUCH_FOE };
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #endif
+#ifndef PIN
+#define PIN(n, low, high) ((n) < (low) ? (low) : (n) > (high) ? (high) : (n))
+#endif
 #define csmemset memset
 #define MAXIMUM_NODES_PER_ANIMATION 64
 enum { _collision_result_none, _collision_result_structure, _collision_result_object };
@@ -193,6 +196,47 @@ int main(int argc, char **argv)
 		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "beyond the game's reach");
 		balls[0].at = at(2.3f, 0.0f, 0.0f);
 		CHECK(touched(&fist).kind == VR_TOUCH_FOE, "within it");
+	}
+	else CASE("short") {
+		struct vr_melee_hand pistol = fist;
+
+		/* a pistol held out: a foe 40 cm past its muzzle is struck, one 60 past it not; a friend, a body
+		or a vehicle by touch alone; a rifle, longer, no further than it did */
+		pistol.armed = TRUE;
+		pistol.grip = at(0.5f, 0.0f, 0.0f);
+		pistol.muzzle = at(0.74f, 0.0f, 0.0f);
+		pistol.barrel.i = 1.0f;
+		ball(0, _object_type_biped, 2, 1.34f, 0.0f, 0.0f, 0.2f);
+		CHECK(touched(&pistol).kind == VR_TOUCH_FOE, "a foe 40 cm off a pistol");
+		balls[0].at = at(1.54f, 0.0f, 0.0f);
+		CHECK(touched(&pistol).kind == VR_TOUCH_NONE, "60 cm off");
+		balls[0].at = at(1.34f, 0.0f, 0.0f);
+		balls[0].object.object.owner_team_index = 1;
+		CHECK(touched(&pistol).kind == VR_TOUCH_NONE, "a friend 40 cm off");
+		balls[0].at = at(1.2f, 0.0f, 0.0f);
+		CHECK(touched(&pistol).kind == VR_TOUCH_ANY, "a friend touched");
+		balls[0].object.object.owner_team_index = 2;
+		pistol.muzzle = at(1.08f, 0.0f, 0.0f);
+		balls[0].at = at(1.68f, 0.0f, 0.0f);
+		CHECK(touched(&pistol).kind == VR_TOUCH_NONE, "40 cm off a rifle");
+	}
+	else CASE("asleep") {
+		struct vr_melee_hand pistol = fist;
+
+		/* a foe curled up at the feet, the pistol brought down on it: 1.2 m off the eyes, 50 degrees down */
+		pistol.armed = TRUE;
+		pistol.grip = at(0.42f, 0.0f, -0.48f);
+		pistol.muzzle = at(0.58f, 0.0f, -0.66f);
+		pistol.barrel.i = 0.66f; pistol.barrel.k = -0.75f;
+		ball(0, _object_type_biped, 2, 1.05f, 0.0f, -1.25f, 0.2f);
+		CHECK(touched(&pistol).kind == VR_TOUCH_FOE, "asleep at the feet");
+		balls[0].object.object.damage_flags = 1 << _object_dead_bit;
+		CHECK(touched(&pistol).kind == VR_TOUCH_NONE, "a body there");
+		balls[0].object.object.damage_flags = 0;
+		balls[0].at = at(1.63f, 0.0f, 0.0f);
+		pistol.grip = at(0.64f, 0.0f, 0.0f);
+		pistol.muzzle = at(0.88f, 0.0f, 0.0f);
+		CHECK(touched(&pistol).kind == VR_TOUCH_NONE, "as far off, on their feet");
 	}
 	else CASE("wall") {
 		ball(0, _object_type_biped, 2, 0.8f, -0.3f, -0.3f, 0.2f);

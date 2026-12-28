@@ -48,6 +48,16 @@ enum
 /* what is this far beyond the hand or the weapon is touched (metres): a
 body has no weight in the hand to feel, and the arm slows before it */
 #define VR_MELEE_BEYOND 0.30f
+/* ... and further for a living foe. Less far with a weapon shorter than a
+rifle, half of what it lacks (metres: a pistol's muzzle is 24 cm from the
+grip, a rifle's 55). And up to so far under the eyes, from the first of these
+angles below the horizon to the second (their sines): one asleep at the feet
+is out of an arm's reach, and the bodies meet first */
+#define VR_MELEE_RIFLE 0.55f
+#define VR_MELEE_SHORT 0.5f
+#define VR_MELEE_UNDER 0.75f
+#define VR_MELEE_UNDER_FROM 0.4226f
+#define VR_MELEE_UNDER_TO 0.7071f
 /* ... and this far beside the line from the eyes */
 #define VR_MELEE_BESIDE 0.10f
 /* no farther from the eyes than the game's melee reaches from the head
@@ -178,7 +188,7 @@ void vr_melee_touch(
 		real along = steps ? from + (length - from) * (real)step / (real)steps : 0.0f;
 		real_point3d place;
 		real_vector3d ahead, across, over;
-		real distance, reach;
+		real distance, reach, touched, under;
 		short line;
 
 		/* (ahead of the grip toward the muzzle, a little over it; behind it
@@ -200,7 +210,11 @@ void vr_melee_touch(
 		distance = normalize3d(&ahead);
 		if (!(distance > 0.05f * metre))
 			continue;
-		reach = MIN(distance + VR_MELEE_BEYOND * metre, VR_MELEE_REACH);
+		touched = MIN(distance + VR_MELEE_BEYOND * metre, VR_MELEE_REACH);
+		under = (-ahead.k - VR_MELEE_UNDER_FROM) / (VR_MELEE_UNDER_TO - VR_MELEE_UNDER_FROM);
+		under = VR_MELEE_BEYOND + (VR_MELEE_UNDER - VR_MELEE_BEYOND) * PIN(under, 0.0f, 1.0f);
+		reach = VR_MELEE_BEYOND + VR_MELEE_SHORT * MAX(VR_MELEE_RIFLE - length, 0.0f);
+		reach = MIN(distance + MAX(reach, under) * metre, VR_MELEE_REACH);
 		normalize3d(perpendicular3d(&ahead, &across));
 		cross_product3d(&ahead, &across, &over);
 		for (line = 0; line < 5; line++)
@@ -216,7 +230,7 @@ void vr_melee_touch(
 			ray.j = ahead.j * reach + (across.j * aside + over.j * above) * VR_MELEE_BESIDE * metre;
 			ray.k = ahead.k * reach + (across.k * aside + over.k * above) * VR_MELEE_BESIDE * metre;
 			kind = vr_melee_met(unit_index, eyes, &ray, &object_index, &point);
-			if (kind == VR_TOUCH_NONE)
+			if (kind == VR_TOUCH_NONE || (kind != VR_TOUCH_FOE && distance3d(eyes, &point) > touched))
 				continue;
 			/* (a foe before all else; then where the weapon is nearest) */
 			apart = distance3d(&place, &point);

@@ -158,6 +158,17 @@ wrist strikes nothing */
 /* drawn back toward the body by more than this much of the speed (within 40
 degrees of straight back; a hook from the side is not): no strike */
 #define VR_PUNCH_BACK 0.75f
+/* let down: more than this much of the speed downward, to within this of the
+head along the floor (metres). It strikes a foe alone: an arm that comes to
+rest beside the body strikes nothing that lies there */
+#define VR_PUNCH_DOWN 0.7f
+#define VR_PUNCH_DOWN_NEAR 0.35f
+/* a blow has come this far since the hand was still (metres), its longest
+frame left out: no jump of the tracking's */
+#define VR_PUNCH_PATH 0.08f
+/* a hand not seen for longer than this (seconds: a fast blow leaves the
+cameras' sight for less) strikes nothing till it is seen */
+#define VR_PUNCH_UNSEEN 0.1f
 /* a swing still strikes this long after its speed (seconds): the arm slows
 as it reaches out */
 #define VR_PUNCH_KEPT 0.1f
@@ -658,6 +669,8 @@ static void vr_swings(struct vr_input *input, struct vr_frame const *frame, stru
 		float along = settings->touching[hand] ? settings->touch_along[hand] : 0.0f;
 		float arm = vr_distance(input->hand_velocity[hand], still);
 		float moving[3], of_late[3], way[3], speed, slowest;
+		struct vr_hand const *state = &frame->hand[hand];
+		int let_down;
 
 		for (axis = 0; axis < 3; axis++)
 		{
@@ -671,7 +684,20 @@ static void vr_swings(struct vr_input *input, struct vr_frame const *frame, stru
 		slowest = arm / VR_PUNCH_ARM < slowest ? arm / VR_PUNCH_ARM : slowest;
 		input->swing[hand] -= seconds;
 		input->swing_own[hand] -= seconds;
-		if (vr_distance(input->hand_moving[hand], still) < VR_PUNCH_MOST &&
+		/* (seen again, the hand may be anywhere: what it did before is over) */
+		if (arm < VR_PUNCH_STIR || (!state->guessed && input->unseen[hand] > VR_PUNCH_UNSEEN))
+			input->swing_path[hand] = input->swing_step[hand] = 0.0f;
+		input->unseen[hand] = state->guessed ? input->unseen[hand] + seconds : 0.0f;
+		input->swing_path[hand] += speed * seconds;
+		if (speed * seconds > input->swing_step[hand])
+			input->swing_step[hand] = speed * seconds;
+		let_down = settings->touching[hand] != VR_TOUCH_FOE && moving[1] < -VR_PUNCH_DOWN * speed &&
+			sqrtf((state->grip.position[0] - frame->head.position[0]) * (state->grip.position[0] - frame->head.position[0]) +
+				(state->grip.position[2] - frame->head.position[2]) * (state->grip.position[2] - frame->head.position[2])) <
+			VR_PUNCH_DOWN_NEAR;
+		if (vr_distance(input->hand_moving[hand], still) < VR_PUNCH_MOST && !let_down &&
+			input->unseen[hand] <= VR_PUNCH_UNSEEN &&
+			input->swing_path[hand] - input->swing_step[hand] >= VR_PUNCH_PATH &&
 			!vr_drawn_back(input, frame, hand, along, moving, speed))
 		{
 			if (slowest > settings->punch_speed)

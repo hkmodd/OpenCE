@@ -75,6 +75,9 @@ struct vr_hand
 {
 	/* the poses are tracked (else they are the last tracked) */
 	int tracked;
+	/* ... but not seen now: the runtime carries on where it was last seen (a
+	hand beside or behind the body), and it jumps as it is seen again */
+	int guessed;
 	/* where the hand holds it, and its pointing ray (OpenXR's grip and aim
 	poses: -z along the ray) */
 	struct vr_pose grip, aim;

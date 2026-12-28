@@ -1799,8 +1799,8 @@ static int vr_action_vector(int action, int hand, float out[2])
 }
 
 /* a pose of the hand's for the frame's display time; 0 (the pose kept) if
-it is not tracked */
-static int vr_locate_hand(XrSpace space, XrTime time, struct vr_pose *out)
+it is not tracked. `guessed`, whether its place is no more than inferred */
+static int vr_locate_hand(XrSpace space, XrTime time, struct vr_pose *out, int *guessed)
 {
 	XrSpaceLocation location;
 	struct vr_pose pose;
@@ -1817,6 +1817,7 @@ static int vr_locate_hand(XrSpace space, XrTime time, struct vr_pose *out)
 	if (!vr_finite(pose.position, 3) || !vr_finite(pose.orientation, 4))
 		return 0;
 	*out = pose;
+	*guessed = !(location.locationFlags & XR_SPACE_LOCATION_POSITION_TRACKED_BIT);
 	return 1;
 }
 
@@ -1940,8 +1941,8 @@ static void vr_read_controllers(XrTime time)
 		if (vr_gripped(hand, state->squeeze, (held & VR_BUTTON_GRIP) != 0))
 			state->buttons |= VR_BUTTON_GRIP;
 		vr.held[hand] = state->buttons;
-		state->tracked = vr_locate_hand(vr.grip_spaces[hand], time, &state->grip);
-		state->tracked &= vr_locate_hand(vr.aim_spaces[hand], time, &state->aim);
+		state->tracked = vr_locate_hand(vr.grip_spaces[hand], time, &state->grip, &state->guessed);
+		state->tracked &= vr_locate_hand(vr.aim_spaces[hand], time, &state->aim, &state->guessed);
 		if (state->tracked && !vr.aim_logged[hand])
 			vr_log_aim(hand, state);
 		if (state->tracked || state->buttons || state->trigger > 0.0f || state->stick[0] != 0.0f ||

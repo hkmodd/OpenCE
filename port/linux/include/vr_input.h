@@ -307,6 +307,9 @@ struct vr_input
 	for a foe; the hand struck, and has not drawn back since */
 	unsigned long strikes;
 	float swing[VR_HAND_COUNT], swing_own[VR_HAND_COUNT];
+	/* ... how far each hand's motion has gone since it was still, its longest
+	frame's (metres), and how long the hand has not been seen (seconds) */
+	float swing_path[VR_HAND_COUNT], swing_step[VR_HAND_COUNT], unseen[VR_HAND_COUNT];
 	int struck[VR_HAND_COUNT];
 	/* the main grip was pressed at a shoulder: weapons, not a melee; how
 	many times, and the last's shoulder (VR_HAND_LEFT or VR_HAND_RIGHT, the

@@ -34,6 +34,7 @@ def test_case(case):
     (('vr_input_melee_hand() != vr_view.main_hand', 'FALSE'), 'melee'),
     (('if (strikes == vr_view.strikes)', 'if (0)'), 'latch'),
     (('vr_view.strikes = strikes;', ';'), 'latch'),
+    (('(short)(hand != vr_view.main_hand)', '0'), 'melee'),
     (('vr_view.strike = vr_view.touch[hand];', ';'), 'latch'),
     (('\tvr_melee_latch();\n\treturn', '\treturn'), 'latch'),
     (('game_connection() == _game_connection_film_playback ||', '0 ||'), 'rules'),

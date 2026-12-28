@@ -467,7 +467,7 @@ What sets the size the world is seen at, each measured or derived:
   that moves is looked for against what a blow can strike (a foe before all
   else, then a vehicle, glass, a machine that a blow opens), along its
   weapon from the butt to the muzzle, or at the fist, within 10 cm to each
-  side and 30 cm beyond, and within the game's melee reach of the eyes: a
+  side and 30 cm beyond (a foe further, below), and within the game's melee reach of the eyes: a
   weapon held out is as long as it looks, a wall between stops it, a rifle
   that a foe holds before them does not. What the game's blow, from the
   body's head, would not land on is not touched: the hand feels no strike
@@ -493,6 +493,25 @@ What sets the size the world is seen at, each measured or derived:
   (`network_vr_melee_point`).
   `tools/harness/tests/test_vr_melee.py`, `test_vr_input.py` ("touch",
   "board"), `test_network_vr.py` ("melee").
+  What the hand only seems to do strikes nothing: a hand has gone 8 cm since
+  it was still, its longest frame left out (the tracking jumps); one that
+  the runtime no longer sees and guesses at (`vr_hand.guessed`) for more
+  than 0.1 s waits to be seen; and an arm let down beside the body strikes
+  a foe alone, no body or vehicle that lies there.
+  A living foe is struck a little beyond the touch, as a short weapon and
+  the bodies between leave it out of reach: by half of what the weapon lacks
+  to a rifle's length (a pistol 45 cm beyond its muzzle, a rifle 30), and
+  brought down, 25 to 45 degrees under the eyes, by up to 75 cm (one asleep
+  at the feet).
+- The pistol's twirl (`port/linux/game/vr_twirl.c`): the last third of its
+  melee's animation turns it right round in the hand. After a strike that
+  part alone is played, over half a second, the weapon from the wrist as
+  animated, the wrist the player's; a shot, a reload or the other hand ends
+  it. A weapon has one if its own animation has: once the blow is over the
+  weapon turns in the hand that holds it, no more than 30 cm away, and comes
+  back. Of the game's only the pistol does; the plasma pistol changes hands,
+  the rifles are held turned for the blow alone, and a plasma rifle never
+  moves in the hand. `tools/harness/tests/test_vr_twirl.py`.
 - The magazine in that hand (`port/linux/game/vr_magazine.c`) is the
   weapon's own: its model drawn once more with every node but the magazine's
   gathered to a point, and the weapon drawn without it. How the hand holds

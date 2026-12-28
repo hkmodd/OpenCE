@@ -33,6 +33,8 @@ static struct network_game *network_game_get_game(void){return network_game;}
 static boolean network_game_is_splitscreen_local(void){return splitscreen;}
 static int vr_input_melee_hand(void){return melee_hand;}
 static unsigned long vr_input_strikes(void){return strikes;}
+static int twirls[2];
+static void vr_twirl_begin(short other){twirls[other]++;}
 static void vr_haptic(int hand, float amplitude, float seconds){(void)amplitude;(void)seconds;buzzed |= 1 << hand;}
 static void vr_melee_place(struct vr_melee_touch const *touch, real_point3d *point)
 { point->x = touch->place.i; }
@@ -94,6 +96,7 @@ int main(int argc, char **argv)
 		CHECK(buzzed == 1 << VR_HAND_LEFT, "felt in it (%d)", buzzed);
 		CHECK(vr_render_hand_strike(7, &other) && other, "the other hand's");
 		CHECK(vr_render_strike_at_once(7), "a VR server's: at once");
+		CHECK(twirls[1] == 1 && !twirls[0], "that hand's weapon alone twirls, once");
 		CHECK(!vr_render_melee_point(8, &point, &object_index) && !vr_render_strike_at_once(8), "another player's unit");
 		world(_game_connection_network_client, &game, 0);
 		CHECK(vr_render_melee_point(7, &point, &object_index), "an ordinary server's: what the hand touched too");

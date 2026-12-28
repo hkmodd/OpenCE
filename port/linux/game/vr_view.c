@@ -98,6 +98,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_screen.h"
 #include "vr_screen_gl.h"
 #include "vr_tank.h"
+#include "vr_twirl.h"
 #include "object_mesh.h"
 
 #include "models/model_definitions.h"
@@ -2825,6 +2826,7 @@ static void vr_melee_latch(
 		return;
 	vr_view.strike = vr_view.touch[hand];
 	vr_haptic(hand, 0.8f, 0.06f);
+	vr_twirl_begin((short)(hand != vr_view.main_hand));
 	platform_log("vr: the %s hand strikes %s %08lx, %.0f cm along its weapon", hand == VR_HAND_LEFT ? "left" : "right",
 		vr_view.strike.kind == VR_TOUCH_FOE ? "a foe," : "", vr_view.strike.object_index,
 		vr_view.strike.along * 100.0f);
@@ -4937,6 +4939,23 @@ static boolean vr_empty_hands_update(
 	return vr_view.empty_count > 0;
 }
 
+/* a hand's weapon turned in it after a blow, if it twirls (vr_twirl.c), till
+that hand fires, reloads, or the other takes the weapon too */
+static void vr_weapon_twirl(
+	short other,
+	struct animation_graph *graph,
+	real_matrix4x3 *matrices,
+	short count)
+{
+	short weapon = (short)(render.local_player_index + (other ? FIRST_PERSON_WEAPON_OTHER_HAND : 0));
+	struct vr_frame const *frame = vr_frame_get();
+	int hand = other ? !vr_view.main_hand : vr_view.main_hand;
+
+	vr_twirl(other, graph, vr_hands_model(), first_person_weapon_get_melee_animation(weapon),
+		(frame->hand[hand].buttons & VR_BUTTON_TRIGGER) || first_person_weapon_off_hand_busy(weapon) ||
+		(!other && vr_weapon_hands()), frame->display_period, matrices, count);
+}
+
 /* the weapon the other hand holds (dual_wield.c), posed from behind that
 hand (first_person_weapon_other_hand_render_update): where its model's
 barrel is; in the left hand its arms mirrored (the weapon never is); its
@@ -4955,6 +4974,7 @@ static void vr_other_hand_posed(
 	if (!vr_view.other_valid || !graph || count <= 0 || count > MAXIMUM_NODES_PER_ANIMATION)
 		return;
 	vr_weapon_learn(weapon, &vr_view.other_camera, weapon_index);
+	vr_weapon_twirl(1, graph, matrices, count);
 	if (vr_view.main_hand == VR_HAND_RIGHT)
 	{
 		vr_view.other_arms_mirrored = vr_arms_mirror(matrices, count, weapon, &vr_view.other_camera,
@@ -5030,6 +5050,7 @@ void vr_render_weapon_posed(
 	}
 	vr_magazine_update(graph, matrices, count);
 	vr_weapon_learn(render.local_player_index, &vr_view.weapon_camera, vr_held_weapon());
+	vr_weapon_twirl(0, graph, matrices, count);
 	if (vr_view.main_hand == VR_HAND_LEFT)
 	{
 		vr_view.arms_mirrored = vr_arms_mirror(matrices, count, render.local_player_index,
@@ -6167,6 +6188,7 @@ void vr_view_reset(
 	vr_arms_reset();
 	vr_magazine_reset();
 	vr_melee_reset();
+	vr_twirl_reset();
 	vr_view.room = FALSE;
 	vr_view.room_valid = FALSE;
 	vr_view.room_anchor_valid = FALSE;

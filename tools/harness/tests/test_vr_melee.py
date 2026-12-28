@@ -17,19 +17,26 @@ def generated(fault=None):
     return (('under_test.inc', re.sub(r'^#include ["<].*[">]$', '', code, flags=re.M)),)
 
 
-@pytest.mark.parametrize('case', ['fist', 'weapon', 'reach', 'wall', 'blow', 'what', 'foe-first', 'moved', 'way'])
+@pytest.mark.parametrize('case', ['fist', 'weapon', 'reach', 'short', 'asleep', 'wall', 'blow', 'what', 'foe-first', 'moved', 'way'])
 def test_case(case):
     status, output = run(build('vr_melee', generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize('fault,case', [
-    (('distance + VR_MELEE_BEYOND * metre', 'distance + 3.0f * metre'), 'fist'),
+    (('distance + MAX(reach, under) * metre', 'distance + 3.0f * metre'), 'fist'),
+    (('#define VR_MELEE_SHORT 0.5f', '#define VR_MELEE_SHORT 0.0f'), 'short'),
+    (('#define VR_MELEE_SHORT 0.5f', '#define VR_MELEE_SHORT 1.5f'), 'short'),
+    (('MAX(VR_MELEE_RIFLE - length, 0.0f)', 'VR_MELEE_RIFLE'), 'short'),
+    (('(kind != VR_TOUCH_FOE && distance3d(eyes, &point) > touched)', '(touched < 0.0f)'), 'short'),
+    (('(kind != VR_TOUCH_FOE && distance3d(eyes, &point) > touched)', '(touched < 0.0f)'), 'asleep'),
+    (('#define VR_MELEE_UNDER 0.75f', '#define VR_MELEE_UNDER 0.30f'), 'asleep'),
+    (('PIN(under, 0.0f, 1.0f)', '1.0f'), 'asleep'),
     (('if (!(distance > 0.05f * metre))', 'if (0)'), 'fist'),
     (('steps = (short)MIN(', 'steps = 0 * (short)MIN('), 'weapon'),
     (('length > VR_MELEE_LONG ? -VR_MELEE_BUTT : 0.0f', '0.0f'), 'weapon'),
     (('length > VR_MELEE_LONG ? -VR_MELEE_BUTT : 0.0f', '-VR_MELEE_BUTT'), 'weapon'),
-    (('* metre, VR_MELEE_REACH)', '* metre, 9.0f)'), 'reach'),
+    (('MAX(reach, under) * metre, VR_MELEE_REACH)', 'MAX(reach, under) * metre, 9.0f)'), 'reach'),
     (('vr_melee_met(unit_index, eyes, &ray,', 'vr_melee_met(unit_index, &place, &ray,'), 'wall'),
     ((' &&\n\t\t\t\tvr_melee_lands(unit_index, head, &point, object_index))', ')'), 'blow'),
     (('!= VR_TOUCH_NONE && met_index == object_index;', '!= VR_TOUCH_NONE;'), 'blow'),
