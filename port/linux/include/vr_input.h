@@ -606,6 +606,35 @@ tick before's stronger motor), it fades faster than they do, so that an
 automatic weapon's shots are felt one by one */
 void vr_rumble_feel(float const motors[2], float previous, float *amplitude, float *frequency);
 
+/* what a hand's controller is asked to play. A runtime plays one vibration
+at a time, a new one in place of the last: a light tick would cut a shot
+short. Each asked for is kept with its end (seconds, any clock's); the
+strongest plays, and once it ends the strongest of what is left of the
+others */
+#define VR_HAPTIC_VOICES 6
+struct vr_haptic_mix
+{
+	struct vr_haptic_voice
+	{
+		float amplitude;
+		float frequency;
+		double end;
+	} voices[VR_HAPTIC_VOICES], motors;
+	/* the voice playing, as it was sent (`end` 0: none) */
+	float amplitude;
+	float frequency;
+	double end;
+};
+
+/* the game's motors, a voice of their own: each tick's in place of the
+last one's, a weaker one too, or none */
+void vr_haptic_mix_motors(struct vr_haptic_mix *mix, double now, float amplitude, float seconds, float frequency);
+/* another asked for, now */
+void vr_haptic_mix_add(struct vr_haptic_mix *mix, double now, float amplitude, float seconds, float frequency);
+/* what to send the controller now, 0 if what it plays is right: each frame,
+and after each add */
+int vr_haptic_mix_next(struct vr_haptic_mix *mix, double now, float *amplitude, float *seconds, float *frequency);
+
 /* a shot's kick, felt in the hand for the camera's that a headset's view
 is spared: its strength when it starts and how long it lasts (seconds) */
 struct vr_kick
@@ -768,8 +797,9 @@ LOCAL space, and its size in metres; 0 if none */
 int vr_panel_pose(struct vr_pose *pose, float *width, float *height);
 /* vr_openxr.c: a hand's vibration (0 to 1) for a time */
 void vr_haptic(int hand, float amplitude, float seconds);
-/* and as low or high as this (Hz; 0: as the runtime sees fit) */
-void vr_haptic_pitched(int hand, float amplitude, float seconds, float frequency);
+/* the game's motors this tick, as low or high as this (Hz; 0: as the runtime
+sees fit) */
+void vr_haptic_motors(int hand, float amplitude, float seconds, float frequency);
 
 /* the hands that hold something they should not drop for a slack finger, a
 bit for each: their grip counts as pressed till it is all but let go

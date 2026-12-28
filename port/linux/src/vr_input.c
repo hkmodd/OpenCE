@@ -2438,6 +2438,64 @@ void vr_rumble_feel(float const motors[2], float previous, float *amplitude, flo
 	*frequency = VR_RUMBLE_LIGHT + (VR_RUMBLE_HEAVY - VR_RUMBLE_LIGHT) * motors[0] / (motors[0] + motors[1]);
 }
 
+void vr_haptic_mix_add(struct vr_haptic_mix *mix, double now, float amplitude, float seconds, float frequency)
+{
+	int index, place = 0;
+
+	if (!(amplitude > 0.0f) || !(seconds > 0.0f))
+		return;
+	/* (over one that has ended, or else the weakest) */
+	for (index = 0; index < VR_HAPTIC_VOICES; index++)
+	{
+		if (mix->voices[index].end <= now)
+		{
+			place = index;
+			break;
+		}
+		if (mix->voices[index].amplitude < mix->voices[place].amplitude)
+			place = index;
+	}
+	if (mix->voices[place].end > now && mix->voices[place].amplitude > amplitude)
+		return;
+	mix->voices[place].amplitude = amplitude < 1.0f ? amplitude : 1.0f;
+	mix->voices[place].frequency = frequency;
+	mix->voices[place].end = now + seconds;
+}
+
+void vr_haptic_mix_motors(struct vr_haptic_mix *mix, double now, float amplitude, float seconds, float frequency)
+{
+	mix->motors.amplitude = amplitude < 1.0f ? amplitude : 1.0f;
+	mix->motors.frequency = frequency;
+	mix->motors.end = amplitude > 0.0f && seconds > 0.0f ? now + seconds : 0.0;
+}
+
+int vr_haptic_mix_next(struct vr_haptic_mix *mix, double now, float *amplitude, float *seconds, float *frequency)
+{
+	struct vr_haptic_voice const *strongest = mix->motors.end > now ? &mix->motors : NULL;
+	int index;
+
+	for (index = 0; index < VR_HAPTIC_VOICES; index++)
+	{
+		struct vr_haptic_voice const *voice = &mix->voices[index];
+
+		if (voice->end > now && (!strongest || voice->amplitude > strongest->amplitude ||
+			(voice->amplitude == strongest->amplitude && voice->end > strongest->end)))
+		{
+			strongest = voice;
+		}
+	}
+	if (!strongest || (mix->end == strongest->end && mix->amplitude == strongest->amplitude &&
+		mix->frequency == strongest->frequency))
+	{
+		return 0;
+	}
+	mix->amplitude = *amplitude = strongest->amplitude;
+	mix->frequency = *frequency = strongest->frequency;
+	mix->end = strongest->end;
+	*seconds = (float)(mix->end - now);
+	return 1;
+}
+
 /* the shake of the camera whose kick is the strongest: the rocket
 launcher's (world units, radians). The longest kick, however long the
 camera shakes: the weapon's own rumble is the rest of it. A tick */
@@ -2788,8 +2846,8 @@ void vr_input_rumble(float left, float right)
 	if (!vr_input_felt.fresh)
 		return;
 	vr_input_felt.fresh = 0;
-	vr_haptic_pitched(VR_HAND_LEFT, left, VR_RUMBLE_SECONDS, vr_input_felt.frequency[VR_HAND_LEFT]);
-	vr_haptic_pitched(VR_HAND_RIGHT, right, VR_RUMBLE_SECONDS, vr_input_felt.frequency[VR_HAND_RIGHT]);
+	vr_haptic_motors(VR_HAND_LEFT, left, VR_RUMBLE_SECONDS, vr_input_felt.frequency[VR_HAND_LEFT]);
+	vr_haptic_motors(VR_HAND_RIGHT, right, VR_RUMBLE_SECONDS, vr_input_felt.frequency[VR_HAND_RIGHT]);
 }
 
 void vr_input_rumble_hands(float const body[2], float const weapon[2], float const other[2], float hands[2])

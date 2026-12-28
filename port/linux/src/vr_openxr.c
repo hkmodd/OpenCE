@@ -1877,6 +1877,33 @@ static void vr_log_aim(int hand, struct vr_hand const *state)
 	vr.aim_logged[hand] = 1;
 }
 
+/* each hand's vibrations asked for (vr_haptic_mix_next, vr_input.c) */
+static struct vr_haptic_mix vr_haptics[VR_HAND_COUNT];
+
+/* the hand's controller told what to play, if it is not what it plays */
+static void vr_haptic_play(int hand)
+{
+	XrHapticActionInfo info;
+	XrHapticVibration vibration;
+	float amplitude, seconds, frequency;
+
+	if (!vr_haptic_mix_next(&vr_haptics[hand], SDL_GetTicksNS() * 1e-9, &amplitude, &seconds, &frequency) ||
+		vr.simulated || vr.action_set == XR_NULL_HANDLE || vr.state != XR_SESSION_STATE_FOCUSED)
+	{
+		return;
+	}
+	memset(&info, 0, sizeof(info));
+	info.type = XR_TYPE_HAPTIC_ACTION_INFO;
+	info.action = vr.actions[_vr_action_haptic];
+	info.subactionPath = vr.hand_paths[hand];
+	memset(&vibration, 0, sizeof(vibration));
+	vibration.type = XR_TYPE_HAPTIC_VIBRATION;
+	vibration.duration = (XrDuration)(seconds * 1e9);
+	vibration.frequency = frequency;
+	vibration.amplitude = amplitude;
+	xrApplyHapticFeedback(vr.session, &info, (const XrHapticBaseHeader *)&vibration);
+}
+
 static void vr_read_controllers(XrTime time)
 {
 	XrActiveActionSet active;
@@ -1905,6 +1932,9 @@ static void vr_read_controllers(XrTime time)
 	sync.type = XR_TYPE_ACTIONS_SYNC_INFO;
 	sync.countActiveActionSets = 1;
 	sync.activeActionSets = &active;
+	/* (one that ended leaves the hand to what is left of another) */
+	vr_haptic_play(VR_HAND_LEFT);
+	vr_haptic_play(VR_HAND_RIGHT);
 	if (xrSyncActions(vr.session, &sync) != XR_SUCCESS)
 	{
 		/* (no input this frame: as unfocused, not as every button let go) */
@@ -1981,29 +2011,18 @@ static void vr_log_profiles(void)
 
 void vr_haptic(int hand, float amplitude, float seconds)
 {
-	vr_haptic_pitched(hand, amplitude, seconds, XR_FREQUENCY_UNSPECIFIED);
+	if (hand < 0 || hand >= VR_HAND_COUNT)
+		return;
+	vr_haptic_mix_add(&vr_haptics[hand], SDL_GetTicksNS() * 1e-9, amplitude, seconds, XR_FREQUENCY_UNSPECIFIED);
+	vr_haptic_play(hand);
 }
 
-void vr_haptic_pitched(int hand, float amplitude, float seconds, float frequency)
+void vr_haptic_motors(int hand, float amplitude, float seconds, float frequency)
 {
-	XrHapticActionInfo info;
-	XrHapticVibration vibration;
-
-	if (vr.simulated || vr.action_set == XR_NULL_HANDLE || vr.state != XR_SESSION_STATE_FOCUSED || hand < 0 ||
-		hand >= VR_HAND_COUNT || !(amplitude > 0.0f) || !(seconds > 0.0f))
-	{
+	if (hand < 0 || hand >= VR_HAND_COUNT)
 		return;
-	}
-	memset(&info, 0, sizeof(info));
-	info.type = XR_TYPE_HAPTIC_ACTION_INFO;
-	info.action = vr.actions[_vr_action_haptic];
-	info.subactionPath = vr.hand_paths[hand];
-	memset(&vibration, 0, sizeof(vibration));
-	vibration.type = XR_TYPE_HAPTIC_VIBRATION;
-	vibration.duration = (XrDuration)(seconds * 1e9);
-	vibration.frequency = frequency;
-	vibration.amplitude = amplitude > 1.0f ? 1.0f : amplitude;
-	xrApplyHapticFeedback(vr.session, &info, (const XrHapticBaseHeader *)&vibration);
+	vr_haptic_mix_motors(&vr_haptics[hand], SDL_GetTicksNS() * 1e-9, amplitude, seconds, frequency);
+	vr_haptic_play(hand);
 }
 
 /* ---------- the simulated headset (debug.vr_simulate) */

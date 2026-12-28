@@ -100,6 +100,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_tank.h"
 #include "vr_reach.h"
 #include "vr_twirl.h"
+#include "vr_hum.h"
 #include "object_mesh.h"
 
 #include "models/model_definitions.h"
@@ -5685,7 +5686,18 @@ void vr_render_rumble_hands(
 	float const other[2],
 	float hands[2])
 {
-	vr_input_rumble_hands(body, weapon, other, hands);
+	float felt[2][2];
+	real hum[2];
+	int motor, held;
+
+	for (held = 0; held < 2; held++)
+	{
+		vr_weapon_hum(!vr_render_on_foot() ? NONE : held ? dual_wield_weapon(vr_view.unit_index) :
+			vr_view.bare ? NONE : vr_held_weapon(), hum);
+		for (motor = 0; motor < 2; motor++)
+			felt[held][motor] = MAX((held ? other : weapon)[motor], hum[motor]);
+	}
+	vr_input_rumble_hands(body, felt[0], felt[1], hands);
 }
 
 void vr_render_kick(

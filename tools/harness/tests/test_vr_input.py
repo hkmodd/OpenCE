@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
-CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "hold", "held-aim", "feel", "ray",
+CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "hold", "held-aim", "feel", "haptic-mix", "ray",
          "bindings", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "recentre", "punch-speed", "touch"]
 CONTROLS = {
     "pad-slides": (("	if (was)\n		return was;\n	return y >", "	return y >"), "trackpad"),
@@ -301,6 +301,13 @@ CONTROLS = {
     "rumble-light-in-free-hand": (("motors[hand][1] = holds ? body[1] : 0.0f;", "motors[hand][1] = body[1];"), "hands"),
     "rumble-weapon-in-free-hand": (("if (holds && weapon[motor]", "if (weapon[motor]"), "hands"),
     "rumble-other-in-weapon-hand": (("if (hand != main_index && other[motor]", "if (other[motor]"), "hands"),
+    "mix-last-wins": (("voice->amplitude > strongest->amplitude ||", "1 ||"), "haptic-mix"),
+    "mix-sent-each-frame": (("if (!strongest || (mix->end == strongest->end &&", "if (!strongest || (0 &&"), "haptic-mix"),
+    "mix-whole-again": (("*seconds = (float)(mix->end - now);", "*seconds = 0.2f;"), "haptic-mix"),
+    "mix-weaker-over": (("mix->voices[place].amplitude > amplitude)\n\t\treturn;", "0)\n\t\treturn;"), "haptic-mix"),
+    "mix-motors-never-rest": (("amplitude > 0.0f && seconds > 0.0f ? now + seconds : 0.0;", "now + seconds;"), "haptic-mix"),
+    "mix-motors-left-out": (("mix->motors.end > now ? &mix->motors : NULL", "NULL"), "haptic-mix"),
+    "mix-too-strong": (("mix->voices[place].amplitude = amplitude < 1.0f ? amplitude : 1.0f;", "mix->voices[place].amplitude = amplitude;"), "haptic-mix"),
     "feel-one-pitch": (("(VR_RUMBLE_HEAVY - VR_RUMBLE_LIGHT) * motors[0]", "0.0f * motors[0]"), "feel"),
     "feel-shots-run-together": (("strongest < previous ? strongest * strongest / previous : strongest;", "strongest;"), "feel"),
     "feel-kick-forever": (("\tkick->elapsed += VR_KICK_TICK;\n", ""), "feel"),

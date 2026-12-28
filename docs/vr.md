@@ -556,6 +556,15 @@ What sets the size the world is seen at, each measured or derived:
   once a tick, so a pulse is sent once a tick and lasts 50 ms, and one that
   fades does so faster than the motor: a pulse of 100 ms sent each frame ran
   an automatic weapon's shots, 67 ms apart, into each other.
+- What a weapon does between its shots is felt too (`vr_hum.c`), made each
+  tick from its state: the plasma pistol's charge climbing for its 0.6 s and
+  trembling while it is held, a plasma weapon's heat past half of what
+  overheats it, and the plasma vented, a hiss that dies away as it cools.
+- A runtime plays one vibration at a time, a new one in place of the last,
+  so a light touch in the middle of a shot cut it short. Each hand's are
+  mixed (`vr_haptic_mix_next`): the strongest plays, and when it ends what is
+  left of the others. The motors are one of them, each tick's in place of the
+  last one's.
 - The gestures are told to a player who has not found them (`vr.hints`,
   `vr_hints.c`): the draw from the shoulder, the reload at a quarter of the
   magazine (with a weapon in each hand, the whip), the grips of a wheel, of a Ghost's sticks and of a mounted

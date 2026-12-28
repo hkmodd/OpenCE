@@ -1029,6 +1029,56 @@ int main(int argc, char **argv)
         }
         return 0;
     }
+    CASE("haptic-mix") {
+        struct vr_haptic_mix mix;
+        float amplitude, seconds, frequency;
+
+        memset(&mix, 0, sizeof(mix));
+        CHECK(!vr_haptic_mix_next(&mix, 1.0, &amplitude, &seconds, &frequency), "nothing asked for: nothing sent");
+        /* a shot, then a light tick inside it: the shot goes on */
+        vr_haptic_mix_add(&mix, 1.0, 0.8f, 0.10f, 110.0f);
+        CHECK(vr_haptic_mix_next(&mix, 1.0, &amplitude, &seconds, &frequency) && amplitude == 0.8f &&
+            close_to(seconds, 0.10f, 1e-4f) && frequency == 110.0f, "the shot, at once (%f %f)", (double)amplitude, (double)seconds);
+        CHECK(!vr_haptic_mix_next(&mix, 1.01, &amplitude, &seconds, &frequency), "sent once");
+        vr_haptic_mix_add(&mix, 1.02, 0.2f, 0.20f, 0.0f);
+        CHECK(!vr_haptic_mix_next(&mix, 1.02, &amplitude, &seconds, &frequency), "a lighter one does not cut it");
+        CHECK(vr_haptic_mix_next(&mix, 1.11, &amplitude, &seconds, &frequency) && amplitude == 0.2f &&
+            close_to(seconds, 0.11f, 1e-4f), "the shot over, what is left of the lighter (%f %f)", (double)amplitude, (double)seconds);
+        /* a stronger one takes over at once, and gives back */
+        vr_haptic_mix_add(&mix, 1.12, 0.6f, 0.03f, 0.0f);
+        CHECK(vr_haptic_mix_next(&mix, 1.12, &amplitude, &seconds, &frequency) && amplitude == 0.6f, "a stronger one at once");
+        CHECK(vr_haptic_mix_next(&mix, 1.16, &amplitude, &seconds, &frequency) && amplitude == 0.2f &&
+            close_to(seconds, 0.06f, 1e-4f), "and the lighter again");
+        CHECK(!vr_haptic_mix_next(&mix, 1.3, &amplitude, &seconds, &frequency), "all over");
+        /* a pulse a tick, each as strong, renewed */
+        vr_haptic_mix_add(&mix, 2.0, 0.3f, 0.05f, 0.0f);
+        vr_haptic_mix_next(&mix, 2.0, &amplitude, &seconds, &frequency);
+        vr_haptic_mix_add(&mix, 2.033, 0.3f, 0.05f, 0.0f);
+        CHECK(vr_haptic_mix_next(&mix, 2.033, &amplitude, &seconds, &frequency) && close_to(seconds, 0.05f, 1e-4f), "renewed");
+        /* the motors: each tick's in place of the last, a weaker one too, and a tick over them comes and goes */
+        vr_haptic_mix_motors(&mix, 2.5, 1.0f, 0.05f, 110.0f);
+        CHECK(vr_haptic_mix_next(&mix, 2.5, &amplitude, &seconds, &frequency) && amplitude == 1.0f, "a shot's first tick");
+        vr_haptic_mix_motors(&mix, 2.533, 0.5f, 0.05f, 200.0f);
+        CHECK(vr_haptic_mix_next(&mix, 2.533, &amplitude, &seconds, &frequency) && amplitude == 0.5f &&
+            close_to(seconds, 0.05f, 1e-4f) && frequency == 200.0f, "its second, weaker, at once (%f %f)", (double)amplitude, (double)seconds);
+        vr_haptic_mix_add(&mix, 2.54, 0.7f, 0.01f, 0.0f);
+        CHECK(vr_haptic_mix_next(&mix, 2.54, &amplitude, &seconds, &frequency) && amplitude == 0.7f, "a stronger touch over it");
+        CHECK(vr_haptic_mix_next(&mix, 2.56, &amplitude, &seconds, &frequency) && amplitude == 0.5f, "and the motors again");
+        vr_haptic_mix_motors(&mix, 2.566, 0.0f, 0.05f, 0.0f);
+        CHECK(!vr_haptic_mix_next(&mix, 2.566, &amplitude, &seconds, &frequency), "at rest: nothing more");
+        /* more than are kept: the weakest gives way, and none to a weaker */
+        memset(&mix, 0, sizeof(mix));
+        for (index = 0; index < VR_HAPTIC_VOICES; index++)
+            vr_haptic_mix_add(&mix, 3.0, 0.3f + 0.05f * (float)index, 1.0f, 0.0f);
+        vr_haptic_mix_add(&mix, 3.0, 0.1f, 9.0f, 0.0f);
+        CHECK(!vr_haptic_mix_next(&mix, 4.5, &amplitude, &seconds, &frequency), "a weaker one finds no place");
+        vr_haptic_mix_add(&mix, 5.0, 4.0f, 0.1f, 0.0f);
+        CHECK(vr_haptic_mix_next(&mix, 5.0, &amplitude, &seconds, &frequency) && amplitude == 1.0f, "no more than all");
+        vr_haptic_mix_add(&mix, 6.0, 0.0f, 0.1f, 0.0f);
+        vr_haptic_mix_add(&mix, 6.0, 0.5f, 0.0f, 0.0f);
+        CHECK(!vr_haptic_mix_next(&mix, 6.0, &amplitude, &seconds, &frequency), "of no strength or no time: none");
+        return 0;
+    }
     CASE("feel") {
         /* a shot as the controllers feel it: how strong, how low, and its kick (the values are the tags') */
         float const light[2] = { 0.0f, 0.75f }, heavy[2] = { 0.8f, 0.0f }, even[2] = { 0.5f, 0.5f }, none[2] = { 0.0f, 0.0f };
