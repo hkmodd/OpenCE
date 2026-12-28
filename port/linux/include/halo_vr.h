@@ -355,6 +355,9 @@ float vr_board_distance(long unit_index, long vehicle_index, short seat_index, f
 /* vr_input.c: the hand (VR_HAND_*), empty, points at a weapon on the ground
 further off, for its grip and a flick to pull */
 int vr_render_pull_target(int hand);
+/* vr_input.c: the hand (VR_HAND_*), holding a weapon, is over another on the
+ground, for its grip to open and close on */
+int vr_render_swap_target(int hand);
 /* render_interpolation.c: a weapon pulled to the headset's hand, drawn
 flying to it (the game's object where it lies until it is added), and the
 vehicle the headset's player drives, its wheel as the hands turn it: the
@@ -506,6 +509,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_touching(hand, along, way) 0
 #define vr_board_distance(unit_index, vehicle_index, seat_index, distance) (distance)
 #define vr_render_pull_target(hand) 0
+#define vr_render_swap_target(hand) 0
 #define vr_render_node_matrices(object_index, nodes, frame) ((void)(object_index), (void)(frame), (nodes))
 #define vr_pull_flying_weapon() NONE
 #define vr_render_shoulder_full(side) 0

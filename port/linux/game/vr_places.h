@@ -29,8 +29,9 @@ struct vr_places
 	again by another weapon is not the same) */
 	short slot[VR_PLACE_COUNT];
 	long weapon[VR_PLACE_COUNT];
-	/* a weapon asked for by a hand (the host adds it): the hand, the
-	weapon and the tick it was asked at (-1: none) */
+	/* a weapon asked for by a hand (the host adds it, in the stead of the
+	one the hand holds, if it holds one): the hand, the weapon and the tick it
+	was asked at (-1: none) */
 	short pending_hand;
 	long pending_weapon;
 	long pending_time;

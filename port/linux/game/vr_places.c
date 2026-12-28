@@ -141,6 +141,8 @@ void vr_places_reconcile(
 			{
 				vr_places_put(places, hand, slot, game->inventory[slot]);
 				orders->off_take = slot;
+				/* (what it held laid down for this one) */
+				orders->off_end = game->dual >= 0;
 			}
 		}
 		else if (game->now < places->pending_time ||
@@ -151,8 +153,10 @@ void vr_places_reconcile(
 	}
 	off = !main_hand;
 	/* (the main hand's weapon gone while the other hand holds one: that one
-	is the main hand's, as when the main hand lets go) */
-	if (places->slot[main_hand] < 0 && places->slot[off] >= 0 && orders->ready < 0 && orders->off_take < 0)
+	is the main hand's, as when the main hand lets go; not while the main
+	hand's next one is on its way) */
+	if (places->slot[main_hand] < 0 && places->slot[off] >= 0 && orders->ready < 0 && orders->off_take < 0 &&
+		places->pending_hand != main_hand)
 	{
 		orders->off_end = game->dual == places->slot[off];
 		orders->ready = places->slot[off];

@@ -101,6 +101,39 @@ int main(int argc, char **argv)
 		reconcile();
 		CHECK(places.slot[RIGHT] == 1 && orders.ready == 1 && orders.ready_hand == RIGHT, "readied in that hand");
 		CHECK(!orders.bare && consistent(), "the hand holds it");
+	} else CASE("swapped") {
+		/* (the main hand's laid down for another, which takes its slot; the left hand holds one too) */
+		world(3, 0);
+		vr_places_spawn(&places, &game);
+		vr_places_exchange(&places, LEFT, LEFT);
+		game.dual = places.slot[LEFT];
+		game.off_holding = 1;
+		places.pending_hand = RIGHT;
+		places.pending_weapon = 555;
+		places.pending_time = game.now;
+		reconcile();
+		CHECK(places.slot[RIGHT] == 0 && orders.ready == -1 && !orders.bare, "held till the other comes");
+		/* (gone first, on a machine that hears of the two apart) */
+		game.inventory[0] = -1;
+		game.current = -1;
+		game.desired = 1;
+		reconcile();
+		CHECK(orders.ready == -1 && places.slot[LEFT] == 2 && !orders.off_end, "the left hand's stays in it");
+		game.inventory[0] = 555;
+		reconcile();
+		CHECK(places.slot[RIGHT] == 0 && places.weapon[RIGHT] == 555 && orders.ready == 0 && orders.ready_hand == RIGHT,
+			"the new one in that hand, readied");
+		CHECK(places.slot[LEFT] == 2 && orders.off_take == -1 && consistent(), "the left hand's as it was");
+		/* (the left hand's, at once) */
+		game.current = game.desired = 0;
+		places.pending_hand = LEFT;
+		places.pending_weapon = 666;
+		places.pending_time = game.now;
+		game.inventory[2] = 666;
+		reconcile();
+		CHECK(places.slot[LEFT] == 2 && places.weapon[LEFT] == 666 && orders.off_take == 2 && orders.off_end,
+			"what it held let go of, the new one taken");
+		CHECK(orders.ready == -1 && places.weapon[RIGHT] == 555 && consistent(), "the main hand's as it was");
 	} else CASE("pending_off_main_empty") {
 		/* (no weapon at all: the left hand takes one, and is the main one) */
 		world(0, -1);

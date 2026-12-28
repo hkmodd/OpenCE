@@ -17,6 +17,7 @@ every machine's copy of the unit holds and fires (dual_wield.c). */
 #include "network_distributed.h"
 #include "network_vr.h"
 #include "halo_vr.h"
+#include "vr_reach.h"
 #include "infection.h"
 #include "interface/hud.h"
 #include "items/items.h"
@@ -675,7 +676,8 @@ void network_distributed_player_picked_up(long player_index, short kind, long de
 
 /* a client's request to the host: its player's hand takes a weapon from
 the ground (its datum index: the same objects on every machine), within
-its reach or pulled */
+its reach or pulled; `lay`: 0, or 1 and the slot of the weapon in that hand,
+laid down in its stead */
 enum
 {
 	_network_vr_grab_left_hand_bit,
@@ -687,7 +689,7 @@ struct distributed_vr_grab
 {
 	byte player_index;
 	byte flags;
-	word pad;
+	word lay;
 	long weapon_index;
 };
 
@@ -723,16 +725,16 @@ boolean network_vr_pull_sight(real_point3d const *eyes, long weapon_index, long 
 {
 	struct item_datum *weapon = (struct item_datum *)object_try_and_get_and_verify_type(weapon_index,
 		_object_mask_weapon);
-	real_point3d seen;
+	real_point3d butt, muzzle, seen;
 	real_vector3d to_seen;
 	struct collision_result collision;
 
 	if (!weapon)
 		return FALSE;
-	/* (above its middle by half its radius: a weapon lying on the ground has
-	its middle at the ground's face or under it) */
-	seen = weapon->object.bounding_sphere_center;
-	seen.z += 0.5f * weapon->object.bounding_sphere_radius;
+	/* (a little above its middle, which may be in the ground's face) */
+	vr_reach_weapon_ends(weapon_index, &butt, &muzzle);
+	midpoint3d(&butt, &muzzle, &seen);
+	seen.z += NETWORK_VR_SEEN_ABOVE;
 	vector_from_points3d(eyes, &seen, &to_seen);
 	if (dot_product3d(&to_seen, &to_seen) > NETWORK_VR_PULL_REACH * NETWORK_VR_PULL_REACH)
 		return FALSE;
@@ -745,17 +747,61 @@ static void network_vr_grab_refused(short player_index, long weapon_index, char 
 	platform_log("network vr: player %d's hand did not take weapon %08lx: %s", player_index, weapon_index, why);
 }
 
+/* the weapon in the slot laid down where the other lies and that one added
+in its stead, one act: the one in hand if it is that one, which the new one
+then is. Not added after all (the game's rules): the first taken up again */
+static boolean network_vr_exchange(long unit_index, long weapon_index, short lay)
+{
+	struct unit_datum *unit = unit_get(unit_index);
+	long old_index = unit_inventory_get_weapon(unit_index, lay);
+	struct object_datum const *weapon = object_get(weapon_index);
+	real_point3d position = weapon->object.position;
+	real_vector3d forward = weapon->object.forward, up = weapon->object.up, velocity;
+	boolean in_hand = lay == unit->unit.current_weapon_index, added;
+	short slot;
+
+	if (old_index == NONE || !infection_allow_weapon_drop(unit_index, old_index) ||
+		!(in_hand ? unit_drop_current_weapon(unit_index, TRUE) : unit_drop_inventory_slot(unit_index, lay)))
+	{
+		return FALSE;
+	}
+	added = unit_add_weapon_to_inventory(unit_index, weapon_index, _unit_add_weapon_normal);
+	/* (the game may have deleted it: one that cannot be fired) */
+	if (!added && object_try_and_get(old_index))
+		unit_add_weapon_to_inventory(unit_index, old_index, _unit_add_weapon_normal);
+	for (slot = 0; in_hand && slot < MAXIMUM_WEAPONS_PER_UNIT; slot++)
+	{
+		long held = unit_inventory_get_weapon(unit_index, slot);
+
+		if (held != NONE && held == (added ? weapon_index : old_index))
+			unit->unit.desired_weapon_index = slot;
+	}
+	if (added && object_try_and_get(old_index))
+	{
+		position.z += NETWORK_VR_LAID_ABOVE;
+		object_set_position(old_index, &position, &forward, &up);
+		object_get_velocities(old_index, &velocity, NULL);
+		velocity.i = -velocity.i;
+		velocity.j = -velocity.j;
+		velocity.k = -velocity.k;
+		item_accelerate(old_index, &velocity, FALSE);
+	}
+	return added;
+}
+
 /* the player's hand takes the weapon on the ground: on foot, alive,
-carrying four with a slot free, not oftener than every
+carrying four with a slot free or one laid down for it (`lay`: the slot of
+the weapon that hand holds), not oftener than every
 NETWORK_VR_GRAB_TICKS; another machine's player by its pose, the hand
-empty (the main one bare, the other holding nothing) and within
+empty (the main one bare, the other holding nothing) or holding `lay`, and within
 NETWORK_VR_GRAB_REACH of the weapon along its length, or, pulled, the
 weapon in sight of the posed eyes within NETWORK_VR_PULL_REACH
 (network_vr_pull_sight; a player of this machine's has no pose here: its
 hand and eyes are its own). Added as the game adds one, readied by nothing
 (_unit_add_weapon_normal): the player's machine puts it in the hand
 (vr_view.c, vr_places.c) */
-static boolean network_vr_grab_weapon(short player_index, long weapon_index, short hand, boolean pulled)
+static boolean network_vr_grab_weapon(short player_index, long weapon_index, short hand, boolean pulled,
+	short lay)
 {
 	struct player_datum *player = player_index >= 0 && player_index < MAXIMUM_TRACKED_PLAYERS ?
 		distributed_player((byte)player_index) : NULL;
@@ -766,7 +812,7 @@ static boolean network_vr_grab_weapon(short player_index, long weapon_index, sho
 
 	if (!unit || hand < 0 || hand > 1 || unit->object.parent_object_index != NONE ||
 		TEST_FLAG(unit->object.damage_flags, _object_dead_bit) || !network_vr_carries_four(player->unit_index) ||
-		unit_get_weapon_count(player->unit_index) >= MAXIMUM_WEAPONS_PER_UNIT ||
+		(lay == NONE && unit_get_weapon_count(player->unit_index) >= MAXIMUM_WEAPONS_PER_UNIT) ||
 		(network_vr_grab_times[player_index] != NONE && now >= network_vr_grab_times[player_index] &&
 			now - network_vr_grab_times[player_index] < NETWORK_VR_GRAB_TICKS))
 	{
@@ -774,7 +820,8 @@ static boolean network_vr_grab_weapon(short player_index, long weapon_index, sho
 			!unit ? "no unit" : unit->object.parent_object_index != NONE ? "riding" :
 			TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ? "dead" :
 			!network_vr_carries_four(player->unit_index) ? "carrying two" :
-			unit_get_weapon_count(player->unit_index) >= MAXIMUM_WEAPONS_PER_UNIT ? "carrying four" : "too soon");
+			lay == NONE && unit_get_weapon_count(player->unit_index) >= MAXIMUM_WEAPONS_PER_UNIT ? "carrying four" :
+			"too soon");
 		return FALSE;
 	}
 	item = distributed_object_index_valid(weapon_index) ?
@@ -788,7 +835,7 @@ static boolean network_vr_grab_weapon(short player_index, long weapon_index, sho
 	}
 	if (!distributed_player_is_local(unit->unit.player_index))
 	{
-		real_point3d grip, far_end, eyes;
+		real_point3d grip, butt, muzzle, eyes;
 		short main_hand;
 
 		pose = network_vr_pose_get(unit->unit.player_index);
@@ -798,9 +845,12 @@ static boolean network_vr_grab_weapon(short player_index, long weapon_index, sho
 			return FALSE;
 		}
 		main_hand = TEST_FLAG(pose->flags, _network_vr_pose_left_handed_bit) ? 0 : 1;
-		if (hand == main_hand ? !TEST_FLAG(pose->flags, _network_vr_pose_bare_bit) : pose->off_slot != NONE)
+		if (hand != main_hand ? pose->off_slot != lay :
+			TEST_FLAG(pose->flags, _network_vr_pose_bare_bit) ? lay != NONE :
+			lay == NONE || (lay != unit->unit.current_weapon_index && lay != unit->unit.desired_weapon_index))
 		{
-			network_vr_grab_refused(player_index, weapon_index, "the hand holds one");
+			network_vr_grab_refused(player_index, weapon_index,
+				lay == NONE ? "the hand holds one" : "the hand does not hold the one to lay down");
 			return FALSE;
 		}
 		if (pulled)
@@ -815,10 +865,8 @@ static boolean network_vr_grab_weapon(short player_index, long weapon_index, sho
 		else
 		{
 			point_from_line3d(&unit->object.position, &pose->hands[hand], 1.0f, &grip);
-			far_end.x = 2.0f * item->object.bounding_sphere_center.x - item->object.position.x;
-			far_end.y = 2.0f * item->object.bounding_sphere_center.y - item->object.position.y;
-			far_end.z = 2.0f * item->object.bounding_sphere_center.z - item->object.position.z;
-			if (network_vr_segment_distance_squared(&grip, &item->object.position, &far_end) >
+			vr_reach_weapon_ends(weapon_index, &butt, &muzzle);
+			if (network_vr_segment_distance_squared(&grip, &butt, &muzzle) >
 				NETWORK_VR_GRAB_REACH * NETWORK_VR_GRAB_REACH)
 			{
 				network_vr_grab_refused(player_index, weapon_index, "out of the hand's reach");
@@ -826,7 +874,8 @@ static boolean network_vr_grab_weapon(short player_index, long weapon_index, sho
 			}
 		}
 	}
-	if (!unit_add_weapon_to_inventory(player->unit_index, weapon_index, _unit_add_weapon_normal))
+	if (!(lay != NONE ? network_vr_exchange(player->unit_index, weapon_index, lay) :
+		unit_add_weapon_to_inventory(player->unit_index, weapon_index, _unit_add_weapon_normal)))
 	{
 		network_vr_grab_refused(player_index, weapon_index, "not added (the game's rules)");
 		return FALSE;
@@ -838,19 +887,22 @@ static boolean network_vr_grab_weapon(short player_index, long weapon_index, sho
 	return TRUE;
 }
 
-void network_vr_grab(long player, long weapon_index, short hand, boolean pulled)
+void network_vr_grab(long player, long weapon_index, short hand, boolean pulled, short lay)
 {
 	struct distributed_vr_grab_message message;
 	short player_index = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player);
 
-	if (player == NONE || player_index >= MAXIMUM_TRACKED_PLAYERS || !game_in_progress() || hand < 0 || hand > 1)
+	if (player == NONE || player_index >= MAXIMUM_TRACKED_PLAYERS || !game_in_progress() || hand < 0 || hand > 1 ||
+		lay < NONE || lay >= MAXIMUM_WEAPONS_PER_UNIT)
+	{
 		return;
+	}
 	/* (a local game's server, which takes no one else, plays by a VR
 	server's rules too: vr_rules_active) */
 	if (game_connection() == _game_connection_local ||
 		(game_connection() == _game_connection_network_server && (network_vr_server() || vr_rules_active())))
 	{
-		network_vr_grab_weapon(player_index, weapon_index, hand, pulled);
+		network_vr_grab_weapon(player_index, weapon_index, hand, pulled, lay);
 	}
 	else if (game_connection() == _game_connection_network_client && network_vr_server())
 	{
@@ -858,6 +910,7 @@ void network_vr_grab(long player, long weapon_index, short hand, boolean pulled)
 		message.entry.player_index = (byte)player_index;
 		message.entry.flags = (byte)((hand == 0 ? FLAG(_network_vr_grab_left_hand_bit) : 0) |
 			(pulled ? FLAG(_network_vr_grab_pulled_bit) : 0));
+		message.entry.lay = (word)(lay + 1);
 		message.entry.weapon_index = weapon_index;
 		distributed_send(&message, _distributed_message_vr_grab, 1, sizeof(message), _distributed_to_host_reliably);
 	}
@@ -873,6 +926,7 @@ void network_vr_handle_grab(long machine_index, void const *entries, short count
 		return;
 	csmemcpy(&entry, entries, sizeof(entry));
 	if (entry.player_index >= MAXIMUM_TRACKED_PLAYERS || entry.flags >= FLAG(NUMBER_OF_NETWORK_VR_GRAB_BITS) ||
+		entry.lay > MAXIMUM_WEAPONS_PER_UNIT ||
 		distributed_player_from_byte(entry.player_index) == NONE ||
 		!distributed_machine_has_player(machine_index, entry.player_index))
 	{
@@ -880,9 +934,10 @@ void network_vr_handle_grab(long machine_index, void const *entries, short count
 	}
 	hand = TEST_FLAG(entry.flags, _network_vr_grab_left_hand_bit) ? 0 : 1;
 	pulled = TEST_FLAG(entry.flags, _network_vr_grab_pulled_bit);
-	if (network_vr_grab_weapon(entry.player_index, entry.weapon_index, hand, pulled))
+	if (network_vr_grab_weapon(entry.player_index, entry.weapon_index, hand, pulled, (short)(entry.lay - 1)))
 	{
-		platform_log("network vr: player %d %s weapon %08lx with the %s hand", entry.player_index,
-			pulled ? "pulled" : "took", entry.weapon_index, hand ? "right" : "left");
+		platform_log("network vr: player %d %s weapon %08lx with the %s hand%s", entry.player_index,
+			pulled ? "pulled" : "took", entry.weapon_index, hand ? "right" : "left",
+			entry.lay ? ", its own laid down there" : "");
 	}
 }

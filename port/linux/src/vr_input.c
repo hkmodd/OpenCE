@@ -266,6 +266,17 @@ shoulder falls after this long (seconds), and not at all if the hand closes
 again first: a grip that slackens is no throw */
 #define VR_LET_GO_STILL 0.5f
 #define VR_LET_GO_SECONDS 0.18f
+/* one opened over another weapon on the ground, slower than this (faster, it
+throws its own away): held this long (seconds) for the hand to close again,
+which exchanges the two if it was open for this long, no flicker of the grip */
+#define VR_SWAP_STILL 1.2f
+#define VR_SWAP_SECONDS 0.5f
+#define VR_SWAP_OPEN 0.06f
+/* a grip that closes this little before (seconds) a weapon comes under the
+hand takes it too; the other hand this near (metres) to the weapon in hand,
+from its handle to its fore-end, takes hold of that one, not of another */
+#define VR_GRAB_EARLY 0.25f
+#define VR_ON_WEAPON 0.20f
 /* a hand's grip takes a weapon within its reach by holding the action this
 long at most (seconds: long enough for the game's swap) */
 #define VR_GRAB_SECONDS 0.6f
@@ -999,6 +1010,7 @@ static void vr_swap_hands(struct vr_input *input)
 }
 
 static void vr_grab(struct vr_input *input, int hand);
+static void vr_swap(struct vr_input *input, struct vr_input_settings const *settings, int hand);
 static int vr_boards(struct vr_input const *input, struct vr_frame const *frame,
 	struct vr_input_settings const *settings, int hand);
 static void vr_board(struct vr_input *input, int hand);
@@ -1042,6 +1054,30 @@ static int vr_weapon_zone(struct vr_frame const *frame, struct vr_input_settings
 	for (axis = 0; axis < 3; axis++)
 		ahead += forward[axis] * (off_hand->grip.position[axis] - main_hand->grip.position[axis]);
 	return apart <= VR_TWO_HANDED_REACH && ahead >= 0.5f * apart ? VR_HELD_BOTH : VR_HELD_ONE;
+}
+
+/* the other hand is on the weapon in hand itself: near the line from its
+handle to its place for that hand */
+static int vr_on_weapon(struct vr_frame const *frame, struct vr_input_settings const *settings, int left_handed)
+{
+	struct vr_hand const *main_hand = &frame->hand[left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT];
+	struct vr_hand const *off_hand = &frame->hand[left_handed ? VR_HAND_RIGHT : VR_HAND_LEFT];
+	float pointing[4], place[3], from[3], along = 0.0f, length = 0.0f, square = 0.0f;
+	int axis;
+
+	vr_hand_pointing(main_hand, settings->aim_pitch, pointing);
+	vr_rotate(pointing, settings->off_place, place);
+	for (axis = 0; axis < 3; axis++)
+	{
+		from[axis] = off_hand->grip.position[axis] - main_hand->grip.position[axis];
+		along += from[axis] * place[axis];
+		length += place[axis] * place[axis];
+	}
+	along = length > 0.0f ? along / length : 0.0f;
+	along = along < 0.0f ? 0.0f : along > 1.0f ? 1.0f : along;
+	for (axis = 0; axis < 3; axis++)
+		square += (from[axis] - place[axis] * along) * (from[axis] - place[axis] * along);
+	return square < VR_ON_WEAPON * VR_ON_WEAPON;
 }
 
 /* both hands on the weapon in hand (the head of this file): taken hold of,
@@ -1092,6 +1128,13 @@ static void vr_two_hands(struct vr_input *input, struct vr_frame const *frame,
 	}
 	if (menus || !closed || (toggle && !pressed))
 		return;
+	/* (it points at a weapon on the ground, off this one: that is what its
+	grip is for, till it opens) */
+	if (input->pull_closed[off_index] || (pressed && input->places && settings->pull_target[off_index] &&
+		!vr_on_weapon(frame, settings, input->left_handed)))
+	{
+		return;
+	}
 	/* (a weapon drawn from its place comes first) */
 	side = input->physical ? vr_at_holster(frame, settings, off) : -1;
 	if (side >= 0 && settings->shoulder_full[side])
@@ -1122,28 +1165,52 @@ static int vr_gripping(struct vr_input const *input, int hand)
 }
 
 /* a weapon the hand lets go of nearly still, at no shoulder, is held
-VR_LET_GO_SECONDS more, and on if the hand closes again: `released`, whether
-its grip lets go of it this frame */
+VR_LET_GO_SECONDS more, and on if the hand closes again; over another weapon
+on the ground VR_SWAP_SECONDS, the two exchanged if it closes again:
+`released`, whether its grip lets go of it this frame */
 static unsigned long vr_let_go(struct vr_input *input, struct vr_frame const *frame,
 	struct vr_input_settings const *settings, int hand, int falls, unsigned long released, float seconds)
 {
 	float const *velocity = input->hand_velocity[hand];
+	float square = velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2];
 
 	if (!falls || (frame->hand[hand].buttons & VR_BUTTON_GRIP))
 	{
-		input->let_go_wait[hand] = 0.0f;
+		if (falls && input->let_go_wait[hand] > 0.0f && input->swap_open[hand] >= VR_SWAP_OPEN &&
+			settings->swap_target[hand])
+		{
+			vr_swap(input, settings, hand);
+		}
+		input->let_go_wait[hand] = input->swap_open[hand] = 0.0f;
 		return released;
 	}
 	if (input->let_go_wait[hand] > 0.0f)
 	{
 		input->let_go_wait[hand] -= seconds;
-		return input->let_go_wait[hand] > 0.0f ? 0 : VR_BUTTON_GRIP;
+		if (input->swap_open[hand] > 0.0f)
+		{
+			input->swap_open[hand] += seconds;
+			if (square >= VR_SWAP_STILL * VR_SWAP_STILL || !settings->swap_target[hand])
+				input->let_go_wait[hand] = 0.0f;
+		}
+		if (input->let_go_wait[hand] > 0.0f)
+			return 0;
+		input->swap_open[hand] = 0.0f;
+		return VR_BUTTON_GRIP;
 	}
-	if (released && vr_at_holster(frame, settings, &frame->hand[hand]) < 0 && velocity[0] * velocity[0] +
-		velocity[1] * velocity[1] + velocity[2] * velocity[2] < VR_LET_GO_STILL * VR_LET_GO_STILL)
+	if (released && vr_at_holster(frame, settings, &frame->hand[hand]) < 0)
 	{
-		input->let_go_wait[hand] = VR_LET_GO_SECONDS;
-		return 0;
+		if (input->places && settings->swap_target[hand] && square < VR_SWAP_STILL * VR_SWAP_STILL)
+		{
+			input->let_go_wait[hand] = VR_SWAP_SECONDS;
+			input->swap_open[hand] = seconds;
+			return 0;
+		}
+		if (square < VR_LET_GO_STILL * VR_LET_GO_STILL)
+		{
+			input->let_go_wait[hand] = VR_LET_GO_SECONDS;
+			return 0;
+		}
 	}
 	return released;
 }
@@ -1166,8 +1233,28 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 	if (input->hold != VR_HELD_ONE || input->supporting)
 		pressed[off_index] = 0;
 	input->supporting = input->hold != VR_HELD_ONE;
+	input->off_on_weapon = input->supporting || (input->holding && !input->off_holding && settings->weapon &&
+		vr_on_weapon(frame, settings, input->left_handed));
 	input->off_at_weapon = input->supporting || (input->holding && !input->off_holding &&
 		vr_weapon_zone(frame, settings, input->left_handed) != VR_HELD_ONE);
+	/* (over another weapon on the ground, a grip that closes takes that one:
+	one that held its own by no grip, or a toggled one's press) */
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		int holds = hand == main_index ? input->holding && !input->supporting : input->off_holding;
+		int gripped = hand == main_index ? input->gripped : input->off_gripped;
+
+		if (!(frame->hand[hand].buttons & VR_BUTTON_GRIP))
+			input->pull_closed[hand] = 0;
+		if (!pressed[hand] || !holds || !input->places || !settings->swap_target[hand] ||
+			(gripped && !settings->grip_toggle) || vr_at_holster(frame, settings, &frame->hand[hand]) >= 0)
+		{
+			continue;
+		}
+		vr_swap(input, settings, hand);
+		*(hand == main_index ? &input->gripped : &input->off_gripped) = 1;
+		pressed[hand] = 0;
+	}
 	/* (a toggled grip lets go by a press, which no slackening makes) */
 	released[main_index] = vr_let_go(input, frame, settings, main_index, input->holding && input->gripped &&
 		!input->supporting && settings->drop && !settings->grip_toggle, released[main_index], seconds);
@@ -1246,6 +1333,24 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 	{
 		struct vr_hand const *state = &frame->hand[hand];
 
+		/* (a grip closed on nothing a moment before a weapon came under it) */
+		if (input->grab_early[hand] > 0.0f)
+		{
+			input->grab_early[hand] -= seconds;
+			if (pressed[hand] || !(state->buttons & VR_BUTTON_GRIP) || !input->places ||
+				(hand == main_index ? input->holding : input->off_holding || input->supporting))
+			{
+				input->grab_early[hand] = 0.0f;
+			}
+			else if (state->tracked && (settings->grab_reach[hand] || settings->pull_target[hand]))
+			{
+				input->grab_early[hand] = 0.0f;
+				if (settings->grab_reach[hand])
+					vr_grab(input, hand);
+				else
+					vr_pull_arm(input, frame, hand);
+			}
+		}
 		if (!pressed[hand] || !state->tracked)
 			continue;
 		/* (the weapon's hand takes hold of it; the other draws, taps or takes
@@ -1296,6 +1401,8 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 			vr_grab(input, hand);
 		else if (settings->places && settings->pull_target[hand])
 			vr_pull_arm(input, frame, hand);
+		else if (settings->places)
+			input->grab_early[hand] = VR_GRAB_EARLY;
 	}
 }
 
@@ -1316,6 +1423,15 @@ static void vr_grab(struct vr_input *input, int hand)
 	input->grab_seconds[hand] = 0.0f;
 	input->grab_hand = hand;
 	input->grab_pending = VR_GRAB_SECONDS + 0.5f;
+}
+
+/* the weapon under a hand that holds one asked for in its stead (vr_view.c) */
+static void vr_swap(struct vr_input *input, struct vr_input_settings const *settings, int hand)
+{
+	input->grab_requests++;
+	input->grab_request_hand = hand;
+	input->grab_request_pulled = !settings->grab_reach[hand];
+	input->punch_calm = VR_PUNCH_CALM;
 }
 
 /* the hand's grip, pressed now, is on a vehicle's controls or seat: not at
@@ -1352,7 +1468,7 @@ static float vr_pitch(struct vr_hand const *hand)
 (the settings' pull_target): the pull armed */
 static void vr_pull_arm(struct vr_input *input, struct vr_frame const *frame, int hand)
 {
-	input->pull_armed[hand] = 1;
+	input->pull_armed[hand] = input->pull_closed[hand] = 1;
 	input->pull_seconds[hand] = 0.0f;
 	input->pull_start[hand] = input->pull_distance[hand] =
 		vr_distance(frame->hand[hand].grip.position, frame->head.position);
@@ -1389,11 +1505,14 @@ static void vr_pulls(struct vr_input *input, struct vr_frame const *frame, struc
 			continue;
 		input->punch_calm = VR_PUNCH_CALM;
 		input->pull_seconds[hand] += seconds;
-		if (menus || !input->places || !settings->pull_target[hand] || (input->off_at_weapon && hand == off_index) ||
+		if (menus || !input->places || !settings->pull_target[hand] || (input->off_on_weapon && hand == off_index) ||
 			(!settings->grip_toggle && !(state->buttons & VR_BUTTON_GRIP)) ||
 			input->pull_seconds[hand] > VR_PULL_SECONDS)
 		{
 			input->pull_armed[hand] = 0;
+			/* (brought to the weapon in hand: its grip may hold that) */
+			if (input->off_on_weapon && hand == off_index)
+				input->pull_closed[hand] = 0;
 			continue;
 		}
 		if (!state->tracked)
@@ -1615,6 +1734,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 	{
 		input->holding = settings->physical && settings->gestures;
 		input->gripped = input->supporting = input->off_at_weapon = input->off_holding = input->off_gripped = 0;
+		input->off_on_weapon = 0;
 	}
 	input->stick_moving = 0;
 	/* (recentred: the hands' places before are in another space, no motion) */
@@ -2498,6 +2618,8 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->grab_reach[VR_HAND_RIGHT] = vr_render_grab_reach(VR_HAND_RIGHT);
 	settings->pull_target[VR_HAND_LEFT] = vr_render_pull_target(VR_HAND_LEFT);
 	settings->pull_target[VR_HAND_RIGHT] = vr_render_pull_target(VR_HAND_RIGHT);
+	settings->swap_target[VR_HAND_LEFT] = vr_render_swap_target(VR_HAND_LEFT);
+	settings->swap_target[VR_HAND_RIGHT] = vr_render_swap_target(VR_HAND_RIGHT);
 	settings->physical = strcmp(config_string("vr.hands"), "game") != 0;
 	settings->grip_toggle = config_boolean("vr.grip_toggle");
 	settings->on_foot = vr_render_on_foot();
@@ -2772,12 +2894,17 @@ int vr_input_weapon_held(void)
 
 int vr_input_at_weapon(int hand)
 {
-	return vr_input_state.off_at_weapon && hand == (vr_input_state.left_handed ? VR_HAND_RIGHT : VR_HAND_LEFT);
+	return vr_input_state.off_on_weapon && hand == (vr_input_state.left_handed ? VR_HAND_RIGHT : VR_HAND_LEFT);
 }
 
 int vr_input_pull_armed(int hand)
 {
 	return hand >= 0 && hand < VR_HAND_COUNT && vr_input_state.pull_armed[hand];
+}
+
+int vr_input_swap_open(int hand)
+{
+	return hand >= 0 && hand < VR_HAND_COUNT && vr_input_state.swap_open[hand] > 0.0f;
 }
 
 unsigned long vr_input_grab_request(int *hand, int *pulled)

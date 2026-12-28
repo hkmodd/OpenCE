@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "hold", "held-aim", "feel", "ray",
-         "bindings", "labels", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "recentre", "punch-speed", "touch"]
+         "bindings", "labels", "swap", "throw", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "recentre", "punch-speed", "touch"]
 CONTROLS = {
     "pad-slides": (("	if (was)\n		return was;\n	return y >", "	return y >"), "trackpad"),
     "pad-upside-down": (("y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_UPPER", "y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_LOWER"), "trackpad"),
@@ -67,7 +67,14 @@ CONTROLS = {
     "pull-flick-away": (("(input->pull_distance[hand] - distance) / seconds", "(distance - input->pull_distance[hand]) / seconds"), "pull"),
     "pull-wrist-down": (("(pitch - input->pull_pitch[hand]) / seconds", "(input->pull_pitch[hand] - pitch) / seconds"), "pull"),
     "pull-one-frame": (("return speed + ((now > most ? most : now) - speed) * blend;", "return speed + (now - speed) * blend;"), "pull"),
-    "pull-at-weapon": (("|| (input->off_at_weapon && hand == off_index) ||", "||"), "pull"),
+    "swap-flicker": (("input->swap_open[hand] >= VR_SWAP_OPEN &&", ""), "laid"),
+    "swap-no-wait": (("input->let_go_wait[hand] = VR_SWAP_SECONDS;", "input->let_go_wait[hand] = VR_LET_GO_SECONDS;"), "laid"),
+    "swap-falls-never": (("\t\tinput->swap_open[hand] = 0.0f;\n\t\treturn VR_BUTTON_GRIP;", "\t\tinput->swap_open[hand] = 0.0f;\n\t\treturn 0;"), "laid"),
+    "swap-reach-pulled": (("input->grab_request_pulled = !settings->grab_reach[hand];", "input->grab_request_pulled = 1;"), "laid"),
+    "swap-in-a-throw": (("&& square < VR_SWAP_STILL * VR_SWAP_STILL)", ")"), "laid"),
+    "grab-early-never": (("input->grab_early[hand] = VR_GRAB_EARLY;", ";"), "laid"),
+    "grab-early-ever": (("#define VR_GRAB_EARLY 0.25f", "#define VR_GRAB_EARLY 9.0f"), "laid"),
+    "pull-at-weapon": (("|| (input->off_on_weapon && hand == off_index) ||", "||"), "pull"),
     "pull-through-menus": (("if (menus || !input->places ||", "if (menus < 0 || !input->places ||"), "pull"),
     "pull-target-lost": (("|| !settings->pull_target[hand] ||", "||"), "pull"),
     "pull-tracking-disarms": (("\t\tif (!state->tracked)\n\t\t\tcontinue;\n\t\tdistance =", "\t\tif (!state->tracked)\n\t\t\tinput->pull_armed[hand] = 0;\n\t\tdistance ="), "pull"),
@@ -357,8 +364,8 @@ CONTROLS = {
     "punch-as-hurled": (("\tinput->shoulder_grabs++;\n\tinput->punch_calm = VR_PUNCH_CALM;\n", "\tinput->shoulder_grabs++;\n"), "calm"),
     "punch-by-a-jump": (("slowest = slowest < speed ? slowest : speed;\n\t\tslowest = arm / VR_PUNCH_ARM < slowest ? arm / VR_PUNCH_ARM : slowest;", "slowest = speed;"), "calm"),
     "punch-out-of-a-seat": (("\tif (!settings->on_foot)\n\t\tinput->punch_calm = VR_PUNCH_CALM;\n", ""), "calm"),
-    "slack-falls-at-once": (("\t\tinput->let_go_wait[hand] = VR_LET_GO_SECONDS;\n\t\treturn 0;", "\t\treturn released;"), "calm"),
-    "slack-never-falls": (("return input->let_go_wait[hand] > 0.0f ? 0 : VR_BUTTON_GRIP;", "return 0;"), "calm"),
+    "slack-falls-at-once": (("\t\t\tinput->let_go_wait[hand] = VR_LET_GO_SECONDS;\n\t\t\treturn 0;", "\t\t\treturn released;"), "calm"),
+    "slack-never-falls": (("\t\tinput->swap_open[hand] = 0.0f;\n\t\treturn VR_BUTTON_GRIP;", "\t\tinput->swap_open[hand] = 0.0f;\n\t\treturn 0;"), "calm"),
     "dead-hand-keeps-grenade": (("\tif (!grenades)\n\t\tinput->grenade_held[index] = 0;\n", ""), "calm"),
     "calm-forever": (("\t\tinput->punch_calm -= seconds;\n", "\t\t;\n"), "throw"),
     "throw-velocity-of-the-moment": (("memcpy(input->throw_velocity, input->throw_peak[hand], sizeof(input->throw_velocity));",

@@ -838,16 +838,29 @@ in `vr_view.c`). What the player sees is what the player has: the game
 moves no weapon by itself. A weapon comes by a hand alone: an empty hand's
 grip pressed at a weapon on the ground within its reach takes it into that
 hand, whether or not the other grips its own; neither the game's action
-nor walking over one takes a weapon (`players.c`), and with both hands full
-one is thrown away first. A weapon further off, up to 3 m from the eyes and
-in their sight, is pulled, as Half-Life: Alyx's gloves pull one: an empty
-hand pointed at it (within about 10 degrees, wider for a big weapon, the
-one pointed at kept until the hand turns further away) shows a ring at it
-and a light pulse; the grip arms the pull (the ring red), and within a
+nor walking over one takes a weapon (`players.c`). The reach is to any part
+of it, from its butt to its muzzle, as its collision model lies
+(`vr_reach.c`), and a ring shows on that part. A weapon further off, up to
+3 m from the eyes and in their sight, is pulled, as Half-Life: Alyx's gloves
+pull one: an empty hand that points at any part of it, by its own way
+(within 28 degrees) or, the arm stretched toward it, by the eyes' line
+through the hand (within 14, the wrist as it likes, the palm not turned
+away), shows a ring where it points and a light pulse. Of several the best
+pointed at is chosen, then the one looked at, then the nearer, and it is
+kept unless another is better by 3 degrees or so. A grip closed on nothing
+up to a quarter of a second before counts as pressed then. The grip arms the
+pull (the ring red), and within a
 second and a half the hand flicked toward the head or its wrist turned up
 fast pulls it (`vr_input.c`'s `vr_pulls`). A hand where its grip would hold
 the weapon in the other too (`vr_weapon_zone`) shows no ring and pulls nothing:
-its grip there is that hold. It flies to the hand in a fifth
+its grip there is that hold. A hand that holds a weapon exchanges it for one
+on the ground: turned down at it (25 degrees or more) or within reach of it,
+its trigger quiet for half a second, it shows the ring too, and its grip
+opened and closed again (between 0.06 and 0.5 s) takes the one there, its
+own laid down in its place; with no flick, and without its ever being let
+go. A weapon the grip does not hold yet, or any with `vr.grip_toggle`, is
+exchanged as the grip is pressed. Left open longer, or opened in a throw,
+the hand lets its own fall as anywhere. The pulled weapon flies to the hand in a fifth
 to a third of a second, on an arc, turning to point as the hand points,
 drawn on the player's machine alone (`vr_render_node_matrices`: the game's
 object stays where it lies), and at its arrival the hand asks for it as a

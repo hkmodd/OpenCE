@@ -2951,6 +2951,97 @@ int main(int argc, char **argv)
             input.off_holding, input.off_gripped, input.off_releases);
         return 0;
     }
+    CASE("laid") {
+        int step, hand;
+
+        /* the weapons in their places, the right hand holding one by its grip over another on the ground */
+        for (hand = VR_HAND_LEFT; hand < VR_HAND_COUNT; hand++)
+        {
+            int other = hand == VR_HAND_LEFT;
+            int const *held = other ? &input.off_holding : &input.holding;
+
+            memset(&input, 0, sizeof(input));
+            settings = settings_of(0, 0.5f, 1);
+            settings.physical = 1;
+            settings.drop = settings.dual = settings.places = 1;
+            frame_of(&frame);
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            vr_input_weapon_taken(&input);
+            input.off_holding = other;
+            settings.swap_target[hand] = 1;
+            /* (held by no grip yet: closing takes the other) */
+            frame.hand[hand].buttons = VR_BUTTON_GRIP;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(input.grab_requests == 1 && input.grab_request_hand == hand && input.grab_request_pulled,
+                "closed over it from afar: exchanged (%d: %lu)", hand, input.grab_requests);
+            for (step = 0; step < 90; step++)
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(input.grab_requests == 1 && *held, "held on: nothing more (%lu)", input.grab_requests);
+            /* a flicker of the grip: neither let go nor exchanged */
+            frame.hand[hand].buttons = 0;
+            for (step = 0; step < 3; step++)
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            frame.hand[hand].buttons = VR_BUTTON_GRIP;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(input.grab_requests == 1 && *held, "a flicker: held (%lu)", input.grab_requests);
+            /* opened for a third of a second and closed: exchanged, the weapon in hand meanwhile */
+            settings.grab_reach[hand] = 1;
+            frame.hand[hand].buttons = 0;
+            for (step = 0; step < 30; step++)
+            {
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                CHECK(*held && input.swap_open[hand] > 0.0f, "open over it: still held (%d)", step);
+            }
+            frame.hand[hand].buttons = VR_BUTTON_GRIP;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(input.grab_requests == 2 && input.grab_request_hand == hand && !input.grab_request_pulled && *held,
+                "closed again: exchanged, within reach (%lu)", input.grab_requests);
+            CHECK(input.swap_open[hand] == 0.0f, "over");
+            /* opened and left so: it falls after half a second */
+            frame.hand[hand].buttons = 0;
+            for (step = 0; step < 40; step++)
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(*held, "not before half a second");
+            for (step = 0; step < 10; step++)
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(!*held && input.grab_requests == 2, "left open: let fall");
+        }
+        /* opened over it in a throw: let go at once */
+        vr_input_weapon_taken(&input);
+        input.gripped = 1;
+        frame_of(&frame);
+        frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;
+        for (step = 0; step < 12; step++)
+        {
+            frame.hand[VR_HAND_RIGHT].grip.position[2] -= 0.02f;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        }
+        frame.hand[VR_HAND_RIGHT].buttons = 0;
+        frame.hand[VR_HAND_RIGHT].grip.position[2] -= 0.02f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!input.holding && input.swap_open[VR_HAND_RIGHT] == 0.0f, "thrown: gone at once");
+        /* a grip closed on nothing takes what comes under it a moment later, not long after */
+        for (step = 0; step < 2; step++)
+        {
+            int late = step, wait;
+
+            memset(&input, 0, sizeof(input));
+            settings = settings_of(0, 0.5f, 1);
+            settings.physical = 1;
+            settings.drop = settings.dual = settings.places = 1;
+            frame_of(&frame);
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            vr_input_weapon_taken(&input);
+            frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
+            for (wait = 0; wait < (late ? 30 : 10); wait++)
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            settings.pull_target[VR_HAND_LEFT] = 1;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(input.pull_armed[VR_HAND_LEFT] == !late, "closed %s: %s", late ? "long before" : "just before",
+                late ? "not armed" : "armed");
+        }
+        return 0;
+    }
     CASE("pull") {
         int step;
         float angle;

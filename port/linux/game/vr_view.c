@@ -98,6 +98,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_screen.h"
 #include "vr_screen_gl.h"
 #include "vr_tank.h"
+#include "vr_reach.h"
 #include "vr_twirl.h"
 #include "object_mesh.h"
 
@@ -149,6 +150,9 @@ this long (seconds) */
 /* a weapon on the ground within this of a hand's grip (along its length,
 metres) is in its reach, for the grip to take */
 #define VR_GRAB_REACH 0.25f
+/* a weapon whose origin is further than this from the eyes (metres) is in no
+hand's reach: not looked at */
+#define VR_GRAB_FROM 4.0f
 /* a vehicle got in by hand (vr_board_miss, metres): the hand this near its
 handhold; or stretched out this far from the eyes, no further off the line
 from them to it, and no further from it; of two on that line, the nearer (a
@@ -161,18 +165,17 @@ part of how far the hand is) */
 /* a seat that a hand reaches comes before any by its distance (within 1) */
 #define VR_BOARD_FIRST 0.001f
 /* the pull: a weapon on the ground no further than this from the eyes
-(metres), within this of the hand's pointing (its middle's offset from the
-ray over its distance along it, past its size: about 10 degrees), the one
-pointed at kept to this many times that, and the nearer to the pointing
-taken, a metre further off counting as this much more; the nodes of a
-weapon drawn flying, at most */
+(metres), one the grip has closed on than this, and how much less the one
+pointed at costs than it does (vr_reach.c: 3 degrees of the hand's way); the nodes of a weapon drawn
+flying, at most */
 #define VR_PULL_REACH 3.0f
 #define VR_PULL_KEPT_REACH 3.5f
-#define VR_PULL_CONE 0.18f
-#define VR_PULL_SIZE 0.25f
-#define VR_PULL_KEEP 1.6f
-#define VR_PULL_FARTHER 0.01f
+#define VR_PULL_KEEP 0.08f
 #define VR_PULL_NODES 32
+/* a weapon in hand exchanged for one on the ground: its trigger let be for
+this long (seconds), pointed down by more than this (the sine: 25 degrees) */
+#define VR_SWAP_QUIET 0.5f
+#define VR_SWAP_DOWN 0.42f
 /* a vehicle whose wheel the hands turn: its nodes at most (a model's) */
 #define VR_WHEEL_NODES 64
 
@@ -512,15 +515,20 @@ static struct
 	float strike_way[VR_HAND_COUNT][3];
 	struct vr_melee_touch strike;
 	unsigned long strikes;
-	/* the weapon on the ground each empty hand points at further off, to
-	pull (vr_pull_targets; NONE: none); a weapon pulled to a hand, flying
-	(NONE: none), the hand, where it left from (its world matrix), the
+	/* the weapon on the ground each hand is over, to pull or, holding one, to
+	exchange it for (vr_pull_targets; NONE: none), the seconds its trigger has
+	been let be (to VR_SWAP_QUIET), and the slot that must stay in hand (NONE:
+	none); a weapon pulled to a hand, flying (NONE: none), the hand, the slot
+	of the one to lay down for it (NONE: none), where it left from (its world matrix), the
 	seconds flown and to fly, whether the hand's grab was asked for at its
 	arrival; its nodes as drawn flying, for the frame drawn
 	(vr_render_node_matrices); the frame's seconds */
 	long pull_target[VR_HAND_COUNT];
+	real trigger_quiet[VR_HAND_COUNT];
+	short places_forced;
 	long flight_weapon;
 	short flight_hand;
+	short flight_lay;
 	real_matrix4x3 flight_from;
 	real_point3d flight_grip;
 	real_vector3d flight_forward, flight_up;
@@ -2165,6 +2173,7 @@ static void vr_flight_begin(
 	metres = distance3d(&vr_view.flight_from.position, &vr_view.grips[hand].position) / vr_player_metre;
 	vr_view.flight_weapon = weapon_index;
 	vr_view.flight_hand = hand;
+	vr_view.flight_lay = vr_view.weapon_places.slot[hand];
 	vr_view.flight_seconds = 0.0f;
 	vr_view.flight_duration = PIN(0.15f + 0.035f * metres, 0.18f, 0.32f);
 	vr_view.flight_asked = FALSE;
@@ -2240,7 +2249,7 @@ static void vr_flight(
 
 		vr_view.flight_seconds += vr_view.period;
 		arrived = vr_view.flight_seconds >= vr_view.flight_duration;
-		if (!vr_on_ground(vr_view.flight_weapon) || places->slot[hand] != NONE || places->pending_hand != NONE ||
+		if (!vr_on_ground(vr_view.flight_weapon) || places->slot[hand] != vr_view.flight_lay || places->pending_hand != NONE ||
 			vr_view.cinematic ||
 			(arrived && !network_vr_pull_sight(&vr_view.head_camera.position, vr_view.flight_weapon, vr_view.unit_index)))
 		{
@@ -2257,7 +2266,8 @@ static void vr_flight(
 			places->pending_hand = hand;
 			places->pending_weapon = vr_view.flight_weapon;
 			places->pending_time = now;
-			network_vr_grab(unit->unit.player_index, vr_view.flight_weapon, (short)(hand == VR_HAND_LEFT ? 0 : 1), TRUE);
+			network_vr_grab(unit->unit.player_index, vr_view.flight_weapon, (short)(hand == VR_HAND_LEFT ? 0 : 1), TRUE,
+				vr_view.flight_lay);
 		}
 	}
 	else if (places->pending_hand == NONE)
@@ -2271,20 +2281,37 @@ static void vr_flight(
 	}
 }
 
-/* the weapon on the ground each empty hand points at, further off than
-its reach and no further than VR_PULL_REACH from the eyes, to pull (none
-while one flies, nor for a hand on the weapon in the other): its middle
-within VR_PULL_CONE of the hand's pointing ray, past its size (no more than
-VR_PULL_SIZE of the way to it: a long weapon's sphere would take in all
-that lies ahead of a hand just over it; the one pointed at kept to
-VR_PULL_KEEP times the cone), the nearest to the ray, and in sight of the
-eyes as the host checks it
-(network_vr_pull_sight). The one a hand's grip is armed to pull, or has
-asked to pull, is kept wherever the hand then points (the flick turns it
-away) while it stays in sight and within VR_PULL_KEPT_REACH; the one it
-already points at counts as VR_PULL_KEEP times nearer to its ray, so that two
-side by side do not flicker. A hand that comes to point at one
-feels it; a ring is shown at it (the pull's reticle), red while armed */
+/* a hand that holds a weapon may exchange it for one on the ground: not the
+main hand's while the other holds it too, nor one that must be kept, nor in a
+fight: its trigger still for VR_SWAP_QUIET, no reload, and the weapon pointed
+to the ground (or the other within its reach); once open over it, till it
+closes or lets go */
+static boolean vr_swap_offered(
+	short hand)
+{
+	short local = unit_get_local_player_index(vr_view.unit_index);
+	boolean other = hand != vr_view.main_hand;
+
+	if (vr_input_swap_open(hand))
+		return TRUE;
+	return local != NONE && vr_view.weapon_places.slot[hand] != vr_view.places_forced &&
+		(other || !vr_weapon_hands()) && vr_view.trigger_quiet[hand] >= VR_SWAP_QUIET &&
+		!first_person_weapon_off_hand_busy((short)(local + (other ? FIRST_PERSON_WEAPON_OTHER_HAND : 0))) &&
+		(vr_view.grab_reach[hand] || vr_view.pointings[hand].forward.k < -VR_SWAP_DOWN);
+}
+
+/* the weapon on the ground each hand is over, of those no further than
+VR_PULL_REACH from the eyes and in their sight as the host checks it
+(network_vr_pull_sight): the best pointed at (vr_reach.c), the one already so
+costing VR_PULL_KEEP less, so that two side by side do not flicker;
+for a hand that holds one, to exchange it for (vr_swap_offered), the one in
+its reach first. None while one flies, nor for a hand on the weapon in the
+other. The one a hand's grip is armed to pull, or has asked to pull, or has
+opened over, is kept wherever the hand then points (the flick turns it away)
+while it stays in sight and within VR_PULL_KEPT_REACH. A hand that comes to
+point at one feels it; a ring is shown on it, and on one in an empty hand's
+reach, where the hand points at it: red once a grip closing or a flick takes
+it */
 static void vr_pull_targets(
 	struct vr_frame const *frame,
 	real_point3d const *anchor,
@@ -2295,73 +2322,77 @@ static void vr_pull_targets(
 	struct object_iterator iterator;
 	long chosen[VR_HAND_COUNT], kept[VR_HAND_COUNT];
 	real best[VR_HAND_COUNT];
+	boolean offered[VR_HAND_COUNT], holds[VR_HAND_COUNT];
 	real reach = VR_PULL_REACH * vr_player_metre;
 	int hand, ring = -1, axis, asked_hand, asked_pulled;
 	boolean asked = vr_input_grab_request(&asked_hand, &asked_pulled) != vr_view.grab_requests && asked_pulled;
+	boolean armed[VR_HAND_COUNT];
 
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
+		holds[hand] = vr_view.weapon_places.slot[hand] != NONE;
+		vr_view.trigger_quiet[hand] = frame->hand[hand].buttons & VR_BUTTON_TRIGGER ? 0.0f :
+			MIN(vr_view.trigger_quiet[hand] + vr_view.period, VR_SWAP_QUIET);
 		chosen[hand] = NONE;
-		best[hand] = 1.0e9f;
-		kept[hand] = vr_input_pull_armed(hand) || (asked && asked_hand == hand) ? vr_view.pull_target[hand] : NONE;
+		best[hand] = VR_REACH_NONE;
+		armed[hand] = vr_input_pull_armed(hand) || vr_input_swap_open(hand);
+		kept[hand] = armed[hand] || (asked && asked_hand == hand) ? vr_view.pull_target[hand] : NONE;
 	}
 	if (unit && unit->unit.player_index != NONE && vr_view.places && unit->object.parent_object_index == NONE &&
 		vr_view.hand_aiming && !vr_view.cinematic && vr_view.flight_weapon == NONE)
 	{
-		object_iterator_new(&iterator, _object_mask_weapon, 0);
-		while (object_iterator_next(&iterator))
+		for (hand = 0; hand < VR_HAND_COUNT; hand++)
 		{
-			struct item_datum *item = item_get(iterator.index);
-			real_vector3d to_weapon;
+			offered[hand] = vr_view.grip_valid[hand] && kept[hand] == NONE &&
+				(holds[hand] ? vr_swap_offered((short)hand) : !vr_input_at_weapon(hand));
+			/* (in its reach, the nearest: vr_grab_reach) */
+			if (offered[hand] && vr_view.grab_reach[hand])
+			{
+				chosen[hand] = vr_view.grab_target[hand];
+				offered[hand] = FALSE;
+			}
+		}
+		object_iterator_new(&iterator, _object_mask_weapon, 0);
+		while ((offered[VR_HAND_LEFT] || offered[VR_HAND_RIGHT]) && object_iterator_next(&iterator))
+		{
+			real_point3d butt, muzzle, nearest;
 
-			if (!vr_on_ground(iterator.index))
-				continue;
-			vector_from_points3d(&vr_view.head_camera.position, &item->object.bounding_sphere_center, &to_weapon);
-			if (dot_product3d(&to_weapon, &to_weapon) > reach * reach ||
-				!unit_can_use_weapon(vr_view.unit_index, iterator.index))
+			if (!vr_on_ground(iterator.index) || !unit_can_use_weapon(vr_view.unit_index, iterator.index) ||
+				distance_squared3d(&vr_view.head_camera.position,
+				&object_get(iterator.index)->object.bounding_sphere_center) > reach * reach)
 			{
 				continue;
 			}
+			vr_reach_weapon_ends(iterator.index, &butt, &muzzle);
 			for (hand = 0; hand < VR_HAND_COUNT; hand++)
 			{
-				struct render_camera const *pointing = &vr_view.pointings[hand];
-				real_vector3d to_middle, across;
-				real along, off, keep, score;
+				real cost;
 
-				if (!vr_view.grip_valid[hand] || vr_view.grab_reach[hand] ||
-					vr_view.weapon_places.slot[hand] != NONE || kept[hand] != NONE ||
-					vr_input_at_weapon(hand))
+				if (!offered[hand])
+					continue;
+				cost = vr_reach_cost(&vr_view.head_camera.position, &vr_view.head_camera.forward,
+					&vr_view.pointings[hand].position, &vr_view.pointings[hand].forward, &butt, &muzzle, vr_player_metre,
+					&nearest);
+				if (cost >= VR_REACH_NONE)
+					continue;
+				if (iterator.index == vr_view.pull_target[hand])
+					cost -= VR_PULL_KEEP;
+				if (cost < best[hand])
 				{
-					continue;
-				}
-				vector_from_points3d(&pointing->position, &item->object.bounding_sphere_center, &to_middle);
-				along = dot_product3d(&to_middle, &pointing->forward);
-				if (along <= 0.0f)
-					continue;
-				across.i = to_middle.i - pointing->forward.i * along;
-				across.j = to_middle.j - pointing->forward.j * along;
-				across.k = to_middle.k - pointing->forward.k * along;
-				off = magnitude3d(&across);
-				keep = iterator.index == vr_view.pull_target[hand] ? VR_PULL_KEEP : 1.0f;
-				if (off > along * VR_PULL_CONE * keep + MIN(item->object.bounding_sphere_radius, along * VR_PULL_SIZE))
-					continue;
-				score = off / along / keep + VR_PULL_FARTHER * along / vr_player_metre;
-				if (score < best[hand])
-				{
-					best[hand] = score;
+					best[hand] = cost;
 					chosen[hand] = iterator.index;
 				}
 			}
 		}
 		for (hand = 0; hand < VR_HAND_COUNT; hand++)
 		{
-			if (kept[hand] != NONE && vr_on_ground(kept[hand]) && vr_view.weapon_places.slot[hand] == NONE &&
+			if (kept[hand] != NONE && vr_on_ground(kept[hand]) &&
 				distance3d(&vr_view.head_camera.position, &object_get(kept[hand])->object.bounding_sphere_center) <=
 				VR_PULL_KEPT_REACH * vr_player_metre)
 			{
 				chosen[hand] = kept[hand];
 			}
-			if (chosen[hand] != NONE &&
+			if (chosen[hand] != NONE && !vr_view.grab_reach[hand] &&
 				!network_vr_pull_sight(&vr_view.head_camera.position, chosen[hand], vr_view.unit_index))
 			{
 				chosen[hand] = NONE;
@@ -2370,25 +2401,28 @@ static void vr_pull_targets(
 	}
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
-		if (chosen[hand] != NONE && chosen[hand] != vr_view.pull_target[hand])
+		if (chosen[hand] != NONE && chosen[hand] != vr_view.pull_target[hand] && !vr_view.grab_reach[hand])
 			vr_haptic(hand, 0.12f, 0.015f);
 		vr_view.pull_target[hand] = chosen[hand];
-		if (chosen[hand] != NONE && (ring < 0 || vr_input_pull_armed(hand)))
+		armed[hand] = armed[hand] || (!holds[hand] && vr_view.grab_reach[hand]);
+		if (chosen[hand] != NONE && (ring < 0 || (armed[hand] && !armed[ring])))
 			ring = hand;
 	}
-	/* (the ring at the weapon's middle, in LOCAL space as the aiming
-	reticles are: vr_reticle_along) */
+	/* (the ring in LOCAL space as the aiming reticles are: vr_reticle_along) */
 	if (ring >= 0)
 	{
-		struct object_datum *weapon = object_get(vr_view.pull_target[ring]);
+		real_point3d butt, muzzle, nearest;
 		float world[3], local[3], position[3];
 
+		vr_reach_weapon_ends(vr_view.pull_target[ring], &butt, &muzzle);
+		vr_reach_cost(&vr_view.head_camera.position, &vr_view.head_camera.forward, &vr_view.pointings[ring].position,
+			&vr_view.pointings[ring].forward, &butt, &muzzle, vr_player_metre, &nearest);
 		for (axis = 0; axis < 3; axis++)
-			world[axis] = (weapon->object.bounding_sphere_center.n[axis] - anchor->n[axis]) / vr_player_metre;
+			world[axis] = (nearest.n[axis] - anchor->n[axis]) / vr_player_metre;
 		vr_world_to_local(world, heading, local);
 		for (axis = 0; axis < 3; axis++)
 			position[axis] = frame->head.position[axis] - head[axis] + local[axis];
-		vr_reticle_place(VR_RETICLE_PULL, position, vr_input_pull_armed(ring));
+		vr_reticle_place(VR_RETICLE_PULL, position, armed[ring]);
 		vr_view.reticle_placed[VR_RETICLE_PULL] = TRUE;
 	}
 }
@@ -2427,6 +2461,7 @@ static void vr_places_update(
 	main_hand = vr_view.main_hand;
 	off = main_hand == VR_HAND_LEFT ? VR_HAND_RIGHT : VR_HAND_LEFT;
 	vr_places_game_read(&game, unit, local_player_index);
+	vr_view.places_forced = game.forced;
 	if (vr_view.places_unit != vr_view.unit_index)
 	{
 		vr_view.places_unit = vr_view.unit_index;
@@ -2565,24 +2600,24 @@ static void vr_places_update(
 			vr_haptic(main_hand, 0.2f, 0.02f);
 		}
 	}
-	/* (an empty hand's grip by a weapon on the ground: asked for; one
-	pulled from afar flies to the hand first) */
+	/* (a hand's grip by a weapon on the ground: asked for, in the stead of the
+	one the hand holds, if any; one pulled from afar flies to the hand first) */
 	requests = vr_input_grab_request(&hand, &pulled);
 	if (requests != vr_view.grab_requests)
 	{
 		vr_view.grab_requests = requests;
-		if (hand >= 0 && hand < VR_HAND_COUNT && places->slot[hand] == NONE && places->pending_hand == NONE &&
-			vr_view.flight_weapon == NONE)
+		if (hand >= 0 && hand < VR_HAND_COUNT && places->pending_hand == NONE && vr_view.flight_weapon == NONE &&
+			(places->slot[hand] == NONE || places->slot[hand] != game.forced))
 		{
 			if (!pulled && vr_view.grab_target[hand] != NONE)
 			{
 				places->pending_hand = (short)hand;
 				places->pending_weapon = vr_view.grab_target[hand];
 				places->pending_time = game.now;
-				platform_log("vr: the %s hand takes weapon %08lx", hand == VR_HAND_LEFT ? "left" : "right",
-					vr_view.grab_target[hand]);
+				platform_log("vr: the %s hand takes weapon %08lx%s", hand == VR_HAND_LEFT ? "left" : "right",
+					vr_view.grab_target[hand], places->slot[hand] == NONE ? "" : ", its own laid down");
 				network_vr_grab(unit->unit.player_index, vr_view.grab_target[hand],
-					(short)(hand == VR_HAND_LEFT ? 0 : 1), FALSE);
+					(short)(hand == VR_HAND_LEFT ? 0 : 1), FALSE, places->slot[hand]);
 			}
 			else if (pulled && vr_view.pull_target[hand] != NONE)
 			{
@@ -2628,9 +2663,8 @@ static void vr_places_update(
 }
 
 /* a weapon on the ground (none holds it) within each hand's reach, on foot:
-the hand's grip within VR_GRAB_REACH of the weapon along its length (from
-its origin, which is about its grip, through its middle and as far again:
-a rifle's whole length, which its bounding sphere is far wider than), the
+the hand's grip within VR_GRAB_REACH of the weapon along its length
+(vr_reach_weapon_ends: its bounding sphere is far wider than it), the
 nearest, for the hand's grip to take; a hand that holds no weapon feels
 one come within its reach, lightly */
 static void vr_grab_reach(
@@ -2656,25 +2690,24 @@ static void vr_grab_reach(
 	while (object_iterator_next(&iterator))
 	{
 		struct item_datum *item = item_get(iterator.index);
-		real_point3d far_end;
+		real_point3d butt, muzzle;
 
 		if (item->object.parent_object_index != NONE ||
 			!TEST_FLAG(item->object.flags, _object_connected_to_map_bit) ||
-			TEST_FLAG(item->item.flags, _item_attached_to_unit_bit))
+			TEST_FLAG(item->item.flags, _item_attached_to_unit_bit) ||
+			distance_squared3d(&vr_view.head_camera.position, &item->object.position) >
+			VR_GRAB_FROM * VR_GRAB_FROM * vr_player_metre * vr_player_metre)
 		{
 			continue;
 		}
-		far_end.x = 2.0f * item->object.bounding_sphere_center.x - item->object.position.x;
-		far_end.y = 2.0f * item->object.bounding_sphere_center.y - item->object.position.y;
-		far_end.z = 2.0f * item->object.bounding_sphere_center.z - item->object.position.z;
+		vr_reach_weapon_ends(iterator.index, &butt, &muzzle);
 		for (hand = 0; hand < VR_HAND_COUNT; hand++)
 		{
 			real distance;
 
 			if (!vr_view.grip_valid[hand])
 				continue;
-			distance = network_vr_segment_distance_squared(&vr_view.grips[hand].position, &item->object.position,
-				&far_end);
+			distance = network_vr_segment_distance_squared(&vr_view.grips[hand].position, &butt, &muzzle);
 			if (distance < nearest[hand])
 			{
 				nearest[hand] = distance;
@@ -5855,7 +5888,15 @@ int vr_render_touching(
 int vr_render_pull_target(
 	int hand)
 {
-	return vr_view.stereo && hand >= 0 && hand < VR_HAND_COUNT && vr_view.pull_target[hand] != NONE;
+	return vr_view.stereo && hand >= 0 && hand < VR_HAND_COUNT && vr_view.pull_target[hand] != NONE &&
+		vr_view.weapon_places.slot[hand] == NONE;
+}
+
+int vr_render_swap_target(
+	int hand)
+{
+	return vr_view.stereo && hand >= 0 && hand < VR_HAND_COUNT && vr_view.pull_target[hand] != NONE &&
+		vr_view.weapon_places.slot[hand] != NONE;
 }
 
 long vr_pull_flying_weapon(

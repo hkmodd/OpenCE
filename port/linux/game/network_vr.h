@@ -82,6 +82,11 @@ a player's next */
 #define NETWORK_VR_GRAB_REACH 0.197f
 #define NETWORK_VR_PULL_REACH 1.9f
 #define NETWORK_VR_GRAB_TICKS 6
+/* where the eyes must see a weapon pulled, above its middle, and how far
+above the place of the one taken the one laid down is let go (world units: 10
+and 3 cm) */
+#define NETWORK_VR_SEEN_ABOVE 0.033f
+#define NETWORK_VR_LAID_ABOVE 0.01f
 
 void network_vr_reset(void);
 /* any player's pose was taken this game (none: no body to pose) */
@@ -128,8 +133,10 @@ boolean network_vr_reload_waits(long unit_index);
 on the ground taken by the player's hand (0 the left, 1 the right), within
 its reach or pulled from afar, added as the game adds one, readied by
 nothing: by a game with no network itself, by a VR server's host when it
-asks, which checks it; nothing on another server */
-void network_vr_grab(long player, long weapon_index, short hand, boolean pulled);
+asks, which checks it; nothing on another server. `lay`: the inventory's
+slot of the weapon that hand holds, laid down where the other lay (NONE: the
+hand is empty) */
+void network_vr_grab(long player, long weapon_index, short hand, boolean pulled, short lay);
 /* the weapon may be pulled by a hand seen from `eyes`: within
 NETWORK_VR_PULL_REACH, no wall between (the unit's own body not one) */
 boolean network_vr_pull_sight(real_point3d const *eyes, long weapon_index, long unit_index);

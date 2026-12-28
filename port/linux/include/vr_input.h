@@ -218,6 +218,10 @@ struct vr_input_settings
 	further off (vr_view.c): its grip pressed then the hand flicked takes
 	it, pulled (vr_input_grab_request) */
 	int pull_target[VR_HAND_COUNT];
+	/* ... or a hand that holds one is over another on the ground, within its
+	reach or pointed at (vr_view.c): opened and closed there, it takes that
+	one and lays its own down in its place */
+	int swap_target[VR_HAND_COUNT];
 	/* the hands hold as hands do (vr.hands "physical", with the gestures):
 	the weapon held by its grip, let go put back at its shoulder; and a
 	press of the grip holds, another lets go (vr.grip_toggle) */
@@ -378,6 +382,14 @@ struct vr_input
 	unsigned long grab_requests;
 	int grab_request_hand;
 	int grab_request_pulled;
+	/* a grip just closed on nothing, the seconds left for a weapon to come
+	under the hand; and one that closed on a pull, held on since: it takes no
+	hold of the weapon in the other hand meanwhile */
+	float grab_early[VR_HAND_COUNT];
+	int pull_closed[VR_HAND_COUNT];
+	/* the other hand on the weapon in hand itself, not only where its grip
+	would hold it (off_at_weapon) */
+	int off_on_weapon;
 	unsigned long weapon_switches;
 	/* the pull: each hand's grip pressed pointing at a weapon (armed), the
 	seconds since, the hand's distance from the head then and last and how
@@ -425,6 +437,8 @@ struct vr_input
 	float hand_turned[VR_HAND_COUNT][3], hand_turning[VR_HAND_COUNT][3];
 	/* a weapon let go by a hand nearly still: the seconds until it falls */
 	float let_go_wait[VR_HAND_COUNT];
+	/* ... over another weapon: the seconds it has been open (0: not so) */
+	float swap_open[VR_HAND_COUNT];
 	float hand_place[VR_HAND_COUNT][3];
 	int hand_place_valid[VR_HAND_COUNT];
 	float drop_velocity[3];
@@ -699,10 +713,13 @@ void vr_input_hands_bare(void);
 asked for, how many, and the last one's hand and whether it was pulled
 from afar */
 unsigned long vr_input_grab_request(int *hand, int *pulled);
+/* vr_view.c: the hand, holding a weapon by its grip, has opened over another
+on the ground: closed again it takes that one (the settings' swap_target) */
+int vr_input_swap_open(int hand);
 /* vr_view.c: how the hands hold the weapon in hand (VR_HELD_*) */
 int vr_input_weapon_held(void);
-/* vr_view.c: the hand is the other, on the weapon in hand or where its grip
-would hold it too, not take another */
+/* vr_view.c: the hand is the other, on the weapon in hand, not to take
+another */
 int vr_input_at_weapon(int hand);
 /* vr_view.c: the hand's grip is armed to pull the weapon it points at */
 int vr_input_pull_armed(int hand);
