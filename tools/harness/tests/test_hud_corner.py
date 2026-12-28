@@ -24,6 +24,8 @@ def test_corner():
 @pytest.mark.parametrize('fault', [
     ('if (!hud_corner.moving)\n\t\treturn;', ''),
     ('hud_corner.last.x = left;', ''),
+    ('if (hud_corner.apart)\n\t\treturn;', ''),
+    ('|| hud_corner.apart', ''),
     ('if (hud_corner.any)\n\t\thud_corner.reach', 'hud_corner.reach.x1 = 0.0f; if (hud_corner.any)\n\t\thud_corner.reach'),
     ('- hud_corner.reach.x0 -', '-'),
     ('- hud_corner.reach.y0 -', '-'),

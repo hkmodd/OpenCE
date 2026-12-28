@@ -26,6 +26,8 @@ static struct
 	real_rectangle2d reach;
 	real_rectangle2d now;
 	boolean any;
+	/* the element last asked about is not of the group, and stays */
+	boolean apart;
 	/* the element last moved: where it was */
 	real_point2d last;
 } hud_corner = { FALSE, NONE };
@@ -61,6 +63,11 @@ void hud_corner_point(
 {
 	if (!hud_corner.moving)
 		return;
+	/* (the sniper rifle's scope marks are of the same corner, further down:
+	every weapon's ammunition is within its first 21 lines) */
+	hud_corner.apart = top >= HUD_CORNER_DOWN;
+	if (hud_corner.apart)
+		return;
 	if (!hud_corner.any)
 	{
 		hud_corner.any = TRUE;
@@ -81,7 +88,7 @@ void hud_corner_piece(
 	real across,
 	real down)
 {
-	if (!hud_corner.moving || !hud_corner.any)
+	if (!hud_corner.moving || !hud_corner.any || hud_corner.apart)
 		return;
 	hud_corner.now.x1 = MAX(hud_corner.now.x1, hud_corner.last.x + across);
 	hud_corner.now.y1 = MAX(hud_corner.now.y1, hud_corner.last.y + down);

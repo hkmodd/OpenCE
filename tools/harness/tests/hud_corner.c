@@ -10,6 +10,8 @@ typedef struct { real x0, x1, y0, y1; } real_rectangle2d;
 #include "under_test.inc"
 
 /* a HUD of two pieces, from (10, 4) to (130, 64), in a frame of 544 by 408: where they come out */
+static real_point2d mark;
+
 static void draw(long hud_index, real_point2d *first, real_point2d *second)
 {
 	first->x = 10.0f; first->y = 4.0f;
@@ -19,6 +21,11 @@ static void draw(long hud_index, real_point2d *first, real_point2d *second)
 	hud_corner_piece(100.0f, 20.0f);
 	hud_corner_point(90.0f, 34.0f, 544.0f, 408.0f, second);
 	hud_corner_piece(40.0f, 30.0f);
+	/* the scope's mark, of the same corner */
+	mark.x = 445.0f;
+	mark.y = 85.0f;
+	hud_corner_point(445.0f, 85.0f, 544.0f, 408.0f, &mark);
+	hud_corner_piece(8.0f, 256.0f);
 	hud_corner_end();
 }
 
@@ -47,6 +54,7 @@ int main(int argc, char **argv)
 		first.x = 3.0f;
 		hud_corner_point(3.0f, 5.0f, 544.0f, 408.0f, &first);
 		hud_corner_piece(900.0f, 50.0f);
+		CHECK(mark.x == 445.0f && mark.y == 85.0f, "a scope's mark stays (%f %f)", mark.x, mark.y);
 		CHECK(first.x == 3.0f, "after it, others stay again");
 		draw(7, &first, &second);
 		CHECK(fabsf(second.x + 40.0f - 534.0f) < 0.01f, "nor does another HUD's piece count");
