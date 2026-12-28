@@ -268,6 +268,66 @@ int main(int argc, char **argv)
             pad.thumb[1]);
         return 0;
     }
+    CASE("run") {
+        /* what stops it, and the way of it: 0 one hand, 1 both on the weapon, 2 looking aside alone, 3 firing,
+           4 a grenade, 5 a reload, 6 the setting off, 7 not on foot, 8 crouched */
+        for (index = 0; index < 9; index++)
+        {
+            static int const runs[9] = { 1, 1, 0, 0, 0, 0, 0, 0, 0 };
+            int frames;
+
+            memset(&input, 0, sizeof(input));
+            settings = settings_of(0, 0, 1);
+            settings.on_foot = index != 7;
+            settings.run_gesture = index != 6;
+            settings.reload = index == 5 ? VR_RELOAD_BEGUN : 0;
+            for (frames = 0; frames < (int)(4.0f / SECONDS); frames++)
+            {
+                float t = (float)frames * SECONDS, swing = 0.12f * sinf(t * 1.5f * 6.2832f);
+
+                frame_of(&frame);
+                frame.hand[VR_HAND_LEFT].stick[1] = 1.0f;
+                input.supporting = index == 1 || index == 2;
+                if (index == 1)
+                    frame.hand[VR_HAND_LEFT].grip.position[0] += swing, frame.hand[VR_HAND_RIGHT].grip.position[0] += swing;
+                else if (index == 2)
+                    yawed(swing * 3.0f, frame.head.orientation);
+                else
+                    frame.hand[VR_HAND_LEFT].grip.position[1] += swing;
+                if (index == 3)
+                    frame.hand[VR_HAND_RIGHT].buttons |= VR_BUTTON_TRIGGER;
+                if (index == 4)
+                    input.grenade_held[VR_HAND_LEFT] = 1;
+                if (index == 8)
+                    input.crouch_on = 1, settings.crouch_toggle = settings.walking = 1;
+                vr_running(&input, &frame, &settings, VR_HAND_RIGHT, VR_HAND_LEFT, frame.hand[VR_HAND_LEFT].stick, SECONDS);
+            }
+            CHECK((input.run.scale > 1.3f) == runs[index] && (runs[index] || input.run.scale == 1.0f),
+                "the arms run, or not (%d: %f)", index, input.run.scale);
+        }
+        /* through the whole of a frame, and what the running arms do not do */
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0, 1);
+        settings.on_foot = settings.run_gesture = 1;
+        settings.punch_speed = VR_PUNCH_LIGHT;
+        settings.touching[VR_HAND_LEFT] = VR_TOUCH_FOE;
+        settings.touching[VR_HAND_RIGHT] = VR_TOUCH_ANY;
+        for (index = 0; index < (int)(4.0f / SECONDS); index++)
+        {
+            frame_of(&frame);
+            frame.hand[VR_HAND_LEFT].stick[1] = 1.0f;
+            frame.hand[VR_HAND_LEFT].grip.position[1] += 0.12f * sinf((float)index * SECONDS * 1.5f * 6.2832f);
+            frame.hand[VR_HAND_LEFT].grip.position[2] += -0.24f * sinf((float)index * SECONDS * 1.5f * 6.2832f);
+            /* (the weapon's hand comes forward now and then, as a light punch would) */
+            if (index > (int)(2.0f / SECONDS))
+                frame.hand[VR_HAND_RIGHT].grip.position[2] -= 2.4f * SECONDS * (float)(index % 60 < 14 ? index % 60 : 0);
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            if (index > (int)(1.0f / SECONDS))
+                CHECK(input.run.running && !pad.analog[VR_PAD_B], "it runs, and strikes no one (frame %d)", index);
+        }
+        return 0;
+    }
+
     CASE("crouch-toggle") {
         memset(&input, 0, sizeof(input));
         settings = settings_of(0, 0.5f, 1);

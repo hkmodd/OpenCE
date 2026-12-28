@@ -3827,6 +3827,12 @@ static void biped_update_moving(
 				physics.movement_desired.k = 0.f;
 				/* port: MCC-only input scaling; legacy player physics is unchanged. */
 				mcc_movement_apply(biped_index, &physics.movement_desired);
+				/* port: a headset's player who runs with their arms
+				(port/linux/game/vr_view.c) */
+				scale_vector3d(
+					&physics.movement_desired,
+					vr_player_run(biped_index, TEST_FLAG(biped->biped.flags, _biped_airborne_bit)),
+					&physics.movement_desired);
 				physics.airborne_acceleration_maximum =
 					player_information->airborne_acceleration / TICKS_PER_SECOND;
 				if (!TEST_FLAG(

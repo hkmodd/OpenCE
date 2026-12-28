@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "hold", "held-aim", "feel", "haptic-mix", "ray",
-         "bindings", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "recentre", "punch-speed", "touch"]
+         "bindings", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch"]
 CONTROLS = {
     "pad-slides": (("	if (was)\n		return was;\n	return y >", "	return y >"), "trackpad"),
     "pad-upside-down": (("y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_UPPER", "y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_LOWER"), "trackpad"),
@@ -25,6 +25,12 @@ CONTROLS = {
     "scope-tap-binding": (("vr_bind(pad, VR_BIND_FLASHLIGHT, 1.0f);\n\t\t\tinput->light_seconds", "vr_bind(pad, settings->bindings[VR_ROLE_OFF][VR_CONTROL_GRIP], 1.0f);\n\t\t\tinput->light_seconds"), "scope-tap"),
     "jump-setting-ignored": (("seconds) && settings->jump_gesture)", "seconds))"), "gestures"),
     "jump-in-a-seat": (("\tif (!settings->on_foot)\n\t{\n\t\tinput->jump_seconds", "\tif (0)\n\t{\n\t\tinput->jump_seconds"), "gestures"),
+    "run-looking-aside": (("(forward[0] - input->run_ahead[0]) * blend", "(forward[0] - input->run_ahead[0])"), "run"),
+    "run-firing": (("!(main_hand->buttons & VR_BUTTON_TRIGGER) &&\n\t\t!(off_hand->buttons & VR_BUTTON_TRIGGER) && off_hand", "off_hand"), "run"),
+    "run-with-a-grenade": (("!input->grenade_held[main_index] && !input->grenade_held[off_index] && !input->magazine", "!input->magazine"), "run"),
+    "run-reloading": (("!(settings->reload & VR_RELOAD_BEGUN) && !(main", "!(main"), "run"),
+    "run-strikes": (("settings->punch_speed < VR_RUN_PUNCH ?", "0 ?"), "run"),
+    "run-setting-ignored": (("settings->run_gesture && settings->on_foot && length", "settings->on_foot && length"), "run"),
     "jump-held": (("\t\t\t\tinput->jump_seconds -= seconds;\n", ""), "gestures"),
     "scope-tap-twice": (("\tif (input->light_wait <= 0.0f)\n\t\tinput->tap_seconds", "\tinput->tap_seconds"), "scope-tap"),
     "steps-held-with-both": (("(toggle && !pressed) || (settings->reload & VR_RELOAD_NEAR))", "(toggle && !pressed))"), "reload-steps"),
@@ -133,7 +139,7 @@ CONTROLS = {
     "crouch-out-of-a-seat": (("if (!settings->crouch_toggle || !settings->walking)", "if (!settings->crouch_toggle)"), "crouch-toggle"),
     "recentre-while-held": (("VR_BIND_RECENTRE && (pressed & ~input->held[hand]))", "VR_BIND_RECENTRE && pressed)"), "recentre"),
     "recentre-punches": (("if (input->places_recentres != frame->recentres)", "if (0)"), "recentre"),
-    "punch-one-speed": (("if (slowest > settings->punch_speed)", "if (slowest > VR_PUNCH_SPEED)"), "punch-speed"),
+    "punch-one-speed": (("if (slowest > punch_speed)", "if (slowest > VR_PUNCH_SPEED)"), "punch-speed"),
     "move-turned-back": (("move[0] * cosine - move[1] * sine", "move[0] * cosine + move[1] * sine"), "move"),
     "room-no-hysteresis": (("input->room_walking ? VR_ROOM_STOP : VR_ROOM_START", "VR_ROOM_START"), "room"),
     "room-head-ignored": (("move[0] = (-room[0] * forward[2] + room[1] * forward[0]) * push;",
@@ -169,7 +175,7 @@ CONTROLS = {
     "strike-drawn-back": ((" &&\n\t\t\t!vr_drawn_back(input, frame, hand, along, moving, speed))", ")"), "gestures"),
     "strike-any-way-eased": (("moving[2] * way[2] > VR_PUNCH_WAY * speed)", "moving[2] * way[2] > -9.0f * speed)"), "touch"),
     "strike-eased-for-all": (("settings->touching[hand] == VR_TOUCH_FOE && input->swing_own", "input->swing_own"), "touch"),
-    "strike-never-eased": (("settings->punch_speed * VR_PUNCH_EASY", "settings->punch_speed"), "touch"),
+    "strike-never-eased": (("punch_speed * VR_PUNCH_EASY", "settings->punch_speed"), "touch"),
     "strike-way-of-the-room": (("vr_rotate(frame->head.orientation, settings->strike_way[hand], way);",
                                 "memcpy(way, settings->strike_way[hand], sizeof(way));"), "touch"),
     "strike-at-once-or-never": (("#define VR_PUNCH_KEPT 0.1f", "#define VR_PUNCH_KEPT 0.001f"), "touch"),
@@ -177,7 +183,7 @@ CONTROLS = {
     "strike-by-the-wrist": (("slowest = arm / VR_PUNCH_ARM < slowest ? arm / VR_PUNCH_ARM : slowest;", ";"), "touch"),
     "strike-by-the-hand-alone": (("settings->touching[hand] ? settings->touch_along[hand] : 0.0f", "0.0f"), "touch"),
     "strike-again-and-again": (("&& !input->struck[hand] &&", "&&"), "touch"),
-    "strike-once-for-ever": (("|| (arm < settings->punch_speed", "|| (arm < -settings->punch_speed"), "touch"),
+    "strike-once-for-ever": (("|| (arm < punch_speed", "|| (arm < -settings->punch_speed"), "touch"),
     "strike-as-it-stops": (("input->swing[hand] <= 0.0f && input->swing_own[hand] <= 0.0f))", "1))"), "touch"),
     "strike-from-the-foregrip": (("\t\tif (input->supporting)\n\t\t\tinput->swing[off_index]",
                                   "\t\tif (0)\n\t\t\tinput->swing[off_index]"), "physical"),
@@ -412,9 +418,11 @@ def generated(control=None):
     code = read("port/linux/include/vr_math.h")
     code += "\n" + read("port/linux/include/halo_vr.h").replace('#include "vr_math.h"', "")
     code += "\n" + read("port/linux/include/vr_input.h").replace('#include "halo_vr.h"', "").replace(
-        '#include "vr_jump.h"', read("port/linux/include/vr_jump.h"))
+        '#include "vr_jump.h"', read("port/linux/include/vr_jump.h")).replace(
+        '#include "vr_run.h"', read("port/linux/include/vr_run.h"))
     code += "\n" + read("port/linux/src/vr_input.c").replace('#include "vr_input.h"', "")
     code += "\n" + read("port/linux/game/vr_math.c").replace('#include "vr_math.h"', "")
+    code += "\n" + read("port/linux/src/vr_run.c").replace('#include "vr_run.h"', "")
     code += "\n" + read("port/linux/src/vr_jump.c").replace('#include "vr_jump.h"', "").replace('#include "vr_math.h"', "")
     if control:
         code = mutated(code, *CONTROLS[control][0])

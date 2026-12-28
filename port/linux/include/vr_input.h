@@ -16,6 +16,7 @@ frame and of its own state alone, for the harness.
 
 #include "halo_vr.h"
 #include "vr_jump.h"
+#include "vr_run.h"
 
 #ifndef HALO_GLES
 
@@ -224,6 +225,8 @@ struct vr_input_settings
 	int throw_gesture;
 	/* a real jump is the game's (vr.jump_gesture; vr_jump.c) */
 	int jump_gesture;
+	/* the arms' swing runs (vr.run_gesture, where the game lets it; vr_run.c) */
+	int run_gesture;
 	int grenades;
 	/* the weapon is put away, the hands bare (vr_view.c): it neither fires
 	nor zooms */
@@ -488,6 +491,10 @@ struct vr_input
 	struct vr_jump jump;
 	unsigned long jumps;
 	float jump_seconds;
+	/* the run by the arms, and the way the player faces, along the floor (x,
+	z), slow enough that a look aside is no swing */
+	struct vr_run run;
+	float run_ahead[2];
 	/* the menus: the hand that points, and its trigger's clicks since the
 	menus last read them */
 	int pointer_hand;
@@ -798,6 +805,9 @@ unsigned long vr_input_weapon_switches(void);
 /* vr_view.c: the hands hold as hands do (vr.hands "physical"), and whether
 a hand holds the weapon */
 int vr_input_physical(void);
+/* vr_view.c: the speed the arms' swing gives the run, 1 the game's own
+(vr.run_gesture) */
+float vr_input_run(void);
 /* ... and whether a hand's grip got in the vehicle and is held on since */
 int vr_input_boarding(int hand);
 int vr_input_holding(void);

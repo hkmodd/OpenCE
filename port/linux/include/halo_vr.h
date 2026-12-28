@@ -403,6 +403,12 @@ long vr_pull_flying_weapon(void);
 int vr_render_shoulder_full(int side);
 /* vr_input.c: the player is on foot, the weapon in the hand */
 int vr_render_on_foot(void);
+/* the arms' run may go faster than the game's here (vr.run_gesture): in a
+game of this machine alone */
+int vr_render_can_run(void);
+/* bipeds.c: the speed of that run for a body, 1 the game's own; in the air it
+keeps the one it left the ground with */
+float vr_player_run(long unit_index, int airborne);
 /* the player's body is in the world and in no seat, whatever aims */
 int vr_render_walking(void);
 /* vr_input.c: the player sits in a vehicle's seat (seen from it or not) */
@@ -565,6 +571,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_pull_flying_weapon() NONE
 #define vr_render_shoulder_full(side) 0
 #define vr_render_on_foot() 0
+#define vr_player_run(unit_index, airborne) ((void)(unit_index), 1.0f)
 #define vr_render_walking() 0
 #define vr_render_seated() 0
 #define vr_rules_active() 0

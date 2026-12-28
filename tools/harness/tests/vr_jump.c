@@ -9,7 +9,7 @@
 #define RUNS 40
 
 static float rate, lift;
-static int jumps, seed;
+static int jumps, seed, running;
 static float first, now;
 static struct vr_jump jump;
 
@@ -22,7 +22,7 @@ static float noise(void)
 
 static void at(float over)
 {
-    if (vr_jump_update(&jump, over + lift + noise(), 1.0f / rate) && !jumps++)
+    if (vr_jump_update(&jump, over + lift + noise(), running, 1.0f / rate) && !jumps++)
         first = now;
     now += 1.0f / rate;
 }
@@ -78,7 +78,7 @@ static void begin(int run)
     memset(&jump, 0, sizeof(jump));
     rate = rates[run % 3];
     seed = 1000 + run * 77;
-    jumps = 0;
+    jumps = running = 0;
     now = 0;
     stay(0, 0.8f + (float)run * 0.0013f);
 }
@@ -176,6 +176,18 @@ int main(int argc, char **argv)
             for (start = now; now < start + 6.0f;)
                 at(0.04f * sinf((now - start) * 2.8f * 6.2832f) - 0.02f);
             CHECK(jumps == 0, "running in place (%d)", jumps);
+        }
+        CASE("run")
+        {
+            float start;
+
+            begin(run);
+            running = 1;
+            for (start = now; now < start + 6.0f;)
+                at(0.065f * sinf((now - start) * 2.8f * 6.2832f) - 0.05f);
+            CHECK(jumps == 0, "running in place, the arms at it too (%d)", jumps);
+            left = leap(0.2f, 2.0f);
+            CHECK(jumps == 1 && first < left + 0.03f, "a jump out of the run is one (%d)", jumps);
         }
         CASE("tracking")
         {

@@ -32,7 +32,8 @@ struct vr_jump
 neck, which lowers the eyes and is no bending of the knees */
 float vr_jump_height(float const position[3], float const orientation[4]);
 /* a frame of a player on foot, the head `over` its standing height
-(negative: under it): whether a jump begins */
-int vr_jump_update(struct vr_jump *jump, float over, float seconds);
+(negative: under it): whether a jump begins. Running (vr_run.h) the head
+bobs: the knees' dip counts for none, and a flight must be higher */
+int vr_jump_update(struct vr_jump *jump, float over, int running, float seconds);
 
 #endif

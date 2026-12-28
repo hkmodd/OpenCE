@@ -33,6 +33,7 @@ is a millimetre, and a push lasts a quarter of a second */
 #define VR_JUMP_SPEED 0.8f
 /* the top over the standing height (metres) of a flight, and of a dip */
 #define VR_JUMP_FLIGHT 0.12f
+#define VR_JUMP_FLIGHT_RUNNING 0.14f
 #define VR_JUMP_DIP (-0.02f)
 /* the dip: so deep at least and at most (metres), from where the player rests
 (as near it as VR_JUMP_STANDING) and back in this long (seconds); a player
@@ -64,7 +65,7 @@ float vr_jump_height(float const position[3], float const orientation[4])
 	return position[1] + turned[1] + VR_JUMP_NECK_UNDER;
 }
 
-int vr_jump_update(struct vr_jump *jump, float over, float seconds)
+int vr_jump_update(struct vr_jump *jump, float over, int running, float seconds)
 {
 	float speed, top, length = 0.0f;
 	int index, frames, flight, dip;
@@ -101,8 +102,8 @@ int vr_jump_update(struct vr_jump *jump, float over, float seconds)
 	if (over < jump->lowest)
 		jump->lowest = over;
 	top = speed > VR_JUMP_SPEED ? over + speed * speed / VR_JUMP_GRAVITY2 : -1.0f;
-	flight = top > VR_JUMP_FLIGHT && (!jump->jumped || jump->since_seconds > VR_JUMP_AGAIN);
-	dip = top > jump->rest + VR_JUMP_DIP && !jump->jumped && jump->lowered_seconds < VR_JUMP_DIP_SECONDS &&
+	flight = top > (running ? VR_JUMP_FLIGHT_RUNNING : VR_JUMP_FLIGHT) && (!jump->jumped || jump->since_seconds > VR_JUMP_AGAIN);
+	dip = !running && top > jump->rest + VR_JUMP_DIP && !jump->jumped && jump->lowered_seconds < VR_JUMP_DIP_SECONDS &&
 		jump->lowest < jump->rest - VR_JUMP_DIP_LEAST && jump->lowest > jump->rest - VR_JUMP_DIP_MOST;
 	/* (on the way up through it a small jump is still being pushed) */
 	if (over > jump->rest - VR_JUMP_STANDING && speed < VR_JUMP_CALM)

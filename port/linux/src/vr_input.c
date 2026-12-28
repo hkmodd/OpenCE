@@ -325,6 +325,13 @@ next, this long (seconds) */
 #define VR_CROUCH_RISE 0.25f
 /* a real jump holds the jump button so long (seconds): three ticks */
 #define VR_JUMP_PRESS 0.1f
+/* running, a hand strikes from this speed (metres a second): the arms swing at
+two */
+#define VR_RUN_PUNCH 3.5f
+/* the way the player faces follows the head's in this long (seconds), and a
+swing's way ahead counts so much of its height */
+#define VR_RUN_FACING 0.7f
+#define VR_RUN_FORE 0.5f
 /* the head over its standing height is a jump or a stretch, over soon, or
 the player as they stand now: it is their standing height once it has kept
 within VR_STANDING_STILL (metres) for VR_STANDING_SECONDS, eased there
@@ -698,6 +705,7 @@ touches something (the hand's own while nothing does) */
 static void vr_swings(struct vr_input *input, struct vr_frame const *frame, struct vr_input_settings const *settings,
 	float seconds)
 {
+	float punch_speed = input->run.running && settings->punch_speed < VR_RUN_PUNCH ? VR_RUN_PUNCH : settings->punch_speed;
 	static float const still[3] = { 0.0f, 0.0f, 0.0f };
 	int hand, axis;
 
@@ -737,10 +745,10 @@ static void vr_swings(struct vr_input *input, struct vr_frame const *frame, stru
 			input->swing_path[hand] - input->swing_step[hand] >= VR_PUNCH_PATH &&
 			!vr_drawn_back(input, frame, hand, along, moving, speed))
 		{
-			if (slowest > settings->punch_speed)
+			if (slowest > punch_speed)
 				input->swing[hand] = VR_PUNCH_KEPT;
 			vr_rotate(frame->head.orientation, settings->strike_way[hand], way);
-			if (slowest > settings->punch_speed * VR_PUNCH_EASY &&
+			if (slowest > punch_speed * VR_PUNCH_EASY &&
 				moving[0] * way[0] + moving[1] * way[1] + moving[2] * way[2] > VR_PUNCH_WAY * speed)
 			{
 				input->swing_own[hand] = VR_PUNCH_KEPT;
@@ -749,7 +757,7 @@ static void vr_swings(struct vr_input *input, struct vr_frame const *frame, stru
 		if (input->punch_calm > 0.0f)
 			input->swing[hand] = input->swing_own[hand] = 0.0f;
 		/* (nor by the rest of the swing that struck, as it stops) */
-		if (!settings->touching[hand] || (arm < settings->punch_speed * VR_PUNCH_REST &&
+		if (!settings->touching[hand] || (arm < punch_speed * VR_PUNCH_REST &&
 			input->swing[hand] <= 0.0f && input->swing_own[hand] <= 0.0f))
 		{
 			input->struck[hand] = 0;
@@ -1687,7 +1695,7 @@ static void vr_reload_whips(struct vr_input *input, struct vr_frame const *frame
 		next = &whip->trace[whip->count++ % VR_WHIP_TRACE];
 		*next = place;
 		if (!settings->reload_gesture || !settings->can_reload[role] || !input->holding || !input->off_holding ||
-			input->reload_seconds[role] > 0.0f || (state->buttons & VR_BUTTON_TRIGGER) || whip->wait > 0.0f ||
+			input->reload_seconds[role] > 0.0f || input->run.running || (state->buttons & VR_BUTTON_TRIGGER) || whip->wait > 0.0f ||
 			input->melee_wait > 0.0f || input->punch_calm > 0.0f ||
 			vr_distance(input->hand_velocity[hand], still) > VR_WHIP_STILL || !vr_whipped(whip))
 		{
@@ -1740,11 +1748,46 @@ static void vr_jumping(struct vr_input *input, struct vr_frame const *frame, str
 		memset(&input->jump, 0, sizeof(input->jump));
 	}
 	else if (vr_jump_update(&input->jump, vr_jump_height(frame->head.position, frame->head.orientation) - input->standing,
-		seconds) && settings->jump_gesture)
+		input->run.running, seconds) && settings->jump_gesture)
 	{
 		input->jump_seconds = VR_JUMP_PRESS;
 		input->jumps++;
 	}
+}
+
+/* once a frame: the arms swing for a run (vr_run.c) */
+static void vr_running(struct vr_input *input, struct vr_frame const *frame, struct vr_input_settings const *settings,
+	int main_index, int off_index, float const stick[2], float seconds)
+{
+	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f };
+	struct vr_hand const *main_hand = &frame->hand[main_index], *off_hand = &frame->hand[off_index];
+	float forward[3], blend = seconds < VR_RUN_FACING ? seconds / VR_RUN_FACING : 1.0f, place[3], length, swing = 0.0f;
+	int way = VR_RUN_NONE, axis;
+
+	vr_rotate(frame->head.orientation, local_forward, forward);
+	if (!input->run_ahead[0] && !input->run_ahead[1])
+		blend = 1.0f;
+	input->run_ahead[0] += (forward[0] - input->run_ahead[0]) * blend;
+	input->run_ahead[1] += (forward[2] - input->run_ahead[1]) * blend;
+	length = sqrtf(input->run_ahead[0] * input->run_ahead[0] + input->run_ahead[1] * input->run_ahead[1]);
+	/* (a hand that fires, holds a grenade or works on the weapon is no
+	runner's, nor is one not seen) */
+	if (settings->run_gesture && settings->on_foot && length > 0.1f && !input->crouched && !input->crouch_on &&
+		!input->grenade_held[main_index] && !input->grenade_held[off_index] && !input->magazine &&
+		!(settings->reload & VR_RELOAD_BEGUN) && !(main_hand->buttons & VR_BUTTON_TRIGGER) &&
+		!(off_hand->buttons & VR_BUTTON_TRIGGER) && off_hand->tracked && !off_hand->guessed)
+	{
+		way = !input->supporting ? VR_RUN_ONE : main_hand->tracked && !main_hand->guessed ? VR_RUN_BOTH : VR_RUN_NONE;
+		for (axis = 0; axis < 3; axis++)
+		{
+			place[axis] = (way == VR_RUN_BOTH ? 0.5f * (off_hand->grip.position[axis] + main_hand->grip.position[axis]) :
+				off_hand->grip.position[axis]) - frame->head.position[axis];
+		}
+		swing = way == VR_RUN_BOTH ?
+			(place[2] * input->run_ahead[0] - place[0] * input->run_ahead[1]) / length :
+			place[1] + VR_RUN_FORE * (place[0] * input->run_ahead[0] + place[2] * input->run_ahead[1]) / length;
+	}
+	vr_run_update(&input->run, way, swing, stick, seconds);
 }
 
 /* the head lowered from standing */
@@ -2281,6 +2324,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			}
 			if (vr_crouching(input, frame))
 				vr_bind(pad, VR_BIND_CROUCH, 1.0f);
+			vr_running(input, frame, settings, main_index, off_index, frame->hand[move_index].stick, seconds);
 			vr_jumping(input, frame, settings, seconds);
 			if (input->jump_seconds > 0.0f)
 			{
@@ -2293,6 +2337,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			input->crouched = 0;
 			input->jump_seconds = 0.0f;
 			memset(&input->jump, 0, sizeof(input->jump));
+			memset(&input->run, 0, sizeof(input->run));
 			input->handover = 0;
 			input->grabbing[VR_HAND_LEFT] = input->grabbing[VR_HAND_RIGHT] = 0;
 		}
@@ -2790,6 +2835,7 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->weapon = vr_render_off_place(settings->off_place);
 	settings->throw_gesture = config_boolean("vr.throw_gesture");
 	settings->jump_gesture = config_boolean("vr.jump_gesture");
+	settings->run_gesture = config_boolean("vr.run_gesture") && vr_render_can_run();
 	settings->bare_hands = vr_render_bare_hands();
 	settings->board_reach[VR_HAND_LEFT] = vr_render_board_reach(VR_HAND_LEFT);
 	settings->board_reach[VR_HAND_RIGHT] = vr_render_board_reach(VR_HAND_RIGHT);
@@ -3191,6 +3237,11 @@ float vr_input_moved_since(void)
 int vr_input_physical(void)
 {
 	return vr_input_state.physical;
+}
+
+float vr_input_run(void)
+{
+	return vr_input_state.run.scale > 1.0f ? vr_input_state.run.scale : 1.0f;
 }
 
 int vr_input_boarding(int hand)

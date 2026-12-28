@@ -347,6 +347,18 @@ What sets the size the world is seen at, each measured or derived:
   parts are weighed so that the way is right, and it is no longer). In the
   simulator, walking with the weapon swinging 25 degrees to each side three
   times in two seconds, the body swayed 46 cm; it now sways under 1.
+- The run by the arms (`vr.run_gesture`, `vr_run.c`; off by default). The
+  stick gives the way and the game's own run; the swing of the free hand (up
+  and down, its way ahead counting half) or, with both hands on the weapon,
+  of the weapon to the side, adds up to 32% (3.56 world units a second). Two
+  half swings of 14 cm (10 to the side) and 0.18 to 0.6 s in a row begin it;
+  no turn for 1.6 half swings ends it; its pace gives the speed, all of it at
+  2.8 steps a second. A trigger, a grenade in the hand, a reload, a crouch or
+  the zoom end it. While it lasts a hand strikes from 3.5 m/s only, the whip
+  does not reload and a dip of the knees does not jump. The body keeps the
+  speed it left the ground with (`vr_player_run`, `biped_update_moving`). It
+  is for a game of this machine alone: another would see the player go at
+  the game's speed. The legs' animation still goes at the game's.
 - The hand aims on foot (`vr.aim`): the facing is where the hand points,
   its aim pose's -z (the pointing ray each runtime gives its controllers;
   the grip pose's -z runs along the handle, 60 degrees higher on a Touch

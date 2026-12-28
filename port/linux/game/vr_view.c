@@ -729,6 +729,8 @@ static struct
 	struct vr_turret turret;
 	int turret_held;
 	boolean turret_jumped;
+	/* the arms' run as the body last had it on the ground */
+	float run;
 	boolean turret_found;
 	real turret_still;
 	real_point3d turret_from[VR_HAND_COUNT];
@@ -6790,6 +6792,31 @@ void vr_player_control_throttle(
 			*left *= length / straight;
 		}
 	}
+}
+
+int vr_render_can_run(
+	void)
+{
+	/* (another machine's copy of the player goes at the game's speed) */
+	return game_connection() == _game_connection_local || network_game_is_splitscreen_local();
+}
+
+float vr_player_run(
+	long unit_index,
+	int airborne)
+{
+	struct unit_datum *unit;
+
+	if (!vr_view.stereo || unit_index != vr_view.unit_index || !vr_render_can_run())
+		return 1.0f;
+	unit = unit_try_and_get(unit_index);
+	if (!unit)
+		return 1.0f;
+	/* (the air slows a body to the speed it wants: without the run's, a jump
+	out of one would lose it) */
+	if (!airborne)
+		vr_view.run = unit->unit.current_zoom_level != NONE ? 1.0f : vr_input_run();
+	return vr_view.run > 1.0f ? vr_view.run : 1.0f;
 }
 
 int vr_render_on_foot(
