@@ -781,6 +781,48 @@ int main(int argc, char **argv)
         frame.recentres = 1;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(!(pad.buttons & VR_PAD_LEFT_THUMB), "a recentre takes the standing height again");
+        /* a jump, or the toes: over the standing height for less than it takes to be another */
+        memset(&input, 0, sizeof(input));
+        frame_of(&frame);
+        frame.head.position[1] = 0.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        for (index = 0; index < (int)(0.8f / SECONDS); index++)
+        {
+            float t = (float)index * SECONDS / 0.8f;
+
+            frame.head.position[1] = 1.6f * t * (1.0f - t);
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        }
+        frame.head.position[1] = 0.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!(pad.buttons & VR_PAD_LEFT_THUMB), "a jump of 40 cm leaves no crouch");
+        CHECK(close_to(input.standing, 0.0f, 1e-4f), "nor another standing height (%f)", input.standing);
+        frame.head.position[1] = 0.08f;
+        for (index = 0; index < (int)(2.5f / SECONDS); index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(close_to(input.standing, 0.0f, 1e-4f), "nor do the toes (%f)", input.standing);
+        /* the player straightened: theirs from then on, taken gently */
+        for (index = 0; index < (int)(1.0f / SECONDS); index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.standing > 0.002f && input.standing < 0.02f, "straightened, it eases (%f)", input.standing);
+        for (index = 0; index < (int)(5.0f / SECONDS); index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(close_to(input.standing, 0.08f, 1e-3f), "to the head's (%f)", input.standing);
+        /* a seated player got up */
+        frame.head.position[1] = 0.5f;
+        for (index = 0; index < (int)(0.4f / SECONDS); index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(close_to(input.standing, 0.08f, 1e-3f), "on the way up, not yet (%f)", input.standing);
+        for (index = 0; index < (int)(0.2f / SECONDS); index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(close_to(input.standing, 0.5f, 1e-4f), "up, at once (%f)", input.standing);
+        /* known without the gestures too (the eyes go by it) */
+        memset(&input, 0, sizeof(input));
+        settings.gestures = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.standing_valid, "without the gestures too");
+        settings.gestures = 1;
+        frame.recentres = 1;
         /* the headset taken off, held high, and put on by a player who sits */
         frame.head.position[1] = 0.6f;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);

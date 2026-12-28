@@ -83,8 +83,8 @@ What sets the size the world is seen at, each measured or derived:
   left) and y by 2 / (tan up - tan down), the OpenXR projection.
   `display.fov` is not applied to the eyes.
 - The eyes' height (`vr.eye_height`). "chief", the default: the Chief's
-  1.89 m, with the head as high as it has been since the runtime last
-  recentred, and lower by as much as the head is below that; a crouch of
+  1.89 m, with the head at its standing height, and lower or higher by as
+  much as the head is below or above that; a crouch of
   the button lowers them to the game's crouching camera, and a real crouch
   and the button's do not add up (the lower of the two). The player is the
   cyborg: their eyes over its legs and between its shoulders, as tall as
@@ -94,7 +94,11 @@ What sets the size the world is seen at, each measured or derived:
   proportion (its crouching camera is 57% of its standing one), less what
   the head has gone down already (checked in a simulated game: 1.632,
   0.922, 0.922 and, the head 0.9 m down, 0.732 m). On foot the body
-  follows the head across the room, not up and down.
+  follows the head across the room, not up and down. The standing height is
+  the head's as the runtime last recentred; a higher one is taken once the
+  head has kept to it (3 s, eased; 15 cm higher, a seated player got up,
+  0.5 s and a blink), so that a jump or a stretch raises the eyes and
+  leaves them where they were.
 - The world's size (`vr.world_scale`, 0.75 to 1.5). The runtime measures the
   head and the hands in the player's metres, the game its models in world
   units: 0.328 of them a metre. `vr_player_metre` is that over the setting,

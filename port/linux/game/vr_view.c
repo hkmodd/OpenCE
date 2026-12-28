@@ -204,6 +204,9 @@ units) or turned more (radians); and the eyes' blink at a cut (seconds) */
 #define VR_CUT_DISTANCE 1.5f
 #define VR_CUT_TURN 0.5236f
 #define VR_CUT_BLINK 0.1f
+/* a standing height taken this much higher at once (a seated player got
+up): the eyes blink (metres) */
+#define VR_STANDING_BLINK 0.05f
 /* the comfort vignette (vr.vignette): closed fully at this speed of the
 view's own (metres a second) or this turn (radians a second), in this long
 (seconds) and opened again in this long; a frame's move past this far
@@ -539,10 +542,7 @@ static struct
 	since the runtime last recentred (LOCAL's y) and the recentres then */
 	real eye_crouch[2];
 	long eye_crouch_tick;
-	boolean head_top_valid;
-	real head_top;
-	unsigned long head_top_recentres;
-	boolean head_away;
+	real standing;
 
 	/* the body's forward this frame (the world's, level: vr_arms_body) */
 	real_vector3d body_forward;
@@ -3139,11 +3139,11 @@ static void vr_head_offset(
 
 /* vr.eye_height, on foot: where the eyes are over the unit's feet.
 "chief": at the game's camera (the Master Chief's eyes, 0.62 world units,
-1.89 m, its crouch included) while the head is as high as it has been since
-the runtime last recentred or the headset was put on (standing, or a seated
-player sitting), and as much lower as the head is below that: the button's crouch and the player's
-own (vr_input.c makes it the unit's) do not add up, the eyes going to the
-lower of the two. The eyes and the body the player sees (the legs, the
+1.89 m, its crouch included) while the head is at its standing height
+(vr_input.c's: standing, or a seated player sitting), as much lower as the
+head is below that, and as much higher in a jump or on the toes: the
+button's crouch and the player's own (vr_input.c makes it the unit's) do
+not add up, the eyes going to the lower of the two. The eyes and the body the player sees (the legs, the
 arms' shoulders) are then the cyborg's, whatever the player's height.
 "player": as high over the ground as the player's eyes are over the floor
 (the runtime's STAGE): the cyborg is a head taller than most players, whose
@@ -3160,19 +3160,15 @@ static void vr_eye_height(
 	struct biped_datum *biped = unit_index == NONE ? NULL : biped_try_and_get(unit_index);
 	struct biped_definition const *definition;
 	real crouch, height, lowered, ducked;
+	float standing;
 	long tick;
 
-	/* (vr_input.c's standing height is taken again there too) */
-	if (vr_view.head_away && frame->focused)
-		vr_view.head_top_valid = FALSE;
-	vr_view.head_away = !frame->focused;
-	if (!vr_view.head_top_valid || vr_view.head_top_recentres != frame->recentres ||
-		frame->head.position[1] > vr_view.head_top)
-	{
-		vr_view.head_top = frame->head.position[1];
-		vr_view.head_top_valid = TRUE;
-		vr_view.head_top_recentres = frame->recentres;
-	}
+	if (!vr_input_standing(&standing))
+		standing = frame->head.position[1];
+	/* (a seated player got up) */
+	if (!vr_view.eye_height_player && vr_view.eye_crouch_tick != NONE && standing - vr_view.standing > VR_STANDING_BLINK)
+		vr_blink(VR_CUT_BLINK);
+	vr_view.standing = standing;
 	if ((vr_view.eye_height_player && !frame->floor_known) || !biped ||
 		biped->object.parent_object_index != NONE || TEST_FLAG(biped->object.damage_flags, _object_dead_bit) ||
 		director_get_perspective(local_player_index) != _director_perspective_first_person)
@@ -3196,10 +3192,12 @@ static void vr_eye_height(
 	if (!vr_view.eye_height_player)
 	{
 		/* (world units: how far the unit's crouch has lowered the camera,
-		and how far the head is below its highest) */
+		and how far the head is below its standing height, which the head's
+		own offset lowers the eyes by, vr_head_offset: the lesser of the two
+		is given back) */
 		lowered = definition->biped.standing_camera_height - height;
-		ducked = (vr_view.head_top - frame->head.position[1]) * vr_player_metre;
-		anchor->z += lowered - (ducked > lowered ? ducked : lowered) - vr_view.head_top * vr_player_metre;
+		ducked = (standing - frame->head.position[1]) * vr_player_metre;
+		anchor->z += (ducked < 0.0f ? 0.0f : ducked < lowered ? ducked : lowered) - standing * vr_player_metre;
 		return;
 	}
 	/* (in metres: how far the unit's crouch lowers the player's eyes, and
@@ -5783,7 +5781,6 @@ void vr_view_reset(
 	vr_view.view_switches = vr_input_view_switches();
 	vr_view.seat_eye_valid = FALSE;
 	vr_view.eye_crouch_tick = NONE;
-	vr_view.head_top_valid = FALSE;
 	vr_view.bare = FALSE;
 	vr_view.arms_mirrored = FALSE;
 	vr_view.empty_count = 0;

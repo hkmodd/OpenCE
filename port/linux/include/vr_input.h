@@ -414,10 +414,12 @@ struct vr_input
 	int handover;
 	float handover_seconds;
 	float handover_main[3], handover_off[3];
-	/* the head's height standing (the highest since the runtime last
-	recentred), and the crouch it makes */
+	/* the head's height standing (as the runtime last recentred, or higher
+	since for a while: `risen`, for `risen_seconds`), and the crouch it
+	makes */
 	float standing;
 	int standing_valid;
+	float risen, risen_seconds;
 	unsigned long recentres;
 	int crouched;
 	/* the menus: the hand that points, and its trigger's clicks since the
@@ -714,6 +716,9 @@ float vr_input_turn(void);
 int vr_input_room_walking(void);
 /* the off stick moves the unit, on foot */
 int vr_input_stick_moving(void);
+/* vr_view.c: the head's height as the player stands (LOCAL metres); 0 where
+it isn't known, not on foot */
+int vr_input_standing(float *height);
 /* vr_view.c: the clicks that switched a seat's view, how many */
 unsigned long vr_input_view_switches(void);
 /* vr_view.c: the head's yaw from the aiming hand's (radians to the left), 0

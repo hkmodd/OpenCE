@@ -44,8 +44,8 @@ holds on (the weapon changes hands, the buttons stay: after astromaddie's
 VR port), and stays with the main hand if both stay together (a pistol
 held in both hands); near the weapon the off
 grip holds it with both hands (below); and the head lowered
-VR_CROUCH_DEPTH below its standing height (the highest since the runtime
-last recentred) crouches.
+VR_CROUCH_DEPTH below its standing height (as the runtime last
+recentred, or higher since for a while) crouches.
 
 The hands as they hold (vr.hands "physical", with the gestures). The
 main hand holds the weapon by its grip (one that came otherwise, at a new
@@ -287,6 +287,16 @@ degrees) for this long (seconds), once until it is back above VR_LOWER_BACK
 /* the head this far below standing crouches, and back above this rises */
 #define VR_CROUCH_DEPTH 0.30f
 #define VR_CROUCH_RISE 0.25f
+/* the head over its standing height is a jump or a stretch, over soon, or
+the player as they stand now: it is their standing height once it has kept
+within VR_STANDING_STILL (metres) for VR_STANDING_SECONDS, eased there
+(metres a second, unseen); VR_STANDING_UP higher, a seated player got up,
+in VR_STANDING_UP_SECONDS and at once */
+#define VR_STANDING_STILL 0.02f
+#define VR_STANDING_SECONDS 3.0f
+#define VR_STANDING_EASE 0.02f
+#define VR_STANDING_UP 0.15f
+#define VR_STANDING_UP_SECONDS 0.5f
 /* the hip: so far under the head at least (metres), so far from it at most,
 along the floor */
 #define VR_HIP_BELOW 0.45f
@@ -1444,10 +1454,10 @@ static void vr_reload_flicks(struct vr_input *input, struct vr_frame const *fram
 	}
 }
 
-/* the head lowered from standing */
-static int vr_crouching(struct vr_input *input, struct vr_frame const *frame)
+/* once a frame on foot: the head's standing height */
+static void vr_standing(struct vr_input *input, struct vr_frame const *frame, float seconds)
 {
-	float height = frame->head.position[1];
+	float height = frame->head.position[1], over;
 
 	if (!input->standing_valid || input->recentres != frame->recentres)
 	{
@@ -1455,9 +1465,29 @@ static int vr_crouching(struct vr_input *input, struct vr_frame const *frame)
 		input->standing_valid = 1;
 		input->recentres = frame->recentres;
 		input->crouched = 0;
+		input->risen_seconds = 0.0f;
 	}
-	if (height > input->standing)
-		input->standing = height;
+	over = height - input->standing;
+	if (!(over > 0.0f) || !(fabs(height - input->risen) < VR_STANDING_STILL))
+	{
+		input->risen = height;
+		input->risen_seconds = 0.0f;
+	}
+	else
+	{
+		input->risen_seconds += seconds;
+		if (over > VR_STANDING_UP && input->risen_seconds > VR_STANDING_UP_SECONDS)
+			input->standing = height;
+		else if (input->risen_seconds > VR_STANDING_SECONDS)
+			input->standing += over < VR_STANDING_EASE * seconds ? over : VR_STANDING_EASE * seconds;
+	}
+}
+
+/* the head lowered from standing */
+static int vr_crouching(struct vr_input *input, struct vr_frame const *frame)
+{
+	float height = frame->head.position[1];
+
 	if (input->crouched)
 		input->crouched = height < input->standing - VR_CROUCH_RISE;
 	else
@@ -1507,6 +1537,10 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		input->standing_valid = 0;
 		input->unfocused = 0;
 	}
+	if (settings->on_foot)
+		vr_standing(input, frame, seconds);
+	else
+		input->standing_valid = 0;
 	/* (in a seat, dead or in the menus before play, the hands hold as the
 	game's; back on foot, the weapon is held, not by its grip) */
 	if (!settings->on_foot)
@@ -1971,7 +2005,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		}
 		else
 		{
-			input->standing_valid = 0;
+			input->crouched = 0;
 			input->handover = 0;
 			input->grabbing[VR_HAND_LEFT] = input->grabbing[VR_HAND_RIGHT] = 0;
 		}
@@ -2763,6 +2797,12 @@ void vr_input_weapon_came(void)
 void vr_input_aim_turn(float radians)
 {
 	vr_input_move_turn = radians;
+}
+
+int vr_input_standing(float *height)
+{
+	*height = vr_input_state.standing;
+	return vr_input_state.standing_valid;
 }
 
 int vr_input_stick_moving(void)
