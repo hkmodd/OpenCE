@@ -142,7 +142,9 @@ static void gameplay_buttons(int left_handed)
     CHECK((pad.buttons & (VR_PAD_RIGHT_THUMB | VR_PAD_LEFT_THUMB)) == (VR_PAD_RIGHT_THUMB | VR_PAD_LEFT_THUMB),
         "the main stick's click zooms, the off stick's crouches");
     CHECK(!(pad.buttons & (VR_PAD_START | VR_PAD_BACK)), "no Start or Back");
-    CHECK(pad.thumb[0] == 16383 && pad.thumb[1] == -32767, "the off stick moves (%d, %d)", pad.thumb[0], pad.thumb[1]);
+    /* (as the game would read the stick, a full push at most: 0.311 and 1 by its dead zone, a length of 1.047) */
+    CHECK(abs(game_reads(pad.thumb[0]) - 9722) < 20 && abs(game_reads(pad.thumb[1]) + 31291) < 20, "the off stick moves (%d, %d)",
+        game_reads(pad.thumb[0]), game_reads(pad.thumb[1]));
     CHECK(pad.thumb[2] == 0 && pad.thumb[3] == 0, "the right stick stays still (the turn is the heading's)");
 
     /* the main hand alone presses nothing of the off hand's */
@@ -183,6 +185,36 @@ int main(int argc, char **argv)
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(abs(pad.thumb[0]) <= 1 && pad.thumb[1] == 32767, "right of the head is the game's forward (%d, %d)",
             pad.thumb[0], pad.thumb[1]);
+        /* wherever the weapon points, the push the game reads goes where the stick does, as far: its dead zone is the
+           stick's, not each part's of what is turned */
+        frame.hand[VR_HAND_LEFT].stick[0] = 0.0f;
+        for (index = 0; index < 72; index++)
+        {
+            float length;
+            int full = index & 1, ahead, right;
+
+            settings.move_turn = (float)index * 0.0872665f;
+            frame.hand[VR_HAND_LEFT].stick[1] = full ? 1.0f : 0.6f;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            right = game_reads(pad.thumb[0]);
+            ahead = game_reads(pad.thumb[1]);
+            length = sqrtf((float)right * right + (float)ahead * ahead);
+            CHECK(fabsf(length - (full ? 32767.0f : 14698.0f)) < 60, "as far (%d: %f)", index, length);
+            CHECK(fabsf(right + length * sinf(settings.move_turn)) < 60 &&
+                fabsf(ahead - length * cosf(settings.move_turn)) < 60, "and that way (%d: %d, %d)", index, right, ahead);
+        }
+        frame.hand[VR_HAND_LEFT].stick[1] = 0.2f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.thumb[0] == 0 && pad.thumb[1] == 0, "a stick in its dead zone is still");
+        /* and how far the weapon has turned since, for vr_view.c to finish the turn */
+        CHECK(input.moved_turn_valid && input.moved_turn == settings.move_turn, "the turn it was turned by is kept");
+        settings.move_toward = VR_MOVE_WEAPON;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!input.moved_turn_valid, "none toward the weapon itself");
+        settings.move_toward = VR_MOVE_HEAD;
+        settings.walking = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!input.moved_turn_valid, "nor in a seat");
         return 0;
     }
     CASE("move-toward") {
@@ -200,25 +232,25 @@ int main(int argc, char **argv)
             pad.thumb[1]);
         settings.move_toward = VR_MOVE_HAND;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
-        CHECK(abs(pad.thumb[0] + 23170) < 20 && abs(pad.thumb[1] + 23170) < 20,
+        CHECK(abs(game_reads(pad.thumb[0]) + 23170) < 20 && abs(game_reads(pad.thumb[1]) + 23170) < 20,
             "toward the hand, 135 degrees left of the weapon (%d, %d)", pad.thumb[0], pad.thumb[1]);
         /* the head turns with nothing else: the hand still leads the same way (move_turn is the head's from the weapon) */
         yawed(0.5f, frame.head.orientation);
         settings.move_turn = 2.0707963f;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
-        CHECK(abs(pad.thumb[0] + 23170) < 20 && abs(pad.thumb[1] + 23170) < 20, "wherever the head looks (%d, %d)",
+        CHECK(abs(game_reads(pad.thumb[0]) + 23170) < 20 && abs(game_reads(pad.thumb[1]) + 23170) < 20, "wherever the head looks (%d, %d)",
             pad.thumb[0], pad.thumb[1]);
         /* hanging straight down it points nowhere: as it last did */
         frame.hand[VR_HAND_LEFT].aim.orientation[0] = -0.7071068f;
         frame.hand[VR_HAND_LEFT].aim.orientation[1] = frame.hand[VR_HAND_LEFT].aim.orientation[2] = 0.0f;
         frame.hand[VR_HAND_LEFT].aim.orientation[3] = 0.7071068f;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
-        CHECK(abs(pad.thumb[0] + 23170) < 20 && abs(pad.thumb[1] + 23170) < 20, "pointing down, as before (%d, %d)",
+        CHECK(abs(game_reads(pad.thumb[0]) + 23170) < 20 && abs(game_reads(pad.thumb[1]) + 23170) < 20, "pointing down, as before (%d, %d)",
             pad.thumb[0], pad.thumb[1]);
         /* ... till a recentre: another space's, so the head's until it points again */
         frame.recentres++;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
-        CHECK(abs(pad.thumb[0] - vr_thumb(-sinf(settings.move_turn))) < 20, "recentred, the head's (%d)", pad.thumb[0]);
+        CHECK(abs(game_reads(pad.thumb[0]) - vr_thumb(-sinf(settings.move_turn))) < 20, "recentred, the head's (%d)", pad.thumb[0]);
         /* in a seat, and walking after the head, the head's as ever */
         yawed(0.7853982f, frame.hand[VR_HAND_LEFT].aim.orientation);
         settings.walking = 0;
@@ -651,7 +683,7 @@ int main(int argc, char **argv)
         /* on foot again, the off stick strafes */
         settings.drive = 0;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
-        CHECK(pad.thumb[0] == 32767, "strafing (%d)", pad.thumb[0]);
+        CHECK(game_reads(pad.thumb[0]) > 31200, "strafing (%d)", pad.thumb[0]);
         return 0;
     }
     CASE("pedals") {
@@ -686,6 +718,7 @@ int main(int argc, char **argv)
         memset(&input, 0, sizeof(input));
         settings = settings_of(0, 0.5f, 1);
         settings.drive = settings.handles = settings.seated = 1;
+        settings.walking = 0;
         settings.throw_gesture = settings.physical = settings.bare_hands = 1;
         settings.sticks = 3;
         frame_of(&frame);

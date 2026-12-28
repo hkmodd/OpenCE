@@ -793,6 +793,7 @@ static void handle_one_player_input(
 			/* port: in the headset the head aims, the input's turns turning
 			its heading (port/linux/game/vr_view.c) */
 			vr_player_control_facing(local_player_index);
+			vr_player_control_throttle(local_player_index, &input.throttle.i, &input.throttle.j);
 		}
 
 		if (unit->object.parent_object_index == NONE)

@@ -6748,6 +6748,50 @@ int vr_rules_active(
 	return game && TEST_FLAG(game->cooperative_flags, _network_game_port_vr_rules_bit);
 }
 
+void vr_player_control_throttle(
+	short local_player_index,
+	float *forward,
+	float *left)
+{
+	float since, cosine, sine, ahead, length, straight;
+	struct unit_datum *unit;
+	struct game_globals_player_information const *speeds;
+
+	if (!vr_view.stereo || !vr_view.hand_aiming || !vr_faces_player(local_player_index))
+		return;
+	unit = unit_try_and_get(player_control_get_unit_index(local_player_index));
+	if (!unit || unit->object.type != _object_type_biped || unit->object.parent_object_index != NONE ||
+		scenario_get_game_globals()->player_information.count < 1)
+	{
+		return;
+	}
+	since = vr_wrap_angle(vr_input_moved_since());
+	cosine = cosf(since);
+	sine = sinf(since);
+	ahead = *forward * cosine - *left * sine;
+	*left = *left * cosine + *forward * sine;
+	*forward = ahead;
+	/* (a body goes ahead faster than to the side: a push between them would
+	bend toward where the weapon points. As long a push, the way asked for) */
+	speeds = TAG_BLOCK_GET_ELEMENT(&scenario_get_game_globals()->player_information, 0,
+		struct game_globals_player_information);
+	if (ahead > 0.0f && speeds->run_forward_speed > 0.0f && speeds->sneak_forward_speed > 0.0f)
+	{
+		float crouch = ((struct biped_datum *)unit)->biped.crouch;
+		float across = speeds->run_sideways_speed * (1.0f - crouch) + speeds->sneak_sideways_speed * crouch;
+		float onward = speeds->run_forward_speed * (1.0f - crouch) + speeds->sneak_forward_speed * crouch;
+
+		length = sqrtf(ahead * ahead + *left * *left);
+		ahead *= across / onward;
+		straight = sqrtf(ahead * ahead + *left * *left);
+		if (straight > 0.0f)
+		{
+			*forward = ahead * length / straight;
+			*left *= length / straight;
+		}
+	}
+}
+
 int vr_render_on_foot(
 	void)
 {

@@ -261,6 +261,9 @@ void vr_view_reset(void);
 /* player_control_update: the head aims (the local player's facing), and
 its turns count as looking */
 void vr_player_control_facing(short local_player_index);
+/* player_control.c: the push that goes with that facing: the stick was turned
+by the last frame's, and a weapon that swings would sway the walk */
+void vr_player_control_throttle(short local_player_index, float *forward, float *left);
 /* no aim assist under the head or the hand */
 int vr_render_aiming(void);
 /* a hand or the stick in a seat aims: the HUD draws no crosshair, a
@@ -519,6 +522,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_hud_other_weapon(unit_index, left) ((void)(unit_index), (void)(left), NONE)
 #define vr_view_reset() ((void)0)
 #define vr_player_control_facing(local_player_index) ((void)0)
+#define vr_player_control_throttle(local_player_index, forward, left) ((void)0)
 #define vr_render_aiming() 0
 #define vr_render_reticle() 0
 #define vr_render_seat_stick() 0

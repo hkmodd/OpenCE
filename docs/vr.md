@@ -336,6 +336,17 @@ What sets the size the world is seen at, each measured or derived:
   gives the knees too: the next dip counts once the head has been calm. The
   numbers come from made-up paths (`tools/harness/tests/vr_jump.c`), not yet
   from a player's.
+- The walk goes where the player looks (or as `vr.move_toward` says), as
+  far as the stick is pushed, whatever the weapon does. The body faces where
+  the weapon points, so the push is turned by the angle between them, and
+  three things bent it: the game's dead zone, taken from each part of the
+  turned push (now taken from the stick, then turned:
+  `vr_push_past_dead_range`); the turn being the frame before's
+  (`vr_player_control_throttle` finishes it with the frame's own); and the
+  body's 2.7 world units a second ahead against 2.4 to the side (the push's
+  parts are weighed so that the way is right, and it is no longer). In the
+  simulator, walking with the weapon swinging 25 degrees to each side three
+  times in two seconds, the body swayed 46 cm; it now sways under 1.
 - The hand aims on foot (`vr.aim`): the facing is where the hand points,
   its aim pose's -z (the pointing ray each runtime gives its controllers;
   the grip pose's -z runs along the handle, 60 degrees higher on a Touch

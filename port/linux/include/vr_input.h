@@ -314,6 +314,10 @@ struct vr_input
 	/* the yaw the moving hand last pointed at, LOCAL's (it points up or down:
 	kept), and whether it has */
 	float move_yaw;
+	/* the turn of the weapon from the head that the moving stick was turned
+	by (the settings' move_turn; not toward the weapon) */
+	float moved_turn;
+	int moved_turn_valid;
 	int move_yaw_valid;
 	/* the frame's recentres as last seen: the hands' places before another
 	are in another space */
@@ -818,6 +822,9 @@ unsigned long vr_input_view_switches(void);
 /* vr_view.c: the head's yaw from the aiming hand's (radians to the left), 0
 while the head aims */
 void vr_input_aim_turn(float radians);
+/* vr_view.c: how far the weapon has turned since the moving stick was turned
+by it, to turn the push the rest of the way (radians) */
+float vr_input_moved_since(void);
 /* d3d8_gl.c: where the pointing hand meets the panel shown, as fractions
 from its top left, and the trigger's clicks since the last call (taken); 0
 if it points elsewhere */

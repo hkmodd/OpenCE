@@ -653,6 +653,27 @@ static short vr_thumb_past_dead_range(short thumb)
 	return (short)(thumb > 0 ? past + VR_STICK_DEAD_RANGE : thumb < 0 ? past - VR_STICK_DEAD_RANGE : 0);
 }
 
+/* the stick as pushed less the game's dead range, each way as the game takes
+it, and no longer than a full push: turned toward where the weapon points
+after, not before, else a push at an angle to it loses its lesser part, goes
+slower and to the side, and sways as the weapon does */
+static void vr_push_past_dead_range(float move[2])
+{
+	float dead = (float)VR_STICK_DEAD_RANGE / 32767.0f, length;
+	int axis;
+
+	for (axis = 0; axis < 2; axis++)
+	{
+		float push = fabsf(move[axis]);
+
+		push = push > dead ? (push - dead) / (1.0f - dead) : 0.0f;
+		move[axis] = move[axis] < 0.0f ? -push : push;
+	}
+	length = sqrtf(move[0] * move[0] + move[1] * move[1]);
+	for (axis = 0; axis < 2 && length > 1.0f; axis++)
+		move[axis] /= length;
+}
+
 /* the motion of `velocity` of the place `along` the weapon ahead of the hand
 draws it back, level: toward the head, or before the body against where the
 head faces (a hand beside the body comes back past the head, not to it) */
@@ -1840,6 +1861,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 	off_pressed = off_hand->buttons & ~input->held[off_index];
 	main_pressed = main_hand->buttons & ~input->held[main_index];
 	memset(pad, 0, sizeof(*pad));
+	input->moved_turn_valid = 0;
 	input->turn = 0.0f;
 	input->talking = 0;
 	input->reload[VR_ROLE_MAIN] = input->reload[VR_ROLE_OFF] = 0;
@@ -2132,6 +2154,9 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			input->room_walking = settings->room && !input->stick_moving &&
 				vr_room_walk(input, frame, settings->room_offset, move);
 			toward = vr_move_turn(input, frame, settings, move_index);
+			input->moved_turn = settings->move_turn;
+			input->moved_turn_valid = settings->walking &&
+				(input->room_walking || settings->move_toward != VR_MOVE_WEAPON);
 			cosine = cosf(toward);
 			sine = sinf(toward);
 			/* (turned to the left by that: ahead of the head; driving,
@@ -2152,9 +2177,11 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			}
 			move[0] = move[0] > 1.0f ? 1.0f : move[0] < -1.0f ? -1.0f : move[0];
 			move[1] = move[1] > 1.0f ? 1.0f : move[1] < -1.0f ? -1.0f : move[1];
+			if (settings->walking && !input->room_walking && !settings->sticks)
+				vr_push_past_dead_range(move);
 			pad->thumb[0] = vr_thumb(move[0] * cosine - move[1] * sine);
 			pad->thumb[1] = vr_thumb(move[0] * sine + move[1] * cosine);
-			if (input->room_walking || (settings->sticks && !input->stick_moving))
+			if (settings->walking || input->room_walking || (settings->sticks && !input->stick_moving))
 			{
 				pad->thumb[0] = vr_thumb_past_dead_range(pad->thumb[0]);
 				pad->thumb[1] = vr_thumb_past_dead_range(pad->thumb[1]);
@@ -3154,6 +3181,11 @@ int vr_input_move_hand(void)
 
 	vr_sticks_read(&settings);
 	return vr_move_index(&settings);
+}
+
+float vr_input_moved_since(void)
+{
+	return vr_input_state.moved_turn_valid ? vr_input_move_turn - vr_input_state.moved_turn : 0.0f;
 }
 
 int vr_input_physical(void)
