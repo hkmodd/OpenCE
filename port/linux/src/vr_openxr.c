@@ -1851,7 +1851,7 @@ void vr_grips_kept(int hands)
 
 static int vr_gripped(int hand, float value, int was)
 {
-	return was && (vr.grips_kept & (1 << hand)) ? value > 0.12f : vr_pressed(value, was);
+	return was && ((vr.grips_kept | vr_input_grips_kept()) & (1 << hand)) ? value > 0.12f : vr_pressed(value, was);
 }
 
 /* the controllers' input and poses for the frame (the session focused:

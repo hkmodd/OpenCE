@@ -930,23 +930,42 @@ static int vr_at_magazine(struct vr_frame const *frame, struct vr_input_settings
 	return settings->hip_holsters ? vr_at_shoulder(frame, hand) >= 0 : vr_at_hip(frame, hand);
 }
 
+/* the reload by hand's magazine stays in a closed hand that is not seen, or
+whose weapon will not take it, for no longer than this (seconds) */
+#define VR_MAGAZINE_UNSURE 0.25f
+
+int vr_input_kept(struct vr_input const *input, struct vr_input_settings const *settings)
+{
+	int off = 1 << (input->left_handed ? VR_HAND_RIGHT : VR_HAND_LEFT);
+
+	return input->magazine || (input->hold != VR_HELD_ONE && !settings->grip_toggle) ? off : 0;
+}
+
 /* the reload by hand (the head of this file): a magazine taken at the hip
 (over a shoulder with the weapons at the hips) and brought to the weapon, or
 let go of on the way, which comes to nothing */
 static void vr_magazine(struct vr_input *input, struct vr_frame const *frame,
-	struct vr_input_settings const *settings)
+	struct vr_input_settings const *settings, float seconds)
 {
 	int main_index = input->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT;
 	int off_index = main_index == VR_HAND_LEFT ? VR_HAND_RIGHT : VR_HAND_LEFT;
 	struct vr_hand const *off = &frame->hand[off_index];
 	float apart;
 
-	if (!settings->reload_gesture || !settings->can_reload[VR_ROLE_MAIN] || !input->holding || input->off_holding ||
-		!off->tracked || !frame->hand[main_index].tracked || !(off->buttons & VR_BUTTON_GRIP))
+	if (!settings->reload_gesture || input->off_holding || !(off->buttons & VR_BUTTON_GRIP))
 	{
 		input->magazine = 0;
 		return;
 	}
+	/* (a hand at the hip, not seen for a moment, still has it) */
+	if (!settings->can_reload[VR_ROLE_MAIN] || !input->holding || !off->tracked || !frame->hand[main_index].tracked)
+	{
+		input->magazine_unsure += seconds;
+		if (input->magazine_unsure > VR_MAGAZINE_UNSURE)
+			input->magazine = 0;
+		return;
+	}
+	input->magazine_unsure = 0.0f;
 	apart = vr_distance(off->grip.position, frame->hand[main_index].grip.position);
 	if (input->magazine)
 	{
@@ -1750,7 +1769,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 	if (input->physical && !menus)
 	{
 		vr_physical_hands(input, frame, settings, seconds);
-		vr_magazine(input, frame, settings);
+		vr_magazine(input, frame, settings, seconds);
 		/* (nor does a hand bringing a magazine from the hip punch) */
 		if (input->magazine)
 			input->punch_calm = VR_PUNCH_CALM;
@@ -2583,6 +2602,7 @@ static void vr_input_bindings_text(char *text, size_t size)
 		snprintf(text + used, size - used, "%s", config_string("vr.bindings"));
 }
 
+static int vr_input_magazine_was, vr_input_kept_hands;
 static unsigned long vr_input_magazines, vr_input_reloads, vr_input_whips[VR_HAND_COUNT];
 /* vr.bindings, as it was last read */
 static unsigned char vr_input_bindings[VR_ROLE_COUNT][VR_CONTROL_COUNT];
@@ -2715,6 +2735,7 @@ int vr_input_gamepad(struct vr_pad *pad, int menus)
 		unsigned long recentred = vr_input_state.recentre_presses;
 
 		vr_input_update(&vr_input_state, frame, &settings, menus != 0, elapsed < 0.1 ? (float)elapsed : 0.1f, pad);
+		vr_input_kept_hands = vr_input_kept(&vr_input_state, &settings);
 		if (vr_input_state.recentre_presses != recentred)
 			vr_recentre();
 		/* (the microphone opens: felt in the hand that talks, and told) */
@@ -2744,6 +2765,21 @@ int vr_input_gamepad(struct vr_pad *pad, int menus)
 		vr_input_magazines = vr_input_state.magazines_taken;
 		vr_haptic(vr_input_state.left_handed ? VR_HAND_RIGHT : VR_HAND_LEFT, 0.25f, 0.03f);
 		platform_log("vr: a magazine in the free hand");
+	}
+	if (vr_input_state.magazine)
+	{
+		vr_input_magazine_was = 1;
+	}
+	else if (vr_input_magazine_was)
+	{
+		vr_input_magazine_was = 0;
+		if (vr_input_state.reloads == vr_input_reloads)
+		{
+			struct vr_hand const *off = &frame->hand[vr_input_state.left_handed ? VR_HAND_RIGHT : VR_HAND_LEFT];
+
+			platform_log("vr: the magazine let go on its way (the hand's grip %.2f, %s)", (double)off->squeeze,
+				off->tracked ? "seen" : "not seen");
+		}
 	}
 	if (vr_input_state.reloads != vr_input_reloads)
 	{
@@ -3002,6 +3038,11 @@ unsigned long vr_input_throw(float velocity[3], float place[3], int *hand)
 int vr_input_grenade_held(int hand)
 {
 	return vr_active() && vr_input_state.grenade_held[hand];
+}
+
+int vr_input_grips_kept(void)
+{
+	return vr_input_kept_hands;
 }
 
 int vr_input_magazine_held(unsigned long *reloads)

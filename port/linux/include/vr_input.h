@@ -474,6 +474,8 @@ struct vr_input
 	/* the free hand holds a magazine (taken at the hip, its grip held);
 	the press of the reload it became, and how many of each so far */
 	int magazine;
+	/* ... and for how long it has not been sure of it (seconds) */
+	float magazine_unsure;
 	float reload_seconds[VR_ROLE_COUNT];
 	unsigned long magazines_taken, reloads;
 	/* each hand's turns of late, and the reloads by a whip so far */
@@ -800,6 +802,11 @@ void vr_haptic(int hand, float amplitude, float seconds);
 /* the game's motors this tick, as low or high as this (Hz; 0: as the runtime
 sees fit) */
 void vr_haptic_motors(int hand, float amplitude, float seconds, float frequency);
+
+/* ... and those of the input's own: the hand with a magazine, and the other
+hand on the weapon (each frame, as it was last read) */
+int vr_input_kept(struct vr_input const *input, struct vr_input_settings const *settings);
+int vr_input_grips_kept(void);
 
 /* the hands that hold something they should not drop for a slack finger, a
 bit for each: their grip counts as pressed till it is all but let go

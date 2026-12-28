@@ -520,6 +520,10 @@ What sets the size the world is seen at, each measured or derived:
   back. Of the game's only the pistol does; the plasma pistol changes hands,
   the rifles are held turned for the blow alone, and a plasma rifle never
   moves in the hand. `tools/harness/tests/test_vr_twirl.py`.
+- A hand with a magazine, as the second hand on a weapon, lets go when its
+  grip is all but open (12%), not where a press ends, as a hand on a wheel
+  does (`vr_input_kept`); not seen, or the weapon unsure that it needs one,
+  it keeps it for 0.25 s.
 - The magazine in that hand (`port/linux/game/vr_magazine.c`) is the
   weapon's own: its model drawn once more with every node but the magazine's
   gathered to a point, and the weapon drawn without it. How the hand holds

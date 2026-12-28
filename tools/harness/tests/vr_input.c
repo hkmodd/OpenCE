@@ -1352,6 +1352,28 @@ int main(int argc, char **argv)
         frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(input.magazine && input.magazines_taken == 2, "taken again");
+        /* the hand's grip counts as closed till it is all but open; not seen for a moment, or the weapon not sure for a
+        frame that it needs one, it keeps the magazine */
+        CHECK(vr_input_kept(&input, &settings) == 1 << VR_HAND_LEFT, "that hand's grip kept (%d)", vr_input_kept(&input, &settings));
+        frame.hand[VR_HAND_LEFT].tracked = 0;
+        settings.can_reload[VR_ROLE_MAIN] = 0;
+        for (index = 0; index < (int)(0.2f / SECONDS); index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.magazine, "not seen for 0.2 s: still there");
+        frame.hand[VR_HAND_LEFT].tracked = 1;
+        settings.can_reload[VR_ROLE_MAIN] = 1;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.magazine && input.magazines_taken == 2 && input.magazine_unsure == 0.0f, "seen again, the same one");
+        frame.hand[VR_HAND_LEFT].tracked = 0;
+        for (index = 0; index < (int)(0.4f / SECONDS); index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!input.magazine && !vr_input_kept(&input, &settings), "not seen for long: gone");
+        frame.hand[VR_HAND_LEFT].tracked = 1;
+        frame.hand[VR_HAND_LEFT].buttons = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.magazine && input.magazines_taken == 3, "and taken anew");
         frame.hand[VR_HAND_LEFT].buttons = 0;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(!input.magazine, "let go");
