@@ -737,7 +737,7 @@ SCREENS["vr_setup/body"] = {
     ],
 }
 SCREENS["vr_setup/gestures"] = {
-    "screen": "vr_gestures_settings_screen", "header": _vr_header, "spacing": 30,
+    "screen": "vr_gestures_settings_screen", "header": _vr_header, "spacing": 27,
     "rows": [
         ("GESTURES:", "vr.gestures", ON_OFF,
          "A swing strikes what it touches, a grip at the visor\nis the flashlight, at a holster draws or puts away.", "vr"),
@@ -749,6 +749,8 @@ SCREENS["vr_setup/gestures"] = {
          "SHOULDERS: weapons over them, magazines at the hip.\nHIPS: weapons there, magazines over the shoulders.", "vr"),
         ("RELOAD:", "vr.reload_gesture", [("BY HAND", "true"), ("BUTTON", "false")],
          "BY HAND: bring a magazine to the weapon; with one in\neach hand, whip it up and down. The button works too.", "vr"),
+        ("RELOAD BY HAND:", "vr.reload_steps", [("AS THE CHIEF", "chief"), ("SIMPLE", "simple")],
+         "AS THE CHIEF: pull, magazine out, a new one in, push,\nslap. SIMPLE: a magazine brought to the weapon does it.", "vr"),
         ("EMPTY WEAPON:", "vr.empty_reload", [("WAITS", "hand"), ("RELOADS", "game")],
          "WAITS: an empty weapon waits for your magazine or\nbutton. RELOADS: the game reloads it by itself.", "vr"),
         ("GRENADES:", "vr.throw_gesture", [("THROWN", "true"), ("BUTTON", "false")],

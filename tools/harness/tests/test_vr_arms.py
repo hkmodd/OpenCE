@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
 CASES = ["turn", "free", "weapon", "mirror", "lengths", "twist", "fingers", "nodes", "magazine-held",
-         "magazine-mirrored", "magazine-in", "magazine-none"]
+         "magazine-mirrored", "magazine-in", "magazine-steps", "magazine-none"]
 CONTROLS = {
     "wrist-at-the-controller": (("wrist->position.n[k] = hand->grip.n[k] - offset[k] * wrist->scale;",
                                  "wrist->position.n[k] = hand->grip.n[k];"), "turn"),
@@ -46,17 +46,22 @@ CONTROLS = {
     "magazine-turned-inside-out": (("across->n[k] = -across->n[k];", ";"), "magazine-mirrored"),
     "magazine-jumps-in": (("vr_magazine.settle = vr_magazine.held ? 1.0f : 0.0f;", "vr_magazine.settle = 0.0f;"), "magazine-in"),
     "gun-animated": (("vr_magazine_rest(matrices, &frame->camera);", ";"), "magazine-in"),
-    "bolt-still": (("(parent == vr_magazine.gun || part[parent])", "0"), "magazine-in"),
+    "bolt-still": (("!vr_magazine.of_magazine[index] && (parent == vr_magazine.gun || part[parent])", "0"), "magazine-in"),
     "by-hand-for-ever": (("(vr_magazine.begun || vr_magazine.waited > VR_MAGAZINE_WAIT)", "0"), "magazine-in"),
     "by-hand-never-given-up": (("(vr_magazine.begun || vr_magazine.waited > VR_MAGAZINE_WAIT)", "vr_magazine.begun"), "magazine-in"),
     "shells-by-hand": (("if (brought && !frame->one_round && ", "if (brought && "), "magazine-none"),
     "tube-gone": (("index < count && !vr_magazine.one_round; index++", "index < count; index++"), "magazine-none"),
+    "steps-magazine-stays": (("else if (vr_magazine.reload.begun && vr_magazine.reload.out)", "else if (0)"), "magazine-steps"),
+    "steps-not-drawn": (("vr_magazine.held = vr_magazine.reload.in_hand;", "vr_magazine.held = frame->held;"), "magazine-steps"),
+    "steps-jump-in": (("(bits & (1UL << _vr_reload_done_bit)))\n\t\t\tvr_magazine.settle = 1.0f;",
+                       "(bits & (1UL << _vr_reload_done_bit)))\n\t\t\tvr_magazine.settle = 0.0f;"), "magazine-steps"),
     "order-unchecked": (("if (parent < NONE || parent >= index)\n\t\t\treturn;", ""), "nodes"),
 }
 
 
 def generated(control=None):
-    code = "\n".join(read(f"port/linux/game/{name}") for name in ("vr_arms.h", "vr_magazine.h", "vr_arms.c", "vr_magazine.c"))
+    code = "\n".join(read(f"port/linux/game/{name}") for name in ("vr_arms.h", "vr_magazine.h", "vr_reload.h", "vr_arms.c",
+                                                             "vr_reload.c", "vr_magazine.c"))
     if control:
         code = mutated(code, *CONTROLS[control][0])
     code = read("port/linux/include/vr_math.h") + "\n" + read("port/linux/game/vr_math.c") + "\n" + code

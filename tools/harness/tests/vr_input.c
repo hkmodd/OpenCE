@@ -1417,6 +1417,72 @@ int main(int argc, char **argv)
         CHECK(!input.magazine, "the setting off");
         return 0;
     }
+    CASE("reload-steps") {
+        /* a weapon whose reload the hands do step by step (vr_render_reload) */
+        struct vr_hand *left = &frame.hand[VR_HAND_LEFT], *right = &frame.hand[VR_HAND_RIGHT];
+
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        settings.physical = 1;
+        settings.reload_gesture = settings.can_reload[VR_ROLE_MAIN] = 1;
+        settings.reload = VR_RELOAD_HAS_STEPS;
+        frame_of(&frame);
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        vr_input_weapon_taken(&input);
+        right->grip.position[1] = -0.3f;
+        right->grip.position[2] = -0.4f;
+        /* the hand by a part of the weapon: its grip is for that, not a hold with both */
+        left->grip.position[0] = 0.1f;
+        left->grip.position[1] = -0.3f;
+        left->grip.position[2] = -0.55f;
+        settings.reload |= VR_RELOAD_NEAR;
+        CHECK(vr_input_kept(&input, &settings) == 1 << VR_HAND_LEFT, "that hand's grip kept");
+        left->buttons = VR_BUTTON_GRIP;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.hold == VR_HELD_ONE && !input.reload[VR_ROLE_MAIN], "not held with both, nothing pressed");
+        /* the first step done: the button's press, once */
+        settings.reload_presses++;
+        settings.reload |= VR_RELOAD_BEGUN | VR_RELOAD_DRY;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.reload[VR_ROLE_MAIN] && !input.magazine, "the game reloads");
+        for (index = 0; index < 60; index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!input.reload[VR_ROLE_MAIN] && input.reloads == 0, "once");
+        /* its magazine out: it does not fire; one from the hip, though the game needs none now, is not in till the
+        weapon has taken it */
+        right->trigger = 1.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!pad.analog[VR_PAD_RIGHT_TRIGGER], "it fires without a magazine");
+        right->trigger = 0.0f;
+        settings.can_reload[VR_ROLE_MAIN] = 0;
+        settings.reload &= ~VR_RELOAD_NEAR;
+        left->buttons = 0;
+        left->grip.position[0] = -0.25f;
+        left->grip.position[1] = -0.7f;
+        left->grip.position[2] = 0.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        left->buttons = VR_BUTTON_GRIP;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.magazine, "no magazine at the hip");
+        left->grip.position[0] = 0.1f;
+        left->grip.position[1] = -0.3f;
+        left->grip.position[2] = -0.45f;
+        for (index = 0; index < 30; index++)
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.magazine && input.reloads == 0, "in before it is in");
+        settings.reload = VR_RELOAD_HAS_STEPS | VR_RELOAD_BEGUN | VR_RELOAD_FED;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!input.magazine && !input.reload[VR_ROLE_MAIN], "in the hand and the weapon both");
+        right->trigger = 1.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER], "it does not fire again");
+        /* the gestures off: the hands press nothing */
+        settings.reload_gesture = 0;
+        settings.reload_presses++;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(!input.reload[VR_ROLE_MAIN], "pressed with the setting off");
+        return 0;
+    }
     CASE("whip") {
         struct vr_hand *right = &frame.hand[VR_HAND_RIGHT], *left = &frame.hand[VR_HAND_LEFT];
         float pitch = 0.0f;

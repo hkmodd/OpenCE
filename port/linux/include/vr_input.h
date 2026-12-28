@@ -114,6 +114,20 @@ enum
 	VR_ROLE_COUNT
 };
 
+/* the reload by the weapon's own steps (vr_reload.c, vr_view.c) */
+enum
+{
+	/* the weapon in hand has steps to reload it by */
+	VR_RELOAD_HAS_STEPS = 1,
+	/* the free hand has a part of it, or its grip would take one */
+	VR_RELOAD_NEAR = 2,
+	/* begun; the new magazine is in; the weapon is not whole and does not
+	fire */
+	VR_RELOAD_BEGUN = 4,
+	VR_RELOAD_FED = 8,
+	VR_RELOAD_DRY = 16
+};
+
 struct vr_input_settings
 {
 	/* the left hand aims and fires, and the right moves (until the hands
@@ -130,6 +144,9 @@ struct vr_input_settings
 	(vr_view.c: not full, some left, not reloading) */
 	int reload_gesture;
 	int can_reload[VR_ROLE_COUNT];
+	/* its own steps (VR_RELOAD_), and how often the hands have begun them */
+	int reload;
+	unsigned long reload_presses;
 	/* the weapons are kept at the hips, and the magazines over the shoulders
 	(vr.holsters "hips"); else the other way round */
 	int hip_holsters;
@@ -478,6 +495,8 @@ struct vr_input
 	float magazine_unsure;
 	float reload_seconds[VR_ROLE_COUNT];
 	unsigned long magazines_taken, reloads;
+	/* the reloads the hands have begun on the weapon itself (the settings') */
+	unsigned long reload_presses;
 	/* each hand's turns of late, and the reloads by a whip so far */
 	struct vr_whip whip[VR_HAND_COUNT];
 	unsigned long whips[VR_HAND_COUNT];

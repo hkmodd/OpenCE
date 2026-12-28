@@ -34,13 +34,39 @@ struct vr_magazine_frame
 	weapon so far (vr_input.c) */
 	boolean held;
 	unsigned long reloads;
+	/* the reload by the weapon's own steps (vr.reload_steps): the middle of the
+	free hand's closed palm (as the game's arms are, where they are mirrored),
+	seen; that hand may take a part, and its grip is closed */
+	boolean steps;
+	real_point3d palm;
+	boolean palm_valid;
+	boolean hand_free, hand_closed;
+	/* the weapon can be reloaded, is empty; the game reloads it; its trigger
+	was pulled this frame */
+	boolean wanted, empty, game_reloads, trigger;
 	/* since the last frame */
 	real seconds;
 };
 
+/* the reload by the weapon's own steps, for vr_view.c */
+struct vr_magazine_reload
+{
+	/* the weapon in hand has them */
+	boolean steps;
+	/* the free hand has a part or is by one it would take; it has one */
+	boolean near, part;
+	/* begun; the new magazine just went in; the weapon is not whole */
+	boolean begun, fed, dry;
+	short step;
+};
+
 /* the weapon's node matrices as the game posed them, before the arms are
-posed (and mirrored): while it is reloaded by hand, as it rests in the hand */
-void vr_magazine_weapon(real_matrix4x3 *matrices, short count, struct vr_magazine_frame const *frame);
+posed (and mirrored): while it is reloaded by hand, as it rests in the hand.
+What the hand did to its parts (vr_reload.h's bits) */
+unsigned long vr_magazine_weapon(real_matrix4x3 *matrices, short count, struct vr_magazine_frame const *frame);
+void vr_magazine_reload(struct vr_magazine_reload *out);
+/* the free hand holds a magazine this frame */
+boolean vr_magazine_in_hand(void);
 /* the weapon is reloaded by hand: the free hand stays the player's */
 boolean vr_magazine_by_hand(void);
 /* the free hand's nodes from its wrist (as many as the graph's, the others'

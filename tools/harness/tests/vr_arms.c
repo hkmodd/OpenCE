@@ -189,6 +189,22 @@ static void animation_get_node_orientations(struct model const *of, struct anima
         wrist[k] = (k == 0 ? UPPER + LOWER : k == 1 ? 0.05f : 0.0f) + hand[k];
         place[k] = (k == 0 ? UPPER + LOWER + 0.03f : k == 1 ? -0.05f : 0.0f);
     }
+    /* (another, 40 frames of the whole of it: out with the hand from frame 10 to 20, and in again by 30) */
+    if (animation->frame_count == 40)
+    {
+        real down = -0.012f * (frame < 10 ? 0 : frame < 20 ? frame - 10 : frame < 30 ? 30 - frame : 0);
+
+        orientations[wrists[1]].translation = model_nodes[wrists[1]].default_translation;
+        orientations[wrists[1]].translation.y -= 0.07f;
+        orientations[wrists[1]].translation.z += down;
+        for (k = 0; k < 3; k++)
+        {
+            wrist[k] = (k == 0 ? UPPER + LOWER : k == 1 ? -0.02f : 0.0f) + (k == 2 ? down : 0.0f);
+            if (frame >= 10 && frame < 30)
+                orientations[magazine].translation.n[k] = wrist[k] + in_hand[k] - place[k];
+        }
+        return;
+    }
     if (animation->carried != NONE && frame >= 10 && frame < 15)
     {
         for (k = 0; k < 3; k++)
@@ -457,6 +473,70 @@ int main(int argc, char **argv)
         for (step = 0; step < 60; step++)
             magazine_frame(matrices, &weapon, &pose, 0, FALSE);
         CHECK(!vr_magazine_by_hand(), "waiting for ever for the game to reload");
+    }
+    else CASE("magazine-steps")
+    {
+        /* the weapon's own steps: the hand takes the magazine out of the gun, lets it fall, brings a new one */
+        static struct animation whole = { _animation_base, 40 };
+        struct vr_magazine_reload reload;
+        struct vr_reload_step const *steps;
+        real_matrix4x3 at;
+        unsigned long bits;
+        real apart;
+
+        whole.node_count = (short)graph.nodes.count;
+        whole.carried = magazine;
+        weapon.animations[0] = weapon.animations[1] = &whole;
+        weapon.steps = weapon.wanted = weapon.palm_valid = weapon.hand_free = TRUE;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        vr_magazine_reload(&reload);
+        CHECK(reload.steps && !reload.near && !reload.begun, "no steps found, or begun by themselves");
+        steps = vr_magazine.scripts[1].steps;
+        CHECK(vr_magazine.scripts[1].count == 2, "%d steps", vr_magazine.scripts[1].count);
+#define PALM(index, field, down) (at = *global_identity4x3, at.position = steps[index].field, at.position.z -= (down), \
+        vr_arms_attach(&matrices[gun], &at, &at), weapon.palm = at.position)
+        PALM(0, palm, 0.0f);
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        vr_magazine_reload(&reload);
+        CHECK(reload.near && !reload.begun && !vr_magazine_by_hand(), "an open hand by it");
+        weapon.hand_closed = TRUE;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(vr_magazine_by_hand() && matrices[magazine].scale == 1.0f && !vr_magazine_drawn(), "taken, and in the gun yet");
+        PALM(0, palm, 0.03f * VR_UNITS_PER_METRE);
+        bits = vr_magazine_weapon(matrices, (short)graph.nodes.count, &weapon);
+        CHECK(bits & (1UL << _vr_reload_press_bit), "the game's button not pressed (%lx)", bits);
+        weapon.idle = FALSE;
+        weapon.game_reloads = weapon.reloading = TRUE;
+        magazine_frame(matrices, &weapon, &pose, 40, FALSE);
+        CHECK(vr_magazine_drawn() && vr_magazine_drawn()[magazine].scale == 1.0f && matrices[magazine].scale == 0.0f &&
+            matrices[magazine + 2].scale == 0.0f, "not out, in the hand");
+        weapon.hand_closed = FALSE;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(!vr_magazine_drawn() && !vr_magazine_in_hand() && matrices[magazine].scale == 0.0f, "not let fall");
+        PALM(0, palm, 0.5f * VR_UNITS_PER_METRE);
+        weapon.hand_closed = TRUE;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(vr_magazine_in_hand() && vr_magazine_drawn(), "no new one");
+        PALM(1, palm_to, 0.05f * VR_UNITS_PER_METRE);
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        vr_magazine_reload(&reload);
+        matrix4x3_from_orientation(&at, &in_gun);
+        vr_arms_attach(&matrices[gun], &at, &at);
+        apart = length_of(matrices[magazine].position.n, at.position.n);
+        CHECK(apart > 0.02f * VR_UNITS_PER_METRE, "it jumps in, %f left", apart);
+        CHECK(reload.fed && !reload.part && !vr_magazine_drawn() && matrices[magazine].scale == 1.0f, "not in");
+        for (step = 0; step < 30; step++)
+            magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        vr_magazine_reload(&reload);
+        CHECK(reload.begun && !reload.dry, "whole, while the game reloads");
+        matrix4x3_from_orientation(&at, &in_gun);
+        vr_arms_attach(&matrices[gun], &at, &at);
+        apart = length_of(matrices[magazine].position.n, at.position.n);
+        CHECK(apart < 1e-3f, "%f from its place", apart);
+        weapon.idle = TRUE;
+        weapon.game_reloads = weapon.reloading = weapon.wanted = FALSE;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(!vr_magazine_by_hand(), "by hand for ever");
     }
     else CASE("magazine-none")
     {

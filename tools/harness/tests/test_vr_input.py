@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "hold", "held-aim", "feel", "haptic-mix", "ray",
-         "bindings", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "recentre", "punch-speed", "touch"]
+         "bindings", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "recentre", "punch-speed", "touch"]
 CONTROLS = {
     "pad-slides": (("	if (was)\n		return was;\n	return y >", "	return y >"), "trackpad"),
     "pad-upside-down": (("y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_UPPER", "y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_LOWER"), "trackpad"),
@@ -22,6 +22,12 @@ CONTROLS = {
     "face-buttons-follow": (("layout_index = settings->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT;", "layout_index = !vr_move_index(settings);"), "move-stick"),
     "rate-first": (("if (!index || fabsf(rates[index] - wanted) < fabsf(nearest - wanted))", "if (!index)"), "refresh-rate"),
     "rate-always-asks": (("\tif (!(wanted > 0.0f))\n\t\treturn 0.0f;\n", ""), "refresh-rate"),
+    "steps-held-with-both": (("(toggle && !pressed) || (settings->reload & VR_RELOAD_NEAR))", "(toggle && !pressed))"), "reload-steps"),
+    "steps-press-kept": (("\t\tinput->reload_presses = settings->reload_presses;", "\t\t;"), "reload-steps"),
+    "steps-in-too-soon": (("if (!(settings->reload & VR_RELOAD_HAS_STEPS) && (", "if (("), "reload-steps"),
+    "steps-in-twice": ((" ||\n\t\t(settings->reload & VR_RELOAD_FED))", ")"), "reload-steps"),
+    "steps-dry-fires": (("(settings->reload & VR_RELOAD_DRY))", "0)"), "reload-steps"),
+    "steps-setting-ignored": (("if (settings->reload_gesture && input->holding)", "if (input->holding)"), "reload-steps"),
     "reload-anywhere": ((": vr_at_hip(frame, hand);", ": 1;"), "reload"),
     "hips-magazine-anywhere": (("settings->hip_holsters ? vr_at_shoulder(frame, hand) >= 0 :", "settings->hip_holsters ? 0 :"), "hips"),
     "hips-still-shoulders": (("if (!settings->hip_holsters)\n\t\treturn vr_at_shoulder(frame, hand);", "return vr_at_shoulder(frame, hand);"), "hips"),
@@ -29,7 +35,7 @@ CONTROLS = {
     "hips-in-the-middle": (("fabsf(place[0]) < VR_HOLSTER_SIDE ||", ""), "hips"),
     "hips-ahead": (("|| place[2] < -VR_HOLSTER_AHEAD)", ")"), "hips"),
     "hips-over-the-ground's": (("side = settings->hip_holsters && settings->grab_reach[hand] ? -1 : ", "side = "), "hips"),
-    "reload-not-brought": (("if (apart < VR_SUPPORT_REACH || input->off_at_weapon)", "if (0)"), "reload"),
+    "reload-not-brought": (("(apart < VR_SUPPORT_REACH || input->off_at_weapon))\n", "0)\n"), "reload"),
     "reload-no-press": (("input->reload[role] = input->reload_seconds[role] > 0.0f;", "input->reload[role] = 0;"), "reload"),
     "reload-never-ends": (("\t\t\t\tinput->reload_seconds[role] -= seconds;", "\t\t\t\t;"), "reload"),
     "whip-one-weapon": (("!input->holding || !input->off_holding ||", ""), "whip"),
@@ -46,8 +52,9 @@ CONTROLS = {
     "whip-wrong-weapon": (("int role = hand == main_index ? VR_ROLE_MAIN : VR_ROLE_OFF;\n\t\tfloat inverse", "int role = VR_ROLE_MAIN;\n\t\tfloat inverse"), "whip"),
     "whip-world": (("float const across[3] = { 1.0f, 0.0f, 0.0f }, still", "float const across[3] = { 0.0f, 0.0f, 1.0f }, still"), "whip"),
     "button-one-weapon": (("if (input->off_holding && pad->analog[VR_PAD_X])", "if (0)"), "whip"),
-    "reload-kept-let-go": (("|| input->off_holding || !(off->buttons & VR_BUTTON_GRIP))", "|| input->off_holding)"), "reload"),
-    "reload-nothing-to-take": (("if (!settings->can_reload[VR_ROLE_MAIN] || !input->holding ||", "if (!input->holding ||"), "reload"),
+    "reload-kept-let-go": (("|| input->off_holding || !(off->buttons & VR_BUTTON_GRIP) ||", "|| input->off_holding ||"), "reload"),
+    "reload-nothing-to-take": (("if ((!settings->can_reload[VR_ROLE_MAIN] && !(settings->reload & VR_RELOAD_BEGUN)) || !input->holding ||",
+                                "if (!input->holding ||"), "reload"),
     "reload-over-a-weapon": (("!settings->grab_reach[off_index] && ", ""), "reload"),
     "reload-setting-ignored": (("if (!settings->reload_gesture || input->off_holding ||", "if (input->off_holding ||"), "reload"),
     "talk-wind-up": (("(off_pressed & VR_BUTTON_TRIGGER) && !input->off_holding && vr_at_head(frame, off_hand)",
@@ -267,7 +274,7 @@ CONTROLS = {
     "magazine-lost-at-once": (("if (input->magazine_unsure > VR_MAGAZINE_UNSURE)", ""), "reload"),
     "magazine-unsure-for-ever": (("input->magazine_unsure += seconds;", ""), "reload"),
     "magazine-unsure-adds-up": (("	input->magazine_unsure = 0.0f;\n", ""), "reload"),
-    "magazine-slack": (("return input->magazine || (input->hold", "return (input->hold"), "reload"),
+    "magazine-slack": (("return input->magazine || (settings->reload", "return (settings->reload"), "reload"),
     "hold-slack-at-a-magazine": (("settings->can_reload[VR_ROLE_MAIN] && vr_at_magazine(frame, settings, off)))",
                                   "0))"), "reload"),
     "hold-by-a-punch": (("if (pressed || passing < VR_HOLD_PASSING * VR_HOLD_PASSING)", "if (pressed || passing < 1e6f)"), "hold"),

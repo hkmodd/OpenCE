@@ -448,6 +448,20 @@ What sets the size the world is seen at, each measured or derived:
   to any server, so no message or rule goes with it, and the game takes the
   time it always does. The hand then holds the weapon, if the grip stays
   held.
+- The reload's own steps (`vr.reload_steps` `"chief"`, one weapon in hand;
+  `port/linux/game/vr_reload.c`, `vr_magazine.c`): learnt from the weapon's
+  two reload animations, so a map's own weapon has them too. A part of the
+  gun that the free hand's palm goes along with is a lever (pulled, or sent
+  home), the part farthest from the gun in the hand the magazine (out, in,
+  and knocked home), and a part that moves with no hand by it does so by
+  itself. The hand does them in the animation's order: it takes a part by
+  closing within 12 cm of the place the animation's palm has, and moves it
+  along the animation's own way, frame by frame; the last blow can be an
+  open hand's, over 0.8 m/s. A step left out is not waited for: a magazine
+  let fall is replaced by one from the hip, and a hand gone from the weapon
+  for a second leaves the rest to it. The first step presses the reload
+  button (`VR_RELOAD_` in `vr_input.h`), so nothing new goes to any other
+  machine; with its magazine out the trigger does nothing.
 - The empty weapon (`vr.empty_reload`): the game reloads a weapon by itself
   as it runs out, which would leave the gesture nothing to do. With `"hand"`
   it does not (`network_vr_reload_waits`, asked in `weapon_update`), for a

@@ -621,6 +621,12 @@ static const struct config_setting config_settings[] =
 		"at the hip takes a magazine, and brought to the weapon, it reloads. \n"
 		"With a weapon in each hand, a whip of one, a little up and sharply down,\n"
 		"reloads it. The button works too." },
+	{ "vr.reload_steps", _config_string, "\"chief\"", "HALO_VR_RELOAD_STEPS", _environment_value, _platform_desktop,
+		"With vr.reload_gesture and one weapon, how it reloads by hand. \"chief\":\n"
+		"by the steps of its own animation: a handle pulled, the magazine out,\n"
+		"another in and pushed home, the handle sent forward by the open hand.\n"
+		"The game reloads from the first step on, and what is left out the weapon\n"
+		"does by itself. \"simple\": a magazine from the hip brought to the weapon." },
 	{ "vr.empty_reload", _config_string, "\"hand\"", "HALO_VR_EMPTY_RELOAD", _environment_value, _platform_desktop,
 		"An empty weapon, with vr.reload_gesture. \"hand\": it waits for the\n"
 		"magazine that the player's hand brings, or for the button (on an\n"

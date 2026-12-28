@@ -333,6 +333,10 @@ int vr_render_bare_hands(void);
 vr_input.h's VR_ROLE_, takes a magazine now (it has one to spare, its own is
 not full, it is not reloading) */
 int vr_render_can_reload(int role);
+/* vr_input.c: the reload by the weapon's own steps (vr.reload_steps), as
+vr_input.h's VR_RELOAD_ bits; and how often the hands have begun one, each
+the game's button */
+int vr_render_reload(unsigned long *presses);
 /* vr_input.c: the player has a grenade of the kind chosen */
 int vr_render_grenades(void);
 /* first_person_weapons.c: the grenade a hand holds (vr.throw_gesture), its
@@ -509,6 +513,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_off_place(place) 0
 #define vr_render_bare_hands() 0
 #define vr_render_can_reload(role) 0
+#define vr_render_reload(presses) (*(presses) = 0, 0)
 #define vr_render_grenades() 0
 #define vr_render_grenade_held(matrices) ((void)(matrices), NONE)
 #define vr_render_empty_hands(matrices) ((void)(matrices), 0)

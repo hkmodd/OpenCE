@@ -938,7 +938,7 @@ int vr_input_kept(struct vr_input const *input, struct vr_input_settings const *
 {
 	int off = 1 << (input->left_handed ? VR_HAND_RIGHT : VR_HAND_LEFT);
 
-	return input->magazine || (input->hold != VR_HELD_ONE && !settings->grip_toggle) ? off : 0;
+	return input->magazine || (settings->reload & VR_RELOAD_NEAR) || (input->hold != VR_HELD_ONE && !settings->grip_toggle) ? off : 0;
 }
 
 /* the reload by hand (the head of this file): a magazine taken at the hip
@@ -952,13 +952,22 @@ static void vr_magazine(struct vr_input *input, struct vr_frame const *frame,
 	struct vr_hand const *off = &frame->hand[off_index];
 	float apart;
 
-	if (!settings->reload_gesture || input->off_holding || !(off->buttons & VR_BUTTON_GRIP))
+	/* (the weapon's own steps: the first is the button's press) */
+	if (settings->reload_presses != input->reload_presses)
+	{
+		input->reload_presses = settings->reload_presses;
+		if (settings->reload_gesture && input->holding)
+			input->reload_seconds[VR_ROLE_MAIN] = VR_RELOAD_SECONDS;
+	}
+	if (!settings->reload_gesture || input->off_holding || !(off->buttons & VR_BUTTON_GRIP) ||
+		(settings->reload & VR_RELOAD_FED))
 	{
 		input->magazine = 0;
 		return;
 	}
 	/* (a hand at the hip, not seen for a moment, still has it) */
-	if (!settings->can_reload[VR_ROLE_MAIN] || !input->holding || !off->tracked || !frame->hand[main_index].tracked)
+	if ((!settings->can_reload[VR_ROLE_MAIN] && !(settings->reload & VR_RELOAD_BEGUN)) || !input->holding ||
+		!off->tracked || !frame->hand[main_index].tracked)
 	{
 		input->magazine_unsure += seconds;
 		if (input->magazine_unsure > VR_MAGAZINE_UNSURE)
@@ -969,7 +978,8 @@ static void vr_magazine(struct vr_input *input, struct vr_frame const *frame,
 	apart = vr_distance(off->grip.position, frame->hand[main_index].grip.position);
 	if (input->magazine)
 	{
-		if (apart < VR_SUPPORT_REACH || input->off_at_weapon)
+		/* (with steps of its own, it goes where the weapon takes it) */
+		if (!(settings->reload & VR_RELOAD_HAS_STEPS) && (apart < VR_SUPPORT_REACH || input->off_at_weapon))
 		{
 			input->magazine = 0;
 			input->reload_seconds[VR_ROLE_MAIN] = VR_RELOAD_SECONDS;
@@ -1145,7 +1155,8 @@ static void vr_two_hands(struct vr_input *input, struct vr_frame const *frame,
 		input->hold = VR_HELD_ONE;
 		return;
 	}
-	if (menus || !closed || (toggle && !pressed))
+	/* (a part of the weapon's is what its grip is for) */
+	if (menus || !closed || (toggle && !pressed) || (settings->reload & VR_RELOAD_NEAR))
 		return;
 	/* (it points at a weapon on the ground, off this one: that is what its
 	grip is for, till it opens) */
@@ -1770,8 +1781,9 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 	{
 		vr_physical_hands(input, frame, settings, seconds);
 		vr_magazine(input, frame, settings, seconds);
-		/* (nor does a hand bringing a magazine from the hip punch) */
-		if (input->magazine)
+		/* (nor does a hand bringing a magazine from the hip punch, or one at
+		work on the weapon) */
+		if (input->magazine || (settings->reload & VR_RELOAD_BEGUN))
 			input->punch_calm = VR_PUNCH_CALM;
 		vr_reload_whips(input, frame, settings, seconds);
 	}
@@ -2004,6 +2016,12 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			{
 				unsigned long pressed = frame->hand[hand].buttons & vr_control_buttons[control];
 
+				/* (a weapon whose magazine is out does not fire) */
+				if (hand == main_index && hand_bindings[hand][control] == VR_BIND_FIRE &&
+					(settings->reload & VR_RELOAD_DRY))
+				{
+					hand_bindings[hand][control] = VR_BIND_NONE;
+				}
 				if (hand_bindings[hand][control] == VR_BIND_TALK && pressed)
 					input->talking = 1;
 				if (hand_bindings[hand][control] == VR_BIND_RECENTRE && (pressed & ~input->held[hand]))
@@ -2666,6 +2684,7 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->reload_gesture = config_boolean("vr.reload_gesture");
 	settings->can_reload[VR_ROLE_MAIN] = vr_render_can_reload(VR_ROLE_MAIN);
 	settings->can_reload[VR_ROLE_OFF] = vr_render_can_reload(VR_ROLE_OFF);
+	settings->reload = vr_render_reload(&settings->reload_presses);
 	settings->hip_holsters = !strcmp(config_string("vr.holsters"), "hips");
 	settings->grenades = vr_render_grenades();
 	settings->talk_gesture = settings->gestures && !strcmp(config_string("audio.voice_chat"), "push_to_talk");
@@ -2700,6 +2719,13 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->pull_target[VR_HAND_RIGHT] = vr_render_pull_target(VR_HAND_RIGHT);
 	settings->swap_target[VR_HAND_LEFT] = vr_render_swap_target(VR_HAND_LEFT);
 	settings->swap_target[VR_HAND_RIGHT] = vr_render_swap_target(VR_HAND_RIGHT);
+	/* (a hand by a part of the weapon takes that, and nothing else) */
+	if (settings->reload & VR_RELOAD_NEAR)
+	{
+		int off = vr_input_state.left_handed ? VR_HAND_RIGHT : VR_HAND_LEFT;
+
+		settings->board_reach[off] = settings->grab_reach[off] = settings->pull_target[off] = 0;
+	}
 	settings->physical = strcmp(config_string("vr.hands"), "game") != 0;
 	settings->grip_toggle = config_boolean("vr.grip_toggle");
 	settings->on_foot = vr_render_on_foot();
