@@ -45,6 +45,8 @@ struct vr_reload_script
 {
 	short gun, magazine;
 	short frames;
+	/* a frame of it, in the game (0: a tick; a PAL map's are longer) */
+	real frame_seconds;
 	short count;
 	struct vr_reload_step steps[VR_RELOAD_STEPS];
 };
@@ -135,5 +137,8 @@ short vr_reload_reach(struct vr_reload const *reload, struct vr_reload_script co
 	struct vr_reload_hand const *hand);
 /* the frame of the animation a part is as in, while the reload is begun */
 real vr_reload_part_frame(struct vr_reload const *reload, struct vr_reload_script const *script, short part);
+
+/* how long a frame of its animation is, in the game */
+real vr_reload_frame_seconds(struct vr_reload_script const *script);
 
 #endif

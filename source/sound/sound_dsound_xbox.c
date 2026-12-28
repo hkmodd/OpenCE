@@ -2008,18 +2008,25 @@ static void dsound_virtual_queue_sound(
 /* port: the byte an idle channel starts its sound from (0: its beginning),
 for dsound_port_queue_sound_from's one call alone */
 static long dsound_queue_sample_offset= 0;
+/* port: and the byte it ends before (0: its end), and each channel's */
+static long dsound_queue_sample_end= 0;
+static long dsound_channel_sample_ends[MAXIMUM_SOUND_CHANNELS];
 
 /* port: dsound_virtual_queue_sound, a channel that is idle starting
 byte_offset into the sound's samples, at the start of its block (a co-op
-client that joins during a cutscene's sound: port/linux/game/coop_sound_sync.c) */
+client that joins during a cutscene's sound: port/linux/game/coop_sound_sync.c),
+and ending before byte_end if that is not 0 (vr_reload_sound.c) */
 void dsound_port_queue_sound_from(
 	short virtual_channel_index,
 	struct sound_permutation *sound,
-	long byte_offset)
+	long byte_offset,
+	long byte_end)
 {
 	dsound_queue_sample_offset= byte_offset;
+	dsound_queue_sample_end= byte_end;
 	dsound_virtual_queue_sound(virtual_channel_index, sound);
 	dsound_queue_sample_offset= 0;
+	dsound_queue_sample_end= 0;
 
 	return;
 }
@@ -2621,7 +2628,10 @@ static boolean dsound_channel_queue_packet(
 			{
 				struct sound_permutation *sound= channel->playing_permutation;
 				XMEDIAPACKET packet;
-				long remaining_size= sound->samples.size-channel->sample_offset;
+				/* port: (dsound_port_queue_sound_from's end) */
+				long remaining_size= (dsound_channel_sample_ends[index]>=channel->sample_offset &&
+					dsound_channel_sample_ends[index]>0 ? dsound_channel_sample_ends[index] : sound->samples.size)-
+					channel->sample_offset;
 				HRESULT result;
 
 				channel->packet_count++;
@@ -2641,6 +2651,7 @@ static boolean dsound_channel_queue_packet(
 					if (channel->sample_offset)
 					{
 						channel->playing_permutation= channel->queued_permutation;
+						dsound_channel_sample_ends[index]= 0; /* port: the next one's is its own */
 						packet.dwMaxSize= remaining_size;
 						channel->queued_permutation= NULL;
 						channel->sample_offset= 0;
@@ -2773,6 +2784,7 @@ static void dsound_channel_queue_sound(
 			/* port: or from dsound_port_queue_sound_from's byte, at its block's
 			start (an uncompressed channel's is a 16-bit stereo sample) and
 			within the sound */
+			dsound_channel_sample_ends[index]= 0;
 			if (dsound_queue_sample_offset>0 &&
 				dsound_queue_sample_offset<sound->samples.size)
 			{
@@ -2781,6 +2793,16 @@ static void dsound_channel_queue_sound(
 					4;
 
 				channel->sample_offset= dsound_queue_sample_offset-dsound_queue_sample_offset%block_size;
+			}
+			/* port: and up to its last byte, a block after its first at least */
+			if (dsound_queue_sample_end>0)
+			{
+				long block_size= TEST_FLAG(channel->type_flags, _sound_channel_compressed_bit) ?
+					SOUND_COMPRESSED_BLOCK_SIZE*(TEST_FLAG(channel->type_flags, _sound_channel_stereo_bit) ? 2 : 1) :
+					4;
+				long end= dsound_queue_sample_end-dsound_queue_sample_end%block_size;
+
+				dsound_channel_sample_ends[index]= MIN(MAX(end, channel->sample_offset+block_size), sound->samples.size);
 			}
 			channel->packet_count= 0;
 

@@ -58,6 +58,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_arms.h"
 #include "vr_magazine.h"
 #include "vr_reload.h"
+#include "vr_reload_sound.h"
 #include "vr_melee.h"
 #include "vr_input.h"
 #include "camera/director.h"
@@ -5034,6 +5035,22 @@ static boolean vr_empty_hands_update(
 	return vr_view.empty_count > 0;
 }
 
+/* how long a frame of a weapon's first-person animation is in the game: a
+PAL map's animations have fewer, and the NTSC maps' times (pal_tags.c) */
+static real vr_animation_frame_seconds(
+	struct weapon_definition const *definition,
+	struct animation_graph *graph,
+	struct animation const *animation)
+{
+	extern short pal_tags_first_person_frames(long graph_index, short animation_index, short frames);
+
+	if (!animation || animation->frame_count <= 0 || graph->animations.count <= 0)
+		return 1.0f / TICKS_PER_SECOND;
+	return (real)pal_tags_first_person_frames(definition->weapon.interface_definition.first_person_animations.index,
+		(short)(animation - TAG_BLOCK_GET_ELEMENT(&graph->animations, 0, struct animation)), animation->frame_count) /
+		(real)animation->frame_count / TICKS_PER_SECOND;
+}
+
 /* a hand's weapon turned in it after a blow, if it twirls (vr_twirl.c), till
 that hand fires, reloads, or the other takes the weapon too */
 static void vr_weapon_twirl(
@@ -5045,10 +5062,19 @@ static void vr_weapon_twirl(
 	short weapon = (short)(render.local_player_index + (other ? FIRST_PERSON_WEAPON_OTHER_HAND : 0));
 	struct vr_frame const *frame = vr_frame_get();
 	int hand = other ? !vr_view.main_hand : vr_view.main_hand;
+	struct animation *melee = first_person_weapon_get_melee_animation(weapon);
+	struct weapon_datum *held = weapon_try_and_get(other ? dual_wield_weapon(vr_view.unit_index) : vr_held_weapon());
+	real seconds = frame->display_period;
 
-	vr_twirl(other, graph, vr_hands_model(), first_person_weapon_get_melee_animation(weapon),
+	/* (its frames are ticks to vr_twirl.c) */
+	if (held)
+	{
+		seconds /= vr_animation_frame_seconds(weapon_definition_get(held->definition_index), graph, melee) *
+			(real)TICKS_PER_SECOND;
+	}
+	vr_twirl(other, graph, vr_hands_model(), melee,
 		(frame->hand[hand].buttons & VR_BUTTON_TRIGGER) || first_person_weapon_off_hand_busy(weapon) ||
-		(!other && vr_weapon_hands()), frame->display_period, matrices, count);
+		(!other && vr_weapon_hands()), seconds, matrices, count);
 }
 
 /* the weapon the other hand holds (dual_wield.c), posed from behind that
@@ -5104,8 +5130,34 @@ static void vr_reload_palm(
 	}
 }
 
+/* (an animation graph's sound, as first_person_weapons.c has it) */
+struct vr_reload_sound_reference
+{
+	struct tag_reference sound;
+	long unused;
+};
+
+/* the step just done is heard: its piece of the animation's own sound */
+static void vr_reload_heard(
+	struct animation_graph *graph,
+	long weapon_index)
+{
+	struct animation const *animation;
+	struct vr_reload_script const *script;
+	short step;
+
+	script = vr_magazine_script(&animation, &step);
+	if (script && step != NONE && VALID_INDEX(animation->sound_index, graph->sound_references.count))
+	{
+		vr_reload_sound_play(weapon_index, TAG_BLOCK_GET_ELEMENT(&graph->sound_references, animation->sound_index,
+			struct vr_reload_sound_reference)->sound.index, script, step);
+	}
+}
+
 /* what the hand did to the weapon's parts, felt in both hands and told */
 static void vr_reload_felt(
+	struct animation_graph *graph,
+	long weapon_index,
 	unsigned long bits)
 {
 	static struct
@@ -5141,6 +5193,8 @@ static void vr_reload_felt(
 	}
 	if (bits & (1UL << _vr_reload_press_bit))
 		vr_view.reload_presses++;
+	if (bits & (1UL << _vr_reload_done_bit | 1UL << _vr_reload_struck_bit))
+		vr_reload_heard(graph, weapon_index);
 }
 
 /* the weapon in hand, before its arms are posed: its magazine and the
@@ -5172,6 +5226,8 @@ static void vr_magazine_update(
 	frame.hands = vr_hands_model();
 	frame.animations[0] = first_person_weapon_get_reload_animation(render.local_player_index, FALSE);
 	frame.animations[1] = first_person_weapon_get_reload_animation(render.local_player_index, TRUE);
+	frame.frame_seconds[0] = vr_animation_frame_seconds(definition, graph, frame.animations[0]);
+	frame.frame_seconds[1] = vr_animation_frame_seconds(definition, graph, frame.animations[1]);
 	matrix4x3_from_point_and_vectors(&frame.camera, &vr_view.weapon_camera.position, &vr_view.weapon_camera.forward,
 		&vr_view.weapon_camera.up);
 	frame.one_round = TAG_BLOCK_GET_ELEMENT(&definition->weapon.magazines, 0,
@@ -5197,7 +5253,7 @@ static void vr_magazine_update(
 	frame.trigger = trigger && !vr_view.reload_trigger;
 	vr_view.reload_trigger = trigger;
 	vr_reload_palm(&frame);
-	vr_reload_felt(vr_magazine_weapon(matrices, count, &frame));
+	vr_reload_felt(graph, frame.weapon_index, vr_magazine_weapon(matrices, count, &frame));
 }
 
 real_matrix4x3 const *vr_render_magazine(
@@ -6085,6 +6141,16 @@ int vr_render_reload(
 	vr_magazine_reload(&reload);
 	return (reload.steps ? VR_RELOAD_HAS_STEPS : 0) | (reload.near ? VR_RELOAD_NEAR : 0) |
 		(reload.begun ? VR_RELOAD_BEGUN : 0) | (reload.fed ? VR_RELOAD_FED : 0) | (reload.dry ? VR_RELOAD_DRY : 0);
+}
+
+int vr_render_reload_heard(
+	long weapon_index)
+{
+	struct animation const *animation;
+	short step;
+
+	return vr_view.stereo && vr_view.weapon_in_hand && !vr_view.bare && weapon_index == vr_held_weapon() &&
+		vr_magazine_script(&animation, &step) != NULL;
 }
 
 int vr_render_grab_reach(

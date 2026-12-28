@@ -237,6 +237,7 @@ static void vr_magazine_scripts_learn(
 			vr_reload_learn(&vr_magazine.scripts[index], animated.animation->frame_count, count,
 				vr_magazine.parents, vr_magazine.gun, vr_magazine.node, VR_UNITS_PER_METRE,
 				vr_magazine_animated_frame, &animated);
+		vr_magazine.scripts[index].frame_seconds = frame->frame_seconds[index];
 	}
 }
 
@@ -576,6 +577,15 @@ void vr_magazine_reload(
 		out->fed |= script->steps[index].kind == _vr_reload_in;
 	out->dry = reload->begun && !reload->whole && (reload->pressed || reload->reloaded);
 	out->step = reload->next;
+}
+
+struct vr_reload_script const *vr_magazine_script(
+	struct animation const **animation,
+	short *sounded)
+{
+	*animation = vr_magazine.script_animations[vr_magazine.script];
+	*sounded = vr_magazine.reload.sounded;
+	return vr_magazine.reload.begun ? &vr_magazine.scripts[vr_magazine.script] : NULL;
 }
 
 boolean vr_magazine_in_hand(

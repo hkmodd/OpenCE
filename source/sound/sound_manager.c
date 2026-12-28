@@ -234,6 +234,7 @@ symbols in this file:
 #include "game_sound.h"
 #include "sound_preferences.h"
 #include "camera/director.h" /* port: director_get_followed_unit */
+#include "halo_vr.h" /* port: port/linux/game/vr_reload_sound.c */
 #include "coop_sound_sync.h" /* port: port/linux/game/coop_sound_sync.c */
 #include "camera/observer.h"
 #include "effects/player_effects.h"
@@ -635,7 +636,8 @@ static void channel_queue_sound(
 static void channel_queue_sound_from(
 	short channel_index,
 	struct sound_permutation *permutation,
-	long byte_offset);
+	long byte_offset,
+	long byte_end);
 static void channel_set_properties_hardware(
 	short channel_index,
 	struct platform_sound_channel_properties *properties,
@@ -1354,21 +1356,23 @@ static void channel_queue_sound(
 }
 
 /* port: channel_queue_sound, a channel that plays nothing starting its
-permutation byte_offset into its samples (coop_sound_sync.c) */
+permutation byte_offset into its samples (coop_sound_sync.c), and ending it
+before byte_end if that is not 0 (vr_reload_sound.c) */
 static void channel_queue_sound_from(
 	short channel_index,
 	struct sound_permutation *permutation,
-	long byte_offset)
+	long byte_offset,
+	long byte_end)
 {
 	struct sound_channel_datum *channel = channel_get(channel_index);
 
-	if (byte_offset <= 0 || channel->playing_permutation || channel->queued_permutation)
+	if ((byte_offset <= 0 && byte_end <= 0) || channel->playing_permutation || channel->queued_permutation)
 	{
 		channel_queue_sound(channel_index, permutation);
 		return;
 	}
 
-	dsound_port_queue_sound_from(channel_index, permutation, byte_offset);
+	dsound_port_queue_sound_from(channel_index, permutation, byte_offset, byte_end);
 	channel->playing_permutation = permutation;
 	channel->estimated_tick_time = 0.f;
 
@@ -2486,6 +2490,7 @@ static void update_channel_for_impulse_sound(
 			&pitch_range->permutations,
 			sound->permutation_index,
 			struct sound_permutation);
+		long byte_offset = 0, byte_end = 0; /* port */
 
 		properties.gain = permutation->gain * definition->gain_modifier * gain;
 		properties.pitch = sound->pitch * pitch_range->playback_rate;
@@ -2503,7 +2508,10 @@ static void update_channel_for_impulse_sound(
 			0x79A,
 			sound_cache_sound_loaded(permutation));
 		channel_set_properties_hardware(channel_index, &properties, FALSE);
-		channel_queue_sound(channel_index, permutation);
+		/* port: a reload done by a headset's hand has a piece of its sound for
+		each step (vr_reload_sound.c) */
+		vr_reload_sound_take(channel->sound_index, sound->definition_index, permutation, &byte_offset, &byte_end);
+		channel_queue_sound_from(channel_index, permutation, byte_offset, byte_end);
 		sound->playing_channel_index = channel_index;
 	}
 	else
@@ -3086,7 +3094,6 @@ static void update_channel_for_looping_sound(
 	if (sound->playing_channel_index == NONE)
 	{
 		struct sound_permutation *permutation;
-
 		pitch_range = TAG_BLOCK_GET_ELEMENT(
 			&definition->pitch_ranges,
 			sound->pitch_range_index,
@@ -3107,7 +3114,8 @@ static void update_channel_for_looping_sound(
 		channel_queue_sound_from(
 			channel_index,
 			permutation,
-			coop_sound_sync_take_offset(channel->sound_index, permutation));
+			coop_sound_sync_take_offset(channel->sound_index, permutation),
+			0);
 		sound->playing_channel_index = channel_index;
 	}
 	else

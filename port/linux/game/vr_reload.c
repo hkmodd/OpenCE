@@ -396,6 +396,12 @@ static void vr_reload_go(
 		vr_reload_next(reload, script, FALSE);
 }
 
+real vr_reload_frame_seconds(
+	struct vr_reload_script const *script)
+{
+	return script->frame_seconds > 0.0f ? script->frame_seconds : 1.0f / VR_RELOAD_FRAMES;
+}
+
 /* the steps that need no hand: the weapon's own, and all of them once it
 finishes by itself */
 static unsigned long vr_reload_by_itself(
@@ -406,7 +412,7 @@ static unsigned long vr_reload_by_itself(
 	struct vr_reload_step const *step = &script->steps[reload->next];
 	unsigned long result = 0;
 	real whole = reload->finishing ? VR_RELOAD_FINISH_SECONDS : step->kind == _vr_reload_own ?
-		(real)(step->to - step->from) / VR_RELOAD_FRAMES : VR_RELOAD_BLOW_SECONDS;
+		(real)(step->to - step->from) * vr_reload_frame_seconds(script) : VR_RELOAD_BLOW_SECONDS;
 
 	if (!reload->moving)
 	{
@@ -502,6 +508,7 @@ boolean vr_reload_learn(
 	script->gun = gun;
 	script->magazine = magazine;
 	script->frames = frames;
+	script->frame_seconds = 0.0f;
 	if (frames < 2 || count > MAXIMUM_NODES_PER_ANIMATION || gun < 0 || gun >= count || magazine <= 0 ||
 		magazine >= count || magazine == gun || !vr_reload_under(parents, magazine, gun) || !(metre > 0.0f))
 	{

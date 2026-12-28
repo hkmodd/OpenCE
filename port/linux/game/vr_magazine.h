@@ -24,6 +24,8 @@ struct vr_magazine_frame
 	struct model *hands;
 	/* its reloads, empty and not (NULL: it has none) */
 	struct animation *animations[2];
+	/* how long a frame of each is in the game (0: a tick) */
+	real frame_seconds[2];
 	/* the camera it was posed from */
 	real_matrix4x3 camera;
 	/* it is loaded a round at a time (the shotgun): the hand has a round */
@@ -65,6 +67,11 @@ posed (and mirrored): while it is reloaded by hand, as it rests in the hand.
 What the hand did to its parts (vr_reload.h's bits) */
 unsigned long vr_magazine_weapon(real_matrix4x3 *matrices, short count, struct vr_magazine_frame const *frame);
 void vr_magazine_reload(struct vr_magazine_reload *out);
+/* the steps of the reload that is done, and the animation they are learnt
+from (NULL: none is begun); the step to be heard (vr_reload.h's sounded) */
+struct vr_reload_script;
+struct animation;
+struct vr_reload_script const *vr_magazine_script(struct animation const **animation, short *sounded);
 /* the free hand holds a magazine this frame */
 boolean vr_magazine_in_hand(void);
 /* the weapon is reloaded by hand: the free hand stays the player's */

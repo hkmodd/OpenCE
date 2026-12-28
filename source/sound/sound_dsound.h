@@ -45,7 +45,8 @@ struct IDirectSound *dsound_get(
 void dsound_port_queue_sound_from(
 	short virtual_channel_index,
 	struct sound_permutation *sound,
-	long byte_offset);
+	long byte_offset,
+	long byte_end);
 
 /* ---------- globals */
 

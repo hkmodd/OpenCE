@@ -2366,6 +2366,23 @@ static void first_person_weapon_update(
 			first_person_weapon_next_state(local_player_index);
 		}
 
+		/* port: a reload that a headset's hand does is heard step by step
+		(vr_reload_sound.c): the animation's sound is not, nor any more if
+		the hand took it over (its button pressed first) */
+		if ((first_person_weapon->state==_first_person_weapon_state_reload_while_empty ||
+				first_person_weapon->state==_first_person_weapon_state_reload_while_full) &&
+			vr_render_reload_heard(first_person_weapon->weapon_index))
+		{
+			sound_definition_index= NONE;
+			if (first_person_weapon->current_sound_index!=NONE &&
+				first_person_weapon->current_sound_state==first_person_weapon->state)
+			{
+				sound_stop_impulse(first_person_weapon->current_sound_index);
+				first_person_weapon->current_sound_index= NONE;
+				first_person_weapon->current_sound_state= NONE;
+			}
+		}
+
 		/* port: the local player's (the index may be the other hand's) */
 		if (sound_definition_index!=NONE &&
 			director_get_perspective(FIRST_PERSON_WEAPON_LOCAL_PLAYER(local_player_index))==

@@ -462,6 +462,15 @@ What sets the size the world is seen at, each measured or derived:
   for a second leaves the rest to it. The first step presses the reload
   button (`VR_RELOAD_` in `vr_input.h`), so nothing new goes to any other
   machine; with its magazine out the trigger does nothing.
+- What those steps sound like (`port/linux/game/vr_reload_sound.c`): the
+  animation has one sound for all of it. Done by hand it is not started
+  (`vr_render_reload_heard`); it is cut at its silences (28 dB under its
+  loudest for 60 ms), each piece given to the stroke nearest to it in the
+  animation's time, and a step starts the sound at its own piece's first
+  block and ends it with its last (`dsound_port_queue_sound_from`). A PAL
+  map's animations have fewer frames for the same time (`pal_tags.c`),
+  which is reckoned with. A sound in another format than Xbox ADPCM is
+  heard whole at the first step.
 - The empty weapon (`vr.empty_reload`): the game reloads a weapon by itself
   as it runs out, which would leave the gesture nothing to do. With `"hand"`
   it does not (`network_vr_reload_waits`, asked in `weapon_update`), for a
