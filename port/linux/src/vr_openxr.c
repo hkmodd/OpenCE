@@ -41,6 +41,7 @@ Win32 names before SDL_opengl.h's windows.h) */
 #include "xgpu.h"
 #include "vr_input.h"
 #include "vr_still.h"
+#include "vr_trace.h"
 #include "vr_visor.h"
 
 #include <SDL3/SDL.h>
@@ -2434,6 +2435,7 @@ void vr_initialize(void)
 {
 	if (!config_boolean("display.vr") || vr.instance != XR_NULL_HANDLE || vr.simulated || vr_failed)
 		return;
+	vr_trace_start();
 	if (config_boolean("debug.vr_simulate"))
 	{
 		if (!vr_simulate_create())
@@ -2870,6 +2872,7 @@ int vr_frame_begin(void)
 		if (!(vr.stereo_frames % 500))
 			platform_log("vr: %lu frames, at %.2f seconds", vr.stereo_frames, (double)SDL_GetTicks() / 1000.0);
 		vr.dumping = vr_dump_due();
+		vr_trace_frame(&vr.frame);
 		return 1;
 	}
 	if (vr.instance == XR_NULL_HANDLE)
@@ -2976,6 +2979,7 @@ int vr_frame_begin(void)
 	vr.stereo_frames++;
 	vr.frame.index = vr.stereo_frames;
 	vr.dumping = vr_dump_due();
+	vr_trace_frame(&vr.frame);
 	if (vr.stereo_frames == 1)
 		vr_log_eyes();
 	return 1;

@@ -528,6 +528,8 @@ static struct
 	(vr_render_node_matrices); the frame's seconds */
 	long pull_target[VR_HAND_COUNT];
 	real trigger_quiet[VR_HAND_COUNT];
+	/* each grip as it was the frame before */
+	boolean pull_closed[VR_HAND_COUNT];
 	short places_forced;
 	long flight_weapon;
 	short flight_hand;
@@ -2303,6 +2305,46 @@ static boolean vr_swap_offered(
 		(vr_view.grab_reach[hand] || vr_view.pointings[hand].forward.k < -VR_SWAP_DOWN);
 }
 
+/* an empty hand's grip closed on nothing: the log says which weapon on the
+ground was the nearest to its pointing, and by how much it was missed */
+static void vr_pull_missed(
+	int hand)
+{
+	struct object_iterator iterator;
+	real best = -2.0f, away = 0.0f, looked = 0.0f;
+	long missed = NONE;
+
+	object_iterator_new(&iterator, _object_mask_weapon, 0);
+	while (object_iterator_next(&iterator))
+	{
+		real_point3d butt, muzzle, middle;
+		real_vector3d to, seen;
+		real distance, along;
+
+		if (!vr_on_ground(iterator.index))
+			continue;
+		vr_reach_weapon_ends(iterator.index, &butt, &muzzle);
+		midpoint3d(&butt, &muzzle, &middle);
+		vector_from_points3d(&vr_view.pointings[hand].position, &middle, &to);
+		vector_from_points3d(&vr_view.head_camera.position, &middle, &seen);
+		distance = normalize3d(&to);
+		normalize3d(&seen);
+		along = dot_product3d(&to, &vr_view.pointings[hand].forward);
+		if (distance > VR_PULL_REACH * vr_player_metre || along <= best)
+			continue;
+		best = along;
+		away = distance;
+		looked = dot_product3d(&seen, &vr_view.head_camera.forward);
+		missed = iterator.index;
+	}
+	if (missed != NONE)
+	{
+		platform_log("vr: the %s hand's grip closed on nothing: weapon %08lx %.2f m from it, %.0f degrees off its pointing, "
+			"%.0f off the look", hand == VR_HAND_LEFT ? "left" : "right", missed, away / vr_player_metre,
+			arccosine(PIN(best, -1.0f, 1.0f)) * 57.29578f, arccosine(PIN(looked, -1.0f, 1.0f)) * 57.29578f);
+	}
+}
+
 /* the weapon on the ground each hand is over, of those no further than
 VR_PULL_REACH from the eyes and in their sight as the host checks it
 (network_vr_pull_sight): the best pointed at (vr_reach.c), the one already so
@@ -2334,6 +2376,7 @@ static void vr_pull_targets(
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
 		holds[hand] = vr_view.weapon_places.slot[hand] != NONE;
+		offered[hand] = FALSE;
 		vr_view.trigger_quiet[hand] = frame->hand[hand].buttons & VR_BUTTON_TRIGGER ? 0.0f :
 			MIN(vr_view.trigger_quiet[hand] + vr_view.period, VR_SWAP_QUIET);
 		chosen[hand] = NONE;
@@ -2404,6 +2447,11 @@ static void vr_pull_targets(
 	}
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
+		boolean closed = (frame->hand[hand].buttons & VR_BUTTON_GRIP) != 0;
+
+		if (closed && !vr_view.pull_closed[hand] && offered[hand] && !holds[hand] && chosen[hand] == NONE)
+			vr_pull_missed(hand);
+		vr_view.pull_closed[hand] = closed;
 		if (chosen[hand] != NONE && chosen[hand] != vr_view.pull_target[hand] && !vr_view.grab_reach[hand])
 			vr_haptic(hand, 0.12f, 0.015f);
 		vr_view.pull_target[hand] = chosen[hand];

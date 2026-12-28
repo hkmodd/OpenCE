@@ -2731,10 +2731,11 @@ int vr_input_gamepad(struct vr_pad *pad, int menus)
 		}
 		if (vr_input_state.hold != held)
 		{
-			platform_log("vr: %s, the hands %.0f cm apart", vr_input_state.hold == VR_HELD_BOTH ?
+			platform_log("vr: %s, the hands %.0f cm apart (the other's grip %.2f)", vr_input_state.hold == VR_HELD_BOTH ?
 				"both hands on the weapon, one on its fore-end" : vr_input_state.hold ?
 				"both hands on the weapon, one supporting it" : "one hand on the weapon", (double)(100.0f *
-				vr_distance(frame->hand[VR_HAND_LEFT].grip.position, frame->hand[VR_HAND_RIGHT].grip.position)));
+				vr_distance(frame->hand[VR_HAND_LEFT].grip.position, frame->hand[VR_HAND_RIGHT].grip.position)),
+				(double)frame->hand[vr_input_state.left_handed ? VR_HAND_RIGHT : VR_HAND_LEFT].squeeze);
 		}
 	}
 	/* (a magazine taken: felt in the hand; brought to the weapon: in both) */

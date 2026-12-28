@@ -1846,6 +1846,11 @@ static const struct config_setting config_settings[] =
 		_platform_desktop,
 		"The simulated headset's frames 90 a second, as a runtime's, so that the\n"
 		"game's clock keeps time (a network game's client); else at once." },
+	{ "debug.vr_trace", _config_boolean, "false", "HALO_VR_TRACE", _environment_set_is_true, _platform_desktop,
+		"Where the headset and the hands are, each frame, and the log's lines, in\n"
+		"a file beside the game (vr_trace-<date>.bin, 20 MB an hour): what a\n"
+		"player's hands did when something went wrong. It stays on this machine;\n"
+		"tools/vr_trace.py reads it." },
 	{ "debug.vr_simulate_hidden", _config_boolean, "false", "HALO_VR_SIMULATE_HIDDEN", _environment_set_is_true,
 		_platform_desktop,
 		"The simulated headset's lenses hide the field past an ellipse inside it." },

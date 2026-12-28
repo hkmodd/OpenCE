@@ -764,6 +764,10 @@ What sets the size the world is seen at, each measured or derived:
   are `vr` too, each at the same place among its kind (the list numbers
   them alike). Without the headset ("flat") Gamepad Setup's VR HEADSET
   opens the first screen instead, with the switch alone.
+- `debug.vr_trace` writes where the head and the hands were, each frame, with
+  the log's lines at their times (`vr_trace.c`, read by `tools/vr_trace.py`:
+  `--find "let fall" --around 0.4` prints the hands around each weapon let
+  fall): what a player's hands did when a grip let go or a reach missed.
 - `debug.vr_simulate` gives a headset and two hands of the game's own, and
   `debug.vr_simulate_input` scripts their buttons, sticks and poses, so the
   views and the controls can be checked without a headset

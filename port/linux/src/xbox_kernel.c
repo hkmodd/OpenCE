@@ -25,10 +25,22 @@ threads, asynchronous procedure calls, time, memory and debug output.
 
 /* ---------- logging */
 
+/* given each line as well, on whatever thread writes it (vr_trace.c) */
+void (*platform_log_listener)(const char *line);
+
 void platform_log(const char *format, ...)
 {
 	va_list arguments;
 
+	if (platform_log_listener)
+	{
+		char line[512];
+
+		va_start(arguments, format);
+		vsnprintf(line, sizeof(line), format, arguments);
+		va_end(arguments);
+		platform_log_listener(line);
+	}
 	fputs("halo-linux: ", stderr);
 	va_start(arguments, format);
 	vfprintf(stderr, format, arguments);

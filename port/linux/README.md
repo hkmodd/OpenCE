@@ -838,6 +838,7 @@ the setting for one start of the game. It has priority over the file.
 | `debug.exit_after` | `0.0` | `HALO_EXIT_AFTER` | The game stops after this number of seconds (from when its window opens; with `debug.null_renderer`, or no display, from its first frame; a dedicated server stops as `quit` stops it). `0`: never. |
 | `debug.screenshot_directory`, `debug.screenshot_every` | `""`, `0` | `HALO_SCREENSHOT_DIR`, `HALO_SCREENSHOT_EVERY` | The game writes each Nth frame to this folder as a BMP file. |
 | `debug.vr_simulate` | `false` | `HALO_VR_SIMULATE` | With `display.vr`, a headset of the game's own in place of the runtime: a Rift's eyes, frames at once, two hands held before it. For tests. |
+| `debug.vr_trace` | `false` | `HALO_VR_TRACE` | Where the headset and the hands are, each frame, and the log's lines, in a file beside the game (`vr_trace-<date>.bin`, 20 MB an hour), read by `tools/vr_trace.py`. It is sent nowhere. |
 | `debug.vr_simulate_hidden` | `false` | `HALO_VR_SIMULATE_HIDDEN` | The simulated headset's lenses hide the field past an ellipse inside it (`vr.visibility_mask`'s drawing, without a runtime). |
 | `debug.vr_simulate_resolution` | `""` | `HALO_VR_SIMULATE_RESOLUTION` | `FRAME:SCALE`: `vr.resolution_scale` set at that simulated frame, as the menu sets it. |
 | `debug.vr_simulate_paced` | `false` | `HALO_VR_SIMULATE_PACED` | The simulated headset's frames 90 a second, as a runtime's, so that the game's clock keeps time (a network game's client, which a host drops when its clock runs fast); else at once. |
