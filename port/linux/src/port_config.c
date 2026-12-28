@@ -618,10 +618,9 @@ static const struct config_setting config_settings[] =
 		"another lets go; false, the grip held holds it." },
 	{ "vr.reload_gesture", _config_boolean, "true", "HALO_VR_RELOAD_GESTURE", _environment_value, _platform_desktop,
 		"With display.vr and vr.hands \"physical\", the free hand's grip pressed\n"
-		"at the hip takes a magazine, and brought to the weapon, it reloads. A\n"
-		"weapon held in one hand is also reloaded by a quick flick sideways and,\n"
-		"with one in each hand, pointed at the floor for a moment. The button\n"
-		"works too." },
+		"at the hip takes a magazine, and brought to the weapon, it reloads. \n"
+		"With a weapon in each hand, a whip of one, a little up and sharply down,\n"
+		"reloads it. The button works too." },
 	{ "vr.empty_reload", _config_string, "\"hand\"", "HALO_VR_EMPTY_RELOAD", _environment_value, _platform_desktop,
 		"An empty weapon, with vr.reload_gesture. \"hand\": it waits for the\n"
 		"magazine that the player's hand brings, or for the button (on an\n"

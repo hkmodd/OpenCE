@@ -115,7 +115,7 @@
 		<string text="How fast a swing must be to strike what it touches.\nHARD, if moving the arms strikes by accident."/>
 		<string text="HOLD: the grip held holds the weapon. TOGGLE:\na press holds it, another lets go."/>
 		<string text="SHOULDERS: weapons over them, magazines at the hip.\nHIPS: weapons there, magazines over the shoulders."/>
-		<string text="BY HAND: bring a magazine to the weapon, or flick\na weapon held in one hand. The button works too."/>
+		<string text="BY HAND: bring a magazine to the weapon; with one in\neach hand, whip it up and down. The button works too."/>
 		<string text="WAITS: an empty weapon waits for your magazine or\nbutton. RELOADS: the game reloads it by itself."/>
 		<string text="THROWN: hold the trigger, throw with the arm.\nBUTTON: the trigger throws at once."/>
 	</strings>

@@ -247,6 +247,23 @@ struct vr_input_settings
 	int places;
 };
 
+/* a hand's turns about its own side to side (radians, up over 0), since it was
+last found: the last of them (a ring of `count` written; 0.9 s at 144 a
+second), when, and how far the hand had gone (metres); its last pointing,
+and the seconds before its next whip */
+#define VR_WHIP_TRACE 128
+struct vr_whip_place
+{
+	float angle, seconds, travel;
+};
+struct vr_whip
+{
+	struct vr_whip_place trace[VR_WHIP_TRACE];
+	int count;
+	float last[4];
+	float wait;
+};
+
 struct vr_input
 {
 	/* the left hand holds the weapon and aims: the setting's (as it was last
@@ -442,19 +459,9 @@ struct vr_input
 	int magazine;
 	float reload_seconds[VR_ROLE_COUNT];
 	unsigned long magazines_taken, reloads;
-	/* the weapon's own hand's reload, for each hand: its last pointing and
-	whether there is one, how fast it turns about the barrel (radians a
-	second) and how far it has at a flick's speed, the seconds before the
-	next; the seconds it has pointed at the floor, and whether it reloaded
-	there and has not been raised since; and the reloads so far */
-	float flick_last[VR_HAND_COUNT][4];
-	int flick_valid[VR_HAND_COUNT];
-	float flick_speed[VR_HAND_COUNT];
-	float flick_angle[VR_HAND_COUNT];
-	float flick_wait[VR_HAND_COUNT];
-	float lower_seconds[VR_HAND_COUNT];
-	int lowered[VR_HAND_COUNT];
-	unsigned long flicks[VR_HAND_COUNT];
+	/* each hand's turns of late, and the reloads by a whip so far */
+	struct vr_whip whip[VR_HAND_COUNT];
+	unsigned long whips[VR_HAND_COUNT];
 	/* this frame's reloads: the main hand's weapon's by a gesture, and the
 	other hand's by a gesture or the button (vr_input_reload) */
 	int reload[VR_ROLE_COUNT];

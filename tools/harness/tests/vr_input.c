@@ -1287,92 +1287,49 @@ int main(int argc, char **argv)
         CHECK(!input.magazine, "the setting off");
         return 0;
     }
-    CASE("flick") {
+    CASE("whip") {
         struct vr_hand *right = &frame.hand[VR_HAND_RIGHT], *left = &frame.hand[VR_HAND_LEFT];
-        float turned;
+        float pitch = 0.0f;
+        unsigned long whips;
 
-/* a hand turned about its barrel by ANGLE over STEPS frames, moving by MOVE metres forward meanwhile (the
-hand's velocity is the grip's); STARTED counts the frames that began a reload of ROLE */
-#define TWIST(HAND, ANGLE, STEPS, MOVE) do { int step_; \
-        for (step_ = 0; step_ < (STEPS); step_++) { turned += (ANGLE) / (STEPS); \
-            (HAND)->aim.orientation[0] = (HAND)->aim.orientation[1] = 0.0f; \
-            (HAND)->aim.orientation[2] = -sinf(turned * 0.5f); (HAND)->aim.orientation[3] = cosf(turned * 0.5f); \
+/* a hand pitched to DEGREES (up over 0) over MILLISECONDS, slow at both ends, moving DOWN metres meanwhile */
+#define TO(HAND, DEGREES, MILLISECONDS, DOWN) do { \
+        int step_, steps_ = (int)((MILLISECONDS) * 0.001f / SECONDS + 0.5f); float from_ = pitch, was_ = 0.0f; \
+        for (step_ = 1; step_ <= steps_; step_++) { \
+            float part_ = 0.5f - 0.5f * cosf(3.14159265f * step_ / steps_); \
+            pitch = from_ + ((DEGREES) - from_) * part_; \
+            (HAND)->aim.orientation[0] = sinf(pitch * 0.00872665f) * cosf(tilt * 0.5f); \
+            (HAND)->aim.orientation[1] = -sinf(pitch * 0.00872665f) * sinf(tilt * 0.5f) * -1.0f; \
+            (HAND)->aim.orientation[2] = cosf(pitch * 0.00872665f) * sinf(tilt * 0.5f); \
+            (HAND)->aim.orientation[3] = cosf(pitch * 0.00872665f) * cosf(tilt * 0.5f); \
             memcpy((HAND)->grip.orientation, (HAND)->aim.orientation, sizeof((HAND)->grip.orientation)); \
-            (HAND)->grip.position[2] -= (MOVE) / (STEPS); \
+            (HAND)->grip.position[1] -= (DOWN) * (part_ - was_); was_ = part_; \
             vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad); } } while (0)
 #define STILL(STEPS) do { int step_; for (step_ = 0; step_ < (STEPS); step_++) \
             vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad); } while (0)
-        /* a hand pitched DEGREES (down is under 0) */
-#define PITCH(HAND, DEGREES) do { turned = 0.0f; \
-            (HAND)->aim.orientation[1] = (HAND)->aim.orientation[2] = 0.0f; \
-            (HAND)->aim.orientation[0] = sinf((DEGREES) * 0.00872665f); \
-            (HAND)->aim.orientation[3] = cosf((DEGREES) * 0.00872665f); \
-            memcpy((HAND)->grip.orientation, (HAND)->aim.orientation, sizeof((HAND)->grip.orientation)); } while (0)
+/* a whip: 18 degrees up in 0.15 s, 36 down in 0.12 (470 a second at its fastest), and back */
+#define WHIP(HAND) do { TO(HAND, 18.0f, 150, 0.0f); TO(HAND, -18.0f, 120, 0.05f); STILL(9); TO(HAND, 0.0f, 300, -0.05f); STILL(60); } while (0)
+/* what must do nothing */
+#define NONE_OF(WHAT) do { STILL(60); CHECK(input.whips[VR_HAND_RIGHT] == whips, "%s (%lu)", WHAT, input.whips[VR_HAND_RIGHT]); \
+            whips = input.whips[VR_HAND_RIGHT]; } while (0)
+        float tilt = 0.0f;
 
-        /* one weapon, in the right hand */
+        /* one weapon, in the right hand: the other is free to reload it */
         memset(&input, 0, sizeof(input));
         settings = settings_of(0, 0.5f, 1);
         settings.physical = settings.drop = settings.dual = 1;
-        settings.reload_gesture = settings.can_reload[VR_ROLE_MAIN] = 1;
+        settings.reload_gesture = settings.can_reload[VR_ROLE_MAIN] = settings.can_reload[VR_ROLE_OFF] = 1;
         frame_of(&frame);
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         vr_input_weapon_taken(&input);
         right->grip.position[1] = -0.3f;
         right->grip.position[2] = -0.4f;
         right->buttons = VR_BUTTON_GRIP;
-        turned = 0.0f;
         STILL(60);
-        /* tilted sideways as a player who aims so does: a quarter turn in 0.4 seconds, and back */
-        TWIST(right, 1.57f, 36, 0.0f);
-        TWIST(right, -1.57f, 36, 0.0f);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 0, "a tilt is no flick");
-        /* a flick: the same in 0.09 seconds; its weapon alone, once, and no action */
-        TWIST(right, 1.57f, 8, 0.0f);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 1 && input.reload[VR_ROLE_MAIN] && !input.reload[VR_ROLE_OFF],
-            "the flick reloads (%lu)", input.flicks[VR_HAND_RIGHT]);
-        CHECK(!pad.buttons && !pad.analog[VR_PAD_X], "no action");
-        STILL(20);
-        TWIST(right, -1.57f, 8, 0.0f);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 1, "nor its way back another (%lu)", input.flicks[VR_HAND_RIGHT]);
-        STILL(60);
-        CHECK(!input.reload[VR_ROLE_MAIN], "and it ends");
-        TWIST(right, -1.57f, 8, 0.0f);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 2, "the other way too");
-        STILL(60);
-        /* the hand moving as it turns (a punch, a swing), one frame's jump, a full weapon, the trigger
-        held, the setting off, a menu: none */
-        TWIST(right, 1.57f, 8, -0.3f);
-        STILL(60);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 2, "a hand on the move is no flick");
-        TWIST(right, -1.57f, 1, 0.0f);
-        STILL(60);
-        TWIST(right, 1.57f, 1, 0.0f);
-        STILL(60);
-        TWIST(right, -1.57f, 1, 0.0f);
-        STILL(60);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 2, "a jump of the tracking is no flick");
-        settings.can_reload[VR_ROLE_MAIN] = 0;
-        TWIST(right, 1.57f, 8, 0.0f);
-        STILL(60);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 2, "a full weapon takes none");
-        settings.can_reload[VR_ROLE_MAIN] = 1;
-        right->buttons |= VR_BUTTON_TRIGGER;
-        TWIST(right, -1.57f, 8, 0.0f);
-        right->buttons = VR_BUTTON_GRIP;
-        STILL(60);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 2, "nor one that fires");
-        settings.reload_gesture = 0;
-        TWIST(right, 1.57f, 8, 0.0f);
-        STILL(60);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 2, "nor with the setting off");
-        settings.reload_gesture = 1;
-        /* one weapon pointed at the floor is only lowered: the other hand is free to reload it */
-        PITCH(right, -80.0f);
-        STILL(90);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 2, "one weapon lowered is at rest");
-        PITCH(right, 0.0f);
-        STILL(60);
-        /* a weapon in the left hand too: its own flick reloads it alone */
+        whips = 0;
+        WHIP(right);
+        NONE_OF("one weapon whipped");
+        /* a weapon in the left hand too */
         settings.shoulder_full[VR_HAND_LEFT] = 1;
         at_shoulder(&frame, VR_HAND_LEFT, VR_HAND_LEFT);
         left->buttons = VR_BUTTON_GRIP;
@@ -1382,43 +1339,106 @@ hand's velocity is the grip's); STARTED counts the frames that began a reload of
         left->grip.position[0] = -0.3f;
         left->grip.position[1] = -0.3f;
         left->grip.position[2] = -0.4f;
-        settings.can_reload[VR_ROLE_OFF] = 1;
         STILL(90);
-        turned = 0.0f;
-        TWIST(left, 1.57f, 8, 0.0f);
-        CHECK(input.flicks[VR_HAND_LEFT] == 1 && input.reload[VR_ROLE_OFF] && !input.reload[VR_ROLE_MAIN],
-            "the left's flick reloads the left's (%lu)", input.flicks[VR_HAND_LEFT]);
+        /* its weapon alone, at the stop, once, and no action */
+        TO(right, 18.0f, 150, 0.0f);
+        CHECK(!input.whips[VR_HAND_RIGHT], "not at the top");
+        TO(right, -18.0f, 120, 0.05f);
+        STILL(4);
+        CHECK(input.whips[VR_HAND_RIGHT] == 1 && input.reload[VR_ROLE_MAIN] && !input.reload[VR_ROLE_OFF],
+            "the whip reloads (%lu)", input.whips[VR_HAND_RIGHT]);
+        CHECK(!pad.buttons && !pad.analog[VR_PAD_X], "no action");
+        TO(right, 0.0f, 150, -0.05f);
         STILL(60);
-        /* the right's to the floor: not at once, nor firing there, once until raised, its own alone */
-        PITCH(left, 0.0f);
+        CHECK(input.whips[VR_HAND_RIGHT] == 1 && !input.reload[VR_ROLE_MAIN], "once, and it ends");
+        /* held tilted: about the hand's own side to side */
+        tilt = 0.9f;
+        TO(right, 0.0f, 50, 0.0f);
         STILL(60);
-        PITCH(right, -80.0f);
-        STILL(9);
-        PITCH(right, 0.0f);
+        WHIP(right);
+        CHECK(input.whips[VR_HAND_RIGHT] == 2, "a slanted one too (%lu)", input.whips[VR_HAND_RIGHT]);
+        tilt = 0.0f;
+        TO(right, 0.0f, 50, 0.0f);
         STILL(60);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 2, "passing the floor is no reload (%lu)", input.flicks[VR_HAND_RIGHT]);
-        PITCH(right, -80.0f);
-        right->buttons |= VR_BUTTON_TRIGGER;
-        STILL(60);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 2, "shooting at one's feet is none");
-        right->buttons = VR_BUTTON_GRIP;
-        for (index = 0; index < 60 && !input.reload[VR_ROLE_MAIN]; index++)
-            STILL(1);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 3 && input.reload[VR_ROLE_MAIN] && !input.reload[VR_ROLE_OFF],
-            "at the floor it reloads, alone (%lu)", input.flicks[VR_HAND_RIGHT]);
-        CHECK(index > 20 && index < 40, "after a third of a second (%d frames)", index);
+        WHIP(right);
+        CHECK(input.whips[VR_HAND_RIGHT] == 3, "straight again (%lu)", input.whips[VR_HAND_RIGHT]);
+        whips = 3;
+        /* the Host's evening: aimed down at a foe, fast; lowered to the floor and kept there; and back */
+        TO(right, -70.0f, 200, 0.1f);
+        NONE_OF("aimed down at a foe");
         STILL(180);
-        PITCH(right, -50.0f);
+        NONE_OF("kept at the floor");
+        TO(right, 0.0f, 200, -0.1f);
+        NONE_OF("raised");
+        /* up, a look, and down; up and down gently; up from low, down no lower; a jump of the tracking */
+        TO(right, 18.0f, 150, 0.0f);
+        STILL(18);
+        TO(right, -18.0f, 120, 0.05f);
+        NONE_OF("up, a while, then down");
+        TO(right, 0.0f, 300, -0.05f);
         STILL(60);
-        PITCH(right, -80.0f);
+        TO(right, 18.0f, 200, 0.0f);
+        TO(right, -18.0f, 300, 0.05f);
+        NONE_OF("up and down gently");
+        TO(right, 0.0f, 300, -0.05f);
         STILL(60);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 3, "once until it is raised (%lu)", input.flicks[VR_HAND_RIGHT]);
-        PITCH(right, 0.0f);
+        TO(right, 40.0f, 150, 0.0f);
+        TO(right, 4.0f, 120, 0.05f);
+        NONE_OF("back to where it was (a shot's kick)");
+        TO(right, 0.0f, 300, -0.05f);
         STILL(60);
-        PITCH(right, -80.0f);
+        TO(right, 5.0f, 150, 0.0f);
+        TO(right, -31.0f, 120, 0.05f);
+        NONE_OF("hardly up");
+        TO(right, 0.0f, 300, -0.05f);
         STILL(60);
-        CHECK(input.flicks[VR_HAND_RIGHT] == 4, "raised, it does again (%lu)", input.flicks[VR_HAND_RIGHT]);
-        PITCH(right, 0.0f);
+        TO(right, 18.0f, 150, 0.0f);
+        TO(right, -40.0f, 11, 0.0f);
+        NONE_OF("a jump of the tracking");
+        TO(right, 0.0f, 300, 0.0f);
+        STILL(60);
+        /* up, and down onto a target: slower and slower, no stop */
+        TO(right, 18.0f, 150, 0.0f);
+        for (index = 0; index < 60; index++)
+            TO(right, pitch + (-50.0f - pitch) * (SECONDS / 0.15f), SECONDS * 1000.0f, 0.0f);
+        NONE_OF("aimed from high to low");
+        TO(right, 0.0f, 300, 0.0f);
+        STILL(60);
+        /* a runner's arms, from the elbow, and an arm swung */
+        for (index = 0; index < 8; index++)
+        {
+            TO(right, 25.0f, 200, -0.30f);
+            TO(right, -25.0f, 200, 0.30f);
+        }
+        NONE_OF("running arms");
+        TO(right, 0.0f, 300, 0.0f);
+        STILL(60);
+        TO(right, 18.0f, 150, 0.0f);
+        TO(right, -18.0f, 120, 0.20f);
+        NONE_OF("the arm's swing");
+        TO(right, 0.0f, 300, -0.20f);
+        STILL(60);
+        /* a full weapon, the trigger held, the setting off */
+        settings.can_reload[VR_ROLE_MAIN] = 0;
+        WHIP(right);
+        NONE_OF("a full weapon");
+        settings.can_reload[VR_ROLE_MAIN] = 1;
+        right->buttons |= VR_BUTTON_TRIGGER;
+        WHIP(right);
+        right->buttons = VR_BUTTON_GRIP;
+        NONE_OF("one that fires");
+        settings.reload_gesture = 0;
+        WHIP(right);
+        settings.reload_gesture = 1;
+        NONE_OF("the setting off");
+        /* the left's reloads the left's */
+        pitch = 0.0f;
+        TO(left, 18.0f, 150, 0.0f);
+        TO(left, -18.0f, 120, 0.05f);
+        STILL(4);
+        CHECK(input.whips[VR_HAND_LEFT] == 1 && input.reload[VR_ROLE_OFF] && !input.reload[VR_ROLE_MAIN],
+            "the left's whip reloads the left's (%lu)", input.whips[VR_HAND_LEFT]);
+        TO(left, 0.0f, 300, -0.05f);
         STILL(60);
         /* the reload's button (the right's upper): the left's too, the right's the game's to tell from an action */
         right->buttons = VR_BUTTON_GRIP | VR_BUTTON_UPPER;
@@ -1429,9 +1449,10 @@ hand's velocity is the grip's); STARTED counts the frames that began a reload of
         STILL(1);
         CHECK(!input.reload[VR_ROLE_OFF], "and no longer than it is pressed");
         return 0;
-#undef TWIST
+#undef TO
 #undef STILL
-#undef PITCH
+#undef WHIP
+#undef NONE_OF
     }
     CASE("hips") {
         unsigned long grabs;

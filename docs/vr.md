@@ -450,17 +450,19 @@ What sets the size the world is seen at, each measured or derived:
   (`_network_vr_pose_reload_waits_bit`, VR revision 9); one that has sent no
   pose for a while gets the game's reload, and so does everybody on a server
   that is not a VR server.
-- The reload of a weapon held in one hand (`vr_reload_flicks`), for a player
-  with one in each and no hand free: flicked sideways about its barrel, at
-  8 rad/s at least and half a radian on from there, the hand moving slower
-  than 1.2 m/s (a punch or a throw turns the wrist too), or, with a weapon in
-  each hand, pointed at the floor (60 degrees down) for 0.3 s, once until it
-  is raised above 40. With one weapon that would be a player at rest. Neither
-  does anything with the trigger held or with no round to load. The main
-  hand's gives the reload action alone (`xinput_sdl.c`), which boards and
-  picks up nothing; the other hand's reloads its own weapon
-  (`dual_wield_set_controls`), told to the others with the pose (VR revision
-  9). The button reloads both.
+- The reload of a weapon with one in each hand and no hand free
+  (`vr_reload_whips`): whipped, 12 degrees up at least and 25 down, ending 8
+  under where it rose from, at 340 degrees a second at its fastest and
+  stopped dead within 0.12 s of that. The turn is the hand's own about its
+  side to side, so a slanted whip counts, and must be the wrist's, 25
+  degrees to each 10 cm the hand goes (a runner's arm turns 16). Aiming goes
+  one way and slows gently; nothing reloads with the trigger held, during a
+  strike or with no round to load, and a weapon only lowered, tilted or
+  pointed at the floor never does (it did, till revision 11's package:
+  shooting down at a foe reloaded). The main hand's gives the reload action
+  alone (`xinput_sdl.c`), which boards and picks up nothing; the other
+  hand's reloads its own weapon (`dual_wield_set_controls`), told to the
+  others with the pose (VR revision 9). The button reloads both.
 - A strike is by touch (`port/linux/game/vr_melee.c`): each frame a hand
   that moves is looked for against what a blow can strike (a foe before all
   else, then a vehicle, glass, a machine that a blow opens), along its
@@ -529,7 +531,7 @@ What sets the size the world is seen at, each measured or derived:
   an automatic weapon's shots, 67 ms apart, into each other.
 - The gestures are told to a player who has not found them (`vr.hints`,
   `vr_hints.c`): the draw from the shoulder, the reload at a quarter of the
-  magazine (with a weapon in each hand, the flick), the grips of a wheel, of a Ghost's sticks and of a mounted
+  magazine (with a weapon in each hand, the whip), the grips of a wheel, of a Ghost's sticks and of a mounted
   gun's handles. Each is a message of the game's own (`hud_print_message`)
   once the moment has asked for it for 4 or 5 seconds, so that who makes
   the gesture never reads of it; once each until the game is closed, 8

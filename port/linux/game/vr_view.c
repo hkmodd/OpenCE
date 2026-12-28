@@ -5248,7 +5248,7 @@ static void vr_hints_tell(
 	{
 		L"Take a weapon: grip over your shoulder",
 		L"Reload: grip at your hip, then bring it to the weapon",
-		L"Reload: flick a weapon sideways, or point it at the floor",
+		L"Reload: whip a weapon, a little up and sharply down",
 		L"Steer by hand: hold the wheel with your grips",
 		L"Drive by hand: hold the two sticks with your grips",
 		L"Aim by hand: hold the gun's two handles with your grips",
