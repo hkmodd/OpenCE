@@ -9,6 +9,8 @@ the player's. A weapon has one if, once the blow is over, it turns away in
 the hand that holds it, never far from it, and comes back as it was held.
 */
 
+#ifndef HALO_GLES
+
 #include "cseries.h"
 #include "vr_arms.h"
 #include "vr_twirl.h"
@@ -207,3 +209,5 @@ void vr_twirl_reset(
 {
 	memset(vr_twirls, 0, sizeof(vr_twirls));
 }
+
+#endif

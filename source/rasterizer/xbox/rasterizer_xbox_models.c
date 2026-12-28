@@ -125,6 +125,7 @@ symbols in this file:
 #include "rasterizer/xbox/rasterizer_xbox_models.h"
 #include "held_weapon_lighting.h" /* port: port/linux/game/held_weapon_lighting.c */
 #include "modern_shadows.h" /* port: receiver-specific shadow maps */
+#include "halo_vr.h" /* port: port/linux/game/vr_view.c */
 #include "view_fov.h" /* port: port/linux/game/view_fov.c */
 
 /* ---------- constants */

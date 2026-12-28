@@ -278,6 +278,7 @@ symbols in this file:
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
 #include "mcc_seats.h" /* port: port/linux/game/mcc_seats.c */
 #include "mcc_script_effects.h" /* port: MCC campaign effects and host-owned possession */
+#include "halo_vr.h" /* port: port/linux/game/vr_view.c */
 #include "mcc_movement.h" /* port: MCC weapon-authored movement penalties */
 
 /* port: port/linux/game/network_objects.c's (a client deletes the host's

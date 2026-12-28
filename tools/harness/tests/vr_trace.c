@@ -5,7 +5,11 @@
 #include "harness.h"
 /* A VR session's trace (port/linux/src/vr_trace.c, whole): written here, read back by tools/vr_trace.py. */
 typedef unsigned long long Uint64;
-typedef int pthread_mutex_t;
+/* (the system's own may be here already, by its other headers) */
+#undef PTHREAD_MUTEX_INITIALIZER
+#undef pthread_mutex_lock
+#undef pthread_mutex_unlock
+#define pthread_mutex_t int
 #define PTHREAD_MUTEX_INITIALIZER 0
 static int locked;
 #define pthread_mutex_lock(lock) ((void)(lock), locked++)
