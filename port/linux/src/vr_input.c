@@ -184,6 +184,9 @@ of the speed, or touching nothing */
 /* a grip within this of the head (metres), before the face and not at a
 shoulder, is the flashlight (the visor touched) */
 #define VR_HEAD_REACH 0.25f
+/* ... but not this soon (seconds) after the finger pressed it on the scope,
+which is there too */
+#define VR_LIGHT_WAIT 0.4f
 /* a shoulder (a holster): where a hand's grip is, from the head along its
 yaw (metres): to its side, from the shoulder's height to above the head,
 and from beside the face to behind the head: over the shoulder, by the ear
@@ -859,6 +862,13 @@ static int vr_at_head(struct vr_frame const *frame, struct vr_hand const *hand)
 		vr_at_shoulder(frame, hand) < 0;
 }
 
+/* the off hand's grip pressed there: its action, a tap */
+static void vr_head_tapped(struct vr_input *input)
+{
+	if (input->light_wait <= 0.0f)
+		input->tap_seconds = VR_PRESS_SECONDS;
+}
+
 /* how far from a trackpad's centre its click is a face button's, of 1 */
 #define VR_TRACKPAD_MIDDLE 0.4f
 
@@ -1426,7 +1436,7 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 			return;
 		}
 		if (vr_at_head(frame, state))
-			input->tap_seconds = VR_PRESS_SECONDS;
+			vr_head_tapped(input);
 		else if (settings->grab_reach[hand])
 			vr_grab(input, hand);
 		else if (settings->places && settings->pull_target[hand])
@@ -1871,7 +1881,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			}
 		}
 		input->snapped = 0;
-		input->melee_seconds = input->tap_seconds = input->throw_seconds = 0.0f;
+		input->melee_seconds = input->tap_seconds = input->light_seconds = input->throw_seconds = 0.0f;
 		input->reload_seconds[VR_ROLE_MAIN] = input->reload_seconds[VR_ROLE_OFF] = 0.0f;
 		input->room_walking = 0;
 		input->grabbing[VR_HAND_LEFT] = input->grabbing[VR_HAND_RIGHT] = 0;
@@ -2176,7 +2186,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 				}
 				else if (vr_at_head(frame, off_hand))
 				{
-					input->tap_seconds = VR_PRESS_SECONDS;
+					vr_head_tapped(input);
 				}
 				else if (main_hand->tracked && !(main_hand->buttons & VR_BUTTON_GRIP) &&
 					vr_distance(off_hand->grip.position, main_hand->grip.position) < VR_SWAP_REACH)
@@ -2241,6 +2251,13 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			vr_bind(pad, settings->bindings[VR_ROLE_OFF][VR_CONTROL_GRIP], 1.0f);
 			input->tap_seconds -= seconds;
 		}
+		if (input->light_wait > 0.0f)
+			input->light_wait -= seconds;
+		if (input->light_seconds > 0.0f)
+		{
+			vr_bind(pad, VR_BIND_FLASHLIGHT, 1.0f);
+			input->light_seconds -= seconds;
+		}
 		/* (a gesture's, its own weapon's; the button's, the other hand's
 		too, the one in hand's being the game's to tell from an action) */
 		for (role = 0; role < VR_ROLE_COUNT; role++)
@@ -2265,6 +2282,13 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 	input->menus = menus;
 	input->held[VR_HAND_LEFT] = frame->hand[VR_HAND_LEFT].buttons;
 	input->held[VR_HAND_RIGHT] = frame->hand[VR_HAND_RIGHT].buttons;
+}
+
+void vr_input_light(struct vr_input *input)
+{
+	input->light_seconds = VR_PRESS_SECONDS;
+	input->light_wait = VR_LIGHT_WAIT;
+	input->tap_seconds = 0.0f;
 }
 
 void vr_input_weapon_taken(struct vr_input *input)
@@ -3109,6 +3133,11 @@ int vr_input_holding(void)
 void vr_input_weapon_came(void)
 {
 	vr_input_weapon_taken(&vr_input_state);
+}
+
+void vr_input_scope_tapped(void)
+{
+	vr_input_light(&vr_input_state);
 }
 
 void vr_input_aim_turn(float radians)

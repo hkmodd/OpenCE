@@ -187,6 +187,10 @@ int vr_resolve_visor(unsigned int texture);
 /* where the scope's image is held this frame (LOCAL space, facing +z) and
 its width in metres */
 void vr_scope_place(const struct vr_pose *pose, float width);
+/* ... or it goes on the weapon's own screen (vr_scope_gl.c): the textures of
+the picture (rows from the bottom) and of the game's marks (from the top) */
+void vr_scope_on_screen(int on);
+void vr_scope_pictures(unsigned int *picture, unsigned int *marks);
 /* the reticles: the weapon in hand's (0), the other hand's weapon's (1:
 dual_wield.c), and the ring at a weapon a hand would pull (VR_RETICLE_PULL:
 vr_view.c) */
@@ -218,6 +222,11 @@ short vr_render_windows(struct render_window *windows, short window_count);
 /* render_frame: around each window */
 void vr_render_window_begin(short window_index);
 void vr_render_window_end(short window_index);
+/* render_frame: the window drawn at this place (0: the first); the dynamic
+vertices: the place this window is drawn at. The scope's is drawn before the
+eyes, which show its picture on the weapon, and keeps its index */
+short vr_render_window_at(short place);
+short vr_render_window_place(short window_index);
 /* render_player_frame: an eye's own, off-centre field (or the HUD panel's) */
 void vr_render_frustum_bounds(union real_rectangle2d *bounds);
 /* render_window: the first-person weapon posed once a frame, from a camera
@@ -275,10 +284,10 @@ int vr_render_sticks_held(float push[2]);
 /* render_objects.c: an object's model is about to be drawn with these nodes,
 and has been; in an eye's pass, the Ghost the player drives is not drawn
 where its hood is a screen (vr.vehicle_screen). render.c, the world drawn:
-what that screen shows */
+what that screen shows, and the scope's */
 void vr_render_vehicle_begin(long object_index, struct real_matrix4x3 const *nodes);
 void vr_render_vehicle_end(void);
-void vr_render_vehicle_screen(void);
+void vr_render_screens(void);
 /* director_choose_game_perspective: the local player's seat is seen from
 it, not from the chase camera (vr.vehicle_view "first_person"); for the
 local view only, the shots' deterministic camera unchanged */
@@ -450,6 +459,9 @@ long vr_render_hud_other_weapon(long unit_index, unsigned char *left);
 /* hud_weapon.c: the zoomed view is the scope's: the HUD's zoom-only
 elements are not drawn */
 int vr_render_zoom_hidden(void);
+/* player_control.c: the zoom's level, the button's press in it (`clicked`):
+the weapon held to the eye zooms by itself (vr.scope_auto, vr_scope.c) */
+short vr_player_control_zoom(short local_player_index, long weapon_index, short level, int clicked, float seconds);
 /* units.c: where a melee strike by hand of the headset's unit lands: the
 place touched (the world's), and the object there (NONE: a surface that
 breaks); 0 for none (the melee's button, not the headset's unit): the
@@ -485,6 +497,8 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_windows(windows, window_count) (window_count)
 #define vr_render_window_begin(window_index) ((void)0)
 #define vr_render_window_end(window_index) ((void)0)
+#define vr_render_window_at(place) (place)
+#define vr_render_window_place(window_index) (window_index)
 #define vr_render_frustum_bounds(bounds) ((void)0)
 #define vr_render_weapon_camera(camera) ((void)0)
 #define vr_render_weapon_posed() ((void)0)
@@ -505,7 +519,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_turret_held() 0
 #define vr_render_vehicle_begin(object_index, nodes) ((void)(object_index), (void)(nodes))
 #define vr_render_vehicle_end() ((void)0)
-#define vr_render_vehicle_screen() ((void)0)
+#define vr_render_screens() ((void)0)
 #define vr_render_seat_view(local_player_index) 0
 #define vr_render_chase_level(local_player_index) 0
 #define vr_render_steady() 0
@@ -553,6 +567,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_prompts() 0
 #define vr_prompt_label(icon, label, size) 0
 #define vr_render_zoom_hidden() 0
+#define vr_player_control_zoom(local_player_index, weapon_index, level, clicked, seconds) (level)
 #define vr_render_rumble(gamepad_index) 0
 #define vr_render_melee_point(unit_index, point, object_index) 0
 #define vr_render_hand_strike(unit_index, other) 0

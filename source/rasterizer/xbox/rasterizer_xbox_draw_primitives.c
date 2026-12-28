@@ -247,6 +247,7 @@ symbols in this file:
  */
 #include <xtl.h>
 #include "rasterizer_xbox.h"
+#include "halo_vr.h" /* port: display.vr, port/linux/game/vr_view.c */
 
 /* ---------- constants */
 
@@ -533,9 +534,11 @@ void rasterizer_dynamic_geometry_begin(
 			199,
 			global_window_parameters.window_index<main_get_window_count());
 
+		/* port: by the order the windows are drawn in, not by their index
+		(port/linux/game/vr_view.c) */
 		for (vertex_type = 0; vertex_type<NUMBER_OF_RASTERIZER_VERTEX_TYPES; vertex_type++)
 		{
-			if (global_window_parameters.window_index==0)
+			if (vr_render_window_place(global_window_parameters.window_index)==0)
 			{
 				dynamic_vertices.groups[vertex_type].vertex_count = 0;
 				dynamic_vertices.groups[vertex_type].first_lock = TRUE;
@@ -543,7 +546,7 @@ void rasterizer_dynamic_geometry_begin(
 			else
 			{
 				dynamic_vertices.groups[vertex_type].maximum_vertex_count =
-					(global_window_parameters.window_index+1)*
+					(vr_render_window_place(global_window_parameters.window_index)+1)*
 						dynamic_vertices.groups[vertex_type].total_vertex_count/
 						main_get_window_count();
 			}
@@ -551,7 +554,7 @@ void rasterizer_dynamic_geometry_begin(
 
 		dynamic_triangles.triangle_count = 0;
 		dynamic_triangles.first_lock = TRUE;
-		if (global_window_parameters.window_index==0)
+		if (vr_render_window_place(global_window_parameters.window_index)==0)
 		{
 			dynamic_vertices.buffer_count = 0;
 		}

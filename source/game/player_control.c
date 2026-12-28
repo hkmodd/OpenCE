@@ -770,6 +770,17 @@ static void handle_one_player_input(
 				current_weapon_index,
 				player->zoom_level);
 		}
+		/* port: a headset's weapon held to the eye zooms by itself
+		(port/linux/game/vr_view.c) */
+		if (!passenger_camera_enabled(local_player_index))
+		{
+			player->zoom_level = (short)vr_player_control_zoom(
+				local_player_index,
+				current_weapon_index,
+				player->zoom_level,
+				TEST_FLAG(input.player_control_flags, _player_control_input_zoom_bit),
+				time_delta_sec);
+		}
 
 		if (!director_inhibited_facing(local_player_index))
 		{

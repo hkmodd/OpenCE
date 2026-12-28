@@ -440,6 +440,35 @@ What sets the size the world is seen at, each measured or derived:
   and the square at its middle goes over that image; so the middle of the
   lens is where the shot goes. The eyes keep their field, and the HUD
   leaves out those elements (`hud_weapon.c`).
+- The sniper rifle's scope is its own screen. Its model has a black glass
+  plate at the scope's back, 11.7 by 4.2 cm, facing the eye, with a lamp
+  painted at its right, "IR". The picture is drawn there in each eye
+  (`vr_scope_gl.c`), on the "frame gun" node where the weapon is this frame,
+  with the weapon's own depth: it follows the recoil, and a finger passes
+  before it. It is a screen, not a lens: its field is what the picture hides
+  at 20 cm, by the magnification, from wherever it is looked at. The scope's
+  window is drawn before the eyes' (`vr_render_window_at`) but keeps its
+  index, since the lens flares are kept by it; the game's marks over the
+  picture are the last frame's. A model without that plate (it is looked for
+  in the model's vertices, `vr_scope_screen_of`) has the quad above. In
+  the simulator on Blood Gulch the picture costs 0.4 ms of the processor's
+  time a frame while it is lit, about what an eye does, and nothing else.
+- Held to the eye, a weapon zooms (`vr.scope_auto`, `vr_scope.c`): the
+  sniper rifle's plate within 30 cm of either eye, 12 degrees of its axis and
+  20 of where the head looks, for a tenth of a second; let go past 36 cm, 20
+  or 32 degrees. A weapon with no such screen has its sight in line within 5
+  degrees and is held still for a quarter of a second. It is the unit's own
+  zoom, which the button's sets too (`player_control.c`): the shots of a
+  rifle that is not zoomed go astray by half a degree. The button then goes
+  round the levels. A swing, a reload or a grenade ends it at once, for the
+  game refuses a melee while zoomed; a hit puts it out as the game's does, for
+  half a second.
+- The night vision is the flashlight's button while the weapon zooms, and a
+  finger on the scope's back presses it (`vr_scope_tap_update`): slower than
+  a punch, once until it has been away. The game's filter covers the whole
+  screen, which here was the HUD's picture: it is left out there
+  (`interface.c`), and the scope's picture has its own, its light gathered by
+  how dark the picture is and shown green. The lamp burns while it is on.
 - The reload by hand (`vr.reload_gesture`): with the hands as they hold,
   the free hand's grip pressed at the hip, 45 cm under the head and away
   from the weapon, takes a magazine if the weapon has one to take

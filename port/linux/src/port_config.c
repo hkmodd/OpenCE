@@ -627,6 +627,12 @@ static const struct config_setting config_settings[] =
 		"another in and pushed home, the handle sent forward by the open hand.\n"
 		"The game reloads from the first step on, and what is left out the weapon\n"
 		"does by itself. \"simple\": a magazine from the hip brought to the weapon." },
+	{ "vr.scope_auto", _config_string, "\"on\"", "HALO_VR_SCOPE_AUTO", _environment_value, _platform_desktop,
+		"A weapon held to the eye zooms by itself, and stops when it is lowered;\n"
+		"the zoom's button then goes round its levels. \"on\": the sniper rifle by\n"
+		"its scope's screen, close to the eye, any other that zooms by its sight,\n"
+		"in line with the eye and still. \"scope\": the sniper rifle alone. \"off\":\n"
+		"the button alone." },
 	{ "vr.empty_reload", _config_string, "\"hand\"", "HALO_VR_EMPTY_RELOAD", _environment_value, _platform_desktop,
 		"An empty weapon, with vr.reload_gesture. \"hand\": it waits for the\n"
 		"magazine that the player's hand brings, or for the button (on an\n"

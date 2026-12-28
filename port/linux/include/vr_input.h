@@ -320,6 +320,9 @@ struct vr_input
 	/* the melee's press and the time until another, the press of the off
 	grip's action at the head, in seconds */
 	float melee_seconds, melee_wait, tap_seconds;
+	/* the light pressed by a finger on the scope, for this much longer; and
+	for how long the grip at the head presses none */
+	float light_seconds, light_wait;
 	/* the hand that punched last (VR_HAND_LEFT or VR_HAND_RIGHT, the main's
 	when both did; -1: none): its strike, vr_input_melee_hand */
 	int melee_hand;
@@ -786,6 +789,10 @@ int vr_input_boarding(int hand);
 int vr_input_holding(void);
 /* vr_view.c: a weapon came to the player's hand (vr_input_weapon_taken) */
 void vr_input_weapon_came(void);
+/* a finger tapped the scope of the weapon (vr_scope.c): the flashlight's
+button, which is its night vision while it zooms */
+void vr_input_light(struct vr_input *input);
+void vr_input_scope_tapped(void);
 /* vr_view.c: the turn the stick made this frame (radians to the left),
 taken */
 float vr_input_turn(void);

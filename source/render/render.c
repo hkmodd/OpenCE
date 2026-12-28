@@ -463,8 +463,8 @@ static void render_window(
 		rasterizer_transparent_geometry_stop();
 		structure_render_fog_screen();
 		rasterizer_lens_flares_draw();
-		/* port: what the Ghost's screen shows (vr_view.c) */
-		vr_render_vehicle_screen();
+		/* port: what the Ghost's screen shows, and the scope's (vr_view.c) */
+		vr_render_screens();
 		/* port: the 3D view tone mapped (display.hdr) and antialiased
 		(display.anti_aliasing), before the HUD and menus are drawn over it */
 		if (rasterizer_target == _render_target_primary)
@@ -684,6 +684,7 @@ void render_frame(
 {
 	struct rasterizer_frame_begin_parameters parameters;
 	short window_index;
+	short window_place; /* port: the windows' order (below) */
 	struct render_window *window;
 	point2d screenshot_combined_index;
 
@@ -696,10 +697,13 @@ void render_frame(
 	shield_look_update(); /* port: one shield policy for all views in the frame */
 	rasterizer_windows_begin();
 
-	for (window_index = 0; window_index < window_count; window_index++)
+	for (window_place = 0; window_place < window_count; window_place++)
 	{
 		long window_type;
 
+		/* port: a headset's scope before the eyes it is seen by
+		(port/linux/game/vr_view.c) */
+		window_index = vr_render_window_at(window_place);
 		window = &windoze[window_index];
 		render.window_index = window_index;
 		/* port: the headset's pass, if this window is one of its

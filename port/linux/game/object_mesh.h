@@ -58,6 +58,10 @@ taken the first time one is */
 struct object_mesh const *object_mesh_get(
 	long object_index);
 
+/* ... and a model's own, in its first permutations */
+struct object_mesh const *object_mesh_of_model(
+	long model_index);
+
 /* forget the mesh kept (a new map) */
 void object_mesh_reset(
 	void);

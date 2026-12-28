@@ -84,6 +84,9 @@ a second at 90 a second) is placed again ahead of the head */
 #define VR_PLACE_AGAIN 45
 /* the scope's (vr_view.c draws it this size) */
 #define VR_SCOPE_SIZE 512
+/* ... and the picture on a weapon's own screen (vr_scope_gl.c) */
+#define VR_SCOPE_SCREEN_WIDTH 1024
+#define VR_SCOPE_SCREEN_HEIGHT 512
 /* the aiming reticle's, and how wide it looks (radians across) */
 #define VR_RETICLE_SIZE 64
 #define VR_RETICLE_ANGLE 0.035f
@@ -297,6 +300,9 @@ static struct
 	it (vr_scope_finish), and the picture of that view */
 	int scope_held;
 	GLuint scope_view;
+	/* the picture is on the weapon's own screen instead, which is this */
+	int scope_on_screen;
+	GLuint scope_screen;
 	struct vr_pose scope_pose;
 	float scope_width;
 	/* the panel shown last, in LOCAL space, and its size (vr_panel_pose) */
@@ -1456,6 +1462,17 @@ static int vr_create_drawing(long width, long height)
 	glGenTextures(1, &vr.scope_view);
 	glBindTexture(GL_TEXTURE_2D, vr.scope_view);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, VR_SCOPE_SIZE, VR_SCOPE_SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glGenTextures(1, &vr.scope_screen);
+	glBindTexture(GL_TEXTURE_2D, vr.scope_screen);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, VR_SCOPE_SCREEN_WIDTH, VR_SCOPE_SCREEN_HEIGHT, 0, GL_RGBA,
+		GL_UNSIGNED_BYTE, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glGenerateMipmap(GL_TEXTURE_2D);
 	glGenTextures(VR_RETICLE_COUNT, vr.crosshair);
 	for (index = 0; index < VR_RETICLE_COUNT; index++)
 	{
@@ -2525,6 +2542,8 @@ void vr_dispose(void)
 		glDeleteTextures(1, &vr.beam_picture);
 	if (vr.scope_view)
 		glDeleteTextures(1, &vr.scope_view);
+	if (vr.scope_screen)
+		glDeleteTextures(1, &vr.scope_screen);
 	if (vr.still_sampler)
 		glDeleteSamplers(1, &vr.still_sampler);
 	/* (0 for those never made, which it passes over) */
@@ -3417,7 +3436,7 @@ void vr_resolve_scope(unsigned int texture, int width, int height, int x0, int y
 	(void)height;
 	if (!vr.frame_begun || !vr.frame.stereo || x1 <= x0 || y1 <= y0)
 		return;
-	image = vr_acquire(&vr.scope);
+	image = vr.scope_on_screen ? vr.scope_screen : vr_acquire(&vr.scope);
 	if (!image)
 		return;
 	/* (rows from the top into an image's from the bottom, or as the runtime
@@ -3428,12 +3447,27 @@ void vr_resolve_scope(unsigned int texture, int width, int height, int x0, int y
 	glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, image, 0);
 	glDisable(GL_SCISSOR_TEST);
 	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-	glBlitFramebuffer(x0, y0, x1, y1, 0, vr.rows_from_top ? 0 : VR_SCOPE_SIZE, VR_SCOPE_SIZE,
-		vr.rows_from_top ? VR_SCOPE_SIZE : 0, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+	if (vr.scope_on_screen)
+	{
+		glBlitFramebuffer(x0, y0, x1, y1, 0, VR_SCOPE_SCREEN_HEIGHT, VR_SCOPE_SCREEN_WIDTH, 0, GL_COLOR_BUFFER_BIT,
+			GL_LINEAR);
+	}
+	else
+	{
+		glBlitFramebuffer(x0, y0, x1, y1, 0, vr.rows_from_top ? 0 : VR_SCOPE_SIZE, VR_SCOPE_SIZE,
+			vr.rows_from_top ? VR_SCOPE_SIZE : 0, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+	}
 	glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
 	glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+	if (vr.scope_on_screen)
+	{
+		glBindTexture(GL_TEXTURE_2D, image);
+		glGenerateMipmap(GL_TEXTURE_2D);
+		glBindTexture(GL_TEXTURE_2D, 0);
+		return;
+	}
 	vr.scope_held = 1;
 	vr.scope_drawn = 1;
 }
@@ -3641,7 +3675,7 @@ static void vr_draw_program(GLuint program, GLuint source, GLuint destination, G
 
 void vr_resolve_scope_view(unsigned int texture, int width, int height, int x0, int y0, int x1, int y1)
 {
-	if (!vr.scope_held || !vr.scope_view || x1 <= x0 || y1 <= y0 || x0 < 0 || y0 < 0 || x1 > width || y1 > height)
+	if ((!vr.scope_held && !vr.scope_on_screen) || !vr.scope_view || x1 <= x0 || y1 <= y0 || x0 < 0 || y0 < 0 || x1 > width || y1 > height)
 		return;
 	/* (the rows as they are: vr_draw_picture takes the back buffer's) */
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, vr.framebuffers[0]);
@@ -3655,6 +3689,9 @@ void vr_resolve_scope_view(unsigned int texture, int width, int height, int x0, 
 	glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+	/* (a weapon's own screen has them over its picture as it is drawn) */
+	if (vr.scope_on_screen)
+		return;
 	vr_draw_picture_blended(vr.scope_view, vr.scope.images[vr.scope.index], VR_SCOPE_SIZE, VR_SCOPE_SIZE, 1);
 	glDisable(GL_BLEND);
 	vr_scope_finish();
@@ -3703,6 +3740,17 @@ int vr_resolve_visor(unsigned int texture)
 	vr_release(&vr.visor);
 	vr.visor_drawn = 1;
 	return 1;
+}
+
+void vr_scope_on_screen(int on)
+{
+	vr.scope_on_screen = on;
+}
+
+void vr_scope_pictures(unsigned int *picture, unsigned int *marks)
+{
+	*picture = vr.scope_screen;
+	*marks = vr.scope_view;
 }
 
 void vr_scope_place(const struct vr_pose *pose, float width)

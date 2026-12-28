@@ -110,6 +110,7 @@ symbols in this file:
 #include "latency_meter.h" /* port: port/linux/game/latency_meter.c */
 #include "stats_log.h" /* port: port/linux/game/stats_log.c */
 #include "frame_rate_display.h" /* port: port/linux/game/frame_rate_display.c */
+#include "halo_vr.h" /* port: display.vr, port/linux/game/vr_view.c */
 #include "touch_cinematic.h" /* port: port/linux/game/touch_cinematic.c */
 
 /* ---------- constants */
@@ -594,7 +595,9 @@ void interface_draw_screen(
 		return;
 
 	weapon_hud_index = interface_get_weapon_hud_index(&flashlight_power);
-	if (weapon_hud_index != NONE)
+	/* port: not over a headset's HUD, which has no world under it: the scope
+	has its night vision (port/linux/src/vr_scope_gl.c) */
+	if (weapon_hud_index != NONE && !VR_RENDER_HUD())
 	{
 		struct weapon_hud_interface_definition *hud_definition =
 			weapon_hud_interface_definition_get(weapon_hud_index);

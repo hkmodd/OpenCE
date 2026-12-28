@@ -1417,6 +1417,43 @@ int main(int argc, char **argv)
         CHECK(!input.magazine, "the setting off");
         return 0;
     }
+    CASE("scope-tap") {
+        /* a finger on the scope: the flashlight's button, whatever the off grip's is, and not twice */
+        int presses = 0;
+
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        settings.bindings[VR_ROLE_OFF][VR_CONTROL_GRIP] = VR_BIND_NONE;
+        frame_of(&frame);
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.analog[VR_PAD_WHITE] == 0, "nothing yet");
+        vr_input_light(&input);
+        for (index = 0; index < 30; index++)
+        {
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            presses += pad.analog[VR_PAD_WHITE] == 255;
+        }
+        CHECK(presses >= 8 && presses <= 11, "pressed for a tenth of a second (%d frames)", presses);
+        /* the hand is at the head: its grip closed as it leaves is no second press, but later it is one */
+        settings = settings_of(0, 0.5f, 1);
+        vr_input_light(&input);
+        frame.hand[VR_HAND_LEFT].grip.position[0] = -0.02f;
+        frame.hand[VR_HAND_LEFT].grip.position[1] = -0.02f;
+        frame.hand[VR_HAND_LEFT].grip.position[2] = -0.18f;
+        for (index = 0, presses = 0; index < 60; index++)
+        {
+            frame.hand[VR_HAND_LEFT].buttons = index >= 20 ? VR_BUTTON_GRIP : 0;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            presses += index >= 15 && pad.analog[VR_PAD_WHITE] == 255;
+        }
+        CHECK(presses == 0, "the grip just after presses nothing (%d)", presses);
+        frame.hand[VR_HAND_LEFT].buttons = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.analog[VR_PAD_WHITE] == 255, "and later it does");
+        return 0;
+    }
     CASE("reload-steps") {
         /* a weapon whose reload the hands do step by step (vr_render_reload) */
         struct vr_hand *left = &frame.hand[VR_HAND_LEFT], *right = &frame.hand[VR_HAND_RIGHT];

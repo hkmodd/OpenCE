@@ -59,6 +59,8 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_magazine.h"
 #include "vr_reload.h"
 #include "vr_reload_sound.h"
+#include "vr_scope.h"
+#include "vr_scope_gl.h"
 #include "vr_melee.h"
 #include "vr_input.h"
 #include "camera/director.h"
@@ -239,6 +241,22 @@ metres: right, up and back (the aim's axes), until the weapon's is learnt
 the grip */
 static float const vr_weapon_grip[3] = { 0.10f, -0.12f, -0.20f };
 static float const vr_weapon_muzzle[3] = { 0.0f, 0.04f, -0.25f };
+/* the weapon whose scope has a screen at its back: where the middle of its
+picture is from the game's camera, as the weapon idles, how large it is, and
+how far from the eye it is held: the field is what it hides there, by the
+zoom's magnification, wherever the eye is (a screen, not a lens) */
+#define VR_SCOPE_SNIPER "sniper rifle"
+static float const vr_scope_screen[3] = { 0.120f, -0.066f, -0.2735f };
+#define VR_SCOPE_SCREEN_WIDE ((VR_SCOPE_PLATE_LEFT - VR_SCOPE_PICTURE_RIGHT) * 0.01f)
+#define VR_SCOPE_SCREEN_HIGH ((VR_SCOPE_PLATE_TOP - VR_SCOPE_PLATE_BOTTOM) * 0.01f)
+#define VR_SCOPE_SCREEN_FROM 0.20f
+/* its picture in the back buffer's pixels; the HUD's lines its marks are in,
+about the middle (of 480); how long it takes to light, and to go dark */
+#define VR_SCOPE_SCREEN_PIXELS 1024
+#define VR_SCOPE_MARK_LINES 236
+#define VR_SCOPE_LIGHTS 0.12f
+/* a finger, from the palm to its tip (the hands' model) */
+#define VR_FINGER 0.14f
 /* the scope's lens: its middle over the barrel and from the grip (on the
 weapon, above it and a little ahead), or on the sight of a model that has
 one, from the game's camera, with its own width; its width in metres, and
@@ -255,9 +273,11 @@ static struct
 } const vr_scope_sights[] =
 {
 	/* (the plate at its back: its middle, the lens's foot at the plate's) */
-	{ "sniper rifle", { 0.136f, -0.040f, -0.284f }, 0.10f },
+	{ VR_SCOPE_SNIPER, { 0.136f, -0.040f, -0.284f }, 0.10f },
 	/* (the rear sight: the lens stands on it) */
 	{ "pistol", { 0.057f, -0.067f, -0.340f }, VR_SCOPE_WIDTH },
+	/* (beside its body, on the eye's side of it) */
+	{ "rocket launcher", { 0.065f, 0.030f, -0.350f }, VR_SCOPE_WIDTH },
 };
 /* the reticle: the game's crosshair drawn alone, its square about the
 HUD's middle (half its side, in the HUD's 640 by 480) */
@@ -462,6 +482,22 @@ static struct
 	boolean scope;
 	rectangle2d scope_window;
 	real_rectangle2d scope_bounds;
+	/* ... it is for the weapon's own screen: the type of weapon last looked
+	at, whether its model has one, and the node that has it, this frame; how
+	far the screen is lit */
+	boolean scope_on_screen;
+	long scope_definition_index;
+	boolean scope_has_screen, scope_node_valid;
+	real_matrix4x3 scope_node;
+	real scope_lit;
+	/* the weapon held to the eye (vr.scope_auto), the barrel as it pointed
+	last, and the finger at the scope */
+	boolean scope_auto, scope_auto_sights;
+	struct vr_scope scope_look;
+	long scope_weapon_index;
+	float scope_along[3];
+	struct vr_scope_tap scope_tap;
+	float scope_tip[3];
 
 	/* the settings, read again when they change */
 	unsigned long settings_read_at;
@@ -807,6 +843,8 @@ static void vr_settings_read(
 	vr_view.hints_on = config_boolean("vr.hints");
 	vr_view.reload_by_hand = config_boolean("vr.reload_gesture");
 	vr_view.reload_steps = strcmp(config_string("vr.reload_steps"), "simple") != 0;
+	vr_view.scope_auto = strcmp(config_string("vr.scope_auto"), "off") != 0;
+	vr_view.scope_auto_sights = strcmp(config_string("vr.scope_auto"), "scope") != 0;
 	vr_view.reload_waits = strcmp(config_string("vr.empty_reload"), "game") != 0;
 	vr_view.hip_holsters = strcmp(config_string("vr.holsters"), "hips") == 0;
 	vr_view.aim_pitch = (real)config_real("vr.aim_pitch");
@@ -3914,8 +3952,60 @@ static void vr_reticle(
 	}
 }
 
-/* where the scope's lens is from the grip, as `model` turns the weapon, and
-its width */
+/* the weapon's model has the sniper rifle's plate where the game's has it: a
+map's own rifle of that name may have another scope, which gets the lens */
+static boolean vr_scope_screen_of(
+	long weapon_index)
+{
+	static float const corners[4][3] =
+	{
+		{ VR_SCOPE_PLATE_BACK, 1.05f, VR_SCOPE_PLATE_TOP }, { VR_SCOPE_PLATE_BACK, -8.12f, VR_SCOPE_PLATE_TOP },
+		{ VR_SCOPE_PLATE_BACK, 1.05f, VR_SCOPE_PLATE_BOTTOM }, { VR_SCOPE_PLATE_BACK, -8.12f, VR_SCOPE_PLATE_BOTTOM },
+	};
+	long definition_index = weapon_index == NONE ? NONE : object_get(weapon_index)->definition_index;
+	struct object_mesh const *mesh;
+	struct model *model;
+	long vertex, model_index;
+	int corner, axis;
+	unsigned long found = 0;
+
+	if (definition_index == vr_view.scope_definition_index)
+		return vr_view.scope_has_screen;
+	vr_view.scope_definition_index = definition_index;
+	vr_view.scope_has_screen = FALSE;
+	if (definition_index == NONE || !strstr(tag_get_name(definition_index), VR_SCOPE_SNIPER))
+		return FALSE;
+	model_index = weapon_definition_get(definition_index)->weapon.interface_definition.first_person_model.index;
+	mesh = object_mesh_of_model(model_index);
+	model = mesh ? model_definition_get(model_index) : NULL;
+	for (vertex = 0; mesh && vertex < mesh->vertex_count; vertex++)
+	{
+		struct object_mesh_vertex const *at = &mesh->vertices[vertex];
+		real_point3d place;
+
+		if (at->nodes[0] >= mesh->node_count ||
+			strcmp(TAG_BLOCK_GET_ELEMENT(&model->nodes, at->nodes[0], struct model_node)->name, "frame gun"))
+		{
+			continue;
+		}
+		matrix4x3_transform_point(&mesh->inverse[at->nodes[0]], &at->position, &place);
+		for (corner = 0; corner < 4; corner++)
+		{
+			for (axis = 0; axis < 3 &&
+				fabs(place.n[axis] * (100.0f / VR_UNITS_PER_METRE) - corners[corner][axis]) < 0.1f; axis++)
+			{
+			}
+			if (axis == 3)
+				found |= 1UL << corner;
+		}
+	}
+	vr_view.scope_has_screen = found == 15;
+	platform_log("vr: the sniper rifle's scope %s", vr_view.scope_has_screen ? "is its screen" : "has no plate for a screen");
+	return vr_view.scope_has_screen;
+}
+
+/* where the scope's lens (or its screen's picture) is from the grip, as
+`model` turns the weapon, and its width */
 static float vr_scope_from_grip(
 	long weapon_index,
 	boolean left,
@@ -3948,6 +4038,11 @@ static float vr_scope_from_grip(
 			width = vr_scope_sights[index].width;
 			break;
 		}
+	}
+	if (vr_scope_screen_of(weapon_index))
+	{
+		memcpy(middle, vr_scope_screen, sizeof(middle));
+		width = VR_SCOPE_SCREEN_WIDE;
 	}
 	vr_weapon_held_grip(fit, left, grip);
 	for (axis = 0; axis < 3; axis++)
@@ -3998,6 +4093,15 @@ static boolean vr_scope_window(
 	camera.viewport_bounds.x0 = camera.viewport_bounds.y0 = 0;
 	camera.viewport_bounds.x1 = (short)(VR_SCOPE_PIXELS * 640L / width);
 	camera.viewport_bounds.y1 = (short)(VR_SCOPE_PIXELS * 480L / height);
+	vr_view.scope_on_screen = vr_scope_screen_of(weapon_index);
+	if (vr_view.scope_on_screen)
+	{
+		long across = MIN(VR_SCOPE_SCREEN_PIXELS, MIN(width, height * 2));
+
+		camera.viewport_bounds.x1 = (short)(across * 640L / width);
+		camera.viewport_bounds.y1 = (short)(across / 2 * 480L / height);
+	}
+	vr_scope_on_screen(vr_view.scope_on_screen);
 	camera.window_bounds = camera.viewport_bounds;
 	vr_view.scope_window = camera.viewport_bounds;
 	/* (the lens, on the weapon, facing back along the barrel) */
@@ -4008,7 +4112,8 @@ static boolean vr_scope_window(
 		to_eye[axis] = place.position[axis] - frame->head.position[axis];
 	}
 	memcpy(place.orientation, aim.orientation, sizeof(place.orientation));
-	vr_scope_place(&place, lens);
+	if (!vr_view.scope_on_screen)
+		vr_scope_place(&place, lens);
 	/* (the lens's half width as the head sees it, shown magnified) */
 	distance = (real)sqrt(to_eye[0] * to_eye[0] + to_eye[1] * to_eye[1] + to_eye[2] * to_eye[2]);
 	if (distance < 0.05f)
@@ -4017,11 +4122,192 @@ static boolean vr_scope_window(
 	aspect = (real)camera.viewport_bounds.x1 / (real)camera.viewport_bounds.y1;
 	field.left = field.down = -half;
 	field.right = field.up = half;
+	if (vr_view.scope_on_screen)
+	{
+		field.right = (float)atan(VR_SCOPE_SCREEN_WIDE * 0.5f / VR_SCOPE_SCREEN_FROM / magnification);
+		field.left = -field.right;
+		field.up = (float)atan(VR_SCOPE_SCREEN_HIGH * 0.5f / VR_SCOPE_SCREEN_FROM / magnification);
+		field.down = -field.up;
+		aspect = 1.0f;
+	}
 	vr_fov_bounds(&field, aspect, vr_view.scope_bounds.n);
 	*window = *player;
 	window->rasterizer_camera = camera;
 	window->render_camera = camera;
 	return TRUE;
+}
+
+static boolean vr_faces_player(short local_player_index);
+/* items/weapons.c (no header has it) */
+boolean weapon_reloading(long weapon_index);
+
+/* the weapon is held to the eye: either eye close behind its screen, or in
+line with its sight */
+static boolean vr_scope_held(
+	struct vr_frame const *frame,
+	long weapon_index,
+	real seconds)
+{
+	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f }, local_up[3] = { 0.0f, 1.0f, 0.0f };
+	struct vr_hand const *hand = &frame->hand[vr_view.main_hand];
+	struct unit_datum *unit = unit_try_and_get(vr_view.unit_index);
+	struct vr_magazine_reload reload;
+	struct vr_scope_look look;
+	struct vr_pose aim = hand->aim;
+	float model[4], along[3], middle[3], up[3], width, turned = 0.0f;
+	boolean barred;
+	int axis;
+
+	vr_hand_aim(frame, aim.orientation);
+	vr_weapon_in_hand(weapon_index, vr_view.main_hand == VR_HAND_LEFT, aim.orientation, model, along);
+	look.screen = vr_scope_screen_of(weapon_index);
+	width = vr_scope_from_grip(weapon_index, vr_view.main_hand == VR_HAND_LEFT, model, middle);
+	vr_rotate(aim.orientation, local_forward, look.along);
+	vr_rotate(aim.orientation, local_up, up);
+	vr_rotate(frame->head.orientation, local_forward, look.gaze);
+	for (axis = 0; axis < 3; axis++)
+	{
+		/* (the lens stands on the sight) */
+		look.middle[axis] = hand->grip.position[axis] + middle[axis] - (look.screen ? 0.0f : up[axis] * width * 0.5f);
+		look.eyes[0][axis] = frame->eye[0].position[axis];
+		look.eyes[1][axis] = frame->eye[1].position[axis];
+		turned += (look.along[axis] - vr_view.scope_along[axis]) * (look.along[axis] - vr_view.scope_along[axis]);
+		vr_view.scope_along[axis] = look.along[axis];
+	}
+	look.turning = seconds > 0.0f ? (float)sqrt(turned) / seconds : 0.0f;
+	vr_magazine_reload(&reload);
+	barred = !vr_view.scope_auto || (!look.screen && !vr_view.scope_auto_sights) || !hand->tracked || !unit ||
+		unit->object.parent_object_index != NONE || weapon_reloading(weapon_index) || reload.begun ||
+		vr_magazine_in_hand() || vr_input_grenade_held(!vr_view.main_hand) || vr_input_melee_hand() >= 0 ||
+		vr_input_stirring(vr_view.main_hand);
+	return (boolean)vr_scope_look_update(&vr_view.scope_look, &look, barred, seconds);
+}
+
+short vr_player_control_zoom(
+	short local_player_index,
+	long weapon_index,
+	short level,
+	int clicked,
+	float seconds)
+{
+	short levels = 0;
+	boolean was = (boolean)vr_view.scope_look.in;
+
+	if (weapon_index != vr_view.scope_weapon_index)
+	{
+		vr_view.scope_weapon_index = weapon_index;
+		csmemset(&vr_view.scope_look, 0, sizeof(vr_view.scope_look));
+	}
+	if (weapon_index != NONE)
+		levels = weapon_definition_get(object_get(weapon_index)->definition_index)->weapon.zoom_level_count;
+	if (levels > 0 && vr_faces_player(local_player_index) && vr_view.stereo && vr_view.weapon_in_hand && !vr_view.bare &&
+		weapon_index == vr_held_weapon())
+	{
+		vr_scope_held(vr_frame_get(), weapon_index, seconds);
+	}
+	else
+		vr_view.scope_look.in = 0;
+	if (was != (boolean)vr_view.scope_look.in)
+		platform_log("vr: the eye %s the weapon's sight", was ? "leaves" : "is at");
+	return vr_scope_level(&vr_view.scope_look, level, clicked, levels, seconds);
+}
+
+/* a finger of the free hand on the scope's housing: its night vision, on or
+off (the flashlight's button, which is that while the weapon zooms) */
+static void vr_scope_finger(
+	struct vr_frame const *frame,
+	long weapon_index,
+	float const model[4])
+{
+	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f };
+	struct vr_hand const *hand = &frame->hand[vr_view.main_hand], *off = &frame->hand[!vr_view.main_hand];
+	struct unit_datum *unit = unit_try_and_get(vr_view.unit_index);
+	struct vr_weapon_fit const *fit = vr_weapon_fit(weapon_index);
+	float to_model[4], place[3], palm[3], tip[3], forward[3], grip[3], away = 0.0f;
+	real seconds = frame->display_period;
+	boolean able;
+	int axis;
+
+	if (!fit || !unit || !off->tracked || !(seconds > 0.0f) || !vr_scope_screen_of(weapon_index))
+		return;
+	/* (LOCAL to the axes of the camera the weapon rests before) */
+	for (axis = 0; axis < 3; axis++)
+	{
+		to_model[axis] = -model[axis];
+		place[axis] = (off->grip.position[axis] - hand->grip.position[axis]) / vr_world_scale;
+	}
+	to_model[3] = model[3];
+	vr_weapon_held_grip(fit, vr_view.main_hand == VR_HAND_LEFT, grip);
+	vr_rotate(to_model, place, palm);
+	vr_rotate(off->aim.orientation, local_forward, forward);
+	vr_rotate(to_model, forward, tip);
+	for (axis = 0; axis < 3; axis++)
+	{
+		palm[axis] += grip[axis];
+		tip[axis] = palm[axis] + tip[axis] * VR_FINGER;
+		away += (tip[axis] - vr_view.scope_tip[axis]) * (tip[axis] - vr_view.scope_tip[axis]);
+		vr_view.scope_tip[axis] = tip[axis];
+	}
+	able = unit->unit.current_zoom_level != NONE && !vr_weapon_hands() && !vr_magazine_in_hand() &&
+		!vr_input_grenade_held(!vr_view.main_hand) && TEST_FLAG(weapon_definition_get(fit->definition_index)->weapon.flags,
+			_weapon_enables_unit_integrated_night_vision_bit);
+	if (vr_scope_tap_update(&vr_view.scope_tap, palm, tip, (float)sqrt(away) / seconds, able, seconds))
+	{
+		vr_input_scope_tapped();
+		vr_haptic(!vr_view.main_hand, 0.35f, 0.03f);
+		vr_haptic(vr_view.main_hand, 0.15f, 0.03f);
+		platform_log("vr: a finger on the scope: its night vision");
+	}
+}
+
+/* the scope's screen on the weapon, over the world: what it shows while it
+is lit, and its lamp while the night vision is on */
+static void vr_scope_screen_draw(
+	void)
+{
+	struct unit_datum *unit = unit_try_and_get(vr_view.unit_index);
+	struct render_frustum frustum = global_window_parameters.frustum;
+	real_matrix4x3 const *node = &vr_view.scope_node;
+	real_vector3d const *axes[3];
+	struct vr_scope_glass glass;
+	boolean night = unit && TEST_FLAG(unit->unit.flags, _unit_integrated_night_vision_on_bit);
+	short axis, column;
+
+	if (!vr_view.scope_node_valid || (!(vr_view.scope_lit > 0.0f) && !night))
+		return;
+	axes[0] = &node->forward;
+	axes[1] = &node->left;
+	axes[2] = &node->up;
+	/* (the depth the weapon was drawn with) */
+	render_camera_hack_frustum_z(&frustum, rasterizer_globals.first_person_weapon_near_clip_distance,
+		rasterizer_globals.first_person_weapon_far_clip_distance);
+	for (axis = 0; axis < 4; axis++)
+	{
+		real_vector3d seen;
+		real_point3d place;
+
+		if (axis < 3)
+		{
+			scale_vector3d(axes[axis], node->scale * VR_UNITS_PER_METRE * 0.01f, &seen);
+			matrix4x3_transform_normal(&frustum.world_to_view, &seen, &seen);
+		}
+		else
+		{
+			matrix4x3_transform_point(&frustum.world_to_view, &node->position, &place);
+			seen = *(real_vector3d *)&place;
+		}
+		for (column = 0; column < 4; column++)
+		{
+			glass.clip[axis * 4 + column] = seen.i * frustum.projection_matrix[0][column] +
+				seen.j * frustum.projection_matrix[1][column] + seen.k * frustum.projection_matrix[2][column] +
+				(axis == 3 ? frustum.projection_matrix[3][column] : 0.0f);
+		}
+	}
+	glass.lit = vr_view.scope_lit;
+	glass.night = unit ? PIN(unit->unit.integrated_night_vision_power, 0.0f, 1.0f) : 0.0f;
+	glass.lamp = night ? 1.0f : 0.0f;
+	vr_scope_pictures(&glass.picture, &glass.marks);
+	vr_scope_gl_draw(&glass);
 }
 
 /* no comfort this frame: neither the vignette nor the still edges */
@@ -4364,6 +4650,7 @@ short vr_render_windows(
 		model = aim;
 		vr_weapon_in_hand(vr_held_weapon(), vr_view.main_hand == VR_HAND_LEFT, aim.orientation, model.orientation,
 			along);
+		vr_scope_finger(frame, vr_held_weapon(), model.orientation);
 		vr_weapon_grip_turned(vr_held_weapon(), vr_view.main_hand == VR_HAND_LEFT, model.orientation, grip);
 		for (axis = 0; axis < 3; axis++)
 			offset[axis] = head[axis] + hand->grip.position[axis] - grip[axis] - frame->head.position[axis];
@@ -4414,6 +4701,12 @@ short vr_render_windows(
 		head, &windows[window_index]);
 	if (vr_view.scope)
 		vr_view.pass_of_window[window_index++] = _vr_render_pass_scope;
+	{
+		real step = frame->display_period / VR_SCOPE_LIGHTS;
+
+		vr_view.scope_lit += vr_view.scope && vr_view.scope_on_screen ? step : -step;
+		vr_view.scope_lit = PIN(vr_view.scope_lit, 0.0f, 1.0f);
+	}
 	windows[window_index] = player;
 	windows[window_index].rasterizer_camera = vr_view.head_camera;
 	windows[window_index].render_camera = vr_view.head_camera;
@@ -4648,7 +4941,7 @@ void vr_render_vehicle_end(
 		halo_vr_screen_hull(FALSE);
 }
 
-void vr_render_vehicle_screen(
+void vr_render_screens(
 	void)
 {
 	if (VR_RENDER_EYE() && vr_view.screen_marked)
@@ -4657,6 +4950,24 @@ void vr_render_vehicle_screen(
 		vr_screen_gl_display_draw(&vr_view.screen);
 	}
 	vr_view.screen_marked = FALSE;
+	if (VR_RENDER_EYE())
+		vr_scope_screen_draw();
+}
+
+/* (the scope's window has the index 2: the lens flares' hidden parts are
+kept by the index) */
+short vr_render_window_at(
+	short place)
+{
+	static short const order[3] = { 2, 0, 1 };
+
+	return vr_view.stereo && vr_view.scope && place < 3 ? order[place] : place;
+}
+
+short vr_render_window_place(
+	short window_index)
+{
+	return vr_view.stereo && vr_view.scope && window_index < 3 ? (short)((window_index + 1) % 3) : window_index;
 }
 
 void vr_render_window_begin(
@@ -5271,6 +5582,7 @@ void vr_render_weapon_posed(
 
 	vr_view.empty_count = 0;
 	vr_view.arms_mirrored = FALSE;
+	vr_view.scope_node_valid = FALSE;
 	if (!vr_view.stereo || (!vr_view.weapon_in_hand && !vr_view.seat_hands) || render.local_player_index == NONE)
 		return;
 	if (vr_view.seat_hands)
@@ -5296,6 +5608,17 @@ void vr_render_weapon_posed(
 			&vr_view.weapon_camera, vr_held_weapon());
 	}
 	vr_arms_update(graph, matrices, count, FALSE);
+	if (vr_scope_screen_of(vr_held_weapon()))
+	{
+		short node;
+
+		for (node = 0; node < count && strcmp(vr_arms_graph_node_name(graph, node), "frame gun"); node++)
+		{
+		}
+		vr_view.scope_node_valid = node < count;
+		if (vr_view.scope_node_valid)
+			vr_view.scope_node = matrices[node];
+	}
 	vr_other_hand_posed();
 }
 
@@ -5421,7 +5744,14 @@ void vr_render_hud_begin(
 		rasterizer_hud_end();
 		vr_view.drawing_scope = FALSE;
 		vr_view.drawing_reticle = FALSE;
-		halo_vr_resolve_scope_view(320 - 240, 0, 320 + 240, 480);
+		if (vr_view.scope_on_screen)
+		{
+			short high = VR_SCOPE_MARK_LINES / 2, wide = (short)(high * VR_SCOPE_SCREEN_WIDE / VR_SCOPE_SCREEN_HIGH);
+
+			halo_vr_resolve_scope_view((short)(320 - wide), (short)(240 - high), (short)(320 + wide), (short)(240 + high));
+		}
+		else
+			halo_vr_resolve_scope_view(320 - 240, 0, 320 + 240, 480);
 		halo_vr_clear_transparent();
 	}
 }
@@ -6483,6 +6813,10 @@ void vr_view_reset(
 	vr_view.seat_view = FALSE;
 	vr_view.screen_vehicle_index = NONE;
 	vr_view.screen_definition_index = NONE;
+	vr_view.scope_definition_index = vr_view.scope_weapon_index = NONE;
+	vr_view.scope_node_valid = FALSE;
+	vr_view.scope_lit = 0.0f;
+	csmemset(&vr_view.scope_look, 0, sizeof(vr_view.scope_look));
 	vr_view.driving = FALSE;
 	vr_view.turret_held = 0;
 	vr_view.wheel_valid = FALSE;

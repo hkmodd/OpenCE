@@ -734,6 +734,8 @@ SCREENS["vr_setup/body"] = {
          "vr"),
         ("HANDS:", "vr.hands", [("PHYSICAL", "physical"), ("GAME", "game")],
          "PHYSICAL: hold the weapon by the grip, let go\nto put it back. GAME: always in the hand.", "vr"),
+        ("ZOOM BY EYE:", "vr.scope_auto", [("ON", "on"), ("SNIPER", "scope"), ("OFF", "off")],
+         "Hold the scope, or the sight, to your eye and it\nzooms. SNIPER: that rifle alone. The button stays.", "vr"),
     ],
 }
 SCREENS["vr_setup/gestures"] = {
