@@ -127,7 +127,10 @@ int main(int argc,char **argv)
   dsound_port_queue_sound_from(0,&sounds[0],7310,14500);
   played(0);
   CHECK(sent_first==7272&&sent_last==14472,"it played %ld to %ld",sent_first,sent_last);
-  /* the next sound whole */
+  /* the next sound whole, a piece before it stopped on the way too */
+  dsound_globals.channels[0].state=_sound_channel_idle;
+  dsound_port_queue_sound_from(0,&sounds[0],7272,14472);
+  dsound_globals.channels[0].playing_permutation=NULL;
   dsound_globals.channels[0].state=_sound_channel_idle;
   dsound_virtual_queue_sound(0,&sounds[1]);
   played(0);
