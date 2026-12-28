@@ -599,8 +599,9 @@ long player_aim_projectile_preview(
 
 		director_camera_deterministic(player->unit_index, &camera_position, &camera_direction);
 		/* port: a shot from a headset's hand is aimed from the weapon along
-		it, not turned to where the eye's ray meets the world */
-		if (vr_render_shot_from_hand(player->unit_index))
+		it, not turned to where the eye's ray meets the world; so is a tank's,
+		from its gun, which the headset's driver's arm points */
+		if (vr_render_shot_from_hand(player->unit_index) || vr_render_shot_from_gun(player->unit_index))
 		{
 			camera_position= *position;
 			camera_direction= *direction;

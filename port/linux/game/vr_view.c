@@ -97,6 +97,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_hints.h"
 #include "vr_screen.h"
 #include "vr_screen_gl.h"
+#include "vr_tank.h"
 #include "object_mesh.h"
 
 #include "models/model_definitions.h"
@@ -355,12 +356,16 @@ within this of where they were (metres; a driver breathes) for this long
 #define VR_STICK_SETTLED 0.3f
 #define VR_STICK_ASKED 600
 
+/* a tank's nodes, at most, drawn without its hatch */
+#define VR_TANK_NODES 32
+
 /* a vehicle's definition as far as its type and its wheels' turn
 (vehicles.c's layout; its header keeps it opaque, as input_abstraction.c's
 does): the types the off stick steers, and the wheels' turn's limits in
 degrees, left positive and right negative (a Warthog's) */
 enum
 {
+	_vr_vehicle_human_tank = 0,
 	_vr_vehicle_human_jeep = 1,
 	_vr_vehicle_alien_scout = 4
 };
@@ -696,6 +701,16 @@ static struct
 	real_vector2d seat_closer;
 	boolean seat_closer_valid;
 	boolean seat_moved;
+	/* a tank's driver whose arm is the gun (vr_tank_update, vr_tank.c): the
+	seat's yaw is the world's, not the hull's; the tank its eyes were last
+	raised in (NONE: none), by how much (metres), the hatch over them (NONE:
+	none) and the hull's nodes drawn without it, in the frame they are of */
+	boolean seat_world;
+	long tank_index;
+	real tank_raise;
+	short tank_hatch;
+	long tank_drawn_frame;
+	real_matrix4x3 tank_nodes[VR_TANK_NODES];
 
 	/* the screen in a Ghost's hood (vr.vehicle_screen, vr_screen.c): the
 	vehicle's kind it was last fitted to and whether it has one, the
@@ -896,6 +911,9 @@ static real vr_seat_heading(
 
 	if (!vehicle)
 		return vr_view.heading;
+	/* (a tank's: its hull turns under the driver, toward the gun) */
+	if (vr_view.seat_world)
+		return vr_view.seat_yaw;
 	/* (in the world: a vehicle carried, by a Pelican, has its forward its
 	carrier's node's) */
 	object_get_orientation(vr_view.seat_vehicle_index, &forward, NULL);
@@ -982,6 +1000,11 @@ static boolean vr_seat_eye(
 	vr_view.seat_unmoved = place;
 	place.x += vr_view.seat_closer.i;
 	place.y += vr_view.seat_closer.j;
+	if (vr_view.tank_index == vehicle_index)
+	{
+		place.x -= vr_tank_back(vr_view.tank_raise) * VR_UNITS_PER_METRE;
+		place.z += vr_view.tank_raise * VR_UNITS_PER_METRE;
+	}
 	matrix4x3_transform_point(root, &place, eye);
 	return TRUE;
 }
@@ -1109,7 +1132,9 @@ static boolean vr_seat_view_update(
 			vr_view.seat_eye_valid = FALSE;
 			vr_view.seat_closer.i = vr_view.seat_closer.j = 0.0f;
 			vr_view.seat_closer_valid = FALSE;
+			vr_view.tank_index = NONE;
 		}
+		vr_view.seat_world = FALSE;
 		vr_view.seat_ahead = vr_yaw_of(head_forward, 0.0f);
 		vr_view.seat_yaw = vr_wrap_angle(vr_yaw_of(seat_forward.n, 0.0f) - vr_yaw_of(vehicle_forward.n, 0.0f) -
 			vr_view.seat_ahead);
@@ -1117,6 +1142,25 @@ static boolean vr_seat_view_update(
 		platform_log("vr: seated in vehicle %lx's seat %d, seen from it: the seat %.0f degrees from the vehicle's "
 			"forward", vehicle_index, (int)vr_view.seat_index,
 			(double)(vr_wrap_angle(vr_yaw_of(seat_forward.n, 0.0f) - vr_yaw_of(vehicle_forward.n, 0.0f)) * 57.2958f));
+	}
+	/* (a tank whose gun the arm is: carried round by the hull, which turns
+	toward the gun, the arm would never point where it did, and the tank
+	turn for ever) */
+	{
+		boolean held = vr_view.seat_aim == _vr_seat_aim_hand && vr_frame_get()->controllers &&
+			TEST_FLAG(seat->flags, _unit_seat_driver_bit) &&
+			((struct vr_vehicle_definition const *)tag_get(VEHICLE_DEFINITION_TAG,
+				vehicle_datum_get(vehicle_index)->definition_index))->type == _vr_vehicle_human_tank;
+
+		if (held != vr_view.seat_world)
+		{
+			real heading = vr_seat_heading(FALSE);
+
+			vr_view.seat_world = held;
+			if (!held)
+				heading -= vr_seat_heading(FALSE) - vr_view.seat_yaw;
+			vr_view.seat_yaw = vr_wrap_angle(heading);
+		}
 	}
 	vr_view.seat_yaw = vr_wrap_angle(vr_view.seat_yaw + stick_turn);
 	vr_view.seat_view = TRUE;
@@ -3564,6 +3608,68 @@ static void vr_turret_places(
 	negate_vector3d(&vr_view.turret_back, &vr_view.turret_back);
 }
 
+/* a tank's triangle from its driver's eyes, in the hull's frame (its parts at
+rest); the hatch's is no triangle */
+static int vr_tank_triangle(
+	const void *hull,
+	long index,
+	float corners[3][3])
+{
+	struct object_mesh const *mesh = object_mesh_get(vr_view.seat_vehicle_index);
+	real_point3d const *eye = (real_point3d const *)hull;
+	short corner, axis;
+
+	if (!mesh || index >= mesh->triangle_count)
+		return 0;
+	for (corner = 0; corner < 3; corner++)
+	{
+		struct object_mesh_vertex const *vertex = &mesh->vertices[mesh->triangles[index][corner]];
+		real_point3d place;
+
+		if (vertex->nodes[0] == vr_view.tank_hatch)
+		{
+			memset(corners, 0, 3 * sizeof(corners[0]));
+			return 1;
+		}
+		matrix4x3_transform_point(&mesh->inverse[0], &vertex->position, &place);
+		for (axis = 0; axis < 3; axis++)
+			corners[corner][axis] = (place.n[axis] - eye->n[axis]) / VR_UNITS_PER_METRE;
+	}
+	return 1;
+}
+
+/* once a tank's driver sits: its hatch, and how much higher the eyes see
+over the hull without it */
+static void vr_tank_update(
+	void)
+{
+	struct object_datum *object;
+	struct model *model;
+	short index;
+
+	if (!vr_view.seat_view || !vr_view.seat_world || !vr_view.seat_eye_valid ||
+		vr_view.tank_index == vr_view.seat_vehicle_index)
+	{
+		return;
+	}
+	object = object_try_and_get(vr_view.seat_vehicle_index);
+	model = object ? model_definition_get(object_definition_get(object->definition_index)->object.model.index) : NULL;
+	if (!model)
+		return;
+	vr_view.tank_hatch = NONE;
+	for (index = 0; index < model->nodes.count; index++)
+	{
+		if (!strcmp(TAG_BLOCK_GET_ELEMENT(&model->nodes, index, struct model_node)->name, "frame hatch driver"))
+			vr_view.tank_hatch = index;
+	}
+	vr_view.tank_drawn_frame = NONE;
+	vr_view.tank_raise = vr_view.tank_hatch == NONE ? 0.0f : vr_tank_raise(vr_tank_triangle, &vr_view.seat_unmoved);
+	vr_view.tank_index = vr_view.seat_vehicle_index;
+	vr_blink(VR_SEAT_BLINK);
+	platform_log("vr: the tank's driver %.0f cm higher and %.0f cm back, its hatch %s", vr_view.tank_raise * 100.0f,
+		vr_tank_back(vr_view.tank_raise) * 100.0f, vr_view.tank_hatch == NONE ? "not found" : "not drawn");
+}
+
 /* seen from a driver's or a gunner's seat the arms are the player's, the
 weapon put away: each hand at its controller, and near where the game seats
 it (not in a seat the game hides its occupant in) it takes hold there, on
@@ -3589,6 +3695,7 @@ static void vr_seat_hands_update(
 		vr_view.body_forward.j = (real)sin(vr_view.frame_heading);
 		vr_view.body_forward.k = 0.0f;
 	}
+	vr_tank_update();
 	wheel = vr_seat_wheel_update(vehicle_index, seat);
 	if (turret)
 	{
@@ -3611,7 +3718,9 @@ static void vr_seat_hands_update(
 			scale_vector3d(&to, vr_view.seat_hold[hand], &vr_view.seat_shift[hand]);
 			continue;
 		}
+		/* (nor the hand that is a tank's gun) */
 		if (vr_view.seat_hands && !wheel && vr_view.grip_valid[hand] &&
+			!(vr_view.seat_world && hand == vr_view.main_hand) &&
 			!TEST_FLAG(seat->flags, _unit_seat_invisible_bit) && vr_seat_hand_place(vr_view.unit_index, hand, &place))
 		{
 			vector_from_points3d(&vr_view.grips[hand].position, &place, &to);
@@ -5197,6 +5306,102 @@ static boolean vr_faces_player(
 		local_player_get_player_index(local_player_index) != NONE && !cinematic_in_progress();
 }
 
+/* where the tank's gun points when the game aims it there: its aiming
+animation, as unit_get_node_orientations lays it over the hull's (yaw and
+pitch in the hull's frame); 0 for a tank that has none */
+static int vr_tank_gun_points(
+	void const *tank,
+	float const asked[2],
+	float points[2])
+{
+	struct unit_datum const *unit = (struct unit_datum const *)tank;
+	struct object_definition const *definition = object_definition_get(unit->definition_index);
+	struct model *model = model_definition_get(definition->object.model.index);
+	struct animation_graph *graph = animation_graph_definition_get(definition->object.animation_graph.index);
+	struct animation_graph_unit_seat *seat;
+	struct animation *animation;
+	struct real_orientation turned[VR_TANK_NODES];
+	real_vector3d way = { 1.0f, 0.0f, 0.0f };
+	real_matrix4x3 turn;
+	short index, gun = NONE, deepest = 0;
+
+	if (!unit->unit.animation.aiming_with_euler_screen || unit->unit.animation.aiming_screen_index == NONE ||
+		model->nodes.count > VR_TANK_NODES || !VALID_INDEX(unit->unit.animation.seat_index, graph->unit_seats.count))
+	{
+		return 0;
+	}
+	seat = TAG_BLOCK_GET_ELEMENT(&graph->unit_seats, unit->unit.animation.seat_index, struct animation_graph_unit_seat);
+	animation = unit_animation_get_fitting(graph, unit->unit.animation.aiming_screen_index, (short)model->nodes.count);
+	if (!animation || !VALID_INDEX(unit->unit.animation.weapon_index, seat->weapon_classes.count))
+		return 0;
+	memset(turned, 0, sizeof(turned));
+	for (index = 0; index < model->nodes.count; index++)
+	{
+		turned[index].rotation.w = 1.0f;
+		turned[index].scale = 1.0f;
+	}
+	aiming_screen_apply(animation, &TAG_BLOCK_GET_ELEMENT(&seat->weapon_classes, unit->unit.animation.weapon_index,
+		struct animation_graph_weapon_class)->aiming_screen_bounds, asked[0], asked[1], turned);
+	/* (the gun: the last node the aim turns, of those it turns in turn) */
+	for (index = 0; index < animation->node_count; index++)
+	{
+		short node = index, depth = 0;
+
+		if (!TEST_FLAG(animation->nodes_with_rotation_flags[index >> LONG_BITS_BITS], index & (LONG_BITS - 1)))
+			continue;
+		while (node > 0 && depth < VR_TANK_NODES)
+		{
+			node = TAG_BLOCK_GET_ELEMENT(&model->nodes, node, struct model_node)->parent_node_index;
+			depth++;
+		}
+		if (depth > deepest)
+		{
+			deepest = depth;
+			gun = index;
+		}
+	}
+	for (index = gun; index > 0 && deepest > 0; deepest--)
+	{
+		real_vector3d inner = way;
+
+		matrix4x3_from_orientation(&turn, &turned[index]);
+		matrix4x3_transform_normal(&turn, &inner, &way);
+		index = TAG_BLOCK_GET_ELEMENT(&model->nodes, index, struct model_node)->parent_node_index;
+	}
+	points[0] = (real)atan2(way.j, way.i);
+	points[1] = (real)atan2(way.k, sqrt(way.i * way.i + way.j * way.j));
+	return gun != NONE;
+}
+
+/* the arm's direction, made what the game is to be asked for so that the
+tank's gun points there */
+static void vr_tank_facing(
+	real_vector3d *facing)
+{
+	struct unit_datum *tank = unit_try_and_get(vr_view.seat_vehicle_index);
+	real_matrix4x3 hull;
+	real_vector3d way;
+	float wanted[2], asked[2], limits[2];
+
+	if (!tank)
+		return;
+	hull.scale = 1.0f;
+	hull.position = *global_origin3d;
+	object_get_orientation(vr_view.seat_vehicle_index, &hull.forward, &hull.up);
+	cross_product3d(&hull.up, &hull.forward, &hull.left);
+	matrix4x3_inverse_transform_normal(&hull, facing, &way);
+	wanted[0] = (real)atan2(way.j, way.i);
+	wanted[1] = (real)atan2(way.k, sqrt(way.i * way.i + way.j * way.j));
+	limits[0] = tank->unit.animation.aiming_screen_bounds.y0;
+	limits[1] = tank->unit.animation.aiming_screen_bounds.y1;
+	if (!vr_tank_ask(vr_tank_gun_points, tank, wanted, limits, asked))
+		return;
+	way.i = (real)(cos(asked[1]) * cos(asked[0]));
+	way.j = (real)(cos(asked[1]) * sin(asked[0]));
+	way.k = (real)sin(asked[1]);
+	matrix4x3_transform_normal(&hull, &way, facing);
+}
+
 static void vr_face_player(
 	short local_player_index)
 {
@@ -5321,6 +5526,8 @@ static void vr_face_player(
 		}
 		return;
 	}
+	if (vr_view.seat_view && vr_view.seat_world)
+		vr_tank_facing(&facing);
 	vr_facing_limit(facing.n);
 	player_control_set_facing(local_player_index, &facing);
 	angles = player_control_get_facing_angles(local_player_index);
@@ -5669,6 +5876,26 @@ static real_matrix4x3 *vr_wheel_node_matrices(
 	return vr_view.wheel_nodes;
 }
 
+/* the driver's tank without the hatch over their head */
+static real_matrix4x3 *vr_tank_node_matrices(
+	real_matrix4x3 *nodes,
+	long frame)
+{
+	struct object_datum *object = object_get(vr_view.tank_index);
+	long count = object->object.node_matrices.size / (long)sizeof(real_matrix4x3);
+
+	if (vr_view.tank_drawn_frame == frame)
+		return vr_view.tank_nodes;
+	if (count <= vr_view.tank_hatch || count > VR_TANK_NODES)
+		return nodes;
+	if (!nodes)
+		nodes = (real_matrix4x3 *)object_header_block_get(vr_view.tank_index, &object->object.node_matrices);
+	memcpy(vr_view.tank_nodes, nodes, count * sizeof(real_matrix4x3));
+	vr_view.tank_nodes[vr_view.tank_hatch].scale = 0.001f;
+	vr_view.tank_drawn_frame = frame;
+	return vr_view.tank_nodes;
+}
+
 real_matrix4x3 *vr_render_node_matrices(
 	long object_index,
 	real_matrix4x3 *nodes,
@@ -5679,6 +5906,11 @@ real_matrix4x3 *vr_render_node_matrices(
 	long count;
 	short node_index;
 
+	if (object_index != NONE && object_index == vr_view.tank_index && vr_view.stereo && vr_view.seat_view &&
+		vr_view.seat_world && vr_view.tank_hatch != NONE && object_index == vr_view.seat_vehicle_index)
+	{
+		return vr_tank_node_matrices(nodes, frame);
+	}
 	if (object_index != NONE && object_index == vr_view.wheel_vehicle_index && vr_view.stereo &&
 		vr_view.wheel_valid && !vr_view.wheel_reading && vr_view.wheel_node != NONE && vr_view.wheel_turn != 0.0f)
 	{
@@ -5833,6 +6065,13 @@ int vr_render_shot_from_hand(
 	long unit_index)
 {
 	return vr_view.weapon_in_hand && vr_view.hand_aiming && unit_index != NONE && unit_index == vr_view.unit_index;
+}
+
+int vr_render_shot_from_gun(
+	long unit_index)
+{
+	return vr_view.stereo && vr_view.seat_view && vr_view.seat_world && unit_index != NONE &&
+		unit_index == vr_view.unit_index;
 }
 
 int vr_render_shot_ray(

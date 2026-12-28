@@ -619,7 +619,22 @@ What sets the size the world is seen at, each measured or derived:
   go never moves the gun. Till they first take them the gun faces ahead of
   the seat's view, and let go it stays. The grips there press nothing and
   make no gesture (`vr_input.c`'s settings' handles), and either holding
-  hand's trigger fires. A Warthog's or a Ghost's
+  hand's trigger fires. A tank's driver's arm is its gun (`seat_world`,
+  `vr_tank.c`). The hull turns toward where the driver aims, so the seat's
+  view keeps the world's heading while the hull turns under it: carried
+  round by the hull, a still arm would never be reached. The game aims the
+  gun by an animation, a Scorpion's 60 degrees up where 35 are asked (17 at
+  10): the facing given is the one for which that animation points the gun
+  along the arm (`vr_tank_ask`, tried on the hull's own animation:
+  `vr_tank_gun_points`), down to 15 degrees and up to the gun's 60. Its
+  shell goes along the gun (`vr_render_shot_from_gun`, `aim_assist.c`), not
+  to where the camera behind the tank looks, 2 to 5 degrees off; the other
+  machines of a network game see it fly as the game has it, and what it
+  hits is told as any client's hit. The aiming hand takes no lever. The
+  hatch over the driver's head is not drawn to them, and the eyes go up
+  until the ground 7 degrees under the level is seen over the hull
+  (`vr_tank_raise`: 30 cm and 13 back in the campaign's tank, 2 cm in Blood
+  Gulch's, whose seat is higher). A Warthog's or a Ghost's
   driver steers with the off stick (`vr.vehicle_steering`,
   `vr_drive_steer`): the facing is the vehicle's forward turned in
   proportion to its sideways push up to the wheels' limits (read from the

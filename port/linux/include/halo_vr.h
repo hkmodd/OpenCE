@@ -385,6 +385,10 @@ int vr_render_shot_ray(long unit_index, float origin[3], float forward[3]);
 /* weapons.c: that unit's shots start at the hand: the first-person
 weapon's offset from the eye is not added to them */
 int vr_render_shot_from_hand(long unit_index);
+/* aim_assist.c: that unit drives a tank seen from its seat, whose gun the
+headset's hand points: its shots go along the gun, not to where the camera
+behind the tank looks */
+int vr_render_shot_from_gun(long unit_index);
 /* dual_wield.c: the unit's headset's other hand's grip as the weapon it
 holds there is held: its place, forward where it points (the world's,
 this frame); 0 for none (not the headset's unit, the hand not tracked) */
@@ -509,6 +513,7 @@ void vr_render_kick(int other, float translation, float rotation, float seconds)
 #define vr_render_legs(under, forward) 0
 #define vr_render_shot_ray(unit_index, origin, forward) 0
 #define vr_render_shot_from_hand(unit_index) 0
+#define vr_render_shot_from_gun(unit_index) 0
 #define vr_render_off_hand_grip(unit_index, grip) 0
 #define vr_render_other_hand_muzzle(unit_index, origin, forward) 0
 #define vr_render_dual_wield() 0
