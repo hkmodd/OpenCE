@@ -23,6 +23,9 @@ CONTROLS = {
     "rate-first": (("if (!index || fabsf(rates[index] - wanted) < fabsf(nearest - wanted))", "if (!index)"), "refresh-rate"),
     "rate-always-asks": (("\tif (!(wanted > 0.0f))\n\t\treturn 0.0f;\n", ""), "refresh-rate"),
     "scope-tap-binding": (("vr_bind(pad, VR_BIND_FLASHLIGHT, 1.0f);\n\t\t\tinput->light_seconds", "vr_bind(pad, settings->bindings[VR_ROLE_OFF][VR_CONTROL_GRIP], 1.0f);\n\t\t\tinput->light_seconds"), "scope-tap"),
+    "jump-setting-ignored": (("seconds) && settings->jump_gesture)", "seconds))"), "gestures"),
+    "jump-in-a-seat": (("\tif (!settings->on_foot)\n\t{\n\t\tinput->jump_seconds", "\tif (0)\n\t{\n\t\tinput->jump_seconds"), "gestures"),
+    "jump-held": (("\t\t\t\tinput->jump_seconds -= seconds;\n", ""), "gestures"),
     "scope-tap-twice": (("\tif (input->light_wait <= 0.0f)\n\t\tinput->tap_seconds", "\tinput->tap_seconds"), "scope-tap"),
     "steps-held-with-both": (("(toggle && !pressed) || (settings->reload & VR_RELOAD_NEAR))", "(toggle && !pressed))"), "reload-steps"),
     "steps-press-kept": (("\t\tinput->reload_presses = settings->reload_presses;", "\t\t;"), "reload-steps"),
@@ -406,9 +409,11 @@ CONTROLS = {
 def generated(control=None):
     code = read("port/linux/include/vr_math.h")
     code += "\n" + read("port/linux/include/halo_vr.h").replace('#include "vr_math.h"', "")
-    code += "\n" + read("port/linux/include/vr_input.h").replace('#include "halo_vr.h"', "")
+    code += "\n" + read("port/linux/include/vr_input.h").replace('#include "halo_vr.h"', "").replace(
+        '#include "vr_jump.h"', read("port/linux/include/vr_jump.h"))
     code += "\n" + read("port/linux/src/vr_input.c").replace('#include "vr_input.h"', "")
     code += "\n" + read("port/linux/game/vr_math.c").replace('#include "vr_math.h"', "")
+    code += "\n" + read("port/linux/src/vr_jump.c").replace('#include "vr_jump.h"', "").replace('#include "vr_math.h"', "")
     if control:
         code = mutated(code, *CONTROLS[control][0])
     return (("under_test.inc", code),)

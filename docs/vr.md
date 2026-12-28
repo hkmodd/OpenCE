@@ -322,6 +322,20 @@ What sets the size the world is seen at, each measured or derived:
   (SteamVR's has one, Oculus's none) would not follow a swap of hands.
 - The main hand's stick turns the heading by snaps or smoothly (`vr.turning`); it never
   reaches the game's right stick.
+- A real jump is the game's (`vr.jump_gesture`, `vr_jump.c`): the jump
+  button pressed a tenth of a second, so on any server, and the game's own
+  jump, since the levels are built on its height; the head's real rise adds
+  to it one to one. It is told from the push, before the feet leave the
+  floor, as the Chief takes up to two ticks to leave it: the head's height
+  over standing and its speed (over 40 ms, 0.8 m/s at least) give the top it
+  would reach if the legs pushed no more, h + v^2 / 2g. Over 12 cm it is a
+  jump, from standing or a crouch. After a quick dip (8 to 30 cm, back within
+  0.7 s) reaching standing is enough: the small jump of who has a low
+  ceiling. Standing up ends at the standing height, slowed by the legs, and
+  is neither. The height is the neck's, so that a nod is no dip. The landing
+  gives the knees too: the next dip counts once the head has been calm. The
+  numbers come from made-up paths (`tools/harness/tests/vr_jump.c`), not yet
+  from a player's.
 - The hand aims on foot (`vr.aim`): the facing is where the hand points,
   its aim pose's -z (the pointing ray each runtime gives its controllers;
   the grip pose's -z runs along the handle, 60 degrees higher on a Touch

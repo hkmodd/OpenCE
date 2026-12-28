@@ -874,6 +874,40 @@ int main(int argc, char **argv)
         for (index = 0; index < (int)(0.2f / SECONDS); index++)
             vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(close_to(input.standing, 0.5f, 1e-4f), "up, at once (%f)", input.standing);
+        /* a real jump is the game's: its button pressed a moment, once */
+        for (index = 0; index < 4; index++)
+        {
+            int frames, pressed = 0, presses = 0, was = 0;
+
+            memset(&input, 0, sizeof(input));
+            frame_of(&frame);
+            settings.jump_gesture = index != 1;
+            settings.on_foot = index != 2;
+            settings.gestures = index != 3;
+            for (frames = 0; frames < (int)(2.0f / SECONDS); frames++)
+            {
+                /* the knees given 15 cm in a quarter of a second, and pushed to 2 m/s */
+                float t = (float)frames * SECONDS - 0.8f;
+
+                frame.head.position[1] = t < 0.0f ? 0.0f : t < 0.25f ? -0.15f * sinf(t * 6.2832f) :
+                    t < 0.4f ? -0.15f + 6.67f * (t - 0.25f) * (t - 0.25f) :
+                    t < 0.8f ? 2.0f * (t - 0.4f) - 4.9f * (t - 0.4f) * (t - 0.4f) : 0.0f;
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                was = pressed && was;
+                if (pad.analog[VR_PAD_A])
+                    pressed++;
+                if (pad.analog[VR_PAD_A] && !was)
+                    presses++;
+                was = pad.analog[VR_PAD_A] != 0;
+            }
+            CHECK(presses == (index == 0) && input.jumps == (unsigned long)(index == 0),
+                "a jump presses once, by the setting, on foot, with the gestures (%d: %d presses)", index, presses);
+            CHECK(index || fabsf((float)pressed * SECONDS - 0.1f) < 0.03f, "for a tenth of a second (%d frames)", pressed);
+        }
+        settings.jump_gesture = 0;
+        settings.on_foot = settings.gestures = 1;
+        frame_of(&frame);
+        frame.head.position[1] = 0.5f;
         /* known without the gestures too (the eyes go by it) */
         memset(&input, 0, sizeof(input));
         settings.gestures = 0;

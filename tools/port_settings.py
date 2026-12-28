@@ -755,6 +755,8 @@ SCREENS["vr_setup/gestures"] = {
          "AS THE CHIEF: pull, magazine out, a new one in, push,\nslap. SIMPLE: a magazine brought to the weapon does it.", "vr"),
         ("EMPTY WEAPON:", "vr.empty_reload", [("WAITS", "hand"), ("RELOADS", "game")],
          "WAITS: an empty weapon waits for your magazine or\nbutton. RELOADS: the game reloads it by itself.", "vr"),
+        ("JUMP:", "vr.jump_gesture", [("FOR REAL", "true"), ("BUTTON", "false")],
+         "FOR REAL: hop, or bend and straighten your knees\nquickly, and the Chief jumps. The button works too.", "vr"),
         ("GRENADES:", "vr.throw_gesture", [("THROWN", "true"), ("BUTTON", "false")],
          "THROWN: hold the trigger, throw with the arm.\nBUTTON: the trigger throws at once.", "vr"),
     ],

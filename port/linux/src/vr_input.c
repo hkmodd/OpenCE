@@ -323,6 +323,8 @@ next, this long (seconds) */
 /* the head this far below standing crouches, and back above this rises */
 #define VR_CROUCH_DEPTH 0.30f
 #define VR_CROUCH_RISE 0.25f
+/* a real jump holds the jump button so long (seconds): three ticks */
+#define VR_JUMP_PRESS 0.1f
 /* the head over its standing height is a jump or a stretch, over soon, or
 the player as they stand now: it is their standing height once it has kept
 within VR_STANDING_STILL (metres) for VR_STANDING_SECONDS, eased there
@@ -1689,6 +1691,7 @@ static void vr_standing(struct vr_input *input, struct vr_frame const *frame, fl
 		input->recentres = frame->recentres;
 		input->crouched = 0;
 		input->risen_seconds = 0.0f;
+		memset(&input->jump, 0, sizeof(input->jump));
 	}
 	over = height - input->standing;
 	if (!(over > 0.0f) || !(fabs(height - input->risen) < VR_STANDING_STILL))
@@ -1703,6 +1706,23 @@ static void vr_standing(struct vr_input *input, struct vr_frame const *frame, fl
 			input->standing = height;
 		else if (input->risen_seconds > VR_STANDING_SECONDS)
 			input->standing += over < VR_STANDING_EASE * seconds ? over : VR_STANDING_EASE * seconds;
+	}
+}
+
+/* once a frame: the player jumps, on foot */
+static void vr_jumping(struct vr_input *input, struct vr_frame const *frame, struct vr_input_settings const *settings,
+	float seconds)
+{
+	if (!settings->on_foot)
+	{
+		input->jump_seconds = 0.0f;
+		memset(&input->jump, 0, sizeof(input->jump));
+	}
+	else if (vr_jump_update(&input->jump, vr_jump_height(frame->head.position, frame->head.orientation) - input->standing,
+		seconds) && settings->jump_gesture)
+	{
+		input->jump_seconds = VR_JUMP_PRESS;
+		input->jumps++;
 	}
 }
 
@@ -2234,10 +2254,18 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			}
 			if (vr_crouching(input, frame))
 				vr_bind(pad, VR_BIND_CROUCH, 1.0f);
+			vr_jumping(input, frame, settings, seconds);
+			if (input->jump_seconds > 0.0f)
+			{
+				vr_bind(pad, VR_BIND_JUMP, 1.0f);
+				input->jump_seconds -= seconds;
+			}
 		}
 		else
 		{
 			input->crouched = 0;
+			input->jump_seconds = 0.0f;
+			memset(&input->jump, 0, sizeof(input->jump));
 			input->handover = 0;
 			input->grabbing[VR_HAND_LEFT] = input->grabbing[VR_HAND_RIGHT] = 0;
 		}
@@ -2734,6 +2762,7 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->aim_pitch = vr_render_aim_pitch();
 	settings->weapon = vr_render_off_place(settings->off_place);
 	settings->throw_gesture = config_boolean("vr.throw_gesture");
+	settings->jump_gesture = config_boolean("vr.jump_gesture");
 	settings->bare_hands = vr_render_bare_hands();
 	settings->board_reach[VR_HAND_LEFT] = vr_render_board_reach(VR_HAND_LEFT);
 	settings->board_reach[VR_HAND_RIGHT] = vr_render_board_reach(VR_HAND_RIGHT);
@@ -2782,12 +2811,19 @@ int vr_input_gamepad(struct vr_pad *pad, int menus)
 	{
 		int held = vr_input_state.hold;
 		int talked = vr_input_state.talking;
-		unsigned long recentred = vr_input_state.recentre_presses;
+		unsigned long recentred = vr_input_state.recentre_presses, jumped = vr_input_state.jumps;
 
 		vr_input_update(&vr_input_state, frame, &settings, menus != 0, elapsed < 0.1 ? (float)elapsed : 0.1f, pad);
 		vr_input_kept_hands = vr_input_kept(&vr_input_state, &settings);
 		if (vr_input_state.recentre_presses != recentred)
 			vr_recentre();
+		/* (the push is felt as the Chief's) */
+		if (vr_input_state.jumps != jumped)
+		{
+			vr_haptic(VR_HAND_LEFT, 0.3f, 0.03f);
+			vr_haptic(VR_HAND_RIGHT, 0.3f, 0.03f);
+			platform_log("vr: the player jumps");
+		}
 		/* (the microphone opens: felt in the hand that talks, and told) */
 		if (vr_input_state.talking && !talked)
 		{
