@@ -2073,13 +2073,32 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			hand_gestures[hand][VR_CONTROL_TRIGGER] = gesture_bindings[weapon][VR_CONTROL_TRIGGER];
 			hand_gestures[hand][VR_CONTROL_GRIP] = gesture_bindings[weapon][VR_CONTROL_GRIP];
 		}
+		/* (a trigger pulled at a scope's lamp is the lamp's, vr_view.c, until
+		it is let go: no grenade, no microphone) */
+		for (hand = 0; hand < VR_HAND_COUNT; hand++)
+		{
+			unsigned long pulled = frame->hand[hand].buttons & VR_BUTTON_TRIGGER;
+
+			if (!pulled)
+				input->scope_pulled &= ~(1 << hand);
+			else if ((pulled & ~input->held[hand]) && (settings->scope & (1 << hand)))
+				input->scope_pulled |= 1 << hand;
+			if (input->scope_pulled & (1 << hand))
+			{
+				hand_bindings[hand][VR_CONTROL_TRIGGER] = VR_BIND_NONE;
+				hand_gestures[hand][VR_CONTROL_TRIGGER] = VR_BIND_NONE;
+			}
+		}
 		/* (the off hand's trigger pressed at the helmet talks and does nothing
 		else while it is held; pressed away from it and brought there, as a
 		grenade's wind-up is, it stays the grenade's) */
 		if (!(off_hand->buttons & VR_BUTTON_TRIGGER) || !settings->talk_gesture)
 			input->talk_at_helmet = 0;
-		else if ((off_pressed & VR_BUTTON_TRIGGER) && !input->off_holding && vr_at_head(frame, off_hand))
+		else if ((off_pressed & VR_BUTTON_TRIGGER) && !input->off_holding && vr_at_head(frame, off_hand) &&
+			!(input->scope_pulled & (1 << off_index)))
+		{
 			input->talk_at_helmet = 1;
+		}
 		if (input->talk_at_helmet)
 		{
 			hand_bindings[off_index][VR_CONTROL_TRIGGER] = VR_BIND_NONE;
@@ -2829,6 +2848,7 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->turret = vr_render_turret_held();
 	settings->wheel = vr_render_wheel_held();
 	settings->sticks = vr_render_sticks_held(settings->stick_push);
+	settings->scope = vr_render_scope_hands();
 	settings->seat_switch = vr_render_seat_switch();
 	settings->room = vr_render_room(settings->room_offset);
 	settings->aim_pitch = vr_render_aim_pitch();

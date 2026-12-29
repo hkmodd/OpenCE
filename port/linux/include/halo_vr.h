@@ -187,10 +187,10 @@ int vr_resolve_visor(unsigned int texture);
 /* where the scope's image is held this frame (LOCAL space, facing +z) and
 its width in metres */
 void vr_scope_place(const struct vr_pose *pose, float width);
-/* ... or it goes on the weapon's own screen (vr_scope_gl.c): the textures of
-the picture (rows from the bottom) and of the game's marks (from the top) */
+/* ... or it goes on the weapon's own screen (vr_scope_gl.c), and the texture
+of the picture there (rows from the bottom) */
 void vr_scope_on_screen(int on);
-void vr_scope_pictures(unsigned int *picture, unsigned int *marks);
+unsigned int vr_scope_picture_drawn(void);
 /* the reticles: the weapon in hand's (0), the other hand's weapon's (1:
 dual_wield.c), and the ring at a weapon a hand would pull (VR_RETICLE_PULL:
 vr_view.c) */
@@ -284,6 +284,8 @@ int vr_render_wheel_held(void);
 /* the hands that hold a Ghost's sticks, a bit for each, and what they push
 them to: right and ahead, -1 to 1 */
 int vr_render_sticks_held(float push[2]);
+/* the hands whose triggers are a scope's lamp (vr_scope.c), a bit for each */
+int vr_render_scope_hands(void);
 /* render_objects.c: an object's model is about to be drawn with these nodes,
 and has been; in an eye's pass, the Ghost the player drives is not drawn
 where its hood is a screen (vr.vehicle_screen). render.c, the world drawn:

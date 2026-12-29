@@ -165,9 +165,51 @@ static int same3(float const *a, float x, float y, float z)
     return close_to(a[0], x, 1e-5f) && close_to(a[1], y, 1e-5f) && close_to(a[2], z, 1e-5f);
 }
 
+/* the picture on a weapon's own screen (vr_scope.c), through the game's own frustum: a circle in the world is a circle
+   on it, `magnification` times as large as it is to the eye, whatever the eyes' back buffer is and the picture's shape */
+static void check_scope(short width, short height, float open, float magnification)
+{
+    struct render_camera camera;
+    struct render_frustum frustum;
+    real_rectangle2d bounds;
+    float size[2], corner;
+    short window[2];
+    int step;
+
+    vr_scope_picture(open, size, &corner);
+    vr_scope_screen_view(width, height, 1024, size, magnification, window, bounds.n);
+    CHECK(window[0] > 0 && window[0] <= 640 && window[1] > 0 && window[1] <= 480, "within the screen: %d by %d",
+        window[0], window[1]);
+    camera_of(&camera, window[0], window[1]);
+    render_camera_build_frustum(&camera, &bounds, &frustum, TRUE);
+    for (step = 0; step < 16; step++)
+    {
+        float angle = (float)step * 0.392699f, radius = 0.15f / magnification, x, y, across, up;
+
+        project(&frustum, cosf(angle) * radius * 10, sinf(angle) * radius * 10, -10, &x, &y);
+        /* (centimetres on the picture, and the eye before it) */
+        across = x * size[0] * 0.5f / VR_SCOPE_EYE;
+        up = y * size[1] * 0.5f / VR_SCOPE_EYE;
+        CHECK(close_to(across, cosf(angle) * 0.15f, 0.002f) && close_to(up, sinf(angle) * 0.15f, 0.002f),
+            "%d by %d, %.1f open, %.0fx: at %.0f degrees the circle is %.4f %.4f, not %.4f %.4f", width, height,
+            (double)open, (double)magnification, (double)(angle * 57.29578f), (double)across, (double)up,
+            (double)(cosf(angle) * 0.15f), (double)(sinf(angle) * 0.15f));
+    }
+}
+
 int main(int argc, char **argv)
 {
     char const *case_name = argc > 1 ? argv[1] : "";
+    CASE("scope") {
+        static short const eyes[][2] = {{1660, 1980}, {1328, 1584}, {2064, 2208}, {1280, 720}, {640, 480}, {3000, 1000}};
+        int eye, open;
+
+        for (eye = 0; eye < 6; eye++)
+            for (open = 0; open < 3; open++) {
+                check_scope(eyes[eye][0], eyes[eye][1], open * 0.5f, 2);
+                check_scope(eyes[eye][0], eyes[eye][1], open * 0.5f, 8);
+            }
+    }
     CASE("bounds") {
         /* a Rift CV1's left eye (roughly), at its recommended size, and a symmetric field */
         struct vr_fov rift = {-0.96f, 0.82f, 0.92f, -0.96f};

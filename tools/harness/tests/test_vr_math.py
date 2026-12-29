@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure
 
-CASES = ["bounds", "pose", "scale", "helpers", "between", "axes", "steer", "heading", "throw", "elbow", "twist", "steady"]
+CASES = ["bounds", "pose", "scale", "helpers", "between", "axes", "steer", "heading", "throw", "elbow", "twist", "steady", "scope"]
 CONTROLS = {
     "bottom-is-top": (("bounds[2] = (float)tan(fov->down);", "bounds[2] = (float)tan(fov->up);"), "bounds"),
     "no-aspect": (("bounds[0] = (float)tan(fov->left) / aspect;", "bounds[0] = (float)tan(fov->left);"), "bounds"),
@@ -58,6 +58,9 @@ CONTROLS = {
     "steady-unfiltered": (("vr_quaternion_toward(state->steady, raw,\n\t\tvr_steady_share(VR_STEADY_CUTOFF + VR_STEADY_SPEED_CUTOFF * state->speed, seconds), state->steady);",
                            "vr_quaternion_toward(state->steady, raw, 1.0f, state->steady);"), "steady"),
     "steady-no-speed": (("VR_STEADY_CUTOFF + VR_STEADY_SPEED_CUTOFF * state->speed", "VR_STEADY_CUTOFF"), "steady"),
+    "scope-squeezed-across": (("aspect = (float)window[0] / (float)window[1];", "aspect = 1.0f;"), "scope"),
+    "scope-unmagnified": (("size[1] * 0.5f / VR_SCOPE_EYE / magnification;", "size[1] * 0.5f / VR_SCOPE_EYE;"), "scope"),
+    "scope-not-the-picture's": (("bounds[1] = size[0] * 0.5f", "bounds[1] = size[1]"), "scope"),
     "toward-long-way": (("float sign = dot < 0.0f ? -1.0f : 1.0f;", "float sign = 1.0f;"), "steady"),
 }
 
@@ -70,6 +73,8 @@ def generated(control=None):
     code += "\n" + function(read("source/render/render_cameras.c"), "render_camera_build_frustum")
     code += "\n" + read("port/linux/include/vr_math.h")
     code += "\n" + read("port/linux/game/vr_math.c").replace('#include "vr_math.h"', "")
+    code += "\n" + read("port/linux/game/vr_scope.h")
+    code += "\n" + read("port/linux/game/vr_scope.c").replace('#include "vr_scope.h"', "")
     if control:
         code = mutated(code, *CONTROLS[control][0])
     return (("under_test.inc", code),)

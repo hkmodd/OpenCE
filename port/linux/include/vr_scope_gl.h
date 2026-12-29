@@ -9,16 +9,14 @@ side of it (port/linux/game/vr_view.c).
 #define VR_SCOPE_GL_H
 
 /* the plate at the scope's back, in its model's "frame gun", in centimetres:
-all of it (left and up are more), how far back it is, how much nearer to the
-eye it is drawn on, over the dials painted there, and where the picture ends,
-short of the red lamp */
+all of it (left and up are more), how far back it is, and how much nearer to
+the eye the picture is drawn on it, over the dials painted there */
 #define VR_SCOPE_PLATE_BACK (-11.10f)
-#define VR_SCOPE_PLATE_BEFORE 0.08f
+#define VR_SCOPE_PLATE_BEFORE 0.15f
 #define VR_SCOPE_PLATE_LEFT 2.36f
 #define VR_SCOPE_PLATE_RIGHT (-9.39f)
 #define VR_SCOPE_PLATE_TOP 10.90f
 #define VR_SCOPE_PLATE_BOTTOM 6.66f
-#define VR_SCOPE_PICTURE_RIGHT (-6.05f)
 
 struct vr_scope_glass
 {
@@ -26,10 +24,17 @@ struct vr_scope_glass
 	(Direct3D's, column by column) */
 	float clip[16];
 	float lit;     /* the picture: 0 dark to 1 */
+	float open;    /* ... on the plate, 0, or larger than it, 1; */
+	float size[2]; /* its size then, and its corners' (vr_scope_picture) */
+	float corner;
 	float night;   /* the night vision's power, 0 to 1 */
 	float lamp;    /* its lamp */
-	unsigned int picture; /* the zoomed world, and the game's marks on it */
-	unsigned int marks;
+	float hand;    /* a hand is at it, 0 to 1 */
+	float magnification;
+	float range;   /* to what the barrel points at, metres (none: negative) */
+	int rounds, rounds_most; /* in the weapon */
+	int target;    /* the barrel is on an enemy */
+	unsigned int picture; /* the zoomed world */
 };
 
 void vr_scope_gl_draw(const struct vr_scope_glass *glass);

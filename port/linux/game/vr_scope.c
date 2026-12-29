@@ -9,6 +9,20 @@ at the scope: either eye, since a player closes neither. A weapon with no
 screen has its sight at arm's length whenever it is aimed, so it is in line
 alone that tells, more closely, and held still.
 
+The picture on the scope's own screen (vr_scope_gl.c) opens as the eye comes
+to it, from the glass of the plate to a pane half as high again and more: seen
+from the 15 cm that a player holds it at (measured: half of the time between
+14 and 18), 47 degrees by 25 for the plate's 41 by 15. The opening is a window
+that widens: what is in its middle stays as large.
+
+The scope's night vision has a lamp on that plate, "IR". A player presses it
+with a finger of a hand that is free, either one: a stretched finger by
+touching it, one that rests on the controller's trigger by pulling that, which
+is the press such a finger feels (played, all of five presses were made with
+the trigger). And the hand that holds the weapon to the eye by its fore-end
+has it under its own trigger, as a rifle's pressure switch is, for who would
+not let go of it.
+
 The zoom is the unit's own: an unzoomed sniper rifle's shots go astray by the
 tag's half degree, and a picture without the zoom would lie. A hit still puts
 the scope out, as the game's does, and it comes back a moment later.
@@ -38,14 +52,24 @@ let go past these, each kept for this long */
 /* a hit puts the scope out for this long */
 #define VR_SCOPE_DARK 0.5f
 /* the housing's back about the screen, from the camera (right, up, back), and
-how far from it a finger is away from it */
-static float const vr_scope_housing[2][3] = { { 0.069f, -0.094f, -0.313f }, { 0.202f, -0.034f, -0.233f } };
+how far from it a finger is away from it; and a hand at it, and no more */
+static float const vr_scope_housing[2][3] = { { 0.062f, -0.100f, -0.323f }, { 0.209f, -0.028f, -0.228f } };
 #define VR_TAP_CLEAR 0.04f
+#define VR_TAP_NEAR 0.05f
+#define VR_TAP_FAR 0.08f
 #define VR_TAP_AWAY 0.15f
 #define VR_TAP_WAIT 0.4f
 #define VR_TAP_SLOWEST 0.05f
 #define VR_TAP_FASTEST 1.7f /* (a punch from here on) */
 #define VR_TAP_STEPS 8
+/* the game (or the host of a network game) has zoomed for sure after this
+long: its flashlight's button is the night vision's then alone */
+#define VR_NIGHT_ZOOMED 0.2f
+#define VR_NIGHT_WAIT 0.6f
+
+/* the picture on the plate's glass, a little inside its outline, and open */
+static float const vr_scope_sizes[2][2] = { { 11.45f, 4.10f }, { 13.6f, 6.8f } };
+static float const vr_scope_rounds[2] = { 1.75f, 0.7f };
 
 static float vr_scope_dot(
 	float const a[3],
@@ -198,29 +222,100 @@ static int vr_scope_touched(
 
 int vr_scope_tap_update(
 	struct vr_scope_tap *tap,
-	float const palm[3],
-	float const tip[3],
-	float speed,
-	int able,
+	struct vr_scope_finger const *finger,
 	float seconds)
 {
-	int touches;
+	int was = tap->at_it, pulled = finger->trigger && !tap->trigger, pressed, told = 0;
 
+	tap->trigger = finger->trigger;
 	tap->wait = tap->wait > seconds ? tap->wait - seconds : 0.0f;
+	tap->at_it = finger->able && vr_scope_touched(finger->palm, finger->tip, was ? VR_TAP_FAR : VR_TAP_NEAR);
+	if (tap->at_it && !was)
+		told |= VR_SCOPE_CAME;
+	pressed = pulled && (was || finger->holds);
 	/* (once inside it is there until it has been clear of it a while) */
 	if (tap->inside)
 	{
-		tap->away = vr_scope_touched(palm, tip, VR_TAP_CLEAR) ? 0.0f : tap->away + seconds;
+		tap->away = vr_scope_touched(finger->palm, finger->tip, VR_TAP_CLEAR) ? 0.0f : tap->away + seconds;
 		if (tap->away >= VR_TAP_AWAY)
 			tap->inside = 0;
-		return 0;
 	}
-	if (!vr_scope_touched(palm, tip, 0.0f))
-		return 0;
-	tap->inside = 1;
-	tap->away = 0.0f;
-	touches = able && tap->wait <= 0.0f && speed >= VR_TAP_SLOWEST && speed <= VR_TAP_FASTEST;
-	if (touches)
+	else if (vr_scope_touched(finger->palm, finger->tip, 0.0f))
+	{
+		tap->inside = 1;
+		tap->away = 0.0f;
+		pressed |= finger->able && finger->points && finger->speed >= VR_TAP_SLOWEST &&
+			finger->speed <= VR_TAP_FASTEST;
+	}
+	if (pressed && tap->wait <= 0.0f)
+	{
 		tap->wait = VR_TAP_WAIT;
-	return touches;
+		told |= VR_SCOPE_PRESSED;
+	}
+	return told;
+}
+
+int vr_scope_night_update(
+	struct vr_scope_night *night,
+	int pressed,
+	int on,
+	int zoomed,
+	float seconds)
+{
+	if (pressed)
+		night->asked = !night->asked;
+	night->zoomed = zoomed ? night->zoomed + seconds : 0.0f;
+	night->wait = night->wait > seconds && on != night->expected ? night->wait - seconds : 0.0f;
+	if (!night->asked || night->wait > 0.0f || night->zoomed < VR_NIGHT_ZOOMED)
+		return 0;
+	night->asked = 0;
+	night->expected = !on;
+	night->wait = VR_NIGHT_WAIT;
+	return 1;
+}
+
+int vr_scope_night_lamp(
+	struct vr_scope_night const *night,
+	int on)
+{
+	return (night->wait > 0.0f ? night->expected != 0 : on != 0) != (night->asked != 0);
+}
+
+void vr_scope_picture(
+	float open,
+	float size[2],
+	float *corner)
+{
+	float eased = open * open * (3.0f - 2.0f * open);
+	int axis;
+
+	for (axis = 0; axis < 2; axis++)
+		size[axis] = vr_scope_sizes[0][axis] + (vr_scope_sizes[1][axis] - vr_scope_sizes[0][axis]) * eased;
+	*corner = vr_scope_rounds[0] + (vr_scope_rounds[1] - vr_scope_rounds[0]) * eased;
+}
+
+void vr_scope_screen_view(
+	long width,
+	long height,
+	long most,
+	float const size[2],
+	float magnification,
+	short window[2],
+	float bounds[4])
+{
+	long across = most < width ? most : width;
+	float aspect;
+
+	/* (twice as wide as high, whatever the picture is: its texture is) */
+	if (across > height * 2)
+		across = height * 2;
+	window[0] = (short)(across * 640L / width);
+	window[1] = (short)(across / 2 * 480L / height);
+	/* (the game multiplies the bounds across by its window's shape in those
+	640 by 480, which is neither the picture's nor its pixels') */
+	aspect = (float)window[0] / (float)window[1];
+	bounds[1] = size[0] * 0.5f / VR_SCOPE_EYE / magnification / aspect;
+	bounds[0] = -bounds[1];
+	bounds[3] = size[1] * 0.5f / VR_SCOPE_EYE / magnification;
+	bounds[2] = -bounds[3];
 }

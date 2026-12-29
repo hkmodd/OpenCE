@@ -34,6 +34,18 @@ static int after(float seconds)
 	return scope.in;
 }
 
+/* all that is told of a finger held so for this long (one frame at least) */
+static struct vr_scope_tap tap;
+static int told(struct vr_scope_finger const *finger, float seconds)
+{
+	int all = 0;
+	float gone;
+
+	for (gone = 0.0f; !gone || gone < seconds; gone += FRAME)
+		all |= vr_scope_tap_update(&tap, finger, FRAME);
+	return all;
+}
+
 int main(int argc, char **argv)
 {
 	const char *case_name = argc > 1 ? argv[1] : "";
@@ -140,30 +152,151 @@ int main(int argc, char **argv)
 		CHECK(vr_scope_level(&scope, 0, 1, 2, FRAME) == 0 && scope.dark == 0.0f, "the button brings it back");
 	}
 	CASE("tap") {
-		static float const away[2][3] = { { 0.0f, -0.2f, -0.1f }, { 0.05f, -0.15f, -0.18f } };
-		static float const lamp[2][3] = { { 0.17f, -0.12f, -0.14f }, { 0.173f, -0.065f, -0.26f } };
-		struct vr_scope_tap tap;
-		float gone;
+		/* a stretched finger on the lamp */
+		struct vr_scope_finger away = { { 0.05f, -0.15f, 0.05f }, { 0.05f, -0.12f, -0.09f }, 0.5f, 1, 0, 1, 0 };
+		struct vr_scope_finger lamp = { { 0.17f, -0.12f, -0.14f }, { 0.173f, -0.065f, -0.26f }, 0.5f, 1, 0, 1, 0 };
+		struct vr_scope_finger finger;
 
-		memset(&tap, 0, sizeof(tap));
-		CHECK(!vr_scope_tap_update(&tap, away[0], away[1], 0.5f, 1, FRAME), "away");
-		CHECK(vr_scope_tap_update(&tap, lamp[0], lamp[1], 0.5f, 1, FRAME), "a tap");
-		for (gone = 0.0f; gone < 1.0f; gone += FRAME)
-			CHECK(!vr_scope_tap_update(&tap, lamp[0], lamp[1], 0.5f, 1, FRAME), "one alone");
-		CHECK(!vr_scope_tap_update(&tap, away[0], away[1], 0.5f, 1, FRAME), "away again");
-		CHECK(!vr_scope_tap_update(&tap, lamp[0], lamp[1], 0.5f, 1, FRAME), "a tremble is no second tap");
-		for (gone = 0.0f; gone < 0.2f; gone += FRAME)
-			vr_scope_tap_update(&tap, away[0], away[1], 0.5f, 1, FRAME);
-		CHECK(vr_scope_tap_update(&tap, lamp[0], lamp[1], 0.5f, 1, FRAME), "a second tap");
-		for (gone = 0.0f; gone < 0.2f; gone += FRAME)
-			vr_scope_tap_update(&tap, away[0], away[1], 0.5f, 1, FRAME);
-		CHECK(!vr_scope_tap_update(&tap, lamp[0], lamp[1], 0.5f, 1, FRAME), "too soon after it");
-		for (gone = 0.0f; gone < 0.5f; gone += FRAME)
-			vr_scope_tap_update(&tap, away[0], away[1], 0.5f, 1, FRAME);
-		CHECK(!vr_scope_tap_update(&tap, lamp[0], lamp[1], 2.5f, 1, FRAME), "a punch");
-		for (gone = 0.0f; gone < 0.5f; gone += FRAME)
-			vr_scope_tap_update(&tap, away[0], away[1], 0.5f, 1, FRAME);
-		CHECK(!vr_scope_tap_update(&tap, lamp[0], lamp[1], 0.5f, 0, FRAME), "a hand with something else to do");
+		CHECK(!told(&away, 1.0f), "away");
+		CHECK(told(&lamp, 0.0f) == (VR_SCOPE_CAME | VR_SCOPE_PRESSED), "it comes and it presses");
+		CHECK(!told(&lamp, 1.0f), "once");
+		told(&away, 0.0f);
+		CHECK(!(told(&lamp, 0.0f) & VR_SCOPE_PRESSED), "a tremble is no second tap");
+		told(&away, 0.2f);
+		CHECK(told(&lamp, 0.0f) & VR_SCOPE_PRESSED, "a second tap");
+		told(&away, 0.2f);
+		CHECK(!(told(&lamp, 0.0f) & VR_SCOPE_PRESSED), "too soon after it");
+		told(&away, 0.5f);
+		finger = lamp;
+		finger.speed = 2.5f;
+		CHECK(!(told(&finger, 0.0f) & VR_SCOPE_PRESSED), "a punch");
+		told(&away, 0.5f);
+		finger.speed = 0.01f;
+		CHECK(!(told(&finger, 0.0f) & VR_SCOPE_PRESSED), "a hand that only drifts there");
+		told(&away, 0.5f);
+		finger = lamp;
+		finger.points = 0;
+		CHECK(!(told(&finger, 0.0f) & VR_SCOPE_PRESSED), "a finger that rests on its trigger");
+		told(&away, 0.5f);
+		finger = lamp;
+		finger.able = 0;
+		CHECK(!told(&finger, 0.0f), "a hand with something else to do");
+	}
+	CASE("trigger") {
+		/* the presses a player made (package 42, 2026-12-29), the finger on
+		the trigger, as it began, in the scope's place: the third and the
+		fourth with no eye at it */
+		static float const played[5][2][3] = {
+			{ { 0.09f, -0.04f, -0.33f }, { 0.23f, -0.03f, -0.32f } },
+			{ { 0.11f, -0.07f, -0.30f }, { 0.25f, -0.05f, -0.29f } },
+			{ { 0.12f, -0.09f, -0.30f }, { 0.25f, -0.03f, -0.31f } },
+			{ { 0.10f, -0.10f, -0.30f }, { 0.22f, -0.03f, -0.31f } },
+			{ { 0.10f, -0.06f, -0.32f }, { 0.23f, -0.03f, -0.30f } },
+		};
+		struct vr_scope_finger away = { { -0.2f, -0.3f, -0.1f }, { -0.2f, -0.3f, -0.24f }, 0.0f, 0, 0, 1, 0 };
+		struct vr_scope_finger finger = away;
+		int press;
+
+		for (press = 0; press < 5; press++)
+		{
+			told(&away, 0.6f);
+			memcpy(finger.palm, played[press][0], sizeof(finger.palm));
+			memcpy(finger.tip, played[press][1], sizeof(finger.tip));
+			finger.trigger = 0;
+			CHECK(told(&finger, 0.0f) == VR_SCOPE_CAME, "press %d: the hand is there, and no more", press);
+			CHECK(!told(&finger, 0.3f), "press %d: the lamp waits", press);
+			finger.trigger = 1;
+			CHECK(told(&finger, 0.0f) == VR_SCOPE_PRESSED, "press %d", press);
+			CHECK(!told(&finger, 1.0f), "press %d: once", press);
+		}
+		/* a hand 3 cm short of it is at it; one 10 cm short is not */
+		told(&away, 0.6f);
+		finger.trigger = 0;
+		finger.palm[0] = -0.11f;
+		finger.tip[0] = 0.03f;
+		finger.palm[1] = finger.tip[1] = -0.06f;
+		finger.palm[2] = finger.tip[2] = -0.28f;
+		CHECK(told(&finger, 0.0f) == VR_SCOPE_CAME, "3 cm short");
+		told(&away, 0.6f);
+		finger.palm[0] -= 0.07f;
+		finger.tip[0] -= 0.07f;
+		CHECK(!told(&finger, 0.0f), "10 cm short");
+		finger.palm[0] += 0.1f;
+		finger.tip[0] += 0.1f;
+		/* one held as the hand comes is another's (a grenade's, a shot's) */
+		told(&away, 0.6f);
+		away.trigger = 1;
+		told(&away, 0.1f);
+		CHECK(!(told(&finger, 0.5f) & VR_SCOPE_PRESSED), "a trigger pulled elsewhere");
+		away.trigger = 0;
+		told(&away, 0.5f);
+		finger.able = 0;
+		finger.trigger = 0;
+		told(&finger, 0.1f);
+		finger.trigger = 1;
+		CHECK(!told(&finger, 0.1f), "a hand with something else to do");
+		/* the hand on the fore-end, the eye at the scope; and with no eye there */
+		told(&away, 0.5f);
+		away.holds = 1;
+		away.able = 0;
+		away.trigger = 1;
+		CHECK(told(&away, 0.0f) == VR_SCOPE_PRESSED, "the fore-end's trigger");
+		away.trigger = 0;
+		told(&away, 0.5f);
+		away.holds = 0;
+		away.trigger = 1;
+		CHECK(!told(&away, 0.0f), "and none with the eye away");
+	}
+	CASE("night") {
+		struct vr_scope_night night;
+		int on = 0, presses = 0, frame;
+
+		memset(&night, 0, sizeof(night));
+		/* pressed before the eye is there: lit at once, on once it zooms */
+		CHECK(!vr_scope_night_update(&night, 1, on, 0, FRAME), "not zoomed");
+		CHECK(vr_scope_night_lamp(&night, on), "the lamp is lit at once");
+		for (frame = 0; frame < 90; frame++)
+			CHECK(!vr_scope_night_update(&night, 0, on, 0, FRAME), "not zoomed yet");
+		for (frame = 0; frame < 90; frame++)
+		{
+			CHECK(vr_scope_night_lamp(&night, on), "the lamp stays lit (frame %d)", frame);
+			if (vr_scope_night_update(&night, 0, on, 1, FRAME))
+			{
+				CHECK(frame > 10, "the game has zoomed by then (frame %d)", frame);
+				presses++;
+			}
+			/* (the game is three ticks late) */
+			if (presses && frame > 30)
+				on = 1;
+		}
+		CHECK(presses == 1, "one press, not %d", presses);
+		/* off, and a second thought before the game heard the first */
+		CHECK(vr_scope_night_update(&night, 1, on, 1, FRAME), "off at once");
+		CHECK(!vr_scope_night_lamp(&night, on), "dark at once");
+		CHECK(!vr_scope_night_update(&night, 1, on, 1, FRAME), "on again: the first is not there yet");
+		CHECK(vr_scope_night_lamp(&night, on), "lit");
+		on = 0;
+		CHECK(vr_scope_night_update(&night, 0, on, 1, FRAME), "the first is there, now the second");
+		/* asked twice before the zoom: as it was */
+		memset(&night, 0, sizeof(night));
+		vr_scope_night_update(&night, 1, 0, 0, FRAME);
+		vr_scope_night_update(&night, 1, 0, 0, FRAME);
+		for (frame = 0; frame < 90; frame++)
+			CHECK(!vr_scope_night_update(&night, 0, 0, 1, FRAME), "nothing is asked");
+	}
+	CASE("picture") {
+		float size[2], corner, before[2] = { 0.0f, 0.0f };
+		int step;
+
+		for (step = 0; step <= 10; step++)
+		{
+			vr_scope_picture((float)step / 10.0f, size, &corner);
+			CHECK(size[0] > before[0] && size[1] > before[1], "it opens (%d)", step);
+			CHECK(corner * 2.0f <= size[1], "its corners are within it (%d)", step);
+			memcpy(before, size, sizeof(before));
+		}
+		vr_scope_picture(0.0f, size, &corner);
+		CHECK(size[0] < 11.6f && size[1] < 4.3f, "shut, it is on the plate's glass");
 	}
 	CASE("order") {
 		/* the scope's window first, each window once, and the two agree */

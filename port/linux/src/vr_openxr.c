@@ -3478,7 +3478,13 @@ static void vr_scope_finish(void)
 	if (!vr.scope_held)
 		return;
 	if (vr.dumping)
+	{
 		vr_dump_texture(vr.scope.images[vr.scope.index], VR_SCOPE_SIZE, VR_SCOPE_SIZE, "scope", 0, 0);
+		platform_log("vr: frame %lu scope at %.3f %.3f %.3f, turned %.4f %.4f %.4f %.4f, %.3f m wide", vr.stereo_frames,
+			vr.scope_pose.position[0], vr.scope_pose.position[1], vr.scope_pose.position[2],
+			vr.scope_pose.orientation[0], vr.scope_pose.orientation[1], vr.scope_pose.orientation[2],
+			vr.scope_pose.orientation[3], vr.scope_width);
+	}
 	vr_release(&vr.scope);
 	vr.scope_held = 0;
 }
@@ -3675,7 +3681,7 @@ static void vr_draw_program(GLuint program, GLuint source, GLuint destination, G
 
 void vr_resolve_scope_view(unsigned int texture, int width, int height, int x0, int y0, int x1, int y1)
 {
-	if ((!vr.scope_held && !vr.scope_on_screen) || !vr.scope_view || x1 <= x0 || y1 <= y0 || x0 < 0 || y0 < 0 || x1 > width || y1 > height)
+	if (!vr.scope_held || !vr.scope_view || x1 <= x0 || y1 <= y0 || x0 < 0 || y0 < 0 || x1 > width || y1 > height)
 		return;
 	/* (the rows as they are: vr_draw_picture takes the back buffer's) */
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, vr.framebuffers[0]);
@@ -3689,9 +3695,6 @@ void vr_resolve_scope_view(unsigned int texture, int width, int height, int x0, 
 	glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-	/* (a weapon's own screen has them over its picture as it is drawn) */
-	if (vr.scope_on_screen)
-		return;
 	vr_draw_picture_blended(vr.scope_view, vr.scope.images[vr.scope.index], VR_SCOPE_SIZE, VR_SCOPE_SIZE, 1);
 	glDisable(GL_BLEND);
 	vr_scope_finish();
@@ -3747,10 +3750,9 @@ void vr_scope_on_screen(int on)
 	vr.scope_on_screen = on;
 }
 
-void vr_scope_pictures(unsigned int *picture, unsigned int *marks)
+unsigned int vr_scope_picture_drawn(void)
 {
-	*picture = vr.scope_screen;
-	*marks = vr.scope_view;
+	return vr.scope_screen;
 }
 
 void vr_scope_place(const struct vr_pose *pose, float width)

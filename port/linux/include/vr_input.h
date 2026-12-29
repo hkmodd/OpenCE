@@ -201,6 +201,9 @@ struct vr_input_settings
 	their triggers fire, and the moving stick's push is the pad's left stick */
 	int sticks;
 	float stick_push[2];
+	/* the hands at the scope's lamp, or on the fore-end of a weapon whose
+	scope the eye is at (vr_scope.c), a bit for each: their triggers are its */
+	int scope;
 	/* in a seat with a view of the game's own behind it (vr_view.c): the
 	move hand's stick click switches between that view and the seat's, and
 	presses nothing */
@@ -508,6 +511,8 @@ struct vr_input
 	the helmet still held (which then does nothing else) */
 	int talking;
 	int talk_at_helmet;
+	/* the triggers pulled at a scope and not let go yet, a bit a hand */
+	int scope_pulled;
 	/* the session was not focused last frame (vr_input_update) */
 	int unfocused;
 	/* the free hand holds a magazine (taken at the hip, its grip held);

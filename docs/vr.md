@@ -477,9 +477,13 @@ What sets the size the world is seen at, each measured or derived:
   first draws
   the game's own zoomed view alone (`hud_weapon_port_draw_zoomed`: the
   weapon's crosshair at its zoom, the ticks and numbers that follow the zoom)
-  and the square at its middle goes over that image; so the middle of the
-  lens is where the shot goes. The eyes keep their field, and the HUD
-  leaves out those elements (`hud_weapon.c`).
+  and the square at its middle goes over that image, a third of the screen's
+  height, since all of it left the pistol's ring a quarter of a degree wide.
+  The picture is taken on the barrel's own line, half a metre past the muzzle
+  (or short of a wall), out of the flash's way: the middle of the lens is
+  where the shot goes. The eyes keep their field, and the HUD leaves out those
+  elements (`hud_weapon.c`). The reticle in the world is not drawn while a
+  weapon zooms: a scope has one, its own.
 - In a campaign of this machine's alone, a reload done by hand ends with the
   hand (`vr_player_reload_ends`), from 60 in a hundred of the game's own
   time on. In every other game it takes the time it always does.
@@ -500,13 +504,23 @@ What sets the size the world is seen at, each measured or derived:
   (`vr_scope_gl.c`), on the "frame gun" node where the weapon is this frame,
   with the weapon's own depth: it follows the recoil, and a finger passes
   before it. It is a screen, not a lens: its field is what the picture hides
-  at 20 cm, by the magnification, from wherever it is looked at. The scope's
-  window is drawn before the eyes' (`vr_render_window_at`) but keeps its
-  index, since the lens flares are kept by it; the game's marks over the
-  picture are the last frame's. A model without that plate (it is looked for
+  at 15.5 cm, by the magnification, from wherever it is looked at
+  (`vr_scope_screen_view`). That is where a player's eye was, half of the time
+  between 13.6 and 17.6 cm. The scope's window is drawn before the eyes'
+  (`vr_render_window_at`) but keeps its index, since the lens flares are kept
+  by it. A model without that plate (it is looked for
   in the model's vertices, `vr_scope_screen_of`) has the quad above. In
   the simulator on Blood Gulch the picture costs 0.4 ms of the processor's
   time a frame while it is lit, about what an eye does, and nothing else.
+- The picture lights on the whole of the plate, 41 by 15 degrees, and once the
+  eye is at it opens in a fifth of a second to a pane of 13.6 by 6.8 cm, 47 by
+  25 degrees, before the plate, where nothing of the rifle is nearer to the
+  eye (`vr_scope_picture`). Its field widens with it, so that what is in the
+  middle stays as large. The shader draws its marks on the pane itself, in
+  centimetres: a point in a ring of 3 degrees, four lines with thick ends, all
+  with dark edges, red on an enemy; at its foot the magnification, the metres
+  to what the shot meets and the rounds in the magazine. A Rift CV1 has 13.6
+  pixels in a degree: the ring is 42 of them wide, the game's own was 5.
 - Held to the eye, a weapon zooms (`vr.scope_auto`, `vr_scope.c`): the
   sniper rifle's plate within 30 cm of either eye, 12 degrees of its axis and
   20 of where the head looks, for a tenth of a second; let go past 36 cm, 20
@@ -517,9 +531,19 @@ What sets the size the world is seen at, each measured or derived:
   round the levels. A swing, a reload or a grenade ends it at once, for the
   game refuses a melee while zoomed; a hit puts it out as the game's does, for
   half a second.
-- The night vision is the flashlight's button while the weapon zooms, and a
-  finger on the scope's back presses it (`vr_scope_tap_update`): slower than
-  a punch, once until it has been away. The game's filter covers the whole
+- The night vision is the flashlight's button while the weapon zooms, and the
+  lamp on the scope, which has three presses (`vr_scope_tap_update`): a free
+  hand's stretched finger on the scope's back, slower than a punch, once until
+  it has been away; that hand's trigger, with the finger within 5 cm of it;
+  and, with the eye at the scope, the trigger of the hand on the fore-end, as
+  a rifle's pressure switch is, for that long in the place of the grenade
+  thrown from there. The hand is whichever does not hold the weapon. The lamp
+  glows, and the hand feels a tick, as it comes near. A trigger pulled at the
+  lamp does nothing else until it is let go (`vr_input_settings.scope`): no
+  grenade, no microphone. Pressed before the eye is at the scope, the lamp is
+  lit at once and the night vision comes with the picture
+  (`vr_scope_night_update`), since the game has it only while it zooms. The
+  game's filter covers the whole
   screen, which here was the HUD's picture: it is left out there
   (`interface.c`), and the scope's picture has its own, its light gathered by
   how dark the picture is and shown green. The lamp burns while it is on.

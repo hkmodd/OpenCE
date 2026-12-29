@@ -1581,6 +1581,87 @@ int main(int argc, char **argv)
         CHECK(pad.analog[VR_PAD_WHITE] == 255, "and later it does");
         return 0;
     }
+    CASE("scope-trigger") {
+        /* a trigger pulled at the scope's lamp is the lamp's until it is let go: no microphone (the hand is at the
+           helmet too), no grenade in the hand, none thrown from the fore-end */
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        settings.talk_gesture = settings.throw_gesture = settings.physical = 1;
+        frame_of(&frame);
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        vr_input_weapon_taken(&input);
+        frame.hand[VR_HAND_RIGHT].buttons = VR_BUTTON_GRIP;
+        memcpy(frame.hand[VR_HAND_LEFT].grip.position, frame.head.position, sizeof(frame.head.position));
+        frame.hand[VR_HAND_LEFT].grip.position[1] -= 0.1f;
+        frame.hand[VR_HAND_LEFT].grip.position[2] -= 0.15f;
+        settings.scope = 1 << VR_HAND_LEFT;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        frame.hand[VR_HAND_LEFT].trigger = 1.0f;
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_TRIGGER;
+        for (index = 0; index < 20; index++)
+        {
+            /* (it leaves the scope with its trigger held) */
+            if (index == 10)
+                settings.scope = 0;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(!input.talking && !input.grenade_held[VR_HAND_LEFT] && pad.analog[VR_PAD_LEFT_TRIGGER] == 0,
+                "the lamp's alone (%d: %d, %d, %d)", index, input.talking, input.grenade_held[VR_HAND_LEFT],
+                pad.analog[VR_PAD_LEFT_TRIGGER]);
+        }
+        frame.hand[VR_HAND_LEFT].trigger = 0.0f;
+        frame.hand[VR_HAND_LEFT].buttons = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.throws == 0, "nothing thrown as it is let go");
+        frame.hand[VR_HAND_LEFT].trigger = 1.0f;
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_TRIGGER;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.talking, "the next one, away from the scope, is the helmet's");
+        /* one pulled before the hand came to the scope stays what it was */
+        settings.scope = 1 << VR_HAND_LEFT;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.talking, "and stays so");
+        /* on the fore-end */
+        frame.hand[VR_HAND_LEFT].trigger = 0.0f;
+        frame.hand[VR_HAND_LEFT].buttons = 0;
+        memcpy(frame.hand[VR_HAND_LEFT].grip.position, frame.hand[VR_HAND_RIGHT].grip.position,
+            sizeof(frame.hand[VR_HAND_LEFT].grip.position));
+        frame.hand[VR_HAND_LEFT].grip.position[2] -= 0.3f;
+        memcpy(frame.hand[VR_HAND_LEFT].aim.position, frame.hand[VR_HAND_LEFT].grip.position,
+            sizeof(frame.hand[VR_HAND_LEFT].aim.position));
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.supporting, "it holds the weapon too");
+        frame.hand[VR_HAND_LEFT].trigger = 1.0f;
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP | VR_BUTTON_TRIGGER;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.aimed_throws == 0 && pad.analog[VR_PAD_LEFT_TRIGGER] == 0, "no grenade from the fore-end");
+        frame.hand[VR_HAND_LEFT].trigger = 0.0f;
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
+        settings.scope = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        frame.hand[VR_HAND_LEFT].trigger = 1.0f;
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP | VR_BUTTON_TRIGGER;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.aimed_throws == 1, "with the eye away from the scope there is");
+        /* the trigger as the game's button, held: whose it was as it was pulled, wherever the hand goes */
+        for (index = 0; index < 2; index++)
+        {
+            memset(&input, 0, sizeof(input));
+            settings = settings_of(0, 0.5f, 1);
+            frame_of(&frame);
+            settings.scope = index << VR_HAND_LEFT;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            frame.hand[VR_HAND_LEFT].trigger = 1.0f;
+            frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_TRIGGER;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            settings.scope = !index << VR_HAND_LEFT;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK((pad.analog[VR_PAD_LEFT_TRIGGER] == 0) == index, "pulled %s the scope, it stays so (%d)",
+                index ? "at" : "away from", pad.analog[VR_PAD_LEFT_TRIGGER]);
+        }
+        return 0;
+    }
     CASE("reload-steps") {
         /* a weapon whose reload the hands do step by step (vr_render_reload) */
         struct vr_hand *left = &frame.hand[VR_HAND_LEFT], *right = &frame.hand[VR_HAND_RIGHT];

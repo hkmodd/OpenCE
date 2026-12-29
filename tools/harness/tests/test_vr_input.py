@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "hold", "held-aim", "feel", "haptic-mix", "ray",
-         "bindings", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch"]
+         "bindings", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "scope-trigger", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch"]
 CONTROLS = {
     "pad-slides": (("	if (was)\n		return was;\n	return y >", "	return y >"), "trackpad"),
     "pad-upside-down": (("y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_UPPER", "y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_LOWER"), "trackpad"),
@@ -23,6 +23,10 @@ CONTROLS = {
     "rate-first": (("if (!index || fabsf(rates[index] - wanted) < fabsf(nearest - wanted))", "if (!index)"), "refresh-rate"),
     "rate-always-asks": (("\tif (!(wanted > 0.0f))\n\t\treturn 0.0f;\n", ""), "refresh-rate"),
     "scope-tap-binding": (("vr_bind(pad, VR_BIND_FLASHLIGHT, 1.0f);\n\t\t\tinput->light_seconds", "vr_bind(pad, settings->bindings[VR_ROLE_OFF][VR_CONTROL_GRIP], 1.0f);\n\t\t\tinput->light_seconds"), "scope-tap"),
+    "scope-grenade-too": (("if (input->scope_pulled & (1 << hand))\n", "if (0)\n"), "scope-trigger"),
+    "scope-talks-too": ((" &&\n\t\t\t!(input->scope_pulled & (1 << off_index)))", ")"), "scope-trigger"),
+    "scope-only-while-there": (("if (!pulled)\n\t\t\t\tinput->scope_pulled", "if (!(settings->scope & (1 << hand)))\n\t\t\t\tinput->scope_pulled"), "scope-trigger"),
+    "scope-takes-a-held-one": (("(pulled & ~input->held[hand]) && (settings->scope", "(settings->scope"), "scope-trigger"),
     "jump-setting-ignored": (("seconds) && settings->jump_gesture)", "seconds))"), "gestures"),
     "jump-in-a-seat": (("\tif (!settings->on_foot)\n\t{\n\t\tinput->jump_seconds", "\tif (0)\n\t{\n\t\tinput->jump_seconds"), "gestures"),
     "run-looking-aside": (("(forward[0] - input->run_ahead[0]) * blend", "(forward[0] - input->run_ahead[0])"), "run"),

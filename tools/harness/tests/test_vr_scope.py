@@ -18,7 +18,7 @@ def generated(fault=None):
     return (('order.inc', order), ('under_test.inc', re.sub(r'^#include ".*"$', '', code, flags=re.M)),)
 
 
-@pytest.mark.parametrize('case', ['poses', 'barred', 'sight', 'level', 'hit', 'tap', 'order'])
+@pytest.mark.parametrize('case', ['poses', 'barred', 'sight', 'level', 'hit', 'tap', 'trigger', 'night', 'picture', 'order'])
 def test_case(case):
     status, output = run(build('vr_scope', generated()), case)
     assert status == 0, output
@@ -40,9 +40,20 @@ def test_case(case):
     (('scope->kept >= levels', '0'), 'level'),
     (('scope->dark = VR_SCOPE_DARK;\n\t\t\treturn -1;', 'level = scope->kept;'), 'hit'),
     (('tap->away >= VR_TAP_AWAY', '1'), 'tap'),
-    (('speed <= VR_TAP_FASTEST', '1'), 'tap'),
-    (('touches = able &&', 'touches ='), 'tap'),
+    (('finger->speed <= VR_TAP_FASTEST', '1'), 'tap'),
+    (('finger->speed >= VR_TAP_SLOWEST', '1'), 'tap'),
+    (('finger->able && finger->points', 'finger->able'), 'tap'),
+    (('tap->at_it = finger->able &&', 'tap->at_it ='), 'tap'),
     (('tap->wait = VR_TAP_WAIT;', 'tap->wait = 0.0f;'), 'tap'),
+    (('#define VR_TAP_NEAR 0.05f', '#define VR_TAP_NEAR 0.0f'), 'trigger'),
+    (('finger->trigger && !tap->trigger', 'finger->trigger'), 'trigger'),
+    (('pulled && (was || finger->holds)', 'pulled && was'), 'trigger'),
+    (('pulled && (was || finger->holds)', 'pulled'), 'trigger'),
+    (('night->zoomed < VR_NIGHT_ZOOMED', '!zoomed'), 'night'),
+    (('night->wait = VR_NIGHT_WAIT;', ''), 'night'),
+    (('!= (night->asked != 0);', '!= 0;'), 'night'),
+    (('night->asked = !night->asked;', 'night->asked = 1;'), 'night'),
+    (('{ 1.75f, 0.7f }', '{ 2.75f, 0.7f }'), 'picture'),
 ])
 def test_negative_control(fault, case):
     status, output = run(build('vr_scope', generated(fault)), case)
