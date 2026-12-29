@@ -8,16 +8,17 @@ the hand that holds it, none in bare hands; the legs squared with the body.
 hands where they hold.) */
 typedef unsigned short word;
 typedef struct real_matrix4x3 { real scale; real_vector3d forward, left, up; real_point3d position; } real_matrix4x3;
+#define VALID_INDEX(index, count) ((index) >= 0 && (index) < (count))
 #define PIN(v, a, b) ((v) < (a) ? (a) : (v) > (b) ? (b) : (v))
 #define csmemset memset
 #define csmemcpy memcpy
 #define SET_FLAG(flags, bit, on) ((flags) = (on) ? (flags) | FLAG(bit) : (flags) & ~FLAG(bit))
 enum { _object_type_biped, _object_type_vehicle, _object_type_weapon };
-enum { _object_dead_bit = 2, MAXIMUM_TRACKED_PLAYERS = 16, NODES = 4, HAND_L = 1, HAND_R = 2 };
+enum { _object_dead_bit = 2, MAXIMUM_TRACKED_PLAYERS = 16, MAXIMUM_WEAPONS_PER_UNIT = 4, NODES = 4, HAND_L = 1, HAND_R = 2 };
 struct object_fields { short type; long parent_object_index; short parent_node_index; unsigned long damage_flags; real_point3d position; real_vector3d forward;
 	struct { long size; } node_matrices; };
 struct object_datum { long definition_index; struct object_fields object; };
-struct unit_datum { long definition_index; struct object_fields object; struct { long player_index, current_weapon_index; } unit; };
+struct unit_datum { long definition_index; struct object_fields object; struct { long player_index; short current_weapon_index; long weapon_object_indices[4]; } unit; };
 struct object_definition { struct { struct { long index; } model; } object; };
 struct biped_definition { struct { struct { long index; } model; } object; struct { real standing_camera_height; } biped; };
 static struct object_definition object_definition_of = { { { 3 } } };
@@ -104,7 +105,9 @@ static void begin(void)
 		objects[i].object.node_matrices.size = NODES * sizeof(real_matrix4x3);
 		set(&objects[i].object.forward, 1, 0, 0);
 		objects[i].unit.player_index = i == OWN ? 0 : i == OTHER ? 1 : i == FLAT ? 2 : NONE;
-		objects[i].unit.current_weapon_index = i == OWN ? OWN_WEAPON : i == OTHER ? OTHER_WEAPON : NONE;
+		for (k = 0; k < MAXIMUM_WEAPONS_PER_UNIT; k++) objects[i].unit.weapon_object_indices[k] = NONE;
+		objects[i].unit.current_weapon_index = i == OWN || i == OTHER ? 1 : NONE;
+		objects[i].unit.weapon_object_indices[1] = i == OWN ? OWN_WEAPON : i == OTHER ? OTHER_WEAPON : NONE;
 		place(&objects[i].object.position, 10.0f * i, 0, 0);
 		for (k = 0; k < NODES; k++) { memset(&nodes_of[i][k], 0, sizeof(nodes_of[i][k])); nodes_of[i][k].scale = 1.0f; place(&nodes_of[i][k].position, 10.0f * i, 0.1f * k, 0.4f); }
 	}
@@ -163,15 +166,26 @@ int main(int count, char **arguments)
 		network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f);
 		nodes = render_interpolation_object_node_matrices(OWN_WEAPON);
 		CHECK(is(&nodes[0].position, 0.25f, 0.1f, 0.5f), "a left-handed player's weapon in the left hand: %f", nodes[0].position.y);
+		CHECK(!network_vr_body_bare(OWN) && !network_vr_body_hides(OWN_WEAPON), "a weapon in the hand");
 		SET_FLAG(pose.flags, _network_vr_pose_bare_bit, TRUE);
+		CHECK(!network_vr_body_bare(OWN), "until this frame's pose says so");
 		network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f);
 		nodes = render_interpolation_object_node_matrices(OWN_WEAPON);
 		CHECK(nodes[0].scale < 0.01f && nodes[3].scale < 0.01f && is(&nodes[3].position, 0.2f, 0.1f, 0.5f), "bare hands hold no weapon");
 		CHECK(render_interpolation_object_node_matrices(OWN)[HAND_L].scale > 0.9f, "but are drawn");
+		CHECK(network_vr_body_bare(OWN) && network_vr_body_hides(OWN_WEAPON), "bare, and its glow hidden");
+		CHECK(!network_vr_body_bare(OTHER) && !network_vr_body_hides(OTHER_WEAPON) && !network_vr_body_bare(FLAT) && !network_vr_body_hides(VEHICLE) &&
+			!network_vr_body_bare(NONE), "nobody else's");
+		objects[OWN].object.parent_object_index = VEHICLE;
+		CHECK(!network_vr_body_bare(OWN), "nor in a seat");
+		objects[OWN].object.parent_object_index = NONE;
+		objects[OWN].unit.current_weapon_index = 0;
+		CHECK(!network_vr_body_hides(OWN_WEAPON), "another weapon of theirs");
 		objects[OWN].unit.current_weapon_index = NONE; network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f);
 		CHECK(render_interpolation_object_node_matrices(OWN_WEAPON)[0].scale > 0.9f, "nor hide what is not that weapon");
 		sent_valid = poses_kept = TRUE; SET_FLAG(sent.flags, _network_vr_pose_bare_bit, TRUE);
 		CHECK(render_interpolation_object_node_matrices(OTHER_WEAPON)[0].scale < 0.01f, "nor another player's bare hands");
+		CHECK(network_vr_body_bare(OTHER) && network_vr_body_hides(OTHER_WEAPON), "theirs as the wire says");
 	} else CASE("other") {
 		int i;
 		sent_valid = poses_kept = TRUE; stance_of = 0.4f;

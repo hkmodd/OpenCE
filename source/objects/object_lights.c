@@ -192,6 +192,7 @@ symbols in this file:
 #include "plasma_lighting.h" /* port: port/linux/game/plasma_lighting.c */
 #include "shield_glow.h" /* port: port/linux/game/shield_glow.c */
 #include "halo_vr.h" /* port: port/linux/game/vr_view.c */
+#include "network_vr_body.h" /* port: port/linux/game/network_vr_body.c */
 
 /* port: port/linux/src (halo.log) */
 void platform_log(const char *format, ...);
@@ -1304,12 +1305,14 @@ void lights_preprocess_scene(
 		}
 
 		/* port: not the light in the hood before a headset's driver's eyes
-		(port/linux/game/vr_view.c) */
+		(port/linux/game/vr_view.c), nor a weapon's its player has put away
+		(a plasma pistol's hung before their bare hands: network_vr_body.c) */
 		if (object && !TEST_FLAG(light->flags, _point_light_port_glow_bit)
 			&& light->parent_light_index == NONE
-			&& vr_render_own_cockpit_light(
+			&& (vr_render_own_cockpit_light(
 				light->object_index,
-				object_get_attachment_marker_name(light->object_index, light->attachment_marker_index)))
+				object_get_attachment_marker_name(light->object_index, light->attachment_marker_index))
+			|| network_vr_body_hides(light->object_index)))
 		{
 			light->color.red = light->color.green = light->color.blue = 0.0f;
 		}

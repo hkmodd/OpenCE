@@ -280,13 +280,13 @@ static boolean network_vr_body_pose(
 }
 
 /* what a posed body holds, moved with the node it is held at; with a hand,
-to the hand that holds it, its size its own */
+to the hand that holds it, its size its own; hidden, too small to see */
 static boolean network_vr_body_held(
 	struct unit_datum const *unit,
 	struct network_vr_pose const *pose,
 	struct network_vr_body_object const *body,
-	long object_index,
 	short node_index,
+	boolean hidden,
 	struct network_vr_body_object *posed)
 {
 	struct object_definition *definition =
@@ -314,7 +314,7 @@ static boolean network_vr_body_held(
 	for (index = 0; index < posed->node_count; index++)
 	{
 		matrix4x3_multiply(&moved, &posed->game[index], &posed->nodes[index]);
-		if (TEST_FLAG(pose->flags, _network_vr_pose_bare_bit) && object_index == unit->unit.current_weapon_index)
+		if (hidden)
 		{
 			posed->nodes[index].position = to.position;
 			posed->nodes[index].scale = NETWORK_VR_BODY_HIDDEN;
@@ -350,6 +350,38 @@ static struct network_vr_body_object *network_vr_body_object_get(
 boolean network_vr_bodies(void)
 {
 	return network_vr_body_own.unit_index != NONE || network_vr_poses_kept();
+}
+
+/* the unit on foot and alive of a headset's player: their pose; NULL for any
+other */
+static struct network_vr_pose const *network_vr_body_on_foot(
+	long unit_index,
+	struct unit_datum const *unit)
+{
+	return unit && unit->object.type == _object_type_biped && unit->object.parent_object_index == NONE &&
+		!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ? network_vr_body_pose_get(unit_index, unit) : NULL;
+}
+
+boolean network_vr_body_bare(
+	long unit_index)
+{
+	struct network_vr_pose const *pose = network_vr_bodies() ? network_vr_body_on_foot(unit_index,
+		(struct unit_datum const *)object_try_and_get(unit_index)) : NULL;
+
+	return pose && TEST_FLAG(pose->flags, _network_vr_pose_bare_bit) != 0;
+}
+
+boolean network_vr_body_hides(
+	long object_index)
+{
+	struct object_datum const *object = network_vr_bodies() ? object_try_and_get(object_index) : NULL;
+	struct unit_datum const *unit;
+
+	if (!object || object->object.type != _object_type_weapon || !network_vr_body_bare(object->object.parent_object_index))
+		return FALSE;
+	unit = (struct unit_datum const *)object_try_and_get(object->object.parent_object_index);
+	return VALID_INDEX(unit->unit.current_weapon_index, MAXIMUM_WEAPONS_PER_UNIT) &&
+		unit->unit.weapon_object_indices[unit->unit.current_weapon_index] == object_index;
 }
 
 void network_vr_body_own_set(
@@ -433,12 +465,9 @@ real_matrix4x3 *network_vr_body_node_matrices(
 			return nodes;
 	}
 	unit = (struct unit_datum const *)object_try_and_get(unit_index);
-	if (!unit || unit->object.type != _object_type_biped || unit->object.parent_object_index != NONE ||
-		TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||
-		!(pose = network_vr_body_pose_get(unit_index, unit)))
-	{
+	pose = network_vr_body_on_foot(unit_index, unit);
+	if (!pose)
 		return nodes;
-	}
 	posed = network_vr_body_object_get(object_index, frame, &found);
 	if (found)
 		return posed->node_count ? posed->nodes : nodes;
@@ -469,7 +498,7 @@ real_matrix4x3 *network_vr_body_node_matrices(
 		render_interpolation_object_node_matrices(unit_index);
 		body = network_vr_body_object_get(unit_index, frame, &found);
 		if (!found || !body->body || !body->node_count ||
-			!network_vr_body_held(unit, pose, body, object_index, object->object.parent_node_index, posed))
+			!network_vr_body_held(unit, pose, body, object->object.parent_node_index, network_vr_body_hides(object_index), posed))
 		{
 			posed->node_count = 0;
 		}

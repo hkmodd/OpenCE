@@ -144,7 +144,10 @@ What sets the size the world is seen at, each measured or derived:
   reached for, the shoulder 9 cm after it), so the weapon is in the hand
   that holds it, along its barrel, and the other hand's weapon in its own.
   Hands bare hold nothing: the weapon the game still has in them is not
-  drawn. The body is as tall as its player (`vr.eye_height` "player": their
+  drawn, nor its glow (a plasma pistol's hung in the air), and the unit
+  stands, walks and crouches with the game's own unarmed animations (the
+  cyborg has them in every map read) until a hand takes a weapon again.
+  The body is as tall as its player (`vr.eye_height` "player": their
   standing height over 1.89 m, 0.7 to 1.3 times). Seated, dead or in a
   cinematic it is the game's. The hit boxes are the game's always. The
   weapons at the shoulders are drawn on nobody.

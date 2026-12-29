@@ -10,6 +10,11 @@ struct network_vr_pose;
 
 /* any player's body is to be posed */
 boolean network_vr_bodies(void);
+/* a headset's player's hands, on foot, are bare: the weapon the unit has in
+them is put away at a shoulder */
+boolean network_vr_body_bare(long unit_index);
+/* (widgets.c) an object is the weapon such hands do not hold */
+boolean network_vr_body_hides(long object_index);
 /* (vr_view.c, each frame before its windows are drawn) this machine's
 player's body: its unit on foot, their pose now (its places from the unit's),
 the way their body faces, how high their eyes stand (world units) and the

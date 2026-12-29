@@ -702,6 +702,7 @@ symbols in this file:
 #include "coop_enemies.h" /* port: port/linux/game/coop_enemies.c */
 #include "halo_vr.h" /* port: port/linux/game/vr_view.c */
 #include "network_vr.h" /* port: port/linux/game/network_vr.c */
+#include "network_vr_body.h" /* port: port/linux/game/network_vr_body.c */
 #include "mcc_grenades.h" /* port: port/linux/game/mcc_grenades.h */
 
 /* port: the control and animation impulses the host's actors give their
@@ -10395,7 +10396,9 @@ static char const *unit_get_current_weapon_label(
 		unit_get(unit_index)->unit.current_weapon_index);
 	char const *weapon_label;
 
-	if (weapon_index==NONE)
+	/* port: nor in a headset's player's bare hands, the weapon put away at a
+	shoulder being still the unit's (port/linux/game/network_vr_body.c) */
+	if (weapon_index==NONE || network_vr_body_bare(unit_index))
 	{
 		weapon_label = "unarmed";
 	}
@@ -10405,6 +10408,40 @@ static char const *unit_get_current_weapon_label(
 	}
 
 	return weapon_label;
+}
+
+/* port: whether a player's unit is posed for a weapon in bare hands, or for
+none with one (in a game with headsets: network_vr_body.c) */
+static boolean unit_hands_changed(
+	long unit_index)
+{
+	struct unit_datum *unit = unit_get(unit_index);
+	struct animation_graph_unit_seat *unit_seat;
+	struct animation_graph_weapon_class *weapon_class;
+	char const *weapon_label;
+
+	if (!network_vr_bodies() ||
+		unit->unit.player_index==NONE ||
+		unit->unit.animation.seat_index==NONE)
+	{
+		return FALSE;
+	}
+	unit_seat = TAG_BLOCK_GET_ELEMENT(
+		&animation_graph_definition_get(unit_definition_get(unit->definition_index)->object.animation_graph.index)->unit_seats,
+		unit->unit.animation.seat_index,
+		struct animation_graph_unit_seat);
+	weapon_class = TAG_BLOCK_GET_ELEMENT(
+		&unit_seat->weapon_classes,
+		unit->unit.animation.weapon_index,
+		struct animation_graph_weapon_class);
+	weapon_label = unit_get_current_weapon_label(unit_index);
+
+	/* (a map's weapon can have no label: it is held as none is) */
+	return (TAG_BLOCK_GET_ELEMENT(
+		&weapon_class->weapon_types,
+		unit->unit.animation.weapon_type_index,
+		struct animation_graph_weapon_type)->label[0]=='\0') !=
+		(weapon_label[0]=='\0' || !strcmp(weapon_label, "unarmed"));
 }
 
 short unit_update_animation(
@@ -10508,7 +10545,9 @@ short unit_update_animation(
 			desired_base_seat_index = _unit_base_seat_flaming;
 		}
 
-		if (unit->unit.animation.base_seat_index!=desired_base_seat_index)
+		/* port: or a headset's player's hands were bared, or took a weapon */
+		if (unit->unit.animation.base_seat_index!=desired_base_seat_index ||
+			unit_hands_changed(unit_index))
 		{
 			can_change_animation = unit_animation_state_interruptable(
 				&unit->unit.animation,

@@ -54,6 +54,7 @@ symbols in this file:
 #include "objects/widgets/light_volumes.h"
 #include "objects/widgets/lightning.h"
 #include "objects/widgets/widget_types.h"
+#include "network_vr_body.h" /* port: port/linux/game/network_vr_body.c */
 #include "saved games/game_state.h"
 #include "tag_files/tag_groups.h"
 
@@ -360,6 +361,11 @@ void widgets_render(
 {
 	struct object_datum *object = object_get(object_index);
 	long widget_index = object->object.first_widget_index;
+
+	/* port: nor the glow of a weapon a headset's player has put away
+	(port/linux/game/network_vr_body.c) */
+	if (network_vr_body_hides(object_index))
+		return;
 
 	while (widget_index != NONE)
 	{
