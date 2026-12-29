@@ -22,7 +22,8 @@
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/op_empty_reload" x="54" y="235" platform="vr"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/op_jump_gesture" x="54" y="262" platform="vr"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/op_run_gesture" x="54" y="289" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/op_throw_gesture" x="54" y="316" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/op_hook" x="54" y="316" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/op_throw_gesture" x="54" y="343" platform="vr"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/button_bar" y="414"/>
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
@@ -111,11 +112,20 @@
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/run_gesture_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="BY ARMS|STICK" setting="vr.run_gesture" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
 	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/op_hook" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/hook_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/hook_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/hook_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/labels" string_index="9" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/hook_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|OFF" setting="vr.hook" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/op_throw_gesture" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/throw_gesture_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/throw_gesture_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/throw_gesture_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/labels" string_index="9" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/throw_gesture_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/labels" string_index="10" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/throw_gesture_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="THROWN|BUTTON" setting="vr.throw_gesture" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
@@ -140,6 +150,7 @@
 		<string text="EMPTY WEAPON:"/>
 		<string text="JUMP:"/>
 		<string text="RUN:"/>
+		<string text="HOOK:"/>
 		<string text="GRENADES:"/>
 	</strings>
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/gestures/help_strings">
@@ -153,6 +164,7 @@
 		<string text="WAITS: an empty weapon waits for your magazine or\nbutton. RELOADS: the game reloads it by itself."/>
 		<string text="FOR REAL: hop, or bend and straighten your knees\nquickly, and the Chief jumps. The button works too."/>
 		<string text="BY ARMS: swing your arms as you go, and run faster.\nIn a campaign alone and on VR servers."/>
+		<string text="Close an empty hand and point: its trigger fires a\ngrappling hook. In a campaign on this machine alone."/>
 		<string text="THROWN: hold the trigger, throw with the arm.\nBUTTON: the trigger throws at once."/>
 	</strings>
 </menus>

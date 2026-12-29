@@ -12,8 +12,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "hold", "held-aim", "feel", "haptic-mix", "ray",
-         "bindings", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "scope-trigger", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch", "each", "pass"]
+         "bindings", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "scope-trigger", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch", "each", "pass", "hook"]
 CONTROLS = {
+    "hook-grenade-too": (("bindings[VR_CONTROL_TRIGGER] = gestures[VR_CONTROL_TRIGGER] = VR_BIND_NONE;\n}", ";\n}"), "hook"),
+    "hook-off-the-weapon": (("input->hold != VR_HELD_ONE ||\n\t\t\tinput->supporting || input->magazine", "input->magazine"), "hook"),
+    "hook-in-a-pull": (("!input->pull_closed[hand] && !input->grabbing[hand] &&", "!input->grabbing[hand] &&"), "hook"),
+    "hook-boarding": (("!input->pull_closed[hand] && !input->grabbing[hand] &&", "!input->pull_closed[hand] &&"), "hook"),
+    "hook-at-the-helmet": (("(settings->reload & VR_RELOAD_NEAR)) &&\n\t\t!vr_at_head(frame, state);", "(settings->reload & VR_RELOAD_NEAR));"), "hook"),
+    "hook-over-a-grenade": (("state->tracked && !input->grenade_held[hand] &&", "state->tracked &&"), "hook"),
+    "hook-catches-the-weapon": (("if (input->hook[off_index].out)", "if (0)"), "hook"),
+    "hook-punches": (("\t\t\tif (input->hook[hand].out)\n\t\t\t\tinput->swing", "\t\t\tif (0)\n\t\t\t\tinput->swing"), "hook"),
+    "hook-the-weapon-hand": (("!(weapon ? input->holding || !input->physical :", "!(weapon ? 0 :"), "hook"),
+    "hook-setting-ignored": (("if (!settings->hook || !settings->gestures", "if (!settings->gestures"), "hook"),
     "pad-slides": (("	if (was)\n		return was;\n	return y >", "	return y >"), "trackpad"),
     "pad-upside-down": (("y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_UPPER", "y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_LOWER"), "trackpad"),
     "pad-sticks": (("	if (!pressed)\n		return 0;\n	if (was)", "	if (was)"), "trackpad"),
@@ -445,10 +455,12 @@ def generated(control=None):
     code += "\n" + read("port/linux/include/vr_input.h").replace('#include "halo_vr.h"', "").replace(
         '#include "vr_jump.h"', read("port/linux/include/vr_jump.h")).replace(
         '#include "vr_crouch.h"', read("port/linux/include/vr_crouch.h")).replace(
-        '#include "vr_run.h"', read("port/linux/include/vr_run.h"))
+        '#include "vr_run.h"', read("port/linux/include/vr_run.h")).replace(
+        '#include "vr_hook_hand.h"', read("port/linux/include/vr_hook_hand.h"))
     code += "\n" + read("port/linux/src/vr_input.c").replace('#include "vr_input.h"', "")
     code += "\n" + read("port/linux/game/vr_math.c").replace('#include "vr_math.h"', "")
     code += "\n" + read("port/linux/src/vr_run.c").replace('#include "vr_run.h"', "")
+    code += "\n" + read("port/linux/src/vr_hook_hand.c").replace('#include "vr_hook_hand.h"', "")
     code += "\n" + read("port/linux/src/vr_jump.c").replace('#include "vr_jump.h"', "").replace('#include "vr_math.h"', "")
     code += "\n" + read("port/linux/src/vr_crouch.c").replace('#include "vr_crouch.h"', "")
     if control:

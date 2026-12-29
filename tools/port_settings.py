@@ -759,6 +759,8 @@ SCREENS["vr_setup/gestures"] = {
          "FOR REAL: hop, or bend and straighten your knees\nquickly, and the Chief jumps. The button works too.", "vr"),
         ("RUN:", "vr.run_gesture", [("BY ARMS", "true"), ("STICK", "false")],
          "BY ARMS: swing your arms as you go, and run faster.\nIn a campaign alone and on VR servers.", "vr"),
+        ("HOOK:", "vr.hook", ON_OFF,
+         "Close an empty hand and point: its trigger fires a\ngrappling hook. In a campaign on this machine alone.", "vr"),
         ("GRENADES:", "vr.throw_gesture", [("THROWN", "true"), ("BUTTON", "false")],
          "THROWN: hold the trigger, throw with the arm.\nBUTTON: the trigger throws at once.", "vr"),
     ],

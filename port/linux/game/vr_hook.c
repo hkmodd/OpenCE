@@ -1,0 +1,916 @@
+/*
+VR_HOOK.C
+
+The grappling hook (vr.hook). An empty hand closed on nothing aims it, a mark
+where the claw would bite; the trigger fires it (vr_hook_hand.c). What it
+bites, it holds at that spot, wherever that goes:
+
+- the level, a vehicle, a door, a lift: the player is drawn there, or hangs
+  and swings (vr_rope.c), and gets over the ledge it bit under;
+- a foe: the player is drawn there, and let go of within reach of a fist;
+- a weapon on the ground: that comes, into the hand; equipment comes to the
+  player.
+
+The body stays the game's: the rope only changes the velocity that the
+biped's own movement gives it, before the game moves it through the level
+(bipeds.c), so walls stop it, and lifts, triggers and the places that kill
+have it as ever. Falls after a hook do no harm, till the player has stood a
+second.
+
+For a game of this machine's alone (vr_render_alone): no other machine is
+told of it.
+*/
+
+#ifndef HALO_GLES
+
+#include "cseries.h"
+#include "vr_hook.h"
+#include "vr_rope.h"
+#include "vr_input.h"
+#include "cutscene/cinematics.h"
+#include "game/game.h"
+#include "game/game_allegiance.h"
+#include "game/game_globals.h"
+#include "game/players.h"
+#include "items/items.h"
+#include "objects/objects.h"
+#include "physics/collision_bsp_definitions.h"
+#include "physics/collisions.h"
+#include "scenario/scenario.h"
+#include "sound/game_sound.h"
+#include "sound/sound_manager.h"
+#include "tag_files/tag_groups.h"
+#include "units/biped_definitions.h"
+#include "units/bipeds.h"
+#include "units/units.h"
+#include "vehicle_riding_bipeds.h"
+
+#include <math.h>
+
+/* ---------- constants */
+
+/* metres: how far it reaches, how far the claw flies in a second, and how
+much further than it reaches a rope may slip */
+#define VR_HOOK_REACH 25.0f
+#define VR_HOOK_CLAW 137.0f
+#define VR_HOOK_LONGEST 45.0f
+/* the claw goes back so (seconds), and is ready again so long after */
+#define VR_HOOK_BACK 0.18f
+#define VR_HOOK_WAIT 0.3f
+/* the player's end of the rope is over the lower end of their body's pill
+(world units): the chest's */
+#define VR_HOOK_CHEST 0.35f
+/* a foe is let go of this near (metres), the player then no faster (metres a
+second) */
+#define VR_HOOK_FOE 1.8f
+#define VR_HOOK_FOE_SPEED 2.0f
+/* a hand's motion that is none: a turn by the stick, tracking lost (metres a
+frame) */
+#define VR_HOOK_JUMP 0.12f
+/* how much of the rope a pull of the arm draws in, its own length times */
+#define VR_HOOK_ARM 3.0f
+/* what it holds may go this far in a tick (world units): further, it went
+elsewhere */
+#define VR_HOOK_ANCHOR_JUMP 1.0f
+/* a fall is harmless till the player has stood so many ticks */
+#define VR_HOOK_SOFT_TICKS 30
+/* a ledge: how far over and under what the claw bit it is looked for, and
+how far in (metres); how flat (its normal's up) */
+#define VR_HOOK_LEDGE_OVER 4.0f
+#define VR_HOOK_LEDGE_UNDER 1.6f
+#define VR_HOOK_FLAT 0.65f
+/* drawn in and this near (metres), it goes over the ledge as it comes; no
+nearer for so many ticks, something is in the way: over that */
+#define VR_HOOK_LEDGE_NEAR 3.2f
+#define VR_HOOK_STUCK_TICKS 4
+#define VR_HOOK_VAULT_TICKS 45
+/* items: aimed at within this much of the line (its tangent), they come this
+fast (metres a second), and a weapon is the hand's from so near (metres) */
+#define VR_HOOK_ITEM_BESIDE 0.045f
+#define VR_HOOK_ITEM_SPEED 16.0f
+#define VR_HOOK_ITEM_NEAR 4.5f
+
+#define VR_HOOK_TICK (1.0f / 30.0f)
+
+enum
+{
+	_vr_hook_none,
+	/* the claw flies, holds, and goes back */
+	_vr_hook_flies,
+	_vr_hook_holds,
+	_vr_hook_returns,
+};
+
+enum
+{
+	_vr_hook_nothing,
+	_vr_hook_level,
+	_vr_hook_object,
+	_vr_hook_foe,
+	_vr_hook_item,
+};
+
+/* ---------- structures */
+
+/* (as bipeds.c has it) */
+struct game_globals_falling_damage
+{
+	long falling_unused[2];
+	real falling_distance_lower_bound;
+	real falling_distance_upper_bound;
+	struct tag_reference falling_damage;
+	long terminal_velocity_unused[2];
+	real maximum_distance;
+	struct tag_reference maximum_distance_damage;
+	struct tag_reference vehicle_hit_environment_damage_effect;
+	struct tag_reference vehicle_killed_unit_damage_effect;
+	struct tag_reference vehicle_collision_damage;
+	struct tag_reference flaming_death_damage;
+	long unused7c[4];
+	real runtime_maximum_falling_velocity;
+	real runtime_minimum_damage_velocity;
+	real runtime_maximum_damage_velocity;
+};
+
+/* where a claw would bite, or did */
+struct vr_hook_bite
+{
+	short kind;
+	long object_index;
+	short node_index;
+	/* in the node, for an object's */
+	real_point3d local;
+	real_vector3d local_normal;
+	real_point3d point;
+	real_vector3d normal;
+};
+
+struct vr_hook_line
+{
+	short state;
+	struct vr_hook_bite bite;
+	/* the hook's shots seen, the claw's way so far and all of it (metres),
+	and since when it goes back (seconds) */
+	unsigned long shots;
+	real out, away, back, wait;
+	struct vr_rope rope;
+	/* the arm's pull: the hand from the head the frame before (world
+	units), its play, and what the next tick draws in (world units) */
+	real_vector3d from_head;
+	boolean from_head_valid;
+	float play, pulled;
+	short stuck;
+	real nearest;
+	/* the mark */
+	boolean aims, in_reach;
+	real_point3d mark;
+	real_vector3d mark_normal;
+	/* its rope drawn in since the last click of the launcher (metres), and
+	the rumble left (seconds) */
+	real clicked, shaken;
+};
+
+/* ---------- globals */
+
+static struct
+{
+	long unit_index;
+	real metre;
+	short structure_bsp_index;
+	struct vr_hook_line line[VR_HAND_COUNT];
+	struct vr_hook_hands hands;
+	/* it flies by the hook till it lands; falls do no harm for so long */
+	boolean flying;
+	short soft;
+	/* over a ledge */
+	short vault;
+	real_point3d ledge;
+} vr_hook = { NONE };
+
+/* the game's own sounds, those that every campaign map has */
+enum
+{
+	_vr_hook_sound_fires,
+	_vr_hook_sound_bites,
+	_vr_hook_sound_clicks,
+	_vr_hook_sound_opens,
+	NUMBER_OF_VR_HOOK_SOUNDS
+};
+static struct
+{
+	char const *name;
+	real loud;
+} const vr_hook_sounds[NUMBER_OF_VR_HOOK_SOUNDS] =
+{
+	{ "sound\\sfx\\weapons\\frag grenade\\throwgren", 1.0f },
+	{ "sound\\sfx\\impulse\\impacts\\metalhit", 0.8f },
+	{ "sound\\sfx\\weapons\\pistol\\dryfire", 0.35f },
+	{ "sound\\sfx\\weapons\\pistol\\eject", 0.7f },
+};
+
+/* ---------- private code */
+
+static void vr_hook_sound(
+	short sound,
+	real_point3d const *place)
+{
+	long index = tag_loaded('snd!', vr_hook_sounds[sound].name);
+	struct sound_location location;
+
+	if (index == NONE)
+		return;
+	csmemset(&location, 0, sizeof(location));
+	location.position = *place;
+	location.forward.k = 1.0f;
+	scenario_location_from_point(&location.game_location, &location.position);
+	unattached_impulse_sound_new(index, &location, vr_hook_sounds[sound].loud);
+}
+
+/* where what it bit is now; FALSE: gone */
+static boolean vr_hook_bite_place(
+	struct vr_hook_bite *bite)
+{
+	struct object_datum *object;
+	real_matrix4x3 const *node;
+
+	if (bite->kind == _vr_hook_level)
+		return TRUE;
+	object = object_try_and_get(bite->object_index);
+	if (!object || TEST_FLAG(object->object.flags, _object_invisible_bit) ||
+		(bite->kind == _vr_hook_item && object->object.parent_object_index != NONE))
+	{
+		return FALSE;
+	}
+	node = object_get_node_matrix(bite->object_index, bite->node_index);
+	matrix4x3_transform_point(node, &bite->local, &bite->point);
+	matrix4x3_transform_normal(node, &bite->local_normal, &bite->normal);
+	return TRUE;
+}
+
+static void vr_hook_bite_object(
+	struct vr_hook_bite *bite,
+	long object_index,
+	short node_index,
+	real_point3d const *point,
+	real_vector3d const *normal)
+{
+	struct object_datum const *object = object_get(object_index);
+	real_matrix4x3 const *node;
+
+	bite->object_index = object_index;
+	bite->node_index = node_index == NONE ? 0 : node_index;
+	bite->kind = _vr_hook_object;
+	if (TEST_FLAG(FLAG(_object_type_weapon) | FLAG(_object_type_equipment), object->object.type))
+		bite->kind = _vr_hook_item;
+	else if (object->object.type == _object_type_biped)
+		bite->kind = _vr_hook_foe;
+	bite->point = *point;
+	bite->normal = *normal;
+	node = object_get_node_matrix(object_index, bite->node_index);
+	matrix4x3_inverse_transform_point(node, point, &bite->local);
+	matrix4x3_inverse_transform_normal(node, normal, &bite->local_normal);
+}
+
+/* an item that may come: loose, and one the player can use */
+static boolean vr_hook_item_loose(
+	long object_index)
+{
+	struct object_datum const *object = object_get(object_index);
+
+	return object->object.parent_object_index == NONE && !TEST_FLAG(object->object.flags, _object_invisible_bit) &&
+		(object->object.type != _object_type_weapon || unit_can_use_weapon(vr_hook.unit_index, object_index));
+}
+
+/* what a claw fired along `aim` would bite within its reach: the item nearest
+the line, which is hard to hit at that distance, else what the line meets */
+static boolean vr_hook_seek(
+	struct vr_hook_hands const *hands,
+	int hand,
+	struct vr_hook_bite *bite,
+	real *metres)
+{
+	real_point3d const *from = &hands->hand[hand].place;
+	real_vector3d const *aim = &hands->hand[hand].aim;
+	real_vector3d ray, to_hand;
+	struct collision_result collision;
+	struct object_iterator iterator;
+	unsigned long flags = (_collision_test_for_projectiles_flags | _collision_test_objects_all_types_flags) &
+		~FLAG(_collision_test_media_bit) & ~FLAG(_collision_test_objects_projectiles_bit);
+	real reach = VR_HOOK_REACH * hands->metre, met = reach, best = VR_HOOK_ITEM_BESIDE;
+	boolean found = FALSE;
+
+	csmemset(bite, 0, sizeof(*bite));
+	bite->object_index = NONE;
+	*metres = VR_HOOK_REACH;
+	/* (not from the other side of a wall that the hand is in) */
+	vector_from_points3d(&hands->head, from, &to_hand);
+	if (collision_test_vector(FLAG(_collision_test_structure_bit) | FLAG(_collision_test_front_facing_surfaces_bit),
+		&hands->head, &to_hand, hands->unit_index, &collision))
+	{
+		return FALSE;
+	}
+	scale_vector3d(aim, reach, &ray);
+	if (collision_test_vector(flags, from, &ray, hands->unit_index, &collision))
+	{
+		met = collision.t * reach;
+		if (collision.type == _collision_result_structure)
+		{
+			/* (a surface with no material is the sky, or none to see) */
+			found = collision.material_index != NONE;
+			bite->kind = _vr_hook_level;
+			bite->point = collision.point;
+			bite->normal = collision.plane.n;
+		}
+		else if (collision.type == _collision_result_object)
+		{
+			long object_index = collision.object_index;
+			struct object_datum const *object = object_get(object_index);
+
+			/* (what a foe holds, or wears: the foe) */
+			if (TEST_FLAG(FLAG(_object_type_weapon) | FLAG(_object_type_equipment), object->object.type) &&
+				object->object.parent_object_index != NONE)
+			{
+				object_index = object->object.parent_object_index;
+				collision.node_index = 0;
+			}
+			vr_hook_bite_object(bite, object_index, collision.node_index, &collision.point, &collision.plane.n);
+			found = bite->kind != _vr_hook_item || vr_hook_item_loose(object_index);
+		}
+	}
+	object_iterator_new(&iterator, _object_mask_weapon | _object_mask_equipment, 0);
+	while (object_iterator_next(&iterator))
+	{
+		real_point3d const *middle = &object_get(iterator.index)->object.bounding_sphere_center;
+		real_vector3d to, beside;
+		real along, apart;
+
+		vector_from_points3d(from, middle, &to);
+		along = dot_product3d(&to, aim);
+		if (along <= 0.0f || along > MIN(reach, met + 0.3f) || !vr_hook_item_loose(iterator.index))
+			continue;
+		beside.i = to.i - along * aim->i;
+		beside.j = to.j - along * aim->j;
+		beside.k = to.k - along * aim->k;
+		apart = magnitude3d(&beside) / along;
+		if (apart < best)
+		{
+			real_vector3d back;
+
+			scale_vector3d(aim, -1.0f, &back);
+			best = apart;
+			vr_hook_bite_object(bite, iterator.index, 0, middle, &back);
+			met = MIN(met, along);
+			found = TRUE;
+		}
+	}
+	*metres = met / hands->metre;
+	return found;
+}
+
+/* the hook lets go: the claw comes back; `own`, by itself, the hand still
+closed */
+static void vr_hook_let_go(
+	int hand,
+	boolean own)
+{
+	struct vr_hook_line *line = &vr_hook.line[hand];
+
+	if (line->state != _vr_hook_flies && line->state != _vr_hook_holds)
+		return;
+	if (line->state == _vr_hook_holds)
+	{
+		vr_hook_sound(_vr_hook_sound_opens, &vr_hook.hands.hand[hand].place);
+		vr_haptic(hand, 0.35f, 0.03f);
+	}
+	line->state = _vr_hook_returns;
+	line->back = 0.0f;
+	line->wait = VR_HOOK_WAIT;
+	if (own)
+		vr_input_hook_end(hand);
+}
+
+/* nothing holds any more: a seat, a death, a film, another part of the level */
+static void vr_hook_drop(
+	void)
+{
+	int hand;
+
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		vr_hook_let_go(hand, TRUE);
+		vr_hook.line[hand].state = _vr_hook_none;
+		vr_hook.line[hand].aims = FALSE;
+	}
+	vr_hook.vault = 0;
+}
+
+static struct biped_datum *vr_hook_biped(
+	void)
+{
+	struct biped_datum *biped = vr_hook.unit_index == NONE ? NULL : (struct biped_datum *)
+		object_try_and_get_and_verify_type(vr_hook.unit_index, _object_mask_biped);
+
+	return biped && biped->object.parent_object_index == NONE &&
+		!TEST_FLAG(biped->object.damage_flags, _object_dead_bit) ? biped : NULL;
+}
+
+/* the claw bites */
+static void vr_hook_bites(
+	int hand)
+{
+	struct vr_hook_line *line = &vr_hook.line[hand];
+	int axis;
+
+	line->state = _vr_hook_holds;
+	csmemset(&line->rope, 0, sizeof(line->rope));
+	for (axis = 0; axis < 3; axis++)
+		line->rope.anchor[axis] = line->bite.point.n[axis];
+	/* (its length, from the body's next tick on) */
+	line->rope.length = 0.0f;
+	line->from_head_valid = FALSE;
+	line->play = line->pulled = 0.0f;
+	line->stuck = 0;
+	line->nearest = REAL_MAX;
+	line->clicked = 0.0f;
+	vr_hook_sound(_vr_hook_sound_bites, &line->bite.point);
+	vr_haptic(hand, 1.0f, 0.05f);
+	platform_log("vr hook: the %s hand's holds %s %08lx at %.1f m", hand == VR_HAND_LEFT ? "left" : "right",
+		line->bite.kind == _vr_hook_level ? "the level" : line->bite.kind == _vr_hook_foe ? "a foe" :
+		line->bite.kind == _vr_hook_item ? "an item" : "an object", line->bite.object_index, line->away);
+}
+
+/* the arm's pull on the rope: the hand's way from the head, so that neither
+the body's flight nor a step is one */
+static void vr_hook_arm(
+	struct vr_hook_hands const *hands,
+	int hand)
+{
+	struct vr_hook_line *line = &vr_hook.line[hand];
+	real_vector3d from_head, step, along;
+	real metres;
+
+	if (!hands->hand[hand].valid)
+	{
+		line->from_head_valid = FALSE;
+		return;
+	}
+	vector_from_points3d(&hands->head, &hands->hand[hand].place, &from_head);
+	step.i = from_head.i - line->from_head.i;
+	step.j = from_head.j - line->from_head.j;
+	step.k = from_head.k - line->from_head.k;
+	if (line->from_head_valid && magnitude3d(&step) < VR_HOOK_JUMP * hands->metre)
+	{
+		vector_from_points3d(&line->bite.point, &hands->hand[hand].place, &along);
+		normalize3d(&along);
+		metres = vr_rope_play(&line->play, dot_product3d(&step, &along) / hands->metre);
+		line->pulled += metres * VR_HOOK_ARM * hands->metre;
+	}
+	line->from_head = from_head;
+	line->from_head_valid = TRUE;
+}
+
+/* somewhere to stand by what the claw bit: over a wall's edge, or the floor
+it bit itself */
+static boolean vr_hook_ledge(
+	struct biped_physics const *physics,
+	struct vr_hook_bite const *bite,
+	real_point3d *ledge)
+{
+	static real const ins[] = { 0.35f, 0.6f, 1.0f, 1.5f, 2.2f };
+	unsigned long flags = _collision_test_for_bipeds_living_flags;
+	struct collision_result collision;
+	real_point3d chest = physics->position, over;
+	real_vector3d in, ray;
+	real metre = vr_hook.metre, top = bite->point.z + VR_HOOK_LEDGE_OVER * metre, across;
+	boolean floor = bite->normal.k > VR_HOOK_FLAT;
+	short index;
+
+	chest.z += VR_HOOK_CHEST;
+	in.i = -bite->normal.i;
+	in.j = -bite->normal.j;
+	in.k = 0.0f;
+	across = normalize3d(&in);
+	/* (a ceiling has none) */
+	if (!floor && !(across > 0.35f))
+		return FALSE;
+	/* (as far up as there is room over the player) */
+	set_real_vector3d(&ray, 0.0f, 0.0f, top - chest.z);
+	if (ray.k > 0.0f && collision_test_vector(flags, &chest, &ray, physics->biped_index, &collision))
+		top = collision.point.z - 0.05f;
+	for (index = 0; index < (floor ? 1 : NUMBEROF(ins)); index++)
+	{
+		real_vector3d up;
+
+		over = chest;
+		over.z = MAX(top, chest.z);
+		ray.i = bite->point.x + (floor ? 0.0f : in.i * ins[index] * metre) - over.x;
+		ray.j = bite->point.y + (floor ? 0.0f : in.j * ins[index] * metre) - over.y;
+		ray.k = 0.0f;
+		if (collision_test_vector(flags, &over, &ray, physics->biped_index, &collision))
+			continue;
+		over.x += ray.i;
+		over.y += ray.j;
+		set_real_vector3d(&ray, 0.0f, 0.0f, bite->point.z - VR_HOOK_LEDGE_UNDER * metre - over.z);
+		if (!collision_test_vector(flags, &over, &ray, physics->biped_index, &collision) ||
+			collision.plane.n.k < VR_HOOK_FLAT ||
+			(collision.type == _collision_result_structure && collision.material_index == NONE))
+		{
+			continue;
+		}
+		*ledge = collision.point;
+		/* (nothing to climb: it stands there) */
+		if (ledge->z < physics->position.z - physics->width - 0.1f)
+			continue;
+		over = *ledge;
+		over.z += physics->width + 0.04f;
+		scale_vector3d(global_up3d, physics->height, &up);
+		if (!collision_test_pill(flags, &over, &up, physics->width, physics->biped_index, &collision))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* an item drawn to the player: a weapon, near, into the hand */
+static void vr_hook_item(
+	int hand,
+	real_point3d const *chest)
+{
+	struct vr_hook_line *line = &vr_hook.line[hand];
+	struct object_datum *object = object_get(line->bite.object_index);
+	real_vector3d to, push;
+	real away;
+
+	vector_from_points3d(&line->bite.point, chest, &to);
+	away = normalize3d(&to) / vr_hook.metre;
+	if (away < 1.0f || (object->object.type == _object_type_weapon && away < VR_HOOK_ITEM_NEAR &&
+		vr_hook_brings(line->bite.object_index, hand)))
+	{
+		vr_hook_let_go(hand, TRUE);
+		return;
+	}
+	/* (a little up, off the ground) */
+	scale_vector3d(&to, VR_HOOK_ITEM_SPEED * VR_ROPE_SPEED, &to);
+	to.k += 1.0f * VR_ROPE_SPEED;
+	push.i = to.i - object->object.translational_velocity.i;
+	push.j = to.j - object->object.translational_velocity.j;
+	push.k = to.k - object->object.translational_velocity.k;
+	item_accelerate(line->bite.object_index, &push, FALSE);
+}
+
+/* ---------- code */
+
+int vr_hook_allowed(
+	void)
+{
+	return vr_active() && vr_render_alone() && player_input_enabled() && !cinematic_in_progress();
+}
+
+boolean vr_hook_flying(
+	void)
+{
+	return vr_hook.flying;
+}
+
+void vr_hook_reset(
+	void)
+{
+	int hand;
+
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		if (vr_hook.line[hand].state == _vr_hook_flies || vr_hook.line[hand].state == _vr_hook_holds)
+			vr_input_hook_end(hand);
+	}
+	csmemset(&vr_hook, 0, sizeof(vr_hook));
+	vr_hook.unit_index = NONE;
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+		vr_hook.line[hand].shots = vr_input_hook(hand)->shots;
+}
+
+void vr_hook_frame(
+	struct vr_hook_hands const *hands)
+{
+	int hand;
+
+	if (vr_hook.unit_index != hands->unit_index || vr_hook.structure_bsp_index != global_structure_bsp_index)
+	{
+		vr_hook_drop();
+		if (vr_hook.unit_index != hands->unit_index)
+		{
+			vr_hook.flying = FALSE;
+			vr_hook.soft = 0;
+		}
+		vr_hook.unit_index = hands->unit_index;
+		vr_hook.structure_bsp_index = global_structure_bsp_index;
+	}
+	vr_hook.hands = *hands;
+	vr_hook.metre = hands->metre;
+	if (!vr_hook_biped() || !vr_hook_allowed())
+	{
+		vr_hook_drop();
+		for (hand = 0; hand < VR_HAND_COUNT; hand++)
+			vr_hook.line[hand].shots = vr_input_hook(hand)->shots;
+		return;
+	}
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		struct vr_hook_line *line = &vr_hook.line[hand];
+		struct vr_hook_hand const *input = vr_input_hook(hand);
+		boolean aimed = line->aims && line->in_reach;
+		struct vr_hook_bite bite;
+		real away;
+
+		line->wait = MAX(line->wait - hands->seconds, 0.0f);
+		if (!input->out)
+			vr_hook_let_go(hand, FALSE);
+		line->aims = input->ready && hands->hand[hand].valid && line->state == _vr_hook_none && !(line->wait > 0.0f);
+		if (line->aims || line->shots != input->shots)
+		{
+			line->in_reach = vr_hook_seek(hands, hand, &bite, &away);
+			point_from_line3d(&hands->hand[hand].place, &hands->hand[hand].aim, away * hands->metre, &line->mark);
+			line->mark_normal = bite.normal;
+			if (line->in_reach)
+				line->mark = bite.point;
+			if (line->aims && line->in_reach && !aimed)
+				vr_haptic(hand, 0.15f, 0.01f);
+		}
+		if (line->shots != input->shots)
+		{
+			line->shots = input->shots;
+			if (line->state != _vr_hook_none || line->wait > 0.0f || !hands->hand[hand].valid)
+			{
+				/* (the last one is still on its way back) */
+				vr_input_hook_end(hand);
+			}
+			else
+			{
+				line->state = _vr_hook_flies;
+				line->bite = bite;
+				if (!line->in_reach)
+				{
+					line->bite.kind = _vr_hook_nothing;
+					line->bite.point = line->mark;
+				}
+				line->away = away;
+				line->out = 0.0f;
+				vr_hook_sound(_vr_hook_sound_fires, &hands->hand[hand].place);
+				vr_haptic(hand, 0.8f, 0.04f);
+			}
+			line->aims = FALSE;
+		}
+		switch (line->state)
+		{
+		case _vr_hook_flies:
+			line->out += VR_HOOK_CLAW * hands->seconds;
+			if (line->bite.kind != _vr_hook_nothing && !vr_hook_bite_place(&line->bite))
+				line->bite.kind = _vr_hook_nothing;
+			if (line->out < line->away)
+				break;
+			line->out = line->away;
+			if (line->bite.kind == _vr_hook_nothing)
+				vr_hook_let_go(hand, TRUE);
+			else
+				vr_hook_bites(hand);
+			break;
+		case _vr_hook_holds:
+			if (!vr_hook_bite_place(&line->bite))
+			{
+				vr_hook_let_go(hand, TRUE);
+				break;
+			}
+			vr_hook_arm(hands, hand);
+			/* (what it holds is felt, a rope that carries more so) */
+			line->shaken -= hands->seconds;
+			if (line->shaken <= 0.0f && line->rope.load > 0.08f)
+			{
+				vr_haptic(hand, 0.06f + 0.30f * MIN(line->rope.load, 1.0f), 0.05f);
+				line->shaken = 0.04f;
+			}
+			break;
+		case _vr_hook_returns:
+			line->back += hands->seconds;
+			if (line->back >= VR_HOOK_BACK)
+				line->state = _vr_hook_none;
+			break;
+		}
+	}
+}
+
+void vr_hook_biped_prepare(
+	struct biped_physics *physics)
+{
+	boolean pulls = vr_hook.vault > 0, holds = FALSE;
+	real_point3d chest;
+	int hand, axis;
+
+	if (vr_hook.unit_index == NONE || physics->biped_index != vr_hook.unit_index)
+		return;
+	if (TEST_FLAG(physics->in_flags, _biped_physics_in_dead_bit))
+	{
+		vr_hook_drop();
+		vr_hook.flying = FALSE;
+		vr_hook.soft = 0;
+		return;
+	}
+	chest = physics->position;
+	chest.z += VR_HOOK_CHEST;
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		struct vr_hook_line *line = &vr_hook.line[hand];
+		float went = 0.0f;
+		real away;
+
+		if (line->state != _vr_hook_holds)
+			continue;
+		if (!vr_hook_bite_place(&line->bite))
+		{
+			vr_hook_let_go(hand, TRUE);
+			continue;
+		}
+		if (line->bite.kind == _vr_hook_item)
+		{
+			vr_hook_item(hand, &chest);
+			continue;
+		}
+		away = distance3d(&chest, &line->bite.point);
+		for (axis = 0; axis < 3; axis++)
+		{
+			line->rope.moved[axis] = line->bite.point.n[axis] - line->rope.anchor[axis];
+			line->rope.anchor[axis] = line->bite.point.n[axis];
+			went += line->rope.moved[axis] * line->rope.moved[axis];
+		}
+		if (went > VR_HOOK_ANCHOR_JUMP * VR_HOOK_ANCHOR_JUMP || away > VR_HOOK_LONGEST * vr_hook.metre)
+		{
+			vr_hook_let_go(hand, TRUE);
+			continue;
+		}
+		if (!(line->rope.length > 0.0f))
+			line->rope.length = away;
+		holds = TRUE;
+		line->rope.reel = vr_input_hook(hand)->reel || line->bite.kind == _vr_hook_foe;
+		line->rope.take = MIN(line->pulled, 0.5f * vr_hook.metre);
+		line->pulled = 0.0f;
+		pulls = pulls || line->rope.reel || line->rope.take > 0.0f;
+	}
+	if (holds || vr_hook.vault > 0)
+	{
+		vr_hook.flying = TRUE;
+		vr_hook.soft = VR_HOOK_SOFT_TICKS;
+	}
+	/* (drawn in, it leaves the ground) */
+	if (pulls)
+	{
+		SET_FLAG(physics->in_flags, _biped_physics_in_airborne_bit, TRUE);
+		SET_FLAG(physics->in_flags, _biped_physics_in_slipping_bit, FALSE);
+		physics->existing_support_surface_index = NONE;
+	}
+	if (vr_hook.flying && TEST_FLAG(physics->in_flags, _biped_physics_in_airborne_bit))
+	{
+		float wished[2];
+		real scale = 1.0f - physics->movement_penalty;
+
+		wished[0] = (physics->movement_desired.i * physics->forward.i -
+			physics->movement_desired.j * physics->forward.j) * scale;
+		wished[1] = (physics->movement_desired.i * physics->forward.j +
+			physics->movement_desired.j * physics->forward.i) * scale;
+		vr_rope_air(physics->velocity.n, wished, physics->air_frame_velocity.n);
+	}
+}
+
+void vr_hook_biped_pull(
+	struct biped_physics *physics)
+{
+	struct vr_rope ropes[VR_HAND_COUNT];
+	int hands[VR_HAND_COUNT], hand, count = 0;
+	float place[3];
+
+	if (vr_hook.unit_index == NONE || physics->biped_index != vr_hook.unit_index)
+		return;
+	if (vr_hook.vault > 0)
+	{
+		vr_hook.vault--;
+		/* (the claw lets go as the body passes it) */
+		for (hand = 0; hand < VR_HAND_COUNT; hand++)
+		{
+			if (vr_hook.line[hand].bite.point.z < physics->position.z + VR_HOOK_CHEST || !vr_hook.vault)
+				vr_hook_let_go(hand, TRUE);
+		}
+		physics->new_velocity = physics->velocity;
+		if (!vr_rope_vault(physics->position.n, physics->width, vr_hook.ledge.n, physics->new_velocity.n))
+			vr_hook.vault = 0;
+		return;
+	}
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		if (vr_hook.line[hand].state == _vr_hook_holds && vr_hook.line[hand].bite.kind != _vr_hook_item &&
+			vr_hook.line[hand].rope.length > 0.0f)
+		{
+			hands[count] = hand;
+			ropes[count++] = vr_hook.line[hand].rope;
+		}
+	}
+	if (!count)
+		return;
+	place[0] = physics->position.x;
+	place[1] = physics->position.y;
+	place[2] = physics->position.z + VR_HOOK_CHEST;
+	vr_rope_tick(ropes, count, place, physics->new_velocity.n,
+		!TEST_FLAG(physics->in_flags, _biped_physics_in_airborne_bit));
+	for (hand = 0; hand < count; hand++)
+	{
+		struct vr_hook_line *line = &vr_hook.line[hands[hand]];
+		real drawn = (line->rope.length - ropes[hand].length) / vr_hook.metre;
+
+		/* (the launcher's pawl, no faster than an ear counts) */
+		line->clicked += MAX(drawn, 0.0f);
+		if (line->clicked > 1.0f)
+		{
+			line->clicked = 0.0f;
+			vr_hook_sound(_vr_hook_sound_clicks, &vr_hook.hands.hand[hands[hand]].place);
+		}
+		line->rope = ropes[hand];
+	}
+}
+
+void vr_hook_biped_land(
+	struct biped_physics *physics)
+{
+	struct biped_datum *biped;
+	real_point3d chest;
+	int hand;
+
+	if (vr_hook.unit_index == NONE || physics->biped_index != vr_hook.unit_index || !vr_hook.flying && !vr_hook.soft)
+		return;
+	/* (no harm, nor the second on one's knees) */
+	if (physics->landing_velocity > 0.0f && vr_hook.soft > 0 && (biped = vr_hook_biped()) != NULL)
+	{
+		struct game_globals_falling_damage const *falling = TAG_BLOCK_GET_ELEMENT(
+			&scenario_get_game_globals()->falling_damage, 0, struct game_globals_falling_damage);
+		real most = MIN(biped_definition_get(biped->definition_index)->biped.minimum_hard_landing_velocity * VR_HOOK_TICK,
+			falling->runtime_minimum_damage_velocity) * 0.95f;
+
+		if (physics->landing_velocity > most)
+		{
+			platform_log("vr hook: landed at %.1f m/s, unhurt", physics->landing_velocity / VR_ROPE_SPEED);
+			physics->landing_velocity = most;
+		}
+	}
+	if (!TEST_FLAG(physics->out_flags, _biped_physics_out_airborne_bit))
+	{
+		if (vr_hook.vault <= 0 && !TEST_FLAG(physics->in_flags, _biped_physics_in_airborne_bit))
+			vr_hook.flying = FALSE;
+		if (vr_hook.soft > 0)
+			vr_hook.soft--;
+	}
+	chest = physics->new_position;
+	chest.z += VR_HOOK_CHEST;
+	for (hand = 0; hand < VR_HAND_COUNT && vr_hook.vault <= 0; hand++)
+	{
+		struct vr_hook_line *line = &vr_hook.line[hand];
+		real away;
+
+		if (line->state != _vr_hook_holds || line->bite.kind == _vr_hook_item)
+			continue;
+		away = distance3d(&chest, &line->bite.point);
+		if (line->bite.kind == _vr_hook_foe)
+		{
+			real speed;
+
+			if (away > VR_HOOK_FOE * vr_hook.metre)
+				continue;
+			speed = magnitude3d(&physics->new_velocity);
+			if (speed > VR_HOOK_FOE_SPEED * VR_ROPE_SPEED)
+				scale_vector3d(&physics->new_velocity, VR_HOOK_FOE_SPEED * VR_ROPE_SPEED / speed, &physics->new_velocity);
+			vr_hook_let_go(hand, TRUE);
+			continue;
+		}
+		if (!line->rope.reel)
+		{
+			line->stuck = 0;
+			line->nearest = away;
+			continue;
+		}
+		/* (there, or something in the way: over the edge, if there is one) */
+		if (away < line->nearest - 0.01f)
+		{
+			line->nearest = away;
+			line->stuck = 0;
+		}
+		else
+		{
+			line->stuck++;
+		}
+		if (line->stuck >= VR_HOOK_STUCK_TICKS || away < VR_HOOK_LEDGE_NEAR * vr_hook.metre)
+		{
+			line->stuck = 0;
+			if (vr_hook_ledge(physics, &line->bite, &vr_hook.ledge))
+			{
+				platform_log("vr hook: over the ledge, %.1f m up",
+					(vr_hook.ledge.z - (physics->new_position.z - physics->width)) / vr_hook.metre);
+				vr_hook.vault = VR_HOOK_VAULT_TICKS;
+			}
+		}
+	}
+}
+
+#endif

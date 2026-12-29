@@ -110,6 +110,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_twirl.h"
 #include "vr_hum.h"
 #include "vr_sound.h"
+#include "vr_hook.h"
 #include "object_mesh.h"
 
 #include "models/model_definitions.h"
@@ -2327,6 +2328,21 @@ static void vr_flight_begin(
 	vr_haptic(hand, 0.25f, 0.03f);
 	platform_log("vr: the %s hand pulls weapon %08lx from %.1f m", hand == VR_HAND_LEFT ? "left" : "right",
 		weapon_index, metres);
+}
+
+/* the grappling hook's weapon, from where that lets it go (vr_hook.c) */
+boolean vr_hook_brings(
+	long weapon_index,
+	int hand)
+{
+	if (!vr_view.places || vr_view.flight_weapon != NONE || vr_view.weapon_places.pending_hand != NONE ||
+		vr_view.weapon_places.slot[hand] != NONE || vr_view.cinematic ||
+		!network_vr_pull_sight(&vr_view.head_camera.position, weapon_index, vr_view.unit_index))
+	{
+		return FALSE;
+	}
+	vr_flight_begin(weapon_index, (short)hand);
+	return vr_view.flight_weapon == weapon_index;
 }
 
 /* the flying weapon's world matrix this frame: from where it lay to the
@@ -4854,6 +4870,21 @@ short vr_render_windows(
 		vr_view.places_unit = NONE;
 		vr_view.flight_weapon = NONE;
 	}
+	{
+		struct vr_hook_hands hook;
+
+		hook.unit_index = vr_view.unit_index;
+		hook.metre = vr_player_metre;
+		hook.seconds = vr_view.period;
+		hook.head = vr_view.head_camera.position;
+		for (hand_index = 0; hand_index < VR_HAND_COUNT; hand_index++)
+		{
+			hook.hand[hand_index].valid = vr_view.grip_valid[hand_index];
+			hook.hand[hand_index].place = vr_view.grips[hand_index].position;
+			hook.hand[hand_index].aim = vr_view.pointings[hand_index].forward;
+		}
+		vr_hook_frame(&hook);
+	}
 	vr_throw();
 	vr_pose_send(frame, player.local_player_index);
 	/* (the other hand's grip, for the weapon it may hold) */
@@ -7286,6 +7317,7 @@ void vr_view_reset(
 	vr_view.rests[0].weapon_index = vr_view.rests[1].weapon_index = NONE;
 	vr_melee_reset();
 	vr_twirl_reset();
+	vr_hook_reset();
 	vr_view.room = FALSE;
 	vr_view.room_valid = FALSE;
 	vr_view.room_anchor_valid = FALSE;

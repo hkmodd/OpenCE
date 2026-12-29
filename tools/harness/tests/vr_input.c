@@ -3873,6 +3873,163 @@ int main(int argc, char **argv)
             input.grab_requests);
         return 0;
     }
+    CASE("hook") {
+        struct vr_hook_hand *left = &input.hook[VR_HAND_LEFT], *right = &input.hook[VR_HAND_RIGHT];
+        int step;
+
+#define STEP(count) \
+        for (step = 0; step < (count); step++) \
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad)
+#define LEFT(held) \
+        (frame.hand[VR_HAND_LEFT].buttons = (held), \
+            frame.hand[VR_HAND_LEFT].trigger = (held) & VR_BUTTON_TRIGGER ? 1.0f : 0.0f)
+#define RIGHT(held) \
+        (frame.hand[VR_HAND_RIGHT].buttons = (held), \
+            frame.hand[VR_HAND_RIGHT].trigger = (held) & VR_BUTTON_TRIGGER ? 1.0f : 0.0f)
+#define BOTH (VR_BUTTON_GRIP | VR_BUTTON_TRIGGER)
+#define START \
+        LEFT(0), RIGHT(0); \
+        memset(&input, 0, sizeof(input)); \
+        settings = settings_of(0, 0.5f, 1); \
+        settings.physical = settings.drop = settings.dual = settings.places = settings.hook = 1; \
+        settings.throw_gesture = 1; \
+        frame_of(&frame); \
+        frame.hand[VR_HAND_LEFT].grip.position[0] = -0.4f; \
+        STEP(1); \
+        vr_input_weapon_taken(&input)
+
+        /* the left hand, empty, closed on nothing: it aims; its trigger fires the hook and takes no grenade */
+        START;
+        LEFT(VR_BUTTON_GRIP);
+        STEP(12);
+        CHECK(left->ready && !right->ready, "aims (%d %d)", left->ready, right->ready);
+        LEFT(BOTH);
+        STEP(3);
+        CHECK(left->out && left->reel && left->shots == 1, "fired");
+        CHECK(!input.grenades_taken && !pad.analog[VR_PAD_LEFT_TRIGGER], "no grenade");
+        /* let go of, it hangs, whatever is under the hand: the weapon in the other, one on the ground */
+        LEFT(VR_BUTTON_GRIP);
+        memcpy(frame.hand[VR_HAND_LEFT].grip.position, frame.hand[VR_HAND_RIGHT].grip.position, sizeof(float[3]));
+        frame.hand[VR_HAND_LEFT].grip.position[2] -= 0.35f;
+        settings.grab_reach[VR_HAND_LEFT] = settings.pull_target[VR_HAND_LEFT] = 1;
+        STEP(60);
+        CHECK(left->out && !left->reel && input.hold == VR_HELD_ONE && !input.supporting && !input.grab_requests,
+            "it holds the rope alone (%d %d %lu)", left->out, input.hold, input.grab_requests);
+        /* the arm's pull on it strikes nothing; the weapon's hand strikes on */
+        settings.grab_reach[VR_HAND_LEFT] = settings.pull_target[VR_HAND_LEFT] = 0;
+        frame.hand[VR_HAND_LEFT].grip.position[0] = -0.4f;
+        STEP(60);
+        for (step = 0; step < 12; step++)
+        {
+            frame.hand[VR_HAND_LEFT].grip.position[2] -= 0.05f;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        }
+        CHECK(!input.strikes, "no punch");
+        for (step = 0; step < 12; step++)
+        {
+            frame.hand[VR_HAND_RIGHT].grip.position[2] -= 0.05f;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        }
+        CHECK(input.strikes == 1, "the other hand's (%lu)", input.strikes);
+        LEFT(0);
+        STEP(1);
+        CHECK(!left->out, "open: off");
+        /* the open hand's trigger is the grenade's; the grip closed over it then is none of the hook's */
+        LEFT(VR_BUTTON_TRIGGER);
+        STEP(1);
+        CHECK(input.grenades_taken == 1 && !left->out, "a grenade");
+        LEFT(BOTH);
+        STEP(30);
+        CHECK(input.grenade_held[VR_HAND_LEFT] && !left->ready && !left->out, "held on to");
+        /* on the weapon in the other hand it supports that, and its trigger is as before */
+        START;
+        memcpy(frame.hand[VR_HAND_LEFT].grip.position, frame.hand[VR_HAND_RIGHT].grip.position, sizeof(float[3]));
+        frame.hand[VR_HAND_LEFT].grip.position[2] -= 0.35f;
+        LEFT(VR_BUTTON_GRIP);
+        STEP(30);
+        CHECK(input.supporting && !left->ready, "on the weapon");
+        LEFT(BOTH);
+        STEP(2);
+        CHECK(!left->out && input.aimed_throws == 1, "its trigger throws (%lu)", input.aimed_throws);
+        /* pointing at a weapon on the ground its grip is the pull's, till it opens */
+        START;
+        settings.pull_target[VR_HAND_LEFT] = 1;
+        LEFT(VR_BUTTON_GRIP);
+        STEP(20);
+        settings.pull_target[VR_HAND_LEFT] = 0;
+        STEP(200);
+        CHECK(!left->ready, "the pull's");
+        LEFT(BOTH);
+        STEP(2);
+        CHECK(!left->out && !left->shots, "nor fires");
+        LEFT(0);
+        STEP(1);
+        LEFT(VR_BUTTON_GRIP);
+        STEP(12);
+        CHECK(left->ready, "closed again, the hook's");
+        /* getting into a vehicle */
+        START;
+        settings.board_reach[VR_HAND_LEFT] = 1;
+        LEFT(VR_BUTTON_GRIP);
+        STEP(20);
+        LEFT(BOTH);
+        STEP(2);
+        CHECK(!left->shots, "the vehicle's");
+        /* at the helmet: the lamp, or the microphone */
+        START;
+        frame.hand[VR_HAND_LEFT].grip.position[0] = 0.0f;
+        frame.hand[VR_HAND_LEFT].grip.position[1] = 0.0f;
+        frame.hand[VR_HAND_LEFT].grip.position[2] = -0.1f;
+        LEFT(VR_BUTTON_GRIP);
+        STEP(20);
+        LEFT(BOTH);
+        STEP(2);
+        CHECK(!left->shots, "the helmet's");
+        /* a magazine in the hand */
+        START;
+        input.magazine = 1;
+        settings.reload_gesture = settings.can_reload[VR_ROLE_MAIN] = 1;
+        settings.reload = VR_RELOAD_BEGUN | VR_RELOAD_NEAR;
+        LEFT(VR_BUTTON_GRIP);
+        STEP(20);
+        LEFT(BOTH);
+        STEP(2);
+        CHECK(!left->shots, "the weapon's own parts'");
+        /* the weapon's hand fires that, whatever its grip does */
+        START;
+        RIGHT(VR_BUTTON_GRIP);
+        STEP(20);
+        RIGHT(BOTH);
+        STEP(2);
+        CHECK(!right->shots && pad.analog[VR_PAD_RIGHT_TRIGGER], "the weapon fires");
+        /* empty, either hand's */
+        START;
+        vr_input_bare(&input);
+        LEFT(VR_BUTTON_GRIP);
+        RIGHT(VR_BUTTON_GRIP);
+        STEP(20);
+        LEFT(BOTH);
+        RIGHT(BOTH);
+        STEP(2);
+        CHECK(left->out && right->out, "both (%d %d)", left->out, right->out);
+        /* off, or in a seat, there is none */
+        settings.on_foot = 0;
+        STEP(1);
+        CHECK(!left->out && !right->out, "none in a seat");
+        START;
+        settings.hook = 0;
+        LEFT(VR_BUTTON_GRIP);
+        STEP(20);
+        LEFT(BOTH);
+        STEP(2);
+        CHECK(!left->shots && input.grenades_taken == 1, "off: the grenade's (%lu)", input.grenades_taken);
+#undef STEP
+#undef LEFT
+#undef RIGHT
+#undef BOTH
+#undef START
+        return 0;
+    }
     CASE("swap") {
         /* the off grip takes the weapon at the main hand; the main hand pulls away: handed over */
         memset(&input, 0, sizeof(input));

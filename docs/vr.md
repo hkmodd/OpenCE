@@ -425,6 +425,25 @@ What sets the size the world is seen at, each measured or derived:
   host's and the others' copies of the player go as fast, and none faster
   than the 32%, whatever the pose says. On another server the player goes at
   the game's speed.
+- The grappling hook (`vr.hook`; off by default). A hand that holds nothing,
+  closed for 0.08 s, aims it; its trigger then is the hook's
+  (`vr_hook_hand.c`), and the open hand's is the grenade's as before. What
+  else a closed hand takes comes first, in `vr_hooking` (`vr_input.c`): the
+  weapon in the other hand by any part of it, a weapon in reach or pointed at
+  on the ground (the pull; the grip is that one's until it opens), a
+  shoulder's, a vehicle, a magazine, the helmet. Only the hand's opening lets
+  go. `vr_hook.c` finds what the claw bites (the level but for the sky, an
+  object's node, or an item within 2.6 degrees of the line) and follows it;
+  three calls in `bipeds.c` put the rope in the player's own movement. The
+  rope (`vr_rope.c`, no game in it) is a pendulum whose speed comes from its
+  height: at 30 ticks a second a body that is only held back at the rope's
+  length loses a fifth of its swing in six seconds, this one 0.5% (14 m of
+  rope, in the game). Drawn in, a body gains 47 m/s a second up to 22 m/s,
+  its weight borne by the launcher, and stops 1.5 m before the anchor; on a
+  rope it never goes faster than 30 m/s. Where the anchor is under an edge
+  (to 4 m over it, 2.2 m in) with room to stand, the player goes over it in
+  one curve. In the air after it, the stick adds speed up to the run's and
+  takes none away.
 - The hand aims on foot (`vr.aim`): the facing is where the hand points,
   its aim pose's -z (the pointing ray each runtime gives its controllers;
   the grip pose's -z runs along the handle, 60 degrees higher on a Touch

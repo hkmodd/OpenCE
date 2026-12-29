@@ -425,9 +425,18 @@ server's rules, or in a game with no network */
 int vr_render_can_run(void);
 /* a game of this machine alone */
 int vr_render_alone(void);
+/* the grappling hook may be fired here now (vr_hook.c; vr_render_alone, the
+player's own hands about) */
+int vr_hook_allowed(void);
 /* bipeds.c: the speed of that run for a body, 1 the game's own; in the air it
 keeps the one it left the ground with */
 float vr_player_run(long unit_index, int airborne);
+/* the player's biped's tick on the grappling hook's rope (vr_hook.c): before
+its movement, on the velocity that has made, and as it lands */
+struct biped_physics;
+void vr_hook_biped_prepare(struct biped_physics *physics);
+void vr_hook_biped_pull(struct biped_physics *physics);
+void vr_hook_biped_land(struct biped_physics *physics);
 /* the player's body is in the world and in no seat, whatever aims */
 int vr_render_walking(void);
 /* vr_input.c: the player sits in a vehicle's seat (seen from it or not) */
@@ -636,6 +645,9 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_render_shoulder_full(side) 0
 #define vr_render_on_foot() 0
 #define vr_player_run(unit_index, airborne) ((void)(unit_index), 1.0f)
+#define vr_hook_biped_prepare(physics) ((void)0)
+#define vr_hook_biped_pull(physics) ((void)0)
+#define vr_hook_biped_land(physics) ((void)0)
 #define vr_render_walking() 0
 #define vr_render_seated() 0
 #define vr_rules_active() 0
