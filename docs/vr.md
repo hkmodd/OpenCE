@@ -932,7 +932,23 @@ What sets the size the world is seen at, each measured or derived:
   hatch over the driver's head is not drawn to them, and the eyes go up
   until the ground 7 degrees under the level is seen over the hull
   (`vr_tank_raise`: 30 cm and 13 back in the campaign's tank, 2 cm in Blood
-  Gulch's, whose seat is higher). A Warthog's or a Ghost's
+  Gulch's, whose seat is higher). What the driver sees and feels of the gun
+  is `vr_tank_cannon_update`'s, once a frame: the reticle on the shell's own
+  ray, round it a ring (`vr_tank_gl.c`, in each eye's picture) that fills
+  while the next shell is loaded, 4 seconds, and flashes as it is ready; and
+  while the turret, 90 degrees a second at most, is behind the arm, a thin
+  broken ring where the gun will arrive (`vr_tank_swing` of what
+  `vr_tank_gun_points` tells), at its limit if the arm is past it; and four
+  short arcs where the machine gun's bullets land, as wide apart as they
+  stray, none past their range (`vr_tank_lands`, a shell's flight tick for
+  tick). The gun's hand has the shot, the case out, the breech, the shell
+  ready, a blow each 6 degrees the turret turns, and a tick as the gun comes
+  to a far arm or to its limit; the other about half of the shot, the
+  machine gun, whose trigger it has (`vr_tank_motors`), and a blow each 1.1
+  metres of track, as the first has softer. The breech is heard at the
+  turret, from the map's own sounds. The shot rocks the hull 1.2 degrees back about the driver's
+  eyes for half a second (`vr_tank_rocked`), in the eyes' pictures alone:
+  the horizon and the driver keep still. A Warthog's or a Ghost's
   driver steers with the off stick (`vr.vehicle_steering`,
   `vr_drive_steer`): the facing is the vehicle's forward turned in
   proportion to its sideways push up to the wheels' limits (read from the

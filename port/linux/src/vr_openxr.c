@@ -2167,6 +2167,17 @@ void vr_haptic(int hand, float amplitude, float seconds)
 	vr_haptic_play(hand);
 }
 
+/* (a Rift's lower tone; a runtime plays the nearest its controllers have) */
+#define VR_HAPTIC_LOW 160.0f
+
+void vr_haptic_low(int hand, float amplitude, float seconds)
+{
+	if (hand < 0 || hand >= VR_HAND_COUNT)
+		return;
+	vr_haptic_mix_add(&vr_haptics[hand], SDL_GetTicksNS() * 1e-9, amplitude, seconds, VR_HAPTIC_LOW);
+	vr_haptic_play(hand);
+}
+
 void vr_haptic_motors(int hand, float amplitude, float seconds, float frequency)
 {
 	if (hand < 0 || hand >= VR_HAND_COUNT)

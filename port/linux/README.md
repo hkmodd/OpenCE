@@ -1135,7 +1135,10 @@ screen, with the cause in the log.
   level and turning with the vehicle, the head looking around freely; the
   eyes blink getting in and out, as the view turns to the seat's forward.
   The aiming controller points where a tank's cannon aims and a Banshee
-  flies (`vr.vehicle_aim`), and a passenger holds their own weapon in it;
+  flies (`vr.vehicle_aim`), and a passenger holds their own weapon in it
+  (round a tank's reticle a ring fills as its next shell is loaded, a thin
+  broken ring shows where the turret is still turning to, and four short
+  arcs where the machine gun's bullets land);
   a gunner's hands take the gun's handles with the grips and work it as
   handles behind a pivot (raised, the barrel goes down; the right hand
   drawn back, it turns right), and held turned, the view goes round after

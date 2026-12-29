@@ -900,6 +900,8 @@ LOCAL space, and its size in metres; 0 if none */
 int vr_panel_pose(struct vr_pose *pose, float *width, float *height);
 /* vr_openxr.c: a hand's vibration (0 to 1) for a time */
 void vr_haptic(int hand, float amplitude, float seconds);
+/* ... in a low tone, a heavy thing's */
+void vr_haptic_low(int hand, float amplitude, float seconds);
 /* the game's motors this tick, as low or high as this (Hz; 0: as the runtime
 sees fit) */
 void vr_haptic_motors(int hand, float amplitude, float seconds, float frequency);
