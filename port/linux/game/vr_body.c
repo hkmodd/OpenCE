@@ -71,6 +71,10 @@ units) */
 */
 #define VR_BODY_TWIST_SHARE 0.5f
 #define VR_BODY_TWIST_MOST 2.6f
+/* the ball of a foot from its ankle, along the foot's axes: down and ahead (the
+model's "left foot" and "right foot" markers; world units) */
+#define VR_BODY_BALL_DOWN 0.065f
+#define VR_BODY_BALL_AHEAD 0.054f
 /* a stance is this far from square at most (radians) */
 #define VR_BODY_STANCE_MOST 1.0f
 
@@ -485,6 +489,29 @@ static void vr_body_hips(
 }
 
 /* (the model's own size) */
+/* a foot of a shorter step: its ball as much nearer the body's place, along
+the way the body goes, and the ground, the foot turned as it was. A foot that
+bears so stays on the ground's place at a pace as much slower, as the ankle's
+could not, which goes about the ball as the heel rises */
+static void vr_body_shorten(
+	struct vr_body_target const *target,
+	real_matrix4x3 *foot)
+{
+	real_point3d ball;
+	real_vector3d from;
+	real rise;
+
+	if (target->step_less == 0.0f)
+		return;
+	point_from_line3d(&foot->position, &foot->forward, VR_BODY_BALL_DOWN, &ball);
+	point_from_line3d(&ball, &foot->left, VR_BODY_BALL_AHEAD, &ball);
+	vector_from_points3d(&target->origin, &ball, &from);
+	rise = MAX(from.k, 0.0f);
+	point_from_line3d(&foot->position, &target->step_way,
+		-dot_product3d(&from, &target->step_way) * target->step_less, &foot->position);
+	foot->position.z -= rise * target->step_less;
+}
+
 static boolean vr_body_solve(
 	struct vr_body_model const *model,
 	struct vr_body_target const *target,
@@ -597,6 +624,7 @@ static boolean vr_body_solve(
 		vr_body_turned(&game[leg[_vr_body_upper]], &target->origin, sine, cosine, &thigh);
 		vr_body_turned(&game[leg[_vr_body_lower]], &target->origin, sine, cosine, &calf);
 		vr_body_turned(&game[leg[_vr_body_end]], &target->origin, sine, cosine, &posed[leg[_vr_body_end]]);
+		vr_body_shorten(target, &posed[leg[_vr_body_end]]);
 		end = posed[leg[_vr_body_end]].position;
 		vector_from_points3d(&thigh.position, &end, &reach);
 		normalize3d(&reach);

@@ -92,14 +92,13 @@ static void vr_rotate(const float q[4], const float v[3], float out[3])
 /* what vr_sound.c asks of the others */
 static struct vr_frame frame;
 static int active = 1;
-static float run = 1.0f, pulses[2][2];
+static float pulses[2][2];
 static int pulse_count, told;
 static float told_position[3], told_front[3], told_top[3], told_seconds;
 static real_matrix4x3 nodes[8][4], first_person_nodes[2][4];
 static struct vr_frame const *vr_frame_get(void) { return &frame; }
 static int vr_active(void) { return active; }
 static int vr_frame_seconds(double *seconds) { *seconds = 0.0111; return 1; }
-static float vr_player_run(long unit_index, int airborne) { CHECK(airborne, "the run read anew"); (void)unit_index; return run; }
 static void vr_haptic(int hand, float amplitude, float seconds)
 { pulses[hand][0] = amplitude; pulses[hand][1] = seconds; pulse_count++; }
 static real_matrix4x3 *object_get_node_matrix(long object_index, short node_index)
@@ -375,30 +374,6 @@ int main(int argc, char **argv)
 	}
 	CASE("steps")
 	{
-		short tick, feet[2] = { 0, 0 }, last = NONE, count = 20, heard_early = 0, falls;
-
-		/* the game's own pace: its frame, as it is */
-		for (tick = 0; tick < 20; tick++)
-			CHECK(vr_sound_step(UNIT, tick, count, 4, 14) == tick, "the frame %d", tick);
-		/* a run at 1.32: that many more steps, left and right in turn, none twice nor missed */
-		run = 1.32f;
-		for (tick = 0; tick < 1500; tick++)
-		{
-			falls = vr_sound_step(UNIT, (short)(tick % count), count, 4, 14);
-			if (falls == NONE)
-				continue;
-			CHECK(falls != last, "the same foot twice at %d", tick);
-			last = falls;
-			feet[falls == 14]++;
-			heard_early += tick < 20;
-		}
-		CHECK(feet[0] >= 98 && feet[0] <= 100 && feet[1] >= 98 && feet[1] <= 100, "%d and %d steps in 1500 ticks", feet[0], feet[1]);
-		CHECK(heard_early >= 2, "%d", heard_early);
-		/* ... and one whose foot falls as the animation begins again */
-		for (tick = 0, falls = 0; tick < 1500; tick++)
-			falls += vr_sound_step(UNIT, (short)(tick % count), count, 1, 11) == 1;
-		CHECK(falls >= 98 && falls <= 100, "%d steps of the left foot in 1500 ticks", falls);
-		CHECK(vr_sound_step(OTHER, 7, count, 4, 14) == 7, "another's legs");
 		/* under his head, the left to the left as he faces */
 		set_real_vector3d(&now.body, 0, 1, 0);
 		matrix(&now.head, 0, 2, 3, 1.7f);

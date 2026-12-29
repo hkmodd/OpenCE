@@ -16,8 +16,8 @@ one of the weapon as a whole at its receiver, just over the hand that holds
 it (the dry click, the bolt, the sling), and a step of the reload where its
 part is on the gun. Each hand's weapon has its own. The body's sounds hang
 under the head as the body does: the voice at the mouth, a blow where it
-landed, the steps under him, left and right, at the pace his arms run at
-(vr_run.c); and a landing is felt in the hands by the fall.
+landed, the steps under him, left and right (each as his legs' cycle has a
+foot fall: vr_gait.c); and a landing is felt in the hands by the fall.
 */
 
 #ifndef HALO_GLES
@@ -76,10 +76,6 @@ static struct
 	real seconds;
 	unsigned long recentres;
 	real strike_seconds;
-	/* the legs' animation at the run's pace: its frame as last heard, and
-	the game's own then */
-	boolean stepping;
-	real step;
 } vr_sound;
 
 /* ---------- code */
@@ -334,38 +330,6 @@ static boolean vr_sound_of_player(
 	long unit_index)
 {
 	return vr_sound.worn && vr_sound.view.first_person && unit_index != NONE && unit_index == vr_sound.view.unit_index;
-}
-
-short vr_sound_step(
-	long unit_index,
-	short frame,
-	short count,
-	short left,
-	short right)
-{
-	real run = vr_sound_of_player(unit_index) ? vr_player_run(unit_index, TRUE) : 1.0f;
-	real to;
-	short foot, falls = NONE;
-
-	if (!(run > 1.0f) || count <= 0)
-	{
-		vr_sound.stepping = vr_sound.stepping && !vr_sound_of_player(unit_index);
-		return frame;
-	}
-	/* (from where the game's legs were, as the run began) */
-	if (!vr_sound.stepping)
-		vr_sound.step = (real)frame - 1.0f;
-	vr_sound.stepping = TRUE;
-	to = vr_sound.step + run;
-	for (foot = 0; foot < 2; foot++)
-	{
-		real at = (real)(foot ? right : left);
-
-		if ((at > vr_sound.step && at <= to) || at + (real)count <= to)
-			falls = foot ? right : left;
-	}
-	vr_sound.step = to >= (real)count ? to - (real)count : to;
-	return falls;
 }
 
 void vr_sound_foot(

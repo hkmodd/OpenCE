@@ -280,6 +280,7 @@ symbols in this file:
 #include "mcc_script_effects.h" /* port: MCC campaign effects and host-owned possession */
 #include "halo_vr.h" /* port: port/linux/game/vr_view.c */
 #include "network_vr.h" /* port: port/linux/game/network_vr.c */
+#include "vr_gait.h" /* port: port/linux/game/vr_gait.c */
 #include "mcc_movement.h" /* port: MCC weapon-authored movement penalties */
 
 /* port: port/linux/game/network_objects.c's (a client deletes the host's
@@ -2015,13 +2016,13 @@ static void biped_try_to_make_footsteps(
 		{
 			short frame_index = biped->object.animation.state.frame_index;
 			boolean right_foot;
+			/* port: a headset's player's feet fall where their pace has them,
+			each once whatever frames it goes over (port/linux/game/vr_gait.c) */
+			short fallen = vr_gait_footfall(biped_index);
 
-			/* port: at the pace of a headset's arms' run (port/linux/game/vr_sound.c) */
-			frame_index = vr_sound_step(biped_index, frame_index, animation->frame_count,
-				animation->private_left_foot_frame_index, animation->private_right_foot_frame_index);
-			if (frame_index==animation->private_left_foot_frame_index)
+			if (fallen!=NONE ? fallen==0 : frame_index==animation->private_left_foot_frame_index)
 				right_foot = FALSE;
-			else if (frame_index==animation->private_right_foot_frame_index)
+			else if (fallen!=NONE ? fallen==1 : frame_index==animation->private_right_foot_frame_index)
 				right_foot = TRUE;
 			else
 				goto no_footstep;

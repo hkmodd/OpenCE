@@ -32,6 +32,7 @@ poses it. */
 #include "network_vr.h"
 #include "network_vr_body.h"
 #include "vr_body.h"
+#include "vr_gait.h"
 #include <math.h>
 
 /* port/linux/game/render_interpolation.c */
@@ -101,6 +102,8 @@ struct network_vr_body_height
 static struct network_vr_body_object network_vr_body_objects[NETWORK_VR_BODY_OBJECTS];
 static struct network_vr_body_own network_vr_body_own = { NONE };
 static struct network_vr_body_height network_vr_body_heights[MAXIMUM_TRACKED_PLAYERS];
+/* how large each player was drawn last (0: not yet) */
+static real network_vr_body_sizes[MAXIMUM_TRACKED_PLAYERS];
 
 /* the pose a unit's body is drawn by (NULL: the game's) */
 static struct network_vr_pose const *network_vr_body_pose_get(
@@ -128,7 +131,7 @@ static boolean network_vr_body_head_way(
 
 /* another player's body's way: as the game has it, within a neck's turn of
 the head's */
-static void network_vr_body_way(
+static void network_vr_body_turned(
 	struct network_vr_pose const *pose,
 	real_vector3d const *facing,
 	real_vector3d *way)
@@ -184,13 +187,14 @@ static real network_vr_body_eyes_height(
 
 /* how far this machine's player's legs are turned from where the game's
 animation has them to square with the way the body faces (radians, to the
-left): the game's facing blended between its ticks as the pose is, and the
-pose's stance (a rifle's has the left foot ahead) taken off, found over a
-while */
+left): the game's facing blended between its ticks as the pose is, and, as
+far as they stand, the pose's stance (a rifle's has the left foot ahead) taken
+off, found over a while */
 static real network_vr_body_own_turn(
 	struct vr_body_model const *bones,
 	struct unit_datum const *unit,
-	real_matrix4x3 const *game)
+	real_matrix4x3 const *game,
+	real moving)
 {
 	struct network_vr_body_own *own = &network_vr_body_own;
 	real yaw = (real)atan2(unit->object.forward.j, unit->object.forward.i);
@@ -210,7 +214,7 @@ static real network_vr_body_own_turn(
 	stance = vr_body_stance(bones, game, &facing);
 	share = own->seconds / NETWORK_VR_BODY_STANCE_TIME;
 	own->stance = first ? stance : own->stance + (stance - own->stance) * PIN(share, 0.0f, 1.0f);
-	return vr_body_angle((real)atan2(own->forward.j, own->forward.i) - yaw + own->stance);
+	return vr_body_angle((real)atan2(own->forward.j, own->forward.i) - yaw + own->stance * (1.0f - moving));
 }
 
 /* a body posed again by its player's pose (nodes as the game posed them,
@@ -227,6 +231,7 @@ static boolean network_vr_body_pose(
 	struct vr_body_model const *bones;
 	struct vr_body_target target;
 	real_point3d places;
+	struct vr_gait_steps steps;
 	real standing, eyes;
 	short side;
 
@@ -251,16 +256,24 @@ static boolean network_vr_body_pose(
 		network_vr_body_eyes_height(unit_index, unit, pose->head.k, standing);
 	target.size = standing > 0.0f && eyes > 0.0f ?
 		PIN(eyes / standing, NETWORK_VR_BODY_SIZE_LEAST, NETWORK_VR_BODY_SIZE_MOST) : 1.0f;
+	network_vr_body_sizes[DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index) % MAXIMUM_TRACKED_PLAYERS] = target.size;
+	/* (the legs go the way the unit goes, under a body that faces its own:
+	vr_gait.c) */
+	vr_gait_drawn(unit_index, &steps);
+	target.step_way = steps.way;
+	target.step_less = steps.less;
 	if (own)
 	{
-		target.forward = target.legs_forward = network_vr_body_own.forward;
-		target.legs_turn = network_vr_body_own_turn(bones, unit, posed->game);
+		target.forward = network_vr_body_own.forward;
+		target.legs_turn = network_vr_body_own_turn(bones, unit, posed->game, steps.moving) + steps.turn;
+		vector3d_from_angle(&target.legs_forward, (real)atan2(target.forward.j, target.forward.i) + steps.turn);
 	}
 	else
 	{
-		network_vr_body_way(pose, &unit->object.forward, &target.forward);
+		network_vr_body_turned(pose, &unit->object.forward, &target.forward);
 		vector3d_from_angle(&target.legs_forward, (real)atan2(unit->object.forward.j, unit->object.forward.i) -
-			vr_body_stance(bones, posed->game, &unit->object.forward));
+			vr_body_stance(bones, posed->game, &unit->object.forward) + steps.turn);
+		target.legs_turn = steps.turn;
 	}
 	for (side = 0; side < NUMBER_OF_VR_BODY_SIDES; side++)
 	{
@@ -382,6 +395,23 @@ boolean network_vr_body_hides(
 	unit = (struct unit_datum const *)object_try_and_get(object->object.parent_object_index);
 	return VALID_INDEX(unit->unit.current_weapon_index, MAXIMUM_WEAPONS_PER_UNIT) &&
 		unit->unit.weapon_object_indices[unit->unit.current_weapon_index] == object_index;
+}
+
+boolean network_vr_body_way(
+	long unit_index,
+	real_vector3d *forward,
+	real *size)
+{
+	struct unit_datum const *unit = (struct unit_datum const *)object_try_and_get(unit_index);
+
+	if (!network_vr_bodies() || !network_vr_body_on_foot(unit_index, unit))
+		return FALSE;
+	*size = network_vr_body_sizes[DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index) % MAXIMUM_TRACKED_PLAYERS];
+	if (!(*size > 0.0f))
+		*size = 1.0f;
+	*forward = unit_index == network_vr_body_own.unit_index ? network_vr_body_own.forward : unit->object.forward;
+	forward->k = 0.0f;
+	return normalize3d(forward) > 0.0f;
 }
 
 void network_vr_body_own_set(

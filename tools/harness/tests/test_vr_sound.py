@@ -41,8 +41,6 @@ def test_case(case):
     (('vr_sound.strike_seconds -= vr_sound.seconds;', ''), 'body'),
     (('\tif (early)\n', '\tif (0)\n'), 'body'),
     (('matrix4x3_inverse_transform_normal(&vr_sound.matrix, &away, &away);', ''), 'around'),
-    (('to = vr_sound.step + run;', 'to = vr_sound.step + 1.0f;'), 'steps'),
-    ((' || at + (real)count <= to)', ')'), 'steps'),
     (('(foot ? -VR_SOUND_FOOT_ASIDE', '(!foot ? -VR_SOUND_FOOT_ASIDE'), 'steps'),
     (('\tobject_get_origin(unit_index, place);\n', ''), 'steps'),
     (('!(velocity >= soft)', '!(velocity >= 0.0f)'), 'landing'),

@@ -547,13 +547,10 @@ union real_point3d const *vr_sound_from(union real_point3d const *camera);
 /* weapons.c: what a sound of a unit's weapon is on: the unit, or the weapon
 in the player's hand */
 long vr_sound_weapon(long unit_index, long weapon_index);
-/* bipeds.c: the player's own steps: the frame of the `count` of his legs'
-animation whose foot falls now, at the pace of his arms' run (vr_run.c), of
-the two that have one (`left`, `right`); the place of a foot (0 the left, 1
-the right), under his head; and his body landed at `velocity` (world units a
+/* bipeds.c: the player's own steps: the place of a foot (0 the left, 1 the
+right), under his head; and his body landed at `velocity` (world units a
 second), felt in both hands from `soft` on, a hard fall from `hard`, the
 hardest at `most` */
-short vr_sound_step(long unit_index, short frame, short count, short left, short right);
 void vr_sound_foot(long unit_index, short foot, union real_point3d *place);
 void vr_sound_landed(long unit_index, float velocity, float soft, float hard, float most);
 
@@ -567,7 +564,6 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_sound_at_hand(distance) 0
 #define vr_sound_from(camera) (camera)
 #define vr_sound_weapon(unit_index, weapon_index) (unit_index)
-#define vr_sound_step(unit_index, frame, count, left, right) (frame)
 #define vr_sound_foot(unit_index, foot, place) ((void)0)
 #define vr_sound_landed(unit_index, velocity, soft, hard, most) ((void)0)
 #define vr_active() 0

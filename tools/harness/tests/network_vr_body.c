@@ -84,6 +84,9 @@ boolean vr_body_pose(struct vr_body_model const *model, struct vr_body_target co
 void vr_body_palm(struct vr_body_model const *model, short side, real_matrix4x3 const *nodes, real_matrix4x3 *palm)
 { *palm = nodes[side ? HAND_R : HAND_L]; }
 real_matrix4x3 *render_interpolation_object_node_matrices(long object_index);
+#include "vr_gait.h"
+static struct vr_gait_steps steps_of;
+void vr_gait_drawn(long unit_index, struct vr_gait_steps *steps) { *steps = steps_of; }
 #include "network_vr_body.h"
 #include "under_test.inc"
 static long frame = 5;
@@ -229,6 +232,21 @@ int main(int count, char **arguments)
 		CHECK(fabsf(posed_by.legs_turn - (1.2f - 1.4f + 0.51f)) < 1e-3f, "a sway of the hips: %f", posed_by.legs_turn);
 		for (i = 0; i < 300; i++) { network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f); render_interpolation_object_node_matrices(OWN); }
 		CHECK(fabsf(posed_by.legs_turn - (1.2f - 1.4f + 0.9f)) < 1e-2f, "a stance is: %f", posed_by.legs_turn);
+	} else CASE("steps") {
+		/* walking to the left of the way he faces: the legs turned there, no stance taken off, the steps shorter */
+		struct network_vr_pose pose = sent;
+		real size = 0; real_vector3d way;
+		stance_of = 0.5f; steps_of.turn = 0.7f; steps_of.moving = 1.0f; steps_of.less = 0.3f; set(&steps_of.way, 0, 1, 0);
+		CHECK(!network_vr_body_way(OWN, &way, &size), "no headset, no way");
+		vector3d_from_angle(&ahead, 0.2f); network_vr_body_own_set(OWN, &pose, &ahead, 0.558f, 0.01f);
+		CHECK(network_vr_body_way(OWN, &way, &size) && size == 1.0f && fabsf(way.j - sinf(0.2f)) < 1e-4f, "the way his body faces, not the unit's: %f", way.j);
+		render_interpolation_object_node_matrices(OWN);
+		CHECK(fabsf(posed_by.legs_turn - 0.9f) < 1e-3f && fabsf(atan2f(posed_by.legs_forward.j, posed_by.legs_forward.i) - 0.9f) < 1e-3f, "%f", posed_by.legs_turn);
+		CHECK(posed_by.step_less == 0.3f && posed_by.step_way.j == 1.0f, "shorter steps, along the way gone");
+		CHECK(network_vr_body_way(OWN, &way, &size) && fabsf(size - 0.9f) < 1e-3f, "as large as he was drawn: %f", size);
+		sent_valid = poses_kept = TRUE; render_interpolation_object_node_matrices(OTHER);
+		CHECK(fabsf(posed_by.legs_turn - 0.7f) < 1e-3f && posed_by.step_less == 0.3f, "another's too");
+		CHECK(network_vr_body_way(OTHER, &way, &size) && way.i == 1.0f && !network_vr_body_way(FLAT, &way, &size), "a pad's player has none");
 	} else return 2;
 	return 0;
 }

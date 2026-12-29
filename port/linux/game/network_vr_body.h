@@ -15,6 +15,9 @@ them is put away at a shoulder */
 boolean network_vr_body_bare(long unit_index);
 /* (widgets.c) an object is the weapon such hands do not hold */
 boolean network_vr_body_hides(long object_index);
+/* a headset's player's unit, on foot: the way its body faces, level, and how
+large it is drawn (of the model); FALSE for any other's */
+boolean network_vr_body_way(long unit_index, real_vector3d *forward, real *size);
 /* (vr_view.c, each frame before its windows are drawn) this machine's
 player's body: its unit on foot, their pose now (its places from the unit's),
 the way their body faces, how high their eyes stand (world units) and the

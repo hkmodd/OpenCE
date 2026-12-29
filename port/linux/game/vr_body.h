@@ -60,6 +60,10 @@ struct vr_body_target
 	real_vector3d forward;
 	real_vector3d legs_forward;
 	real legs_turn;
+	/* the way the body goes (level, of length 1), and how much shorter than
+	the pose's its steps are along it, and lower (0: as they are, 1: none) */
+	real_vector3d step_way;
+	real step_less;
 	/* the body's place, on the ground, and how large it is (of the model) */
 	real_point3d origin;
 	real size;

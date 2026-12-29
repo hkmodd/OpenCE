@@ -703,6 +703,7 @@ symbols in this file:
 #include "halo_vr.h" /* port: port/linux/game/vr_view.c */
 #include "network_vr.h" /* port: port/linux/game/network_vr.c */
 #include "network_vr_body.h" /* port: port/linux/game/network_vr_body.c */
+#include "vr_gait.h" /* port: port/linux/game/vr_gait.c */
 #include "mcc_grenades.h" /* port: port/linux/game/mcc_grenades.h */
 
 /* port: the control and animation impulses the host's actors give their
@@ -10575,7 +10576,13 @@ short unit_update_animation(
 		}
 	}
 
-	if (unit->object.animation.state.index!=NONE)
+	/* port: a headset's player's legs go by the ground they cover
+	(port/linux/game/vr_gait.c) */
+	if (vr_gait_update(unit_index))
+	{
+		;
+	}
+	else if (unit->object.animation.state.index!=NONE)
 	{
 		animation_update_result = unit_animation_update(
 			unit_index,
@@ -10754,6 +10761,8 @@ short unit_update_animation(
 		}
 	}
 
+	/* port: (port/linux/game/vr_gait.c) */
+	desired_state = vr_gait_state(unit_index, desired_state);
 	if (apply_state ||
 		(desired_state!=unit->unit.animation.state &&
 		unit_animation_state_interruptable(&unit->unit.animation, desired_state)))
@@ -11146,7 +11155,8 @@ done:
 pelvis and the legs) in the movement animation; the throw keeps the spine
 and everything above it. The throw is a base animation, which sets every
 node, so the legs of the original game stop while the unit slides. */
-static boolean unit_node_is_at_or_below(
+/* port: (not static: port/linux/game/vr_gait.c) */
+boolean unit_node_is_at_or_below(
 	struct model *model,
 	short node_index,
 	short ancestor_node_index)
@@ -11249,8 +11259,8 @@ static boolean unit_grenade_throw_releases_vehicle_ik(
 }
 
 /* one of the weapon class's base animations, NULL where the graph has none
-that fits the model */
-static struct animation *unit_weapon_class_base_animation(
+that fits the model (port: not static: port/linux/game/vr_gait.c) */
+struct animation *unit_weapon_class_base_animation(
 	struct model *model,
 	struct animation_graph *animation_graph,
 	struct animation_graph_weapon_class *weapon_class,
@@ -11348,7 +11358,8 @@ static void unit_animation_pose_at_phase(
 	return;
 }
 
-static void unit_node_orientations_blend(
+/* port: (not static: port/linux/game/vr_gait.c) */
+void unit_node_orientations_blend(
 	short node_count,
 	struct real_orientation const *from,
 	struct real_orientation const *to,
@@ -11614,6 +11625,8 @@ void unit_preprocess_node_orientations(
 	model (unit_animation_get_fitting) */
 	model_node_count = unit_animation_model_node_count(unit_index);
 	unit_grenade_throw_keep_legs_moving(unit_index, node_orientations);
+	/* port: (port/linux/game/vr_gait.c) */
+	vr_gait_legs(unit_index, node_orientations);
 
 	if (unit->unit.animation.action_animation.index != NONE &&
 		(animation = unit_animation_get_fitting(animation_graph,

@@ -127,6 +127,23 @@ What sets the size the world is seen at, each measured or derived:
   faces, its left foot ahead: the legs are turned by as much as the line
   between the thighs is from square, found over 0.4 s so that a stride's
   sway of the hips is none, and the body looked down at faces ahead.
+- A headset's players' legs keep the pace of the ground
+  (`port/linux/game/vr_gait.c`), looking down at them, in the shadow and on
+  the body the others see. The game's animations go on a frame a tick
+  whatever the body covers, as a pad's full stick does: at half a stick the
+  foot on the ground slid 45 cm a step, 22 to a side, 36 back on a diagonal,
+  17 in the run by the arms. The cycle goes on instead by the ground the
+  unit really covered in the tick (so a wall, a slope, a deck under it and
+  the run's pace all count, for the others' units too). Slower than the
+  animation the steps are also shorter, each foot nearer the body along the
+  way it goes, never the bones; under 2.0 to 2.4 m/s the legs take the
+  graph's walk (the "alert" seat's, 1.4 m/s) in the run's stead, backwards
+  too; and they turn under the body to the way it goes, with the nearest of
+  the game's four directions. The foot on the ground then slides 1 to 3 cm a
+  step running (9 at a walk's pace, where most of it is the heel's roll in
+  the animation). A foot's fall is the cycle's: it is heard once, whatever
+  frames a tick goes over. Stunned, in the air, seated and turning on the
+  spot the legs are the game's, as a pad's player's always are.
 - The player's own body (`port/linux/game/vr_body.c`, posed for
   `network_vr_body.c`) is theirs in every place it is drawn that they do not
   see from inside it: their shadow, of every kind, and a mirror. The game's
@@ -1024,9 +1041,9 @@ others see. In a headset (`port/linux/game/vr_sound.c`,
   looked for from the ears. Stereo sounds with a place are heard from it, as
   the others are. The details of the air round him (`relative` in
   `sound_manager.c`) stay where they are as he looks about.
-- His steps fall under his head, 12 cm to each side, by the game's own
-  events; at the pace of his run (`vr.run_gesture`) there are that many more
-  of them (`vr_sound_step`), whatever frame the legs' animation is at. A
+- His steps fall under his head, 12 cm to each side, each as his legs' own
+  cycle has a foot fall (`vr_gait.c`), so at the pace of his run
+  (`vr.run_gesture`) there are as many more of them as he covers ground. A
   landing the game counts as one is felt in both hands, 0.2 to 1 by its
   speed.
 

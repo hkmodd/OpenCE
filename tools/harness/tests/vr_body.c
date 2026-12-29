@@ -24,6 +24,7 @@ struct tag_block { long count; void *address; };
 #define TAG_BLOCK_GET_ELEMENT(block, index, type) (&((type *)(block)->address)[index])
 #define PIN(v, a, b) ((v) < (a) ? (a) : (v) > (b) ? (b) : (v))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define csmemset memset
 #define csmemcpy memcpy
 #define square_root(x) ((real)sqrt(x))
@@ -305,6 +306,28 @@ int main(int count, char **arguments)
 		CHECK(fabsf(ahead(L_FOOT, R_FOOT)) < 1e-3f, "the feet square: %f", ahead(L_FOOT, R_FOOT));
 		turn(&facing, 2.0f);
 		CHECK(vr_body_stance(model, game, &facing) == 0.0f, "further than a stance, none");
+	} else CASE("steps") {
+		/* a foot that bears goes back under the body, its heel rising about its ball: shorter steps, and the ball goes back that much less */
+		real_point3d ball[2], origin; real_vector3d axis; int i;
+		model = vr_body_model_get(7, ROOT_NODES);
+		for (i = 0; i < 2; i++)
+		{
+			real pitch = i * 0.6f;
+			real_matrix4x3 *foot = &game[L_FOOT];
+			stand(0.0f);
+			set(&foot->forward, (real)-sin(pitch), 0, (real)-cos(pitch)); set(&foot->left, (real)cos(pitch), 0, (real)-sin(pitch)); set(&foot->up, 0, -1, 0);
+			at(&ball[0], target.origin.x + 0.1f - i * 0.08f, target.origin.y + 0.05f, target.origin.z + 0.01f);
+			point_from_line3d(&ball[0], &foot->forward, -0.065f, &foot->position); point_from_line3d(&foot->position, &foot->left, -0.054f, &foot->position);
+			target.step_less = 0.4f; set(&target.step_way, 1, 0, 0);
+			target.legs_forward = target.forward;
+			at(&target.eyes, target.origin.x + 0.018f, target.origin.y, target.origin.z + 0.645f);
+			CHECK(vr_body_pose(model, &target, game, drawn), "posed");
+			foot = &drawn[L_FOOT];
+			point_from_line3d(&foot->position, &foot->forward, 0.065f, &ball[0]); point_from_line3d(&ball[0], &foot->left, 0.054f, &ball[0]);
+			CHECK(fabsf(ball[0].x - target.origin.x - 0.6f * (0.1f - i * 0.08f)) < 1e-4f && fabsf(ball[0].y - target.origin.y - 0.05f) < 1e-4f &&
+				fabsf(ball[0].z - target.origin.z - 0.006f) < 1e-4f, "the ball %d at %f %f %f", i, ball[0].x - target.origin.x, ball[0].y - target.origin.y, ball[0].z - target.origin.z);
+			CHECK(dot_product3d(&drawn[L_FOOT].forward, &game[L_FOOT].forward) > 0.9999f, "the foot turned as it was");
+		}
 	} else CASE("neck") {
 		stand(0.0f); target.neck_given = TRUE; at(&target.neck, -0.06f, 0.0f, 0.57f); model = pose(0.0f); whole(model, "neck", TRUE); feet_kept("neck");
 		CHECK(apart(&drawn[NECK].position, &target.neck) < 1e-3f, "the neck where it is given: %f", apart(&drawn[NECK].position, &target.neck));

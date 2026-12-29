@@ -21,10 +21,10 @@ def generated(fault=None):
     if fault:
         code = mutated(code, *fault)
     return (('vr_body.h', text('port/linux/game/vr_body.h')), ('network_vr_body.h', text('port/linux/game/network_vr_body.h')),
-            ('network_vr_pose.h', pose), ('under_test.inc', code))
+            ('vr_gait.h', text('port/linux/game/vr_gait.h')), ('network_vr_pose.h', pose), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['own', 'held', 'other', 'turn'])
+@pytest.mark.parametrize('case', ['own', 'held', 'other', 'turn', 'steps'])
 def test_case(case):
     status, output = run(build('network_vr_body', generated()), case)
     assert status == 0, output
@@ -45,6 +45,9 @@ def test_case(case):
     (('else if (head > height->eyes * NETWORK_VR_BODY_CROUCHED)', 'else'), 'other'),
     (('vr_body_angle(own->facing[1] - own->facing[0]) * render_interpolation_fraction()',
       'vr_body_angle(own->facing[1] - own->facing[0])'), 'turn'),
+    (('own->stance * (1.0f - moving)', 'own->stance'), 'steps'),
+    (('target.legs_turn = steps.turn;', 'target.legs_turn = 0.0f;'), 'steps'),
+    (('target.step_less = steps.less;', ''), 'steps'),
     (('share = own->seconds / NETWORK_VR_BODY_STANCE_TIME;', 'share = 1.0f;'), 'turn'),
 ])
 def test_negative_control(fault, case):
