@@ -62,6 +62,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_reload_sound.h"
 #include "vr_scope.h"
 #include "vr_scope_gl.h"
+#include "vr_scope_kick.h"
 #include "vr_melee.h"
 #include "vr_input.h"
 #include "camera/director.h"
@@ -282,7 +283,7 @@ its side in the back buffer's pixels */
 /* the part of the HUD, half its side, that the lens shows of the zoomed marks */
 #define VR_ZOOMED_MARKS 80
 /* metres the picture is taken from past the muzzle, and short of a wall */
-#define VR_SCOPE_PAST_FLASH 0.5f
+#define VR_SCOPE_PAST_FLASH 1.2f
 #define VR_SCOPE_SHORT 0.3f
 static struct
 {
@@ -6152,6 +6153,19 @@ real_matrix4x3 const *vr_render_magazine(
 	return vr_view.stereo && vr_view.weapon_in_hand ? vr_magazine_drawn() : NULL;
 }
 
+/* the node a graph's weapon is on, its scope with it; `count` with none */
+static short vr_graph_gun(
+	struct animation_graph *graph,
+	short count)
+{
+	short node;
+
+	for (node = 0; node < count && strcmp(vr_arms_graph_node_name(graph, node), "frame gun"); node++)
+	{
+	}
+	return node;
+}
+
 void vr_render_weapon_posed(
 	void)
 {
@@ -6186,6 +6200,16 @@ void vr_render_weapon_posed(
 	vr_magazine_update(graph, matrices, count);
 	vr_weapon_learn(render.local_player_index, &vr_view.weapon_camera, vr_held_weapon());
 	vr_weapon_twirl(0, graph, matrices, count);
+	/* (the eye at its scope: a shot kicks it and leaves it there) */
+	if (vr_scope_screen_of(vr_held_weapon()))
+	{
+		real_matrix4x3 camera;
+
+		matrix4x3_from_point_and_vectors(&camera, &vr_view.weapon_camera.position, &vr_view.weapon_camera.forward,
+			&vr_view.weapon_camera.up);
+		vr_scope_kick(vr_held_weapon(), first_person_weapon_idle(render.local_player_index), &camera, vr_scope_screen,
+			vr_graph_gun(graph, count), vr_view.scope_open, matrices, count);
+	}
 	if (first_person_weapon_get_animation_graph(render.local_player_index + FIRST_PERSON_WEAPON_OTHER_HAND))
 	{
 		vr_magazine_whipped(_vr_dropped_main, vr_view.main_hand, render.local_player_index, vr_held_weapon(), graph,
@@ -6200,11 +6224,8 @@ void vr_render_weapon_posed(
 	vr_dropped_moves(_vr_dropped_hand, graph, vr_magazine_drawn(), count, vr_frame_get()->display_period);
 	if (vr_scope_screen_of(vr_held_weapon()))
 	{
-		short node;
+		short node = vr_graph_gun(graph, count);
 
-		for (node = 0; node < count && strcmp(vr_arms_graph_node_name(graph, node), "frame gun"); node++)
-		{
-		}
 		vr_view.scope_node_valid = node < count;
 		if (vr_view.scope_node_valid)
 			vr_view.scope_node = matrices[node];

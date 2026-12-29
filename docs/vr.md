@@ -611,8 +611,8 @@ What sets the size the world is seen at, each measured or derived:
   height, since all of it left the pistol's ring a quarter of a degree wide.
   Last the image becomes a lens (`vr_draw_lens`): round, in a dark rim, and
   clear past it.
-  The picture is taken on the barrel's own line, half a metre past the muzzle
-  (or short of a wall), out of the flash's way: the middle of the lens is
+  The picture is taken on the barrel's own line, 1.2 m past the muzzle (or
+  short of a wall), out of the flash's way (half a metre was in it): the middle of the lens is
   where the shot goes. The eyes keep their field, and the HUD leaves out those
   elements (`hud_weapon.c`). The reticle in the world is not drawn while a
   weapon zooms: a scope has one, its own.
@@ -663,6 +663,14 @@ What sets the size the world is seen at, each measured or derived:
   round the levels. A swing, a reload or a grenade ends it at once, for the
   game refuses a melee while zoomed; a hit puts it out as the game's does, for
   half a second.
+- A shot leaves the eye at the scope (`vr_scope_kick.c`). The sniper rifle's
+  animation for it, made for a rifle at the hip, takes the plate 4.5 cm
+  toward the eye and 3.5 up with the barrel 8 degrees up, then 14 cm away
+  and 7 down: the eye, 15 cm from it, had the scope's housing before it and
+  then nothing, for 0.6 s. With the eye there the whole weapon, and the
+  hands on it, moves as the animation has it but no further than a kick: the
+  plate by 12 mm, the barrel by 1.5 degrees. As the picture closes, the
+  animation has it back.
 - The night vision is the flashlight's button while the weapon zooms, and the
   lamp on the scope, which has three presses (`vr_scope_tap_update`): a free
   hand's stretched finger on the scope's back, slower than a punch, once until
