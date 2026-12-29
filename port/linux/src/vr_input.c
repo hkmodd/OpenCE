@@ -243,6 +243,9 @@ own place on it; and a magazine is taken no nearer than the last */
 #define VR_SUPPORT_REACH 0.30f
 #define VR_SUPPORT_PLACE 0.20f
 #define VR_SUPPORT_KEEP 0.38f
+/* the weapon's handle taken again by the hand that let go of it, the other
+keeping the weapon by its fore-end: the hand this near it (metres) */
+#define VR_RETAKE_REACH 0.15f
 #define VR_HANDOVER_APART 0.25f
 #define VR_HANDOVER_SECONDS 1.5f
 /* a grenade's throw: the hand's smoothed speed (metres a second) as its
@@ -1164,7 +1167,7 @@ static void vr_two_hands(struct vr_input *input, struct vr_frame const *frame,
 		apart[axis] = off->grip.position[axis] - frame->hand[main_index].grip.position[axis];
 	if (input->hold_again > 0.0f)
 		input->hold_again -= seconds;
-	if (!settings->weapon || (input->physical && (!input->holding || input->off_holding)))
+	if (!settings->weapon || (input->physical && (!input->holding || input->off_holding || input->fore)))
 	{
 		input->hold = input->hold_was = VR_HELD_ONE;
 		return;
@@ -1283,6 +1286,44 @@ static unsigned long vr_let_go(struct vr_input *input, struct vr_frame const *fr
 	return released;
 }
 
+/* the weapon kept by its fore-end, the hand on its handle having opened
+(input->fore: the main hand is the one that keeps it). The other takes its
+handle again as it closes there, or as its finger pulls the trigger there, or,
+the hand on the fore-end opening, by lying on it still (the thumb on its
+controller): both then hold it, or it alone. TRUE when it does. A magazine, a
+reload's step or a weapon of its own in that hand, and the hand on the
+fore-end then holds the weapon by its handle */
+static int vr_retakes(struct vr_input *input, struct vr_frame const *frame, struct vr_input_settings const *settings,
+	unsigned long const pressed[VR_HAND_COUNT], unsigned long const released[VR_HAND_COUNT])
+{
+	int keeps = input->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT, takes = !keeps;
+	struct vr_hand const *hand = &frame->hand[takes];
+	int closed = (hand->buttons & VR_BUTTON_GRIP) != 0, let_go;
+
+	if (!input->holding || input->off_holding || input->magazine || (settings->reload & VR_RELOAD_BEGUN) ||
+		settings->weapon != input->fore_weapon)
+	{
+		input->fore = 0;
+		return 0;
+	}
+	let_go = (settings->grip_toggle ? pressed[keeps] : released[keeps]) != 0;
+	if (!hand->tracked || !settings->handle_known ||
+		vr_distance(hand->grip.position, settings->handle) >= VR_RETAKE_REACH ||
+		!(pressed[takes] || (hand->buttons & ~input->held[takes] & VR_BUTTON_TRIGGER) ||
+			(let_go && (closed || hand->thumb > 0.6f))))
+	{
+		return 0;
+	}
+	vr_swap_hands(input);
+	input->passes++;
+	input->fore = 0;
+	input->gripped = closed;
+	input->supporting = !let_go;
+	input->hold = let_go ? VR_HELD_ONE : VR_HELD_BOTH;
+	input->hold_weapon = settings->weapon;
+	return 1;
+}
+
 /* the hands as they hold (vr.hands "physical"): what this frame's grips
 pressed and let go do (the main hand may change) */
 static void vr_physical_hands(struct vr_input *input, struct vr_frame const *frame,
@@ -1297,6 +1338,8 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 		pressed[hand] = frame->hand[hand].buttons & ~input->held[hand] & VR_BUTTON_GRIP;
 		released[hand] = input->held[hand] & ~frame->hand[hand].buttons & VR_BUTTON_GRIP;
 	}
+	if (input->fore && vr_retakes(input, frame, settings, pressed, released))
+		return;
 	/* (its grip on the weapon in hand does nothing else) */
 	if (input->hold != VR_HELD_ONE || input->supporting)
 		pressed[off_index] = 0;
@@ -1360,10 +1403,23 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 	if (input->holding && input->gripped && (settings->grip_toggle ? pressed[main_index] : released[main_index]))
 	{
 		pressed[main_index] = 0;
+		/* (the other hand keeps it: by its fore-end where that hand is on it,
+		else by its handle, as one hand holds it. A finger still pulling the
+		trigger holds it: that hand is not open) */
 		if (input->supporting)
 		{
+			int fore = input->hold == VR_HELD_BOTH && vr_weapon_long(settings);
+
+			if (!settings->grip_toggle && (frame->hand[main_index].buttons & VR_BUTTON_TRIGGER))
+			{
+				input->gripped = 0;
+				return;
+			}
 			vr_swap_hands(input);
+			input->passes++;
 			input->supporting = 0;
+			input->fore = fore;
+			input->fore_weapon = settings->weapon;
 			return;
 		}
 		side = vr_at_holster(frame, settings, &frame->hand[main_index]);
@@ -1843,6 +1899,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 	{
 		input->holding = settings->physical && settings->gestures;
 		input->gripped = input->supporting = input->off_at_weapon = input->off_holding = input->off_gripped = 0;
+		input->fore = 0;
 		input->off_on_weapon = 0;
 	}
 	input->stick_moving = 0;
@@ -2116,9 +2173,10 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			{
 				unsigned long pressed = frame->hand[hand].buttons & vr_control_buttons[control];
 
-				/* (a weapon whose magazine is out does not fire) */
+				/* (a weapon whose magazine is out does not fire, nor one with
+				no hand on its handle) */
 				if (hand == main_index && hand_bindings[hand][control] == VR_BIND_FIRE &&
-					(settings->reload & VR_RELOAD_DRY))
+					((settings->reload & VR_RELOAD_DRY) || input->fore))
 				{
 					hand_bindings[hand][control] = VR_BIND_NONE;
 				}
@@ -2154,7 +2212,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		main hand's action is the game's own, which acts or, with nothing to
 		act on, reloads that hand's weapon; the other hand's acts alone, and
 		reloads its own) */
-		if (input->off_holding)
+		if (input->off_holding || input->fore)
 		{
 			for (hand = 0; hand < VR_HAND_COUNT; hand++)
 			{
@@ -2164,12 +2222,17 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 					int action = hand_bindings[hand][control];
 					unsigned long pressed = frame->hand[hand].buttons & vr_control_buttons[control];
 
-					if (action != VR_BIND_SWITCH_WEAPON && (action != VR_BIND_ACTION || role == VR_ROLE_MAIN))
+					/* (no hand on the handle of the one weapon: the action
+					reloads nothing) */
+					if (input->fore ? action != VR_BIND_ACTION :
+						action != VR_BIND_SWITCH_WEAPON && (action != VR_BIND_ACTION || role == VR_ROLE_MAIN))
+					{
 						continue;
+					}
 					hand_bindings[hand][control] = VR_BIND_NONE;
 					if (action == VR_BIND_ACTION && pressed)
 						input->acting = 1;
-					if (pressed & ~input->held[hand])
+					if (!input->fore && (pressed & ~input->held[hand]))
 						input->reload_seconds[role] = VR_RELOAD_SECONDS;
 				}
 			}
@@ -2452,7 +2515,10 @@ void vr_input_hand_taken(struct vr_input *input, int hand)
 	if (!input->physical || hand < 0 || hand >= VR_HAND_COUNT)
 		return;
 	if ((hand == VR_HAND_LEFT) != (input->left_handed != 0))
+	{
 		vr_swap_hands(input);
+		input->fore = 0;
+	}
 	if (!input->holding)
 	{
 		input->holding = 1;
@@ -2464,7 +2530,7 @@ void vr_input_hand_taken(struct vr_input *input, int hand)
 void vr_input_bare(struct vr_input *input)
 {
 	if (input->physical)
-		input->holding = input->gripped = 0;
+		input->holding = input->gripped = input->fore = 0;
 }
 
 void vr_hand_pointing(struct vr_hand const *hand, float pitch, float orientation[4])
@@ -2862,6 +2928,7 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->room = vr_render_room(settings->room_offset);
 	settings->aim_pitch = vr_render_aim_pitch();
 	settings->weapon = vr_render_off_place(settings->off_place);
+	settings->handle_known = vr_render_weapon_handle(settings->handle);
 	settings->throw_gesture = config_boolean("vr.throw_gesture");
 	settings->jump_gesture = config_boolean("vr.jump_gesture");
 	settings->run_gesture = config_boolean("vr.run_gesture") && vr_render_can_run();
@@ -2995,7 +3062,8 @@ int vr_input_gamepad(struct vr_pad *pad, int menus)
 		vr_input_swaps = vr_input_state.swaps;
 		vr_haptic(VR_HAND_LEFT, 0.5f, 0.06f);
 		vr_haptic(VR_HAND_RIGHT, 0.5f, 0.06f);
-		platform_log("vr: the weapon changes to the %s hand", vr_input_state.left_handed ? "left" : "right");
+		platform_log("vr: the weapon changes to the %s hand%s", vr_input_state.left_handed ? "left" : "right",
+			vr_input_state.fore ? ", by its fore-end" : "");
 	}
 	/* (a grenade taken: felt in the hand that holds it) */
 	if (vr_input_state.grenades_taken != vr_input_grenades)
@@ -3170,6 +3238,16 @@ void vr_input_hand_takes(int hand)
 void vr_input_hands_bare(void)
 {
 	vr_input_bare(&vr_input_state);
+}
+
+unsigned long vr_input_passes(void)
+{
+	return vr_input_state.passes;
+}
+
+int vr_input_fore(void)
+{
+	return vr_input_state.fore;
 }
 
 int vr_input_weapon_held(void)

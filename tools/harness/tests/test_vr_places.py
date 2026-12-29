@@ -18,7 +18,7 @@ def generated(fault=None):
     return (('vr_places.h', header), ('under_test.inc', code))
 
 
-CASES = ['spawn', 'swapped', 'pending_off', 'pending_main', 'pending_off_main_empty', 'refused', 'exchange', 'switch_side',
+CASES = ['spawn', 'passed', 'swapped', 'pending_off', 'pending_main', 'pending_off_main_empty', 'refused', 'exchange', 'switch_side',
          'game_readies_shoulder', 'game_readies_new', 'forced', 'seat_change', 'off_let_go', 'falling', 'invariants']
 
 
@@ -31,6 +31,8 @@ def test_case(case):
 @pytest.mark.parametrize('fault,case', [
     (('if (places->slot[VR_PLACE_SHOULDER(main_hand)] < 0)\n\t\treturn VR_PLACE_SHOULDER(main_hand);',
       'if (places->slot[VR_PLACE_SHOULDER(!main_hand)] < 0)\n\t\treturn VR_PLACE_SHOULDER(!main_hand);'), 'spawn'),
+    (('\tvr_places_put(places, (short)!main_hand, -1, -1);\n', ''), 'passed'),
+    (('\tif (places->slot[main_hand] >= 0 || places->slot[!main_hand] < 0)\n\t\treturn;\n', '\treturn;\n'), 'passed'),
     (('\t\t\t\torders->off_take = slot;\n\t\t\t\t/*', '\t\t\t\torders->ready = slot;\n\t\t\t\t/*'),
      'pending_off'),
     (('\t\t\t\tmain_hand = hand;\n', ''), 'pending_off_main_empty'),

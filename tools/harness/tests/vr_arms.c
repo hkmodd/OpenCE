@@ -641,6 +641,22 @@ int main(int argc, char **argv)
         CHECK(length_of(palm, pose.main.grip.n) < 1e-4f, "a bare hand %f from its controller",
             length_of(palm, pose.main.grip.n));
     }
+    else CASE("stays")
+    {
+        /* the hand let go of the weapon, the other keeps it: the hand at its controller, the weapon and the other hand
+           where they are */
+        real_matrix4x3 animated[MAXIMUM_NODES_PER_ANIMATION];
+
+        pose.off_on_weapon = pose.main_bare = pose.weapon_stays = TRUE;
+        animate(animated, 20);
+        run_frames(matrices, &graph, &pose, 20, 30);
+        palm_at(&matrices[wrists[0]], FALSE, palm);
+        CHECK(length_of(palm, pose.main.grip.n) < 1e-4f, "the hand %f from its controller",
+            length_of(palm, pose.main.grip.n));
+        CHECK(length_of(matrices[gun].position.n, animated[gun].position.n) < 1e-5f &&
+            length_of(matrices[magazine].position.n, animated[magazine].position.n) < 1e-5f, "the gun moved");
+        CHECK(length_of(matrices[wrists[1]].position.n, animated[wrists[1]].position.n) < 1e-5f, "and the hand that keeps it");
+    }
     else CASE("mirror")
     {
         /* the weapon in the left hand: all of it the right hand's, mirrored */

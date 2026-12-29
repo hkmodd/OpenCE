@@ -9,9 +9,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
-CASES = ["turn", "free", "weapon", "mirror", "lengths", "twist", "fingers", "nodes", "magazine-held",
+CASES = ["turn", "free", "weapon", "stays", "mirror", "lengths", "twist", "fingers", "nodes", "magazine-held",
          "magazine-mirrored", "magazine-in", "magazine-steps", "magazine-none"]
 CONTROLS = {
+    "goes-with-the-hand": (("arm == _vr_arm_weapon && pose->weapon_stays, free_hand);", "FALSE, free_hand);"), "stays"),
     "wrist-at-the-controller": (("wrist->position.n[k] = hand->grip.n[k] - offset[k] * wrist->scale;",
                                  "wrist->position.n[k] = hand->grip.n[k];"), "turn"),
     "palm-off-the-back": (("palm[1] = (arm == _vr_arm_weapon ? 1.0f : -1.0f)", "palm[1] = (arm == _vr_arm_weapon ? -1.0f : 1.0f)"),

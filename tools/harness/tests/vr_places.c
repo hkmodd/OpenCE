@@ -101,6 +101,23 @@ int main(int argc, char **argv)
 		reconcile();
 		CHECK(places.slot[RIGHT] == 1 && orders.ready == 1 && orders.ready_hand == RIGHT, "readied in that hand");
 		CHECK(!orders.bare && consistent(), "the hand holds it");
+	} else CASE("passed") {
+		/* (the right hand opens, the left keeps the weapon: it stays there; and back) */
+		world(3, 0);
+		vr_places_spawn(&places, &game);
+		game.main_hand = LEFT;
+		vr_places_pass(&places, LEFT);
+		CHECK(places.slot[RIGHT] == -1 && places.weapon[RIGHT] == -1, "not the right's any more");
+		reconcile();
+		CHECK(places.slot[LEFT] == 0 && places.slot[RIGHT] == -1 && orders.ready == -1 && orders.ready_hand == -1 &&
+			!orders.bare && consistent(), "the left hand's (%d, %d, %d)", places.slot[LEFT], orders.ready, orders.ready_hand);
+		vr_places_pass(&places, LEFT);
+		reconcile();
+		CHECK(places.slot[LEFT] == 0 && orders.ready_hand == -1, "once");
+		game.main_hand = RIGHT;
+		vr_places_pass(&places, RIGHT);
+		reconcile();
+		CHECK(places.slot[RIGHT] == 0 && places.slot[LEFT] == -1 && orders.ready_hand == -1 && consistent(), "and the right's");
 	} else CASE("swapped") {
 		/* (the main hand's laid down for another, which takes its slot; the left hand holds one too) */
 		world(3, 0);

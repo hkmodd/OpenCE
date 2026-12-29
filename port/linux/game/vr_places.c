@@ -248,6 +248,16 @@ short vr_places_exchange(
 	return slot;
 }
 
+void vr_places_pass(
+	struct vr_places *places,
+	short main_hand)
+{
+	if (places->slot[main_hand] >= 0 || places->slot[!main_hand] < 0)
+		return;
+	vr_places_put(places, main_hand, places->slot[!main_hand], places->weapon[!main_hand]);
+	vr_places_put(places, (short)!main_hand, -1, -1);
+}
+
 short vr_places_switch_side(
 	struct vr_places const *places,
 	short main_hand)

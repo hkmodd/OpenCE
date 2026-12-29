@@ -695,6 +695,7 @@ static void vr_arms_free_hand(
 	real squeeze,
 	real index_curl,
 	real thumb,
+	boolean stays,
 	real_matrix4x3 *out)
 {
 	short root = skeleton->bones[arm][_vr_arm_wrist], index;
@@ -713,7 +714,13 @@ static void vr_arms_free_hand(
 		}
 		else if (finger == NONE)
 		{
-			/* (what an animation holds in the hand: as it holds it) */
+			/* (what an animation holds in the hand: as it holds it, or where
+			it is) */
+			if (stays)
+			{
+				out[index] = animated[index];
+				continue;
+			}
 			vr_arms_detach(&animated[root], &animated[index], &local);
 			vr_arms_attach(&out[root], &local, &out[index]);
 		}
@@ -1062,7 +1069,8 @@ void vr_arms_pose(
 		wrist = matrices[skeleton->bones[arm][_vr_arm_wrist]];
 		if (on_weapon < 1.0f && hand.valid && vr_arms_free_wrist(skeleton, arm, &hand, &wrist))
 		{
-			vr_arms_free_hand(skeleton, matrices, arm, &wrist, side->squeeze, side->index, side->thumb, free_hand);
+			vr_arms_free_hand(skeleton, matrices, arm, &wrist, side->squeeze, side->index, side->thumb,
+				arm == _vr_arm_weapon && pose->weapon_stays, free_hand);
 			if (arm == _vr_arm_off && vr_arms.off_holds > 0.0f)
 			{
 				real_matrix4x3 closed[MAXIMUM_NODES_PER_ANIMATION];

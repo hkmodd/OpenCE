@@ -51,6 +51,9 @@ struct vr_arms_pose
 	boolean off_hidden;
 	/* no weapon in the hand that holds it: that hand is its controller's too */
 	boolean main_bare;
+	/* ... having let go of the weapon, which the other hand keeps where it
+	is: it does not go with that hand */
+	boolean weapon_stays;
 	/* since the last frame */
 	real seconds;
 };

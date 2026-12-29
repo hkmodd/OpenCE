@@ -406,6 +406,21 @@ What sets the size the world is seen at, each measured or derived:
   they are, the head beside them, or the tracking lost. A grip that opens
   for less than a quarter of a second takes it back. Another weapon in the
   hand is held on if the hand is on that one too.
+- With the hands holding as hands do, the main hand that opens on a weapon
+  both hold leaves it in the other (`vr_physical_hands`,
+  `vr_input_passes`; its place follows it, `vr_places_pass`). One with a
+  fore-end is held by that (`vr_input_fore`): it turns with that hand about
+  the fore-end, by one hand as well as one hand can, and no trigger fires
+  it. The open hand is free: the scope's lamp, a grenade, a magazine (with
+  which the weapon settles in the other hand by its handle, to be
+  reloaded). Its grip closed within 15 cm of the handle, or its trigger
+  pulled there, takes it back (`vr_retakes`); a hand that lies open on the
+  handle, its thumb on the controller, has it back when the other opens.
+  With the handle in the palm but the grip open and the trigger pulled,
+  the finger holds it. Another weapon, or a hand on the handle, is taken by
+  the handle. The weapon is where it was at each change and settles over
+  0.25 s (`vr_pass.c`); the other machines see it in the hand that holds
+  it, by its grip.
 - The weapon in both hands points by both (`vr_held_aim`, once a frame: the
   frame's `index`). On its fore-end, it is the main hand's pointing turned
   by the least that brings the other hand's place on the weapon toward the

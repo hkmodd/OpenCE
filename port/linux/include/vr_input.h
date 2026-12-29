@@ -222,6 +222,10 @@ struct vr_input_settings
 	float aim_pitch;
 	int weapon;
 	float off_place[3];
+	/* where that weapon's handle is as it is drawn (LOCAL space), for the
+	hand that let go of it to take it again (vr_view.c) */
+	int handle_known;
+	float handle[3];
 	/* a grenade is thrown with the arm (vr.throw_gesture): its button held
 	takes it, let go in a swing throws it, let go otherwise keeps it; with
 	both hands on the weapon, pressed, it throws where the weapon points; and
@@ -531,8 +535,14 @@ struct vr_input
 	unsigned long whips[VR_HAND_COUNT];
 	/* this frame's reloads, each hand's own weapon's (vr_input_reload) */
 	int reload[VR_ROLE_COUNT];
-	/* the action held under the other hand while it holds a weapon
-	(vr_input_acting) */
+	/* the hand on the weapon's handle opened and the other, on its fore-end,
+	keeps it (the main hand now), and which weapon; it does not fire so */
+	int fore, fore_weapon;
+	/* the times the weapon was left in the other hand or taken back from it
+	(vr_input_passes) */
+	unsigned long passes;
+	/* the action held that reloads nothing: under the other hand while it
+	holds a weapon, or with no hand on the weapon's handle (vr_input_acting) */
 	int acting;
 	/* the move hand's clicks that switched a seat's view (the settings'
 	seat_switch), for vr_view.c to take */
@@ -824,6 +834,11 @@ float vr_input_run(void);
 /* ... and whether a hand's grip got in the vehicle and is held on since */
 int vr_input_boarding(int hand);
 int vr_input_holding(void);
+/* ... by its fore-end alone, the other hand having let go of its handle */
+int vr_input_fore(void);
+/* the times it passed from one hand to the other by a hand that opened or
+closed on it (the main hand is then the other) */
+unsigned long vr_input_passes(void);
 /* vr_view.c: a weapon came to the player's hand (vr_input_weapon_taken) */
 void vr_input_weapon_came(void);
 /* a finger tapped the scope of the weapon (vr_scope.c): the flashlight's

@@ -1197,8 +1197,12 @@ screen, with the cause in the log.
   the weapon is held by its grip (one that comes otherwise, at a new life,
   is held until its grip is pressed and let go; `vr.grip_toggle` makes a
   press hold and another let go). Let go at a shoulder, the weapon is kept
-  there; elsewhere, it goes back to its own shoulder; held by the other
-  hand too, it is handed over. An empty hand's grip at a shoulder that
+  there; elsewhere, it goes back to its own shoulder. Held by the other
+  hand too, it stays in that one: a rifle by its fore-end, where that hand
+  holds it, firing for neither while the open hand touches its scope, takes
+  a grenade or a magazine; its grip closed at the handle (or its trigger
+  pulled there) takes it back. A pistol, or a rifle the other hand has at
+  its handle, changes hands. An empty hand's grip at a shoulder that
   keeps a weapon draws it into that hand. A trigger fires in the hand that
   holds the weapon and takes a grenade in an empty hand (thrown with the
   arm); the grips strike nothing, a punch of either empty or weapon hand

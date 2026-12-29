@@ -2843,6 +2843,150 @@ int main(int argc, char **argv)
 #undef AIMS
         return 0;
     }
+    CASE("pass") {
+        struct vr_hand *right = &frame.hand[VR_HAND_RIGHT], *left = &frame.hand[VR_HAND_LEFT];
+        unsigned long passes, grabs;
+        int way;
+
+/* a rifle held by both hands, the left on its fore-end, in LEFT_AT's hands' places */
+#define BOTH() do { \
+        memset(&input, 0, sizeof(input)); \
+        settings = settings_of(0, 0.5f, 1); \
+        settings.physical = settings.drop = settings.dual = settings.places = settings.handle_known = 1; \
+        frame_of(&frame); \
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad); \
+        vr_input_weapon_taken(&input); \
+        right->grip.position[0] = left->grip.position[0] = 0.1f; \
+        right->grip.position[1] = left->grip.position[1] = -0.3f; \
+        right->grip.position[2] = -0.25f; \
+        left->grip.position[2] = -0.6f; \
+        memcpy(settings.handle, right->grip.position, sizeof(settings.handle)); \
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad); \
+        right->buttons = left->buttons = VR_BUTTON_GRIP; \
+        for (index = 0; index < 40; index++) \
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad); \
+        CHECK(input.supporting && input.gripped && input.hold == VR_HELD_BOTH && !input.left_handed, "held by both"); \
+        passes = input.passes; } while (0)
+#define STEP() vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad)
+
+        /* the right hand opens: the left keeps it by the fore-end; it fires for neither, falls not */
+        BOTH();
+        grabs = input.shoulder_grabs;
+        right->buttons = 0;
+        STEP();
+        CHECK(input.fore && input.left_handed && input.holding && input.passes == passes + 1 && !input.supporting,
+            "kept by the fore-end (%d, %d, %d)", input.fore, input.left_handed, input.holding);
+        left->trigger = 1.0f;
+        left->buttons = VR_BUTTON_GRIP | VR_BUTTON_TRIGGER;
+        STEP();
+        CHECK(!pad.analog[VR_PAD_RIGHT_TRIGGER] && !pad.analog[VR_PAD_LEFT_TRIGGER], "no hand on its handle: no shot");
+        left->trigger = 0.0f;
+        left->buttons = VR_BUTTON_GRIP;
+        /* the right one is free: away from the weapon its trigger takes a grenade */
+        settings.grenades = settings.throw_gesture = 1;
+        right->grip.position[0] = 0.5f;
+        for (index = 0; index < 90; index++)
+            STEP();
+        right->buttons = VR_BUTTON_TRIGGER;
+        right->trigger = 1.0f;
+        STEP();
+        CHECK(input.grenade_held[VR_HAND_RIGHT] && input.fore, "a grenade in the free hand");
+        right->buttons = 0;
+        right->trigger = 0.0f;
+        STEP();
+        /* its action acts and reloads nothing */
+        right->buttons = VR_BUTTON_UPPER;
+        STEP();
+        CHECK(input.acting && !pad.analog[VR_PAD_X] && !input.reload[VR_ROLE_MAIN] && !input.reload[VR_ROLE_OFF],
+            "the action acts alone");
+        /* closed away from the handle: nothing taken; closed at it, 10 cm off: both hold it again, and it fires */
+        right->buttons = VR_BUTTON_GRIP;
+        for (index = 0; index < 5; index++)
+            STEP();
+        CHECK(input.fore && input.left_handed, "closed elsewhere");
+        right->buttons = 0;
+        STEP();
+        right->grip.position[0] = 0.2f;
+        for (index = 0; index < 30; index++)
+            STEP();
+        right->buttons = VR_BUTTON_GRIP;
+        STEP();
+        CHECK(!input.fore && !input.left_handed && input.gripped && input.supporting && input.hold == VR_HELD_BOTH &&
+            input.passes == passes + 2 && input.shoulder_grabs == grabs, "taken by its handle (%d, %d, %d)", input.fore,
+            input.left_handed, input.hold);
+        right->buttons |= VR_BUTTON_TRIGGER;
+        right->trigger = 1.0f;
+        STEP();
+        CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 255 && input.hold == VR_HELD_BOTH, "it fires");
+        /* a player whose hand rests open on the handle: the finger that pulls holds it, let go of only after */
+        right->buttons = VR_BUTTON_TRIGGER;
+        STEP();
+        CHECK(!input.left_handed && input.holding && !input.gripped && pad.analog[VR_PAD_RIGHT_TRIGGER] == 255,
+            "the finger on the trigger holds it");
+
+        /* the trigger pulled at the handle takes it too, its grip open */
+        BOTH();
+        right->buttons = 0;
+        for (index = 0; index < 20; index++)
+            STEP();
+        right->buttons = VR_BUTTON_TRIGGER;
+        right->trigger = 1.0f;
+        STEP();
+        CHECK(!input.fore && !input.left_handed && !input.gripped && pad.analog[VR_PAD_RIGHT_TRIGGER] == 255 &&
+            !input.grenade_held[VR_HAND_RIGHT], "the finger takes it, and fires");
+
+        /* the left opens as well: it falls; but with the right hand still lying on the handle, that one has it */
+        for (way = 0; way < 3; way++)
+        {
+            BOTH();
+            grabs = input.shoulder_grabs;
+            right->buttons = 0;
+            right->thumb = way ? 0.75f : 0.0f;
+            right->grip.position[0] = way == 2 ? 0.4f : 0.1f;
+            STEP();
+            for (index = 0; index < 60; index++)
+                STEP();
+            left->buttons = 0;
+            for (index = 0; index < 60; index++)
+                STEP();
+            if (way == 1)
+                CHECK(input.holding && !input.left_handed && !input.fore && input.shoulder_grabs == grabs, "it has it");
+            else
+                CHECK(!input.holding && input.shoulder_kind == VR_SHOULDER_DROP, "both open: it falls (%d)", way);
+            CHECK(!input.fore, "by the fore-end no more");
+        }
+
+        /* a magazine in the free hand, or a step of the reload: held by its handle, in the left */
+        for (way = 0; way < 2; way++)
+        {
+            BOTH();
+            right->buttons = 0;
+            STEP();
+            if (way)
+                input.magazine = 1;
+            else
+                settings.reload = VR_RELOAD_BEGUN;
+            STEP();
+            CHECK(!input.fore && input.left_handed && input.holding, "in the left hand by its handle (%d)", way);
+        }
+
+        /* a pistol, or a hand at the rifle's handle: that hand takes it by the handle at once */
+        BOTH();
+        settings.off_place[2] = -0.02f;
+        settings.off_place[1] = -0.1f;
+        left->grip.position[2] = -0.3f;
+        STEP();
+        right->buttons = 0;
+        STEP();
+        CHECK(!input.fore && input.left_handed && input.holding && input.passes == passes + 1, "a pistol changes hands");
+        left->buttons |= VR_BUTTON_TRIGGER;
+        left->trigger = 1.0f;
+        STEP();
+        CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 255, "and fires there");
+        return 0;
+#undef BOTH
+#undef STEP
+    }
     CASE("physical") {
         unsigned long grabs;
         int hits = 0, held_hand, still;

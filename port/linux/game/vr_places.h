@@ -83,6 +83,9 @@ void vr_places_reconcile(struct vr_places *places, struct vr_places_game const *
 /* the hand's weapon to the shoulder on the side and the shoulder's to the
 hand (either may be none); the slot that comes to the hand (-1: none) */
 short vr_places_exchange(struct vr_places *places, short hand, short side);
+/* the weapon in hand passed to the other hand, now the main one: its place is
+that hand's */
+void vr_places_pass(struct vr_places *places, short main_hand);
 /* the side whose shoulder the switch button exchanges the main hand with:
 its own if it keeps a weapon, else the other's, else -1 */
 short vr_places_switch_side(struct vr_places const *places, short main_hand);

@@ -340,6 +340,9 @@ where the other hand holds it from the main one, along the aim (x right, y
 up, -z ahead, metres) */
 float vr_render_aim_pitch(void);
 int vr_render_off_place(float place[3]);
+/* vr_view.c: where the handle of the weapon in hand is (LOCAL space); 0: no
+weapon in a hand */
+int vr_render_weapon_handle(float place[3]);
 /* first_person_weapons.c, vr_input.c: the weapon is put away at a shoulder,
 the hands bare (it is not drawn, fires nor zooms) */
 int vr_render_bare_hands(void);
@@ -602,6 +605,7 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_render_hand_holds(unit_index) 0
 #define vr_render_aim_pitch() 0.0f
 #define vr_render_off_place(place) 0
+#define vr_render_weapon_handle(place) 0
 #define vr_render_bare_hands() 0
 #define vr_render_can_reload(role) 0
 #define vr_render_reload(presses) (*(presses) = 0, 0)
