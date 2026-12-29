@@ -112,6 +112,11 @@ int main(int count, char **arguments)
 
         CHECK(raise > .19f && raise < .27f, "raised to see over the deck (%f)", raise);
         CHECK(atanf(over) / DEGREES > 6.7f, "the ground is seen from 7 degrees down (%f)", atanf(over) / DEGREES);
+        /* the driver caught slouching, 18 cm lower: the eyes come to the same place, and not to none */
+        over = raise;
+        hull.deck = -.17f;
+        raise = vr_tank_raise(hull_triangle, &hull);
+        CHECK(raise > over + .16f && raise < over + .21f, "raised from a slouch too (%f)", raise);
         hull.deck = -.8f;
         CHECK(vr_tank_raise(hull_triangle, &hull) == 0.0f, "no higher than needed");
         hull.roof = 1;

@@ -931,8 +931,9 @@ What sets the size the world is seen at, each measured or derived:
   hits is told as any client's hit. The aiming hand takes no lever. The
   hatch over the driver's head is not drawn to them, and the eyes go up
   until the ground 7 degrees under the level is seen over the hull
-  (`vr_tank_raise`: 30 cm and 13 back in the campaign's tank, 2 cm in Blood
-  Gulch's, whose seat is higher). What the driver sees and feels of the gun
+  (`vr_tank_raise`: 30 to 40 cm and 13 to 17 back in the campaign's tank, by
+  how the game's driver is caught sitting, 2 cm in Blood Gulch's, whose seat
+  is higher). What the driver sees and feels of the gun
   is `vr_tank_cannon_update`'s, once a frame: the reticle on the shell's own
   ray, round it a ring (`vr_tank_gl.c`, in each eye's picture) that fills
   while the next shell is loaded, 4 seconds, and flashes as it is ready; and

@@ -34,9 +34,11 @@ for what the eyes see move and the ears do not feel makes a player sick.
 /* the ground is seen from this far under the level, to 15 degrees each side */
 #define VR_TANK_UNDER (7.0f * VR_TANK_DEGREES)
 #define VR_TANK_ASIDE (15.0f * VR_TANK_DEGREES)
-/* raised at most this much (the turret's overhang, behind, passes 5 cm over
-a head there), a step at a time, and set back so much of it */
-#define VR_TANK_MOST 0.30f
+/* raised at most this much, a step at a time, and set back so much of it. The
+height that sees over a hull is the hull's own (the campaign's tank: the
+turret's overhang, behind, passes 5 cm over a head there), but the game's
+driver is caught sitting up to 10 cm higher or lower: 30 to 40 cm under it */
+#define VR_TANK_MOST 0.50f
 #define VR_TANK_STEP 0.01f
 #define VR_TANK_BACK 0.42f
 /* no part of the hull's this near is before the eyes: they are in it */
