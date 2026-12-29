@@ -128,6 +128,15 @@ the turn past which it was not a turn but a jump (radians: 225 degrees) */
 /* ... and the fastest the forearm turns (radians a second: a wrist flicked
 round is slower), so that such a jump unwinds and does not show as one */
 #define VR_ARMS_TWIST_SPEED 12.0f
+/* from an eye to the middle of the arm (metres): an arm is not drawn nearer
+than the first, a forearm of the armour's being 7 cm to its side, and is drawn
+as far as it goes from the first and the second on */
+#define VR_ARMS_EYE_NEAR 0.17f
+#define VR_ARMS_EYE_CLEAR 0.07f
+/* half the way from one eye to the other (metres) */
+#define VR_ARMS_EYE_HALF 0.032f
+/* the arm above the elbow is gone when this much of the forearm is left */
+#define VR_ARMS_UPPER_GONE 0.75f
 
 enum
 {
@@ -150,6 +159,12 @@ enum
 enum
 {
 	NUMBER_OF_VR_FINGER_JOINTS = 3
+};
+
+/* the places along a bone looked at (vr_arms_clear) */
+enum
+{
+	VR_ARMS_CLEAR_STEPS = 16
 };
 
 /* the model's arms: its right holds the weapon (the left hand's model is
@@ -1007,6 +1022,84 @@ static void vr_arms_reach(
 	lower->scale = hand->scale;
 }
 
+/* how much of a bone, from its end `from` toward `to`, is drawn: to where it
+comes too near an eye. It is a little shorter already where it only nears
+one, so that it is never there and then gone */
+static float vr_arms_clear(
+	float const from[3],
+	float const to[3],
+	float const eyes[2][3])
+{
+	float way[3], length, drawn = 1.0f;
+	int eye, k;
+
+	for (k = 0; k < 3; k++)
+		way[k] = to[k] - from[k];
+	length = (float)sqrt(vr_arms_dot(way, way));
+	if (!(length > 1e-6f))
+		return 1.0f;
+	for (eye = 0; eye < 2; eye++)
+	{
+		int step;
+
+		for (step = 0; step <= VR_ARMS_CLEAR_STEPS; step++)
+		{
+			float along = (float)step / VR_ARMS_CLEAR_STEPS, off[3], apart, left;
+
+			for (k = 0; k < 3; k++)
+				off[k] = from[k] + way[k] * along - eyes[eye][k];
+			apart = (float)sqrt(vr_arms_dot(off, off)) / VR_UNITS_PER_METRE;
+			left = along + (apart - VR_ARMS_EYE_NEAR) / VR_ARMS_EYE_CLEAR;
+			drawn = MIN(drawn, MAX(left, along));
+		}
+	}
+	return drawn;
+}
+
+/* a bone's node drawn short: what is left of it, `drawn`, ends at `end`, and
+is as much slighter (its plates, drawn as wide on a bone cut short, are discs
+across the view) */
+static void vr_arms_shorten(
+	real_matrix4x3 *bone,
+	float const end[3],
+	float drawn)
+{
+	int k;
+
+	for (k = 0; k < 3; k++)
+		bone->position.n[k] = end[k] + (bone->position.n[k] - end[k]) * drawn;
+	bone->scale *= drawn;
+}
+
+/* an arm whose hand is at the face (a scope at the eye, a hand over a
+shoulder) ends before the eyes: from the wrist, whose hand is whole and where
+it is, the forearm goes as far as it is clear of them, closed there, the arm
+above it gathered to that end */
+static void vr_arms_clear_eyes(
+	struct vr_arms_skeleton const *skeleton,
+	real_matrix4x3 *matrices,
+	short arm,
+	float const eyes[2][3])
+{
+	short const *chain = skeleton->bones[arm];
+	real_matrix4x3 *upper = &matrices[chain[_vr_arm_upper]], *lower = &matrices[chain[_vr_arm_lower]];
+	real_matrix4x3 const *hand = &matrices[chain[_vr_arm_wrist]];
+	float forearm, above;
+	int k;
+
+	forearm = vr_arms_clear(hand->position.n, lower->position.n, eyes);
+	above = MIN(vr_arms_clear(lower->position.n, upper->position.n, eyes),
+		MAX((forearm - VR_ARMS_UPPER_GONE) / (1.0f - VR_ARMS_UPPER_GONE), 0.0f));
+	if (above < 1.0f)
+	{
+		vr_arms_shorten(upper, lower->position.n, above);
+		for (k = 0; k < 3; k++)
+			upper->position.n[k] += (hand->position.n[k] - lower->position.n[k]) * (1.0f - forearm);
+	}
+	if (forearm < 1.0f)
+		vr_arms_shorten(lower, hand->position.n, forearm);
+}
+
 /* `value` on its way to `target` (0 or 1), there in VR_ARMS_BLEND seconds */
 static real vr_arms_toward(
 	real value,
@@ -1123,7 +1216,7 @@ void vr_arms_pose(
 {
 	struct vr_arms_skeleton const *skeleton = vr_arms_skeleton_get(graph, hands, count);
 	real_matrix4x3 free_hand[MAXIMUM_NODES_PER_ANIMATION], wrist;
-	float body[3][3], neck[3], shoulder[3], between[3], hanging[3];
+	float body[3][3], neck[3], shoulder[3], between[3], hanging[3], eyes[2][3], across[3];
 	short arm;
 	int axis;
 
@@ -1156,6 +1249,12 @@ void vr_arms_pose(
 			pose->head_up.n[axis] * VR_ARMS_NECK_DOWN) * VR_UNITS_PER_METRE;
 		between[axis] = neck[axis] - (body[0][axis] * VR_ARMS_SHOULDER_BACK + body[2][axis] * VR_ARMS_SHOULDER_DOWN) *
 			VR_UNITS_PER_METRE;
+	}
+	vr_arms_cross(pose->head_forward.n, pose->head_up.n, across);
+	for (axis = 0; axis < 3; axis++)
+	{
+		eyes[0][axis] = pose->head.n[axis] + across[axis] * VR_ARMS_EYE_HALF * VR_UNITS_PER_METRE;
+		eyes[1][axis] = pose->head.n[axis] - across[axis] * VR_ARMS_EYE_HALF * VR_UNITS_PER_METRE;
 	}
 	if (skeleton->shoulders != NONE)
 		memcpy(matrices[skeleton->shoulders].position.n, between, sizeof(between));
@@ -1209,6 +1308,8 @@ void vr_arms_pose(
 			hanging[axis] = body[1][axis] * outward * 0.56f - body[0][axis] * 0.16f - body[2][axis] * 0.81f;
 		}
 		vr_arms_reach(skeleton, matrices, arm, side, shoulder, hanging, body, pose->seconds);
+		if (!pose->seated)
+			vr_arms_clear_eyes(skeleton, matrices, arm, (float const (*)[3])eyes);
 	}
 }
 
@@ -1248,6 +1349,8 @@ boolean vr_arms_forearm(
 	chain = skeleton->bones[off ? _vr_arm_off : _vr_arm_weapon];
 	*forearm = matrices[chain[_vr_arm_lower]];
 	forearm->position = matrices[chain[_vr_arm_wrist]].position;
+	/* (as large as the hand, one drawn short too) */
+	forearm->scale = matrices[chain[_vr_arm_wrist]].scale;
 	return TRUE;
 }
 

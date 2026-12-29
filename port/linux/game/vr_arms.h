@@ -57,6 +57,9 @@ struct vr_arms_pose
 	/* ... having let go of the weapon, which the other hand keeps where it
 	is: it does not go with that hand */
 	boolean weapon_stays;
+	/* on the controls of a seat: the arms are drawn whole, however near the
+	eyes */
+	boolean seated;
 	/* since the last frame */
 	real seconds;
 };

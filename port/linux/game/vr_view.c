@@ -5975,6 +5975,7 @@ static void vr_arms_update(
 	/* (nor by the hand that let go of its handle, the other keeping it) */
 	pose.main_bare = !graph || (!other && (vr_view.bare || vr_view.fore));
 	pose.weapon_stays = graph && !other && !vr_view.bare;
+	pose.seated = vr_view.seat_hands;
 	pose.seconds = frame->display_period;
 	vr_arms_pose(matrices, count, graph, hands, &pose);
 	if (graph && !other)

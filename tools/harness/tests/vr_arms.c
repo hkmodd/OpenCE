@@ -684,6 +684,7 @@ int main(int argc, char **argv)
     else CASE("lengths")
     {
         /* anywhere the hand goes, beyond the arm's reach too, the arm has its bones' lengths and ends at the wrist */
+        pose.seated = TRUE;
         for (step = 0; step < 400; step++)
         {
             pose.main.grip.x = 0.02f + (step * 37 % 100) * 0.004f;
@@ -697,6 +698,62 @@ int main(int argc, char **argv)
             palm_at(&matrices[wrists[0]], FALSE, palm);
             CHECK(length_of(palm, pose.main.grip.n) < 1e-4f, "the palm off the controller");
         }
+    }
+    else CASE("eyes")
+    {
+        /* anywhere about the head, on foot: no more of the arm is near an eye than its hand, what is left of it ends at the
+        wrist, the hand is where it was, and nothing is there in one frame and gone in the next */
+        real_matrix4x3 whole[MAXIMUM_NODES_PER_ANIMATION];
+        real eyes[2][3], last = 0;
+        int near_ones = 0, eye, part, k;
+
+        for (eye = 0; eye < 2; eye++)
+        {
+            for (k = 0; k < 3; k++)
+                eyes[eye][k] = pose.head.n[k];
+            eyes[eye][1] += (eye ? 0.032f : -0.032f) * VR_UNITS_PER_METRE;
+        }
+        for (step = 0; step < 4000; step++)
+        {
+            real t = step * 0.004f;
+
+            pose.main.grip.x = pose.head.x + (0.10f + 0.14f * (real)cos(t)) * VR_UNITS_PER_METRE;
+            pose.main.grip.y = pose.head.y + (-0.05f + 0.22f * (real)sin(t * 1.3f)) * VR_UNITS_PER_METRE;
+            pose.main.grip.z = pose.head.z + (-0.08f + 0.14f * (real)sin(t * 0.7f)) * VR_UNITS_PER_METRE;
+            run_frames(matrices, NULL, &pose, 0, step ? 1 : 60);
+            /* (the arms' state is each frame's own: the same frame again, whole) */
+            pose.seated = TRUE; pose.seconds = 0; run_frames(whole, NULL, &pose, 0, 1); pose.seated = FALSE; pose.seconds = 0.011f;
+            CHECK(length_of(whole[lowers[0]].position.n, whole[wrists[0]].position.n) > LOWER - 1e-3f, "seated, whole");
+            CHECK(!memcmp(&matrices[wrists[0]], &whole[wrists[0]], sizeof(whole[0])), "the hand moved");
+            for (part = 1; part <= 10; part++)
+            {
+                /* (a tenth of the forearm drawn, and of the arm above it) */
+                real at[3], reach = length_of(matrices[lowers[0]].position.n, matrices[wrists[0]].position.n) * part / 10;
+
+                for (eye = 0; eye < 2; eye++)
+                {
+                    for (k = 0; k < 3; k++)
+                        at[k] = matrices[wrists[0]].position.n[k] - matrices[lowers[0]].forward.n[k] * reach;
+                    if (reach > 0.02f * VR_UNITS_PER_METRE)
+                        CHECK(length_of(at, eyes[eye]) / VR_UNITS_PER_METRE > 0.17f - 0.02f, "step %d: the forearm %.3f m from an eye", step,
+                            length_of(at, eyes[eye]) / VR_UNITS_PER_METRE);
+                }
+            }
+            near_ones += matrices[lowers[0]].scale < 0.5f;
+            for (k = 0; k < 3; k++)
+                CHECK(fabs(matrices[lowers[0]].position.n[k] + matrices[lowers[0]].forward.n[k] * LOWER * matrices[lowers[0]].scale -
+                    matrices[wrists[0]].position.n[k]) < 1e-3f && fabs(matrices[uppers[0]].position.n[k] +
+                    matrices[uppers[0]].forward.n[k] * UPPER * matrices[uppers[0]].scale - matrices[lowers[0]].position.n[k]) < 1e-3f,
+                    "the arm's bones apart");
+            CHECK(!step || fabs(matrices[lowers[0]].scale - last) < 0.12f, "step %d: from %f of it to %f", step, last,
+                matrices[lowers[0]].scale);
+            last = matrices[lowers[0]].scale;
+        }
+        CHECK(near_ones > 300, "near %d times", near_ones);
+        /* before the body, whole */
+        pose.main.grip.x = pose.head.x + 0.35f * VR_UNITS_PER_METRE; pose.main.grip.z = pose.head.z - 0.3f * VR_UNITS_PER_METRE;
+        run_frames(matrices, NULL, &pose, 0, 30);
+        CHECK(matrices[lowers[0]].scale == 1.0f && matrices[uppers[0]].scale == 1.0f, "ahead, the arm is short");
     }
     else CASE("twist")
     {

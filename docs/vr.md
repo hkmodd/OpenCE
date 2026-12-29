@@ -627,7 +627,12 @@ What sets the size the world is seen at, each measured or derived:
   (`vr_arm_elbow`, the elbow down and out); a wrist out of reach moves the
   shoulder after it; each bone turns the least that takes it there, and the
   forearm takes half the hand's turn about it, counted on past a half turn
-  so that it does not flip, at 12 radians a second at most. The
+  so that it does not flip, at 12 radians a second at most. An
+  arm whose hand is at the face (a scope at the eye, a hand over a
+  shoulder) ends before the eyes (`vr_arms_clear_eyes`): the hand and what
+  it holds are whole and where they are, and the forearm tapers from the
+  wrist to where it comes within 17 cm of an eye, the arm above it gathered
+  to that end; from 24 cm on it is whole. Not on the controls of a seat. The
   arms' root goes between the shoulders, so that the skin it shares with
   the upper arms does not stretch to the weapon's camera. HaloCEVR
   (LivingFray's) draws the hands alone, at the controllers; here the arms

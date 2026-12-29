@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
-CASES = ["turn", "free", "weapon", "stays", "mirror", "lengths", "twist", "fingers", "lifted", "nodes", "magazine-held",
+CASES = ["turn", "free", "weapon", "stays", "mirror", "lengths", "eyes", "twist", "fingers", "lifted", "nodes", "magazine-held",
          "magazine-mirrored", "magazine-in", "magazine-steps", "magazine-none"]
 CONTROLS = {
     "goes-with-the-hand": (("arm == _vr_arm_weapon && pose->weapon_stays, free_hand);", "FALSE, free_hand);"), "stays"),
@@ -62,6 +62,9 @@ CONTROLS = {
     "steps-not-drawn": (("vr_magazine.held = vr_magazine.reload.in_hand;", "vr_magazine.held = frame->held;"), "magazine-steps"),
     "steps-jump-in": (("(bits & (1UL << _vr_reload_done_bit)))\n\t\t\tvr_magazine.settle = 1.0f;",
                        "(bits & (1UL << _vr_reload_done_bit)))\n\t\t\tvr_magazine.settle = 0.0f;"), "magazine-steps"),
+    "forearm-at-the-eye": (("left = along + (apart - VR_ARMS_EYE_NEAR) / VR_ARMS_EYE_CLEAR;", "left = 1.0f + 0.0f * apart;"), "eyes"),
+    "forearm-gone-at-once": (("MAX(left, along)", "left < along ? along : 1.0f"), "eyes"),
+    "stump-off-the-wrist": (("(bone->position.n[k] - end[k]) * drawn;", "(bone->position.n[k] - end[k]);"), "eyes"),
     "order-unchecked": (("if (parent < NONE || parent >= index)\n\t\t\treturn;", ""), "nodes"),
 }
 
