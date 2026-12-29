@@ -38,19 +38,26 @@ def generated(fault=None):
                       inline(math, 'vector_from_points3d'), inline(math, 'magnitude_squared3d'),
                       inline(math, 'distance_squared3d'),
                       'boolean network_vr_hook_place(struct network_vr_hook const *hook, real_point3d *place);',
-                      source[source.index('/* ---------- constants */'):]])
+                      source[source.index('/* ---------- constants */'):],
+                      function(distributed, 'distributed_restore_checkpoint')])
     if fault:
         code = mutated(code, *fault)
     return (('enums.inc', enums), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['wire', 'rules', 'bite', 'untrusted', 'bound', 'item', 'land', 'send', 'down'])
+@pytest.mark.parametrize('case', ['wire', 'rules', 'bite', 'untrusted', 'bound', 'item', 'land', 'send', 'down', 'checkpoint'])
 def test_case(case):
     status, output = run(build('network_vr_hook', generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize('fault,case', [
+    (('return "elsewhere by the same shot";', ';'), 'bite'),
+    (('\tnetwork_vr_hook_reset();\n\tvr_hook_checkpoint();', '\tvr_hook_checkpoint();'), 'checkpoint'),
+    (('\tnetwork_vr_hook_reset();\n\tvr_hook_checkpoint();', '\tnetwork_vr_hook_reset();'), 'checkpoint'),
+    (('\t\tline->hook.claw = line->bite.claw;\n', ''), 'bite'),
+    (('\t\tline->hook.normal = line->bite.normal;\n', ''), 'bite'),
+    (('if (!(magnitude_squared3d(&to) <= NETWORK_VR_HOOK_LONGEST * NETWORK_VR_HOOK_LONGEST))', 'if (FALSE)'), 'item'),
     (('entry->bend_count = (byte)hook->bend_count;', ';'), 'wire'),
     (('entry->node_index = hook->node_index;', ';'), 'wire'),
     (('if (!vr_rules)\n\t\treturn FALSE;', ''), 'rules'),
@@ -80,8 +87,8 @@ def test_case(case):
     (('game_time > game_time_get() + NETWORK_VR_HOOK_AHEAD', 'FALSE'), 'untrusted'),
     (('if (line->time != NONE && line->taken_time == game_time_get())\n\t\t\tcontinue;', ''), 'untrusted'),
     (('if (line->time != NONE && time <= line->time)', 'if (FALSE)'), 'untrusted'),
-    (('age <= NETWORK_VR_HOOK_TICKS;\n}\n\nstatic void', 'TRUE;\n}\n\nstatic void'), 'bound'),
-    (('NETWORK_VR_HOOK_LONGEST * NETWORK_VR_HOOK_LONGEST))', '1.0e9f))'), 'bound'),
+    (('age >= 0 &&\n\t\tage <= NETWORK_VR_HOOK_TICKS;', 'TRUE;'), 'bound'),
+    (('&object->object.position) <=\n\t\t\tNETWORK_VR_HOOK_LONGEST * NETWORK_VR_HOOK_LONGEST))', '&object->object.position) <= 1.0e9f))'), 'bound'),
     (('if (object->object.position.z <= claw.z + NETWORK_VR_HOOK_OVER)\n', ''), 'bound'),
     (('line->hook.kind == _network_vr_hook_item)\n\t\t\tcontinue;', 'FALSE)\n\t\t\tcontinue;'), 'bound'),
     (('line->time != NONE && line->bitten && line->hook.state', 'line->time != NONE && line->hook.state'), 'bound'),

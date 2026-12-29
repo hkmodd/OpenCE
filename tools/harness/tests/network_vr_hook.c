@@ -147,6 +147,15 @@ static struct biped_definition definition = { { 5.0f } };
 static struct biped_definition *biped_definition_get(long index){(void)index;return &definition;}
 enum { _biped_physics_out_airborne_bit };
 struct biped_physics { long biped_index; real_point3d position, new_position; real_vector3d new_velocity; real landing_velocity; unsigned long out_flags; };
+/* back to a checkpoint */
+static int own_checkpoints;
+static void vr_hook_checkpoint(void){own_checkpoints++;}
+static void distributed_reset_checkpoint_state(boolean all){(void)all;}
+static void network_objects_discard_client_effects(void){}
+static void network_objects_reverted(void){}
+static void network_damage_new_game(void){}
+static void network_actors_new_game(void){}
+static void network_coop_reset_recovery(void){}
 #include "under_test.inc"
 
 static struct game_globals_falling_damage falling;
@@ -244,6 +253,28 @@ int main(int argc,char **argv)
   memset(&none,0,sizeof(none));none.object_index=NONE;tell(&none,0);CHECK(!holds(0),"let go");
   tell(&hook,0);CHECK(!holds(0),"too soon after the last");
   now+=NETWORK_VR_HOOK_APART;tell(&hook,0);CHECK(holds(0),"then taken");
+  /* a claw that holds stays where it was taken: a hair further a word, never a wall further */
+  world();hook=on_wall(1.0f);tell(&hook,0);
+  for (i=0;i<100;i++)
+  {
+   real_point3d place;
+   hook.claw.x+=0.04f;hook.normal.k=1.0f;hook.normal.i=0.0f;tell(&hook,0);
+   network_vr_hook_place(&network_vr_hooks[1].lines[0].hook,&place);
+   CHECK(!holds(0) || (place.x==5.0f && network_vr_hooks[1].lines[0].hook.normal.k==0.0f),"word %d has it at %f",i,place.x);
+  }
+  CHECK(!holds(0) && !network_vr_hook_get(player_data[1].unit_index?(0x1234L<<16)|1:0,0),"and once out of it, no more a hold");
+  world();hook=on_thing(3,_network_vr_hook_object);tell(&hook,0);CHECK(holds(0),"in a vehicle");
+  for (i=0;i<100;i++)
+  {
+   things[3].object.object.position.x-=0.1f;things[3].object.object.bounding_sphere_center.x-=0.1f;
+   tell(&hook,0);CHECK(holds(0),"it moves, the claw in it: word %d",i);
+  }
+  for (i=0;i<100;i++)
+  {
+   hook.claw.z+=0.04f;tell(&hook,0);
+   CHECK(!holds(0) || network_vr_hooks[1].lines[0].hook.claw.z==0.0f,"and does not climb off it: %f",network_vr_hooks[1].lines[0].hook.claw.z);
+  }
+  CHECK(!holds(0),"told far from it, it is let go");
   /* nothing there: given back after so many words, and shown to no one */
   world();hook=on_wall(1.0f);hook.claw.x=2.0f;
   for (i=1;i<NETWORK_VR_HOOK_TRIES;i++) tell(&hook,0);
@@ -329,6 +360,10 @@ int main(int argc,char **argv)
   things[4].object.object.position.x=3.0f;things[4].object.object.parent_object_index=OBJECT(2);
   network_vr_hook_biped_prepare(&physics);CHECK(accelerations==1 && !holds(0),"not from who took it");
   world();things[4].object.object.parent_object_index=OBJECT(2);tell(&hook,0);CHECK(!holds(0),"nor bitten there");
+  world();accelerations=0;tell(&hook,0);things[4].object.object.position.x=NETWORK_VR_HOOK_LONGEST-0.5f;
+  network_vr_hook_biped_prepare(&physics);CHECK(accelerations==1 && holds(0),"as far as a cable is long");
+  things[4].object.object.position.x=NETWORK_VR_HOOK_LONGEST+0.5f;
+  network_vr_hook_biped_prepare(&physics);CHECK(accelerations==1 && !holds(0),"no further");
  } else CASE("land") {
   struct network_vr_hook hook,none;struct biped_physics physics;boolean hangs;short i;
   world();memset(&physics,0,sizeof(physics));physics.biped_index=OBJECT(1);physics.landing_velocity=1.0f;
@@ -351,6 +386,15 @@ int main(int argc,char **argv)
   CHECK(physics.new_velocity.k==-0.5f,"but a pit does");
   network_vr_hooks[1].soft=5;physics.biped_index=OBJECT(2);physics.landing_velocity=1.0f;network_vr_hook_biped_land(&physics);
   CHECK(physics.landing_velocity==1.0f,"another's fall is their own");
+ } else CASE("checkpoint") {
+  /* the clock back and forth in one tick: neither the bite nor the landing it spares is kept */
+  struct network_vr_hook hook;struct biped_physics physics;boolean hangs;
+  world();memset(&physics,0,sizeof(physics));physics.biped_index=OBJECT(1);
+  hook=on_wall(1.0f);tell(&hook,0);CHECK(network_vr_hook_flying(1,OBJECT(1),&hangs),"it flies");
+  distributed_restore_checkpoint();
+  CHECK(!holds(0) && !network_vr_hook_flying(1,OBJECT(1),&hangs) && own_checkpoints==1,"the hook let go, the player's own too");
+  physics.landing_velocity=1.0f;network_vr_hook_biped_land(&physics);CHECK(physics.landing_velocity==1.0f,"and a fall is one");
+  tell(&hook,0);CHECK(holds(0),"a bite after it is taken");
  } else CASE("send") {
   struct network_vr_hook hooks[2];short i;
   world();memset(local,0,sizeof(local));local[1]=TRUE;connection=_game_connection_network_client;

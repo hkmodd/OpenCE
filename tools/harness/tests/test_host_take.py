@@ -13,7 +13,7 @@ from harness.riding import engine, without_includes  # noqa: E402
 
 NETWORK = "port/linux/game/network_distributed.c"
 RIDING = "port/linux/game/vehicle_riding.c"
-CASES = ["host-deck-lagging", "host-deck-relative-speed", "host-deck-advance-refused", "host-deck-anchor-walk",
+CASES = ["host-hook-forgotten", "host-deck-lagging", "host-deck-relative-speed", "host-deck-advance-refused", "host-deck-anchor-walk",
          "host-deck-node-forgery", "host-deck-temporaries", "host-deck-host-moved", "host-along-written", "host-take-carried"]
 NETWORK_FUNCTIONS = ("distributed_apply_state_with_blend", "distributed_apply_state", "distributed_riding_transition", "distributed_on_foot_bound", "distributed_on_foot_fall_speed",
                      "distributed_on_foot_ceiling", "distributed_on_foot_move_valid",
@@ -27,6 +27,11 @@ RIDING_FUNCTIONS = ("riding_snapshot", "vehicle_riding_point_to_local", "vehicle
 
 # source, replacements, and the case that must fail a CHECK (never compilation)
 NEGATIVE_CONTROLS = {
+    "hook-kept-in-a-seat": ("network", [("		if (unit_index == NONE)\n			network_vr_hook_forget(player_index);", "")],
+        "host-hook-forgotten"),
+    "hook-forgotten-with-a-word-alone": ("network", [("		if (unit_index == NONE)\n			network_vr_hook_forget(player_index);",
+        "		if (unit_index == NONE && distributed_predictions[player_index].valid)\n			network_vr_hook_forget(player_index);")],
+        "host-hook-forgotten"),
     "along-not-rebased": ("network", [("if (vehicle_riding_is_riding(&host))\n\t\t\tbiped_riding_rebase(unit_index);",
         "if (FALSE)\n\t\t\tbiped_riding_rebase(unit_index);")], "host-along-written"),
     "deck-taken-in-world": ("network", [("target.z -= base.z - object->object.position.z;",

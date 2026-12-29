@@ -89,6 +89,8 @@ machine (their datum identifiers need not be).
 #include "network_host_policy.h"
 #include "network_vr.h"
 #include "network_vr_hook.h"
+#include "vr_hook.h"
+#include "halo_vr.h"
 #include "map_share.h"
 #include "mcc_share.h"
 #include "mcc_admission.h"
@@ -3751,6 +3753,9 @@ static void distributed_apply_predictions(
 		unit_index = distributed_living_unit(distributed_player(player_index));
 		if (unit_index != NONE && object_get(unit_index)->object.parent_object_index != NONE)
 			unit_index = NONE;
+		/* (seated or dead: off the grappling hook, and no soft landing kept) */
+		if (unit_index == NONE)
+			network_vr_hook_forget(player_index);
 		if (!distributed_predictions[player_index].valid && !distributed_accepted[player_index].valid &&
 			distributed_host_speeds[player_index].unit_index == NONE)
 		{
@@ -5034,6 +5039,10 @@ static void distributed_restore_checkpoint(void)
 	network_damage_new_game();
 	network_actors_new_game();
 	network_coop_reset_recovery();
+	/* (the checkpoint's clock comes back in the same tick: no hook finds out
+	by it) */
+	network_vr_hook_reset();
+	vr_hook_checkpoint();
 }
 
 void network_distributed_reverted(void)

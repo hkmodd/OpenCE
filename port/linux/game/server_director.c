@@ -38,6 +38,7 @@ Called from the main loop every frame (main.c).
 #include "network_distributed.h"
 #include "network_coop.h"
 #include "network_map_vote.h"
+#include "network_vr_hook.h"
 #include "server_director.h"
 #include "custom_edition_maps.h"
 #include "mcc_server.h"
@@ -528,6 +529,9 @@ static void server_apply_game_settings(
 	/* (a co-op game's clients told the host has no player: its loading zones
 	ask for most of them, network_coop_host_dedicated) */
 	network_game_server_port_set_cooperative_dedicated(TRUE);
+	/* (a VR server or not, with the grappling hook or not: "on" alone) */
+	network_game_server_port_set_vr_rules(config_boolean("network.vr_rules"),
+		network_vr_hook_served(config_boolean("network.vr_rules"), FALSE));
 }
 
 /* the listing: internet play (network.online), public or by invite, and

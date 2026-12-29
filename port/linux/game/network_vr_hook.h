@@ -93,6 +93,9 @@ struct network_vr_hook
 /* ---------- prototypes/NETWORK_VR_HOOK.C */
 
 void network_vr_hook_reset(void);
+/* (network_distributed.c: the host) a player neither on foot nor alive: their
+hooks hold nothing, and what they flew by before is no reason to land unhurt */
+void network_vr_hook_forget(short player_index);
 /* (a host, its game set up) whether its players may use the hook, by its
 network.vr_hook: "auto", in co-op if its own player does (vr.hook) */
 boolean network_vr_hook_served(boolean vr_rules, boolean cooperative);

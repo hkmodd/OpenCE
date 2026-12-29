@@ -167,6 +167,12 @@ static boolean network_objects_reconcile(long unit, real_point3d const *p, real_
 }
 /* (MCC movement effects: none in this fixture) */
 static boolean mcc_script_effects_host_movement(void) { return FALSE; }
+/* the grappling hook (network_vr_hook.c) */
+#define NETWORK_VR_HOOK_SPEED 0.34f
+static boolean hook_flies;
+static long hook_forgets[MAXIMUM_TRACKED_PLAYERS];
+static boolean network_vr_hook_flying(short p, long unit, boolean *hangs) { *hangs = FALSE; return hook_flies; }
+static void network_vr_hook_forget(short p) { hook_forgets[p]++; }
 #include "under_test.inc"
 
 static boolean biped_riding_rebase(long unit)
@@ -291,6 +297,22 @@ int main(int argc, char **argv)
         CHECK(rebase_calls == 1 && distributed_accepted[0].vehicle_index == V, "missing deck transaction");
         game_time++; host_tick(0); prediction(0, body_place);
         CHECK(take(&b) && distributed_accepted[0].host_time == 1, "anchor reset after first word");
+        return 0;
+    }
+    CASE("host-hook-forgotten")
+    {
+        /* (every tick a player is not on foot, whether or not a word came) */
+        objects[1].mask = _object_mask_biped; objects[1].unit.player_index = 1; players[1].unit_index = 1;
+        distributed_apply_predictions(FALSE);
+        CHECK(!hook_forgets[0] && !hook_forgets[1] && hook_forgets[2] == 1, "on foot it is kept, by no unit it is not");
+        objects[1].object.parent_object_index = V;
+        distributed_apply_predictions(FALSE);
+        CHECK(!hook_forgets[0] && hook_forgets[1] == 1, "in a seat it is forgotten");
+        distributed_apply_predictions(FALSE);
+        CHECK(hook_forgets[1] == 2, "for as long as they sit there");
+        players[0].unit_index = NONE;
+        distributed_apply_predictions(FALSE);
+        CHECK(hook_forgets[0] == 1, "dead too");
         return 0;
     }
     CASE("host-deck-relative-speed")

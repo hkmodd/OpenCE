@@ -134,11 +134,12 @@ struct game_globals_falling_damage
 
 /* each player's hands' hooks: the latest word, its sender's tick (NONE: none
 yet) and this machine's as it came; and on the host whether its bite is taken,
-the words of it that were not, and when the hand's last was */
+that bite as it was then, the words of one that was not, and when the hand's
+last was */
 struct network_vr_hook_line
 {
 	long time, taken_time;
-	struct network_vr_hook hook;
+	struct network_vr_hook hook, bite;
 	boolean bitten;
 	short tries;
 	long bitten_time;
@@ -269,7 +270,7 @@ static boolean network_vr_hook_unpack(
 	return TRUE;
 }
 
-/* the same bite as the last word's */
+/* the same bite: its thing, and its place in that thing's node */
 static boolean network_vr_hook_same(
 	struct network_vr_hook const *a,
 	struct network_vr_hook const *b)
@@ -322,6 +323,9 @@ static char const *network_vr_hook_refusal(
 	}
 	if (line->bitten_time != NONE && now >= line->bitten_time && now - line->bitten_time < NETWORK_VR_HOOK_APART)
 		return "too soon";
+	/* (a claw does not move but by another shot) */
+	if (line->bitten_time != NONE && hook->shots == line->bite.shots && !network_vr_hook_same(hook, &line->bite))
+		return "elsewhere by the same shot";
 	if (!network_vr_hook_place(hook, &claw))
 		return "nothing there";
 	point_from_line3d(&unit->object.position, &pose->hands[hand], 1.0f, &place);
@@ -384,22 +388,6 @@ static boolean network_vr_hook_holding(
 		age <= NETWORK_VR_HOOK_TICKS;
 }
 
-static void network_vr_hook_forget(
-	short player_index)
-{
-	short hand;
-
-	for (hand = 0; hand < 2; hand++)
-	{
-		struct network_vr_hook_line *line = &network_vr_hooks[player_index].lines[hand];
-
-		line->bitten = FALSE;
-		line->hook.state = _network_vr_hook_none;
-	}
-	network_vr_hooks[player_index].soft = 0;
-	network_vr_hooks[player_index].unit_index = NONE;
-}
-
 /* a word taken, newer than the hand's last; FALSE for another. On the host,
 of a client's player (`checked`), a bite not taken is no hold: `refused` once
 it was read so many times */
@@ -425,7 +413,7 @@ static boolean network_vr_hook_take(
 	{
 		line->bitten = TRUE;
 	}
-	else if (!line->bitten || !network_vr_hook_same(hook, &line->hook))
+	else if (!line->bitten || !network_vr_hook_same(hook, &line->bite))
 	{
 		char const *why = network_vr_hook_refusal(player_index, hand, hook);
 
@@ -436,6 +424,7 @@ static boolean network_vr_hook_take(
 		{
 			line->tries = 0;
 			line->bitten_time = game_time_get();
+			line->bite = *hook;
 			platform_log("network vr hook: player %d's %s hand's holds %s %08lx", player_index, hand ? "right" : "left",
 				hook->kind == _network_vr_hook_level ? "the level" : hook->kind == _network_vr_hook_foe ? "a foe" :
 				hook->kind == _network_vr_hook_item ? "an item" : "an object", hook->object_index);
@@ -453,6 +442,13 @@ static boolean network_vr_hook_take(
 	line->time = time;
 	line->taken_time = game_time_get();
 	line->hook = *hook;
+	if (checked && line->bitten)
+	{
+		/* (where it was taken, whatever is said since: a claw that holds does
+		not move) */
+		line->hook.claw = line->bite.claw;
+		line->hook.normal = line->bite.normal;
+	}
 	network_vr_hook_any = TRUE;
 	return TRUE;
 }
@@ -493,6 +489,12 @@ static void network_vr_hook_item(
 		return;
 	}
 	vector_from_points3d(&place, chest, &to);
+	/* (nor from further than any cable) */
+	if (!(magnitude_squared3d(&to) <= NETWORK_VR_HOOK_LONGEST * NETWORK_VR_HOOK_LONGEST))
+	{
+		line->bitten = FALSE;
+		return;
+	}
 	if (normalize3d(&to) < NETWORK_VR_HOOK_ITEM_NEAR)
 		return;
 	scale_vector3d(&to, NETWORK_VR_HOOK_ITEM_SPEED, &to);
@@ -574,6 +576,22 @@ void network_vr_hook_reset(
 	network_vr_hook_any = FALSE;
 	network_vr_hook_sent_time = NONE;
 	network_vr_hook_words[0] = network_vr_hook_words[1] = 0;
+}
+
+void network_vr_hook_forget(
+	short player_index)
+{
+	short hand;
+
+	for (hand = 0; hand < 2; hand++)
+	{
+		struct network_vr_hook_line *line = &network_vr_hooks[player_index].lines[hand];
+
+		line->bitten = FALSE;
+		line->hook.state = _network_vr_hook_none;
+	}
+	network_vr_hooks[player_index].soft = 0;
+	network_vr_hooks[player_index].unit_index = NONE;
 }
 
 boolean network_vr_hook_served(
