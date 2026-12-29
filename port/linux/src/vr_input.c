@@ -1344,6 +1344,13 @@ static void vr_physical_hands(struct vr_input *input, struct vr_frame const *fra
 	if (input->hold != VR_HELD_ONE || input->supporting)
 		pressed[off_index] = 0;
 	input->supporting = input->hold != VR_HELD_ONE;
+	/* (closed on the handle before the weapon came to it, the other hand on
+	the weapon since: held by its grip, so that opening it lets go) */
+	if (input->supporting && input->holding && !settings->grip_toggle &&
+		(frame->hand[main_index].buttons & VR_BUTTON_GRIP))
+	{
+		input->gripped = 1;
+	}
 	input->off_on_weapon = input->supporting || (input->holding && !input->off_holding && settings->weapon &&
 		vr_on_weapon(frame, settings, input->left_handed));
 	input->off_at_weapon = input->supporting || (input->holding && !input->off_holding &&

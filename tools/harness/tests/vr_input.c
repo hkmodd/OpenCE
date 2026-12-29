@@ -2869,6 +2869,13 @@ int main(int argc, char **argv)
         passes = input.passes; } while (0)
 #define STEP() vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad)
 
+        /* a hand closed since before the weapon came to it, the left on the fore-end since: opened, it lets go too */
+        BOTH();
+        input.gripped = 0;
+        STEP();
+        right->buttons = 0;
+        STEP();
+        CHECK(input.fore && input.left_handed && input.passes == passes + 1, "let go by a hand closed from the first");
         /* the right hand opens: the left keeps it by the fore-end; it fires for neither, falls not */
         BOTH();
         grabs = input.shoulder_grabs;

@@ -239,6 +239,7 @@ CONTROLS = {
     "physical-handover-ignored": (("\t\tif (input->supporting)\n\t\t{\n\t\t\tint fore",
                                    "\t\tif (0)\n\t\t{\n\t\t\tint fore"), "physical"),
     "pass-by-the-handle": (("\t\t\tinput->fore = fore;", "\t\t\tinput->fore = 0;"), "pass"),
+    "pass-closed-from-the-first": (("(frame->hand[main_index].buttons & VR_BUTTON_GRIP))\n\t{\n\t\tinput->gripped = 1;", "0)\n\t{\n\t\tinput->gripped = 1;"), "pass"),
     "pass-pistol": (("int fore = input->hold == VR_HELD_BOTH && vr_weapon_long(settings);", "int fore = 1;"), "pass"),
     "pass-fires": (("((settings->reload & VR_RELOAD_DRY) || input->fore)", "(settings->reload & VR_RELOAD_DRY)"), "pass"),
     "pass-finger-lets-go": (("if (!settings->grip_toggle && (frame->hand[main_index].buttons & VR_BUTTON_TRIGGER))", "if (0)"), "pass"),
