@@ -1,7 +1,7 @@
 #include "harness.h"
 #include <math.h>
-#include <strings.h>
 #ifndef _WIN32
+#include <strings.h>
 #define _stricmp strcasecmp
 #endif
 /* The headsets' players' legs (port/linux/game/vr_gait.c) and the steps heard
