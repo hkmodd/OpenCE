@@ -988,7 +988,10 @@ void vr_hook_biped_prepare(
 		if (!(line->rope.length > 0.0f) || (vr_hook.vault > 0 && line->rope.length < away))
 			line->rope.length = away;
 		holds = TRUE;
-		line->rope.reel = vr_input_hook(hand)->reel || line->bite.kind == _vr_hook_foe;
+		/* (the arm alone, near a corner that the rope lies on, hauls the player
+		round it or over it too) */
+		line->rope.reel = vr_input_hook(hand)->reel || line->bite.kind == _vr_hook_foe ||
+			(line->rope.bent && line->pulled > 0.0f && away < VR_HOOK_LEDGE_NEAR * vr_hook.metre);
 		line->rope.take = MIN(line->pulled, 0.5f * vr_hook.metre);
 		line->pulled = 0.0f;
 		pulls = pulls || line->rope.reel || line->rope.take > 0.0f;

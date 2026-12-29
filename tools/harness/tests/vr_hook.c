@@ -250,7 +250,7 @@ static struct biped_physics body;
 static struct vr_hook_hands hands;
 static int grip[2], trigger[2], grip_was[2], trigger_was[2], airborne;
 static real_point3d mover_way;
-static real stick[2];
+static real stick[2], lowered;
 
 static void box_add(real x0, real y0, real z0, real x1, real y1, real z1)
 {
@@ -312,7 +312,7 @@ static void frame(void)
     for (hand = 0; hand < 2; hand++)
     {
         hands.hand[hand].place = body.position;
-        hands.hand[hand].place.z += 0.4f;
+        hands.hand[hand].place.z += 0.4f - lowered;
         vr_hook_hand_update(&input[hand], grip[hand], grip_was[hand], trigger[hand], trigger_was[hand], 1, 0,
             hook_ended[hand], hands.seconds);
         grip_was[hand] = grip[hand];
@@ -515,6 +515,24 @@ int main(int argc, char **argv)
         CHECK(k > 3 && k < 40, "over the edge in one curve (%d ticks)", k);
         CHECK(body.position.x > 9 * METRE && body.position.z > 8 * METRE, "by the claw (%f %f)", body.position.x / METRE,
             body.position.z / METRE);
+        /* (and by the arm alone: pulls of 30 cm, till it is over) */
+        world();
+        box_add(-20, -10, -1, 20, 10, 0);
+        box_add(3, -10, 0, 20, 10, 8);
+        stand(-3, 0, 0);
+        body.position.z += 9 * METRE;
+        fire(1, 12, 0, 8);
+        play(90);
+        CHECK(body.position.z < 7 * METRE, "hung under it (%f)", body.position.z / METRE);
+        for (index = 0, k = 0; index < 900 && body.position.z < 8 * METRE; index++)
+        {
+            lowered = 0.3f * METRE * (index % 30) / 30;
+            frame();
+            if (index % 3 == 2)
+                tick();
+        }
+        CHECK(body.position.z > 8 * METRE && index < 600, "hauled over it (%d frames, %f)", index, body.position.z / METRE);
+        lowered = 0;
     }
     CASE("round")
     {

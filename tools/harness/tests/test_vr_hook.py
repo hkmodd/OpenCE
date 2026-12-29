@@ -18,6 +18,7 @@ CONTROLS = {
     "whole-again": ("line->rope.length + wrapped - line->path.wrapped", "line->rope.length", "corner"),
     "held-at-it": ("if (rope->bent)", "if (0)", "round"),
     "no-ledge": ("if (!bend->ledge)", "if (1)", "over"),
+    "arm-stuck": ("(line->rope.bent && line->pulled > 0.0f", "(0 && line->pulled > 0.0f", "over"),
     "open-hand": ("if (!input->out)\n\t\t{\n\t\t\tvr_hook_let_go(hand, FALSE);", "if (!input->out)\n\t\t{", "lets-go"),
     "films": ("|| !vr_hook_allowed())\n", "|| 0)\n", "lets-go"),
     "shot-lost": ("fires = line->shots != input->shots && line->state == _vr_hook_none;",
