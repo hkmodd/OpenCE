@@ -18,7 +18,7 @@ def generated(fault=None):
     return (("under_test.inc", re.sub(r'^#include ".*"$', "", header + "\n" + code, flags=re.M)),)
 
 
-@pytest.mark.parametrize("case", ["duck", "hand", "button", "shell"])
+@pytest.mark.parametrize("case", ["duck", "hand", "button", "low", "shell"])
 def test_case(case):
     status, output = run(build("vr_hatch", generated()), case)
     assert status == 0, output
@@ -29,10 +29,16 @@ def test_case(case):
     (("up < -VR_HATCH_DUCK && aside < -up * VR_HATCH_LEAN", "up < -VR_HATCH_DUCK && aside < 9.0f"), "duck"),
     (("up > VR_HATCH_RISE ? 1", "up > -VR_HATCH_RISE ? 1"), "duck"),
     (("#define VR_HATCH_SETTLES 3.0f", "#define VR_HATCH_SETTLES 3000.0f"), "duck"),
-    (("now->hand > VR_HATCH_TAKES ? 1 : -1", "1"), "hand"),
+    (("hand > VR_HATCH_TAKES ? 1 : -1", "1"), "hand"),
     (("now->hand < hatch->pulled - VR_HATCH_PULL", "now->hand < hatch->pulled"), "hand"),
-    (("now->hand > VR_HATCH_PUSH ? 2 : 0", "0"), "hand"),
+    (("now->hand_valid && hand > VR_HATCH_PUSH ? 2 : 0", "0"), "hand"),
     (("hatch->since >= VR_HATCH_WAIT && ", ""), "button"),
+    # who sits lower than they did is ducking for good
+    (("hatch->rest[2] = now->head[2];", ";"), "low"),
+    # ... and the roof is as high as it was for them
+    (("hand = now->hand - hatch->rest[2];", "hand = now->hand;"), "low"),
+    # opened on the toes, that is where they sit
+    (("if (now->head[2] < hatch->rest[2])", "if (1)"), "duck"),
     (("hatch->shut && hatch->since > VR_HATCH_DARK", "hatch->shut"), "button"),
     (("sector < VR_HATCH_SECTORS && row", "sector < VR_HATCH_SECTORS - 1 && row"), "shell"),
     (("{ 0.86f, -1.000f }, { 0.0f, -1.000f }", "{ 0.86f, -1.000f }, { 0.5f, -1.000f }"), "shell"),

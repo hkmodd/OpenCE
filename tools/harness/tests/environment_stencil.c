@@ -94,6 +94,22 @@ int main(void)
 		"the arms mark the glass's bit and no other");
 	CHECK(operations[0] == GL_KEEP && operations[1] == GL_KEEP && operations[2] == GL_REPLACE,
 		"where they are seen");
+	/* (as the game draws them: with its own mark, bit 1) */
+	D3D__RenderState[D3DRS_STENCILENABLE] = 1;
+	D3D__RenderState[D3DRS_STENCILFUNC] = GL_ALWAYS;
+	D3D__RenderState[D3DRS_STENCILREF] = D3D__RenderState[D3DRS_STENCILMASK] = D3D__RenderState[D3DRS_STENCILWRITEMASK] = 1;
+	D3D__RenderState[D3DRS_STENCILZFAIL] = GL_KEEP;
+	D3D__RenderState[D3DRS_STENCILPASS] = GL_REPLACE;
+	apply_stencil_state(1);
+	CHECK(function == GL_ALWAYS && reference == (1 | VR_SCREEN_STENCIL) && write_mask == (1 | VR_SCREEN_STENCIL) &&
+		operations[2] == GL_REPLACE, "the arms with the game's own mark have both");
+	D3D__RenderState[D3DRS_STENCILFUNC] = GL_EQUAL;
+	D3D__RenderState[D3DRS_STENCILREF] = D3D__RenderState[D3DRS_STENCILWRITEMASK] = 0;
+	D3D__RenderState[D3DRS_STENCILPASS] = GL_KEEP;
+	apply_stencil_state(1);
+	CHECK(function == GL_EQUAL && reference == 0 && compare_mask == 1 && write_mask == 0,
+		"what tests the game's mark is the game's");
+	D3D__RenderState[D3DRS_STENCILENABLE] = 0;
 	vr_screen_hull = 0;
 	apply_stencil_state(1);
 	CHECK(!enabled, "and what follows marks nothing");

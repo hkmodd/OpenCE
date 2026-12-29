@@ -6385,9 +6385,10 @@ static void apply_stencil_state(BOOL has_depth)
 	{
 		BOOL enabled = has_depth && rs[D3DRS_STENCILENABLE];
 #ifndef HALO_GLES
-		BOOL hull = has_depth && vr_screen_hull && (!enabled || !rs[D3DRS_STENCILREF]);
+		BOOL marks = has_depth && vr_screen_hull == VR_SCREEN_HULL_MARKS;
+		BOOL hull = has_depth && vr_screen_hull && !marks && (!enabled || !rs[D3DRS_STENCILREF]);
 
-		enabled = enabled || hull;
+		enabled = enabled || hull || marks;
 #endif
 		state_enable(&gl_state.stencil_test, GL_STENCIL_TEST, enabled);
 		if (!enabled)
@@ -6400,15 +6401,21 @@ static void apply_stencil_state(BOOL has_depth)
 		operations[1] = stencil_operation(rs[D3DRS_STENCILZFAIL]);
 		operations[2] = stencil_operation(rs[D3DRS_STENCILPASS]);
 #ifndef HALO_GLES
-		/* (draws marked themselves, that a glass drawn later be behind them) */
-		if (hull && vr_screen_hull == VR_SCREEN_HULL_MARKS)
+		/* (draws marked themselves, that a glass drawn later be behind them:
+		beside the game's own mark, which its first-person models have; a
+		draw that tests a mark and makes none is the game's) */
+		if (marks && !rs[D3DRS_STENCILENABLE])
 		{
 			function = GL_ALWAYS;
 			reference = write_mask = VR_SCREEN_STENCIL;
 			operations[0] = operations[1] = GL_KEEP;
 			operations[2] = GL_REPLACE;
 		}
-		else
+		else if (marks && function == GL_ALWAYS && operations[2] == GL_REPLACE)
+		{
+			reference |= VR_SCREEN_STENCIL;
+			write_mask |= VR_SCREEN_STENCIL;
+		}
 		/* a hull with a glass in it: nothing of it where the glass is (with
 		the game's own test, when it has one, which is for what is not
 		marked: rasterizer_set_stencil_mode's reject), and nothing marked */

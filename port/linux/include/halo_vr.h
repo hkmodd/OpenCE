@@ -332,6 +332,9 @@ eyes are (world units): a tank's driver shut in (vr_hatch.c) */
 float vr_render_seat_low(void);
 /* first_person_weapons.c: round the arms' draws (vr_view.c) */
 void vr_render_arms_begin(void);
+/* the draws that follow make shadows, or no longer: a tank whose hull is not
+drawn to its driver casts the whole of it */
+void vr_render_shadows(int casting);
 void vr_render_arms_end(void);
 /* object_lights.c: in an eye's pass, the light at `marker` of the Ghost the
 player drives seen from its seat is the one inside its hood, lit for who
@@ -626,6 +629,7 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_render_seat_body(unit_index) 0
 #define vr_render_seat_low() 0.0f
 #define vr_render_arms_begin() ((void)0)
+#define vr_render_shadows(casting) ((void)0)
 #define vr_render_arms_end() ((void)0)
 #define vr_render_own_cockpit_light(object_index, marker) 0
 #define vr_render_cockpit_material(shader, color) ((void)0)

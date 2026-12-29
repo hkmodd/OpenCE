@@ -386,7 +386,9 @@ static void render_window(
 		lights_preprocess_scene();
 		/* port: feature-owned depth maps after submission, before lighting.
 		The original Classic shadow passes remain unchanged. */
+		vr_render_shadows(TRUE); /* port: a headset's tank casts its hull (vr_view.c) */
 		modern_shadows_prepare(rasterizer_target == _render_target_primary);
+		vr_render_shadows(FALSE); /* port: */
 		render_objects();
 		structure_render_preprocess();
 		/* port: identify world receivers without modifying model lighting. */
@@ -394,7 +396,9 @@ static void render_window(
 		structure_render_lightmaps();
 		modern_shadows_environment_receivers(FALSE);
 		rasterizer_lens_flares_submit_occlusion_tests();
+		vr_render_shadows(TRUE); /* port: */
 		render_object_shadows();
+		vr_render_shadows(FALSE); /* port: */
 		lights_render_diffuse();
 
 		rasterizer_decals_begin(_decal_layer_light);

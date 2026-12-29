@@ -83,7 +83,7 @@ int main(int count, char **arguments)
         CHECK(!after(3.0f) && hatch.shut, "however long it lasts");
         now.head[2] = 0.02f;
         CHECK(!after(5.0f) && hatch.shut, "straight again, still shut");
-        now.head[2] = 0.10f;
+        now.head[2] = 0.15f;
         CHECK(after(0.3f) == 1 && !hatch.shut, "and on the toes open");
         now.head[2] = 0.0f;
         CHECK(!after(5.0f), "down from them, open");
@@ -143,6 +143,30 @@ int main(int count, char **arguments)
         CHECK(hatch.lit == 1.0f, "lit");
         now.pressed = 1;
         CHECK(after(0.1f) == 1 && !hatch.shut && hatch.lit == 0.0f, "and opens it");
+    }
+    else if (!strcmp(name, "low"))
+    {
+        /* boarded standing, then on a chair: shut once, and it can be kept open */
+        sat();
+        now.head[2] = -0.40f;
+        CHECK(after(0.5f) == 1 && hatch.shut, "sitting down shuts it");
+        after(2.0f);
+        now.pressed = 1;
+        CHECK(after(0.1f) == 1 && !hatch.shut, "the button opens it");
+        CHECK(!after(5.0f) && !hatch.shut, "and it stays open");
+        now.head[2] = -0.56f;
+        CHECK(after(0.5f) == 1 && hatch.shut, "a duck from there shuts it");
+        now.head[2] = -0.40f;
+        after(2.0f);
+        now.hand = -0.20f;
+        CHECK(after(0.5f) == 1 && !hatch.shut, "a hand at the roof as they sit opens it");
+        /* a recentre: begun again as it is, shut or not */
+        sat();
+        now.head[2] = 0.20f;
+        after(10.0f);
+        now.head[2] = 0.0f;
+        hatch.begun = 0;
+        CHECK(!after(5.0f), "a recentre is no duck");
     }
     else if (!strcmp(name, "shell"))
     {

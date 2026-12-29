@@ -106,6 +106,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_tank.h"
 #include "vr_tank_gl.h"
 #include "vr_hatch.h"
+#include "vr_jump.h"
 #include "vr_hatch_gl.h"
 #include "vr_reach.h"
 #include "vr_crouch.h"
@@ -832,13 +833,14 @@ static struct
 	and that node, and the turret's nodes, the only ones drawn then, a bit
 	each, in the frame they are of */
 	struct vr_hatch hatch;
-	unsigned long hatch_presses;
+	unsigned long hatch_presses, hatch_recentres;
 	boolean hatch_tried, hatch_fits;
 	struct vr_hatch_view hatch_view;
 	real_point3d tank_rest;
 	real_matrix4x3 tank_root;
 	unsigned long tank_turret;
 	long tank_alone_frame;
+	boolean casting; /* the world's shadows are being made (vr_render_shadows) */
 	real_matrix4x3 tank_alone[VR_TANK_NODES];
 
 	/* the screen in a Ghost's hood (vr.vehicle_screen, vr_screen.c): the
@@ -7028,6 +7030,7 @@ static void vr_hatch_frame(
 	static unsigned short indices[VR_HATCH_INDICES];
 	struct vr_hand const *hand = &frame->hand[!vr_view.main_hand];
 	struct vr_hatch_view *view = &vr_view.hatch_view;
+	struct unit_datum const *unit;
 	struct object_datum *tank;
 	struct model *model;
 	struct vr_hatch_now now;
@@ -7038,7 +7041,14 @@ static void vr_hatch_frame(
 
 	now.pressed = presses != vr_view.hatch_presses;
 	vr_view.hatch_presses = presses;
-	if (!vr_render_hatch() || vr_view.cinematic || cinematic_in_progress() || vr_view.room_state != _vr_room_seated)
+	/* (the hatch's presses are not the weapons', once out of the tank) */
+	if (vr_render_hatch())
+		vr_view.weapon_switches = presses;
+	/* (seated still: a driver killed or thrown out, or their tank gone, is
+	out of it before the view is) */
+	unit = unit_try_and_get(vr_view.unit_index);
+	if (!vr_render_hatch() || vr_view.cinematic || cinematic_in_progress() || !unit ||
+		unit->object.parent_object_index != vr_view.tank_index)
 	{
 		memset(&vr_view.hatch, 0, sizeof(vr_view.hatch));
 		return;
@@ -7052,9 +7062,17 @@ static void vr_hatch_frame(
 	}
 	if (!vr_view.hatch_fits)
 		return;
+	/* (a recentre: where they sit is taken again) */
+	if (vr_view.hatch_recentres != frame->recentres)
+	{
+		vr_view.hatch_recentres = frame->recentres;
+		vr_view.hatch.begun = 0;
+	}
+	/* (the neck's height, not the eyes': who looks down at their hands does
+	not duck) */
 	now.head[0] = frame->head.position[0] - vr_view.room_body[0];
 	now.head[1] = frame->head.position[2] - vr_view.room_body[1];
-	now.head[2] = frame->head.position[1] - vr_view.room_body_height;
+	now.head[2] = vr_jump_height(frame->head.position, frame->head.orientation) - vr_view.room_body_height;
 	now.hand = hand->grip.position[1] - vr_view.room_body_height;
 	now.hand_valid = frame->controllers && hand->tracked;
 	now.hand_shut = (hand->buttons & VR_BUTTON_GRIP) != 0;
@@ -7128,6 +7146,12 @@ float vr_render_seat_low(
 {
 	return vr_view.hatch.shut && vr_render_hatch() ?
 		MAX(VR_HATCH_DOWN - vr_view.tank_raise, 0.0f) * VR_UNITS_PER_METRE : 0.0f;
+}
+
+void vr_render_shadows(
+	int casting)
+{
+	vr_view.casting = (boolean)casting;
 }
 
 void vr_render_arms_begin(
@@ -7483,7 +7507,7 @@ static real_matrix4x3 *vr_tank_turret_alone(
 {
 	long index;
 
-	if (!VR_RENDER_EYE() || !vr_view.hatch.shut || !vr_view.hatch_fits)
+	if (!VR_RENDER_EYE() || vr_view.casting || !vr_view.hatch.shut || !vr_view.hatch_fits)
 		return nodes;
 	if (vr_view.tank_alone_frame == frame)
 		return vr_view.tank_alone;

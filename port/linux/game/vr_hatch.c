@@ -48,7 +48,7 @@ int vr_hatch_update(
 	struct vr_hatch *hatch,
 	const struct vr_hatch_now *now)
 {
-	float up, aside, last = 0.0f;
+	float up, aside, hand, last = 0.0f;
 	int axis, asked, moves;
 
 	if (!hatch->begun)
@@ -59,6 +59,7 @@ int vr_hatch_update(
 		hatch->pulling = 0;
 	}
 	up = now->head[2] - hatch->rest[2];
+	hand = now->hand - hatch->rest[2];
 	aside = hypotf(now->head[0] - hatch->rest[0], now->head[1] - hatch->rest[1]);
 	hatch->since += now->seconds;
 	/* (who sits lower, or further forward, for good: not as they duck) */
@@ -69,7 +70,7 @@ int vr_hatch_update(
 	}
 	if (hatch->shut)
 	{
-		asked = up > VR_HATCH_RISE ? 1 : now->hand_valid && now->hand > VR_HATCH_PUSH ? 2 : 0;
+		asked = up > VR_HATCH_RISE ? 1 : now->hand_valid && hand > VR_HATCH_PUSH ? 2 : 0;
 		last = asked == 1 ? VR_HATCH_RISES : VR_HATCH_PUSHES;
 		hatch->pulling = 0;
 	}
@@ -85,7 +86,7 @@ int vr_hatch_update(
 		{
 			/* (a fist made there: one that comes up has something else in
 			mind) */
-			hatch->pulling = now->hand > VR_HATCH_TAKES ? 1 : -1;
+			hatch->pulling = hand > VR_HATCH_TAKES ? 1 : -1;
 			hatch->pulled = now->hand;
 		}
 	}
@@ -99,6 +100,16 @@ int vr_hatch_update(
 		hatch->pulling = 0;
 		/* (opened on their toes, or by a hand: what they do to it is over) */
 		hatch->lit = 0.0f;
+		/* (and one who sits lower than as it shut is not ducking still: it
+		would shut again on them; on the toes, or in a push, their rest is as
+		it was) */
+		if (!hatch->shut)
+		{
+			hatch->rest[0] = now->head[0];
+			hatch->rest[1] = now->head[1];
+			if (now->head[2] < hatch->rest[2])
+				hatch->rest[2] = now->head[2];
+		}
 	}
 	if (hatch->shut && hatch->since > VR_HATCH_DARK)
 		hatch->lit = hatch->lit + now->seconds / VR_HATCH_LIGHTS < 1.0f ? hatch->lit + now->seconds / VR_HATCH_LIGHTS : 1.0f;

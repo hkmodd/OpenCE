@@ -1035,8 +1035,12 @@ What sets the size the world is seen at, each measured or derived:
   the shell will land and the shell in its breech. The player's arms are
   marked in the stencil as they are drawn (`vr_render_arms_begin`), for
   their depth is not the world's, and the body goes down with the eyes
-  (`vr_render_seat_low`). Only this machine's picture: the hatch others see
-  does not move, and the driver is hit as ever.
+  (`vr_render_seat_low`). A duck is the neck's height (`vr_jump_height`), not
+  the eyes', which go down as a head bends to look at its hands; opened, the
+  hatch takes the head where it is as its rest, so that one who sat down
+  since is not ducking for good, and so does a recentre. Only this machine's
+  picture: the hatch others see does not move, the tank's shadow is whole
+  (`vr_render_shadows`), and the driver is hit as ever.
 - A cinematic (`vr.cinematics`) is seen around the head, from its camera:
   each shot is set ahead of where the head faced as it began and turns as
   its camera turns (its pitch and roll are the head's), and a cut (the

@@ -17,7 +17,7 @@ tank's root node has them.
 struct vr_hatch_now
 {
 	float head[3];   /* the head from where it was as the player sat: aside twice, and up */
-	float hand;      /* the free hand over the eyes at rest */
+	float hand;      /* the free hand over the eyes as they sat */
 	int hand_valid;
 	int hand_shut;   /* ... in a fist, and holding nothing */
 	int pressed;     /* its button */
