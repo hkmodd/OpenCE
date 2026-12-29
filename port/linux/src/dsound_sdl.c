@@ -147,6 +147,11 @@ struct sdl_stream
 	float room_rolloff_factor;
 	/* the voice's velocity in the game's units a second (SetVelocity) */
 	float velocity[3];
+	/* in a headset (dsound_headset.inl), where position is in the room and a
+	stereo voice of a sound in the world has one too: where it is heard, on
+	its way there for so many frames more */
+	float heard[3];
+	unsigned long glide_frames;
 
 	struct voice_packet packets[MAXIMUM_STREAM_PACKETS];
 	unsigned long packet_head;
@@ -218,6 +223,14 @@ static struct
 	of the velocities */
 	float doppler_factor;
 } listener = { { 0, 0, 0 }, { 0, 0, 1 }, { 0, 1, 0 }, 1.0f, 1.0f, { 0, 0, 0 }, 1.0f };
+
+#ifndef HALO_GLES
+/* the listener is a headset's player's own head (dsound_headset.inl) */
+static BOOL headset_worn;
+#define headset_on() headset_worn
+#else
+#define headset_on() FALSE
+#endif
 
 static float master_volume = 1.0f;
 
@@ -398,6 +411,7 @@ static float doppler_ratio(const struct sdl_stream *stream)
 {
 	float offset[3], distance, source_speed, listener_speed = 0.0f, ratio, limit = DOPPLER_SPEED_OF_SOUND;
 	int axis;
+	const float *place = headset_on() ? stream->heard : stream->position;
 
 	if (stereo_doppler_enabled && !stream->has_3d && stream->stereo_positioned)
 	{
@@ -408,7 +422,7 @@ static float doppler_ratio(const struct sdl_stream *stream)
 		return 1.0f;
 	for (axis = 0; axis < 3; axis++)
 	{
-		offset[axis] = stream->position[axis] -
+		offset[axis] = place[axis] -
 			(stream->mode == DS3DMODE_HEADRELATIVE ? 0.0f : listener.position[axis]);
 	}
 	distance = sqrtf(dot3(offset, offset));
@@ -437,6 +451,18 @@ static float doppler_heard(struct sdl_stream *stream)
 }
 
 #include "dsound_xbox_hrtf.inl"
+#ifndef HALO_GLES
+#include "dsound_headset.inl"
+#else
+#define headset_place(right, up, ahead, distance, parameters) ((void)0)
+#define headset_to_room(place, position, room) ((void)0)
+#define headset_stream_moved(stream, place) ((void)0)
+#define headset_glide(stream, frames) ((void)0)
+#define headset_clock() ((void)0)
+#define headset_listen(frames) ((void)0)
+#define HEADSET_BLOCK MIX_CHUNK_FRAMES
+#define HEADSET_GAME(part) listener.part
+#endif
 
 /* On 5.1 (AC-3) the Xbox played a 3D voice from the front pair of speakers
 and the back pair, never the center or the LFE: the same pair of ears' sound
@@ -494,7 +520,7 @@ static void spatialize(const struct sdl_stream *stream, float *left, float *righ
 	else
 	{
 		for (axis = 0; axis < 3; axis++)
-			offset[axis] = stream->position[axis] - listener.position[axis];
+			offset[axis] = (headset_on() ? stream->heard : stream->position)[axis] - listener.position[axis];
 		/* left-handed: right = top x front */
 		right_axis[0] = listener.top[1] * listener.front[2] - listener.top[2] * listener.front[1];
 		right_axis[1] = listener.top[2] * listener.front[0] - listener.top[0] * listener.front[2];
@@ -531,8 +557,11 @@ static void spatialize(const struct sdl_stream *stream, float *left, float *righ
 	if (*hrtf_on)
 	{
 		/* (on 5.1 a sound behind as the direction mirrored ahead) */
-		hrtf_place(side, up, output_channels == 6 ? fabsf(ahead) : ahead, distance,
-			output_channels == 6 && ahead < 0.0f, hrtf_out);
+		if (headset_on() && output_channels != 6)
+			headset_place(side, up, ahead, distance, hrtf_out);
+		else
+			hrtf_place(side, up, output_channels == 6 ? fabsf(ahead) : ahead, distance,
+				output_channels == 6 && ahead < 0.0f, hrtf_out);
 		hrtf_out->gain = 0.70710678f * attenuation * gain_from_millibels(stream->direct);
 		hrtf_out->pair[0] = pair[0];
 		hrtf_out->pair[1] = pair[1];
@@ -614,6 +643,27 @@ static void voice_gains(const struct sdl_stream *stream, float *left, float *rig
 				(stream->stereo_distance_fade > 0.05f ? stream->stereo_distance_fade : 0.05f);
 			if (*room > 0.0f && high_level < level)
 				*room_lowpass = lowpass_coefficient(gain_from_millibels(high_level - level), cosine);
+		}
+		/* (in a headset, through its ears: the channels' middle, at the gain
+		of the pan's) */
+		if (headset_on() && output_channels != 6 && (hrtf_enabled || stream->hrtf_mix > 0.0f))
+		{
+			float offset[3], right_axis[3];
+			int axis;
+
+			for (axis = 0; axis < 3; axis++)
+			{
+				int next = (axis + 1) % 3, last = (axis + 2) % 3;
+
+				offset[axis] = stream->heard[axis] - listener.position[axis];
+				right_axis[axis] = listener.top[next] * listener.front[last] - listener.top[last] * listener.front[next];
+			}
+			*hrtf_on = TRUE;
+			headset_place(dot3(offset, right_axis), dot3(offset, listener.top), dot3(offset, listener.front),
+				sqrtf(dot3(offset, offset)), hrtf_out);
+			hrtf_out->gain = voice_level(stream->mix_left * direct * stream->volume) * master_volume;
+			hrtf_out->pair[0] = 1.0f;
+			hrtf_out->pair[1] = 0.0f;
 		}
 	}
 	else
@@ -1320,6 +1370,10 @@ static void mix_voice(struct sdl_stream *stream, float *output, float *send, uns
 		(hrtf_running && memcmp(&target_hrtf, &stream->hrtf_target, sizeof(target_hrtf))))
 	{
 		stream->ramp_frames = PARAMETER_RAMP_FRAMES;
+		/* (in a headset over the whole of its block, for the next to go on
+		from: dsound_headset.inl) */
+		if (headset_on())
+			stream->ramp_frames = frames;
 	}
 	stream->target_left = target_left;
 	stream->target_right = target_right;
@@ -1512,6 +1566,8 @@ static void mix_voice(struct sdl_stream *stream, float *output, float *send, uns
 			pan while the choice changes */
 			float panned = 1.0f - hrtf_mix;
 
+			if (positioned)
+				sample_left = 0.5f * (sample_left + sample_right);
 			hrtf_direct[frame] = sample_left;
 			if (panned > 0.0f)
 			{
@@ -1804,9 +1860,26 @@ static void mix(float *output, unsigned long frames)
 	memset(reverb.send, 0, frames * sizeof(float));
 	pthread_mutex_lock(&mixer_lock);
 	enabled = reverb_enabled;
+	if (headset_on())
+	{
+		unsigned long done, block;
+
+		headset_clock();
+		for (done = 0; done < frames; done += block)
+		{
+			block = frames - done < HEADSET_BLOCK ? frames - done : HEADSET_BLOCK;
+			headset_listen(block);
+			for (stream = streams; stream; stream = stream->next)
+			{
+				headset_glide(stream, block);
+				mix_voice(stream, output + done * output_channels, reverb.send + done, block);
+			}
+		}
+	}
 	for (stream = streams; stream; stream = stream->next)
 	{
-		mix_voice(stream, output, reverb.send, frames);
+		if (!headset_on())
+			mix_voice(stream, output, reverb.send, frames);
 		mix_cut(stream, output, reverb.send, frames);
 	}
 	mix_buffers(output, frames);
@@ -2277,6 +2350,24 @@ void dsound_sdl_stream_set_stereo_position(IDirectSoundStream *object, BOOL posi
 	pthread_mutex_unlock(&mixer_lock);
 }
 
+#ifndef HALO_GLES
+/* where that sound is, as a 3D stream's SetPosition has it, for a headset's ears
+(dsound_headset.inl; sound_manager.c, update_channels) */
+void dsound_sdl_stream_set_stereo_place(IDirectSoundStream *object, float x, float y, float z)
+{
+	struct sdl_stream *stream = stream_from_interface(object);
+	float place[3];
+
+	place[0] = x;
+	place[1] = y;
+	place[2] = z;
+	pthread_mutex_lock(&mixer_lock);
+	if (headset_on())
+		headset_stream_moved(stream, place);
+	pthread_mutex_unlock(&mixer_lock);
+}
+#endif
+
 static IDirectSoundStreamVtbl stream_vtable =
 {
 	stream_add_reference,
@@ -2416,9 +2507,14 @@ HRESULT WINAPI IDirectSound_SetPosition(LPDIRECTSOUND sound, FLOAT x, FLOAT y, F
 	(void)sound;
 	(void)apply;
 	pthread_mutex_lock(&mixer_lock);
-	listener.position[0] = x;
-	listener.position[1] = y;
-	listener.position[2] = z;
+	{
+		/* (in a headset the listener is its own: dsound_headset.inl) */
+		float *position = headset_on() ? HEADSET_GAME(position) : listener.position;
+
+		position[0] = x;
+		position[1] = y;
+		position[2] = z;
+	}
 	pthread_mutex_unlock(&mixer_lock);
 	return DS_OK;
 }
@@ -2453,14 +2549,19 @@ HRESULT WINAPI IDirectSound_SetOrientation(LPDIRECTSOUND sound, FLOAT x_front, F
 	(void)sound;
 	(void)apply;
 	pthread_mutex_lock(&mixer_lock);
-	listener.front[0] = x_front;
-	listener.front[1] = y_front;
-	listener.front[2] = z_front;
-	listener.top[0] = x_top;
-	listener.top[1] = y_top;
-	listener.top[2] = z_top;
-	normalize3(listener.front);
-	normalize3(listener.top);
+	{
+		float *front = headset_on() ? HEADSET_GAME(front) : listener.front;
+		float *top = headset_on() ? HEADSET_GAME(top) : listener.top;
+
+		front[0] = x_front;
+		front[1] = y_front;
+		front[2] = z_front;
+		top[0] = x_top;
+		top[1] = y_top;
+		top[2] = z_top;
+		normalize3(front);
+		normalize3(top);
+	}
 	pthread_mutex_unlock(&mixer_lock);
 	return DS_OK;
 }
@@ -2603,8 +2704,19 @@ HRESULT WINAPI IDirectSoundStream_SetMode(LPDIRECTSOUNDSTREAM stream, DWORD mode
 
 HRESULT WINAPI IDirectSoundStream_SetPosition(LPDIRECTSOUNDSTREAM stream, FLOAT x, FLOAT y, FLOAT z, DWORD apply)
 {
+	float place[3];
+
 	(void)apply;
-	STREAM_SETTER(record->position[0] = x; record->position[1] = y; record->position[2] = z)
+	place[0] = x;
+	place[1] = y;
+	place[2] = z;
+	{
+		STREAM_SETTER(
+			if (headset_on())
+				headset_stream_moved(record, place);
+			else
+				memcpy(record->position, place, sizeof(place)))
+	}
 }
 
 HRESULT WINAPI IDirectSoundStream_SetMinDistance(LPDIRECTSOUNDSTREAM stream, FLOAT distance, DWORD apply)
@@ -2669,8 +2781,19 @@ HRESULT WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM stream, DWORD pause)
 
 HRESULT WINAPI IDirectSoundStream_SetVelocity(LPDIRECTSOUNDSTREAM stream, FLOAT x, FLOAT y, FLOAT z, DWORD apply)
 {
+	float velocity[3];
+
 	(void)apply;
-	STREAM_SETTER(record->velocity[0] = x; record->velocity[1] = y; record->velocity[2] = z)
+	velocity[0] = x;
+	velocity[1] = y;
+	velocity[2] = z;
+	{
+		STREAM_SETTER(
+			if (headset_on())
+				headset_to_room(velocity, 0.0f, record->velocity);
+			else
+				memcpy(record->velocity, velocity, sizeof(velocity)))
+	}
 }
 
 HRESULT WINAPI IDirectSoundStream_SetConeAngles(LPDIRECTSOUNDSTREAM stream, DWORD inside, DWORD outside, DWORD apply) { (void)stream; (void)inside; (void)outside; (void)apply; return DS_OK; }
