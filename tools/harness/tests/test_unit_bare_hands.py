@@ -25,7 +25,9 @@ def test_case(case):
 
 @pytest.mark.parametrize("fault,case", [
     ((" || network_vr_body_bare(unit_index)", ""), "bared"),
-    (("!network_vr_bodies() ||", ""), "flat"),
+    (("(!network_vr_bodies() && unit_index!=unit_hands_bared) ||", ""), "flat"),
+    (("!network_vr_bodies() && unit_index!=unit_hands_bared", "!network_vr_bodies()"), "bared"),
+    (("unit_hands_bared==unit_index)\n\t\tunit_hands_bared = NONE;", "unit_hands_bared==unit_index)\n\t\t;"), "bared"),
     (("unit->unit.player_index==NONE ||", ""), "bared"),
     (("weapon_label[0]=='\\0' || ", ""), "unlabelled"),
 ])

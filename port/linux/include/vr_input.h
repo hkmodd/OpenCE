@@ -517,6 +517,8 @@ struct vr_input
 	/* each hand's grappling hook, and how often the game ended one */
 	struct vr_hook_hand hook[VR_HAND_COUNT];
 	unsigned long hook_ended[VR_HAND_COUNT];
+	/* the triggers pulled for a hook and not let go yet, a bit a hand */
+	int hook_pulled;
 	/* the launchers are on the arms */
 	int hook_worn;
 	/* the menus: the hand that points, and its trigger's clicks since the
@@ -553,6 +555,14 @@ struct vr_input
 	/* the hand on the weapon's handle opened and the other, on its fore-end,
 	keeps it (the main hand now), and which weapon; it does not fire so */
 	int fore, fore_weapon;
+	/* the main hand's grip opened, or never closed, on a weapon the other
+	holds too, and its finger alone, on the trigger, has it still: which
+	weapon, 0 none; and that the hand took it so, and may lie on it still
+	(its thumb on the controller) with the finger off */
+	int finger_weapon, finger_took;
+	/* the main hand has the weapon since it was passed to it, no closer
+	than it held it as the other hand (vr_input_kept) */
+	int passed;
 	/* the times the weapon was left in the other hand or taken back from it
 	(vr_input_passes) */
 	unsigned long passes;

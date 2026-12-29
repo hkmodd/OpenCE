@@ -10420,8 +10420,12 @@ static boolean unit_hands_changed(
 	struct animation_graph_unit_seat *unit_seat;
 	struct animation_graph_weapon_class *weapon_class;
 	char const *weapon_label;
+	boolean changed;
+	/* (the unit last posed so, until it is posed for its weapon again) */
+	static long unit_hands_bared = NONE;
 
-	if (!network_vr_bodies() ||
+	/* (one whose player took the headset off with bare hands: once more) */
+	if ((!network_vr_bodies() && unit_index!=unit_hands_bared) ||
 		unit->unit.player_index==NONE ||
 		unit->unit.animation.seat_index==NONE)
 	{
@@ -10438,11 +10442,17 @@ static boolean unit_hands_changed(
 	weapon_label = unit_get_current_weapon_label(unit_index);
 
 	/* (a map's weapon can have no label: it is held as none is) */
-	return (TAG_BLOCK_GET_ELEMENT(
+	changed = (TAG_BLOCK_GET_ELEMENT(
 		&weapon_class->weapon_types,
 		unit->unit.animation.weapon_type_index,
 		struct animation_graph_weapon_type)->label[0]=='\0') !=
 		(weapon_label[0]=='\0' || !strcmp(weapon_label, "unarmed"));
+	if (network_vr_body_bare(unit_index))
+		unit_hands_bared = unit_index;
+	else if (!changed && unit_hands_bared==unit_index)
+		unit_hands_bared = NONE;
+
+	return changed;
 }
 
 short unit_update_animation(

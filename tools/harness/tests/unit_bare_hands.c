@@ -56,6 +56,16 @@ int main(int count, char **arguments)
 		CHECK(!unit_hands_changed(0), "and once");
 		bare = FALSE;
 		CHECK(!strcmp(unit_get_current_weapon_label(0), "sr") && unit_hands_changed(0), "taken again");
+		/* the headset taken off with the hands bare: posed for the weapon once more */
+		unit.unit.animation.weapon_index = 0; unit.unit.animation.weapon_type_index = 1; bare = TRUE;
+		CHECK(unit_hands_changed(0), "bared again");
+		unit.unit.animation.weapon_index = 1; unit.unit.animation.weapon_type_index = 0; headsets = FALSE;
+		CHECK(unit_hands_changed(0) && unit_hands_changed(0), "no headset any more: armed again, till it is");
+		unit.unit.animation.weapon_index = 0; unit.unit.animation.weapon_type_index = 1;
+		CHECK(!unit_hands_changed(0), "it is");
+		unit.unit.animation.weapon_index = 1; unit.unit.animation.weapon_type_index = 0;
+		CHECK(!unit_hands_changed(0), "then the game's alone");
+		headsets = TRUE; bare = FALSE;
 		unit.unit.player_index = NONE;
 		CHECK(!unit_hands_changed(0), "not the enemies'");
 	} else CASE("unlabelled") {

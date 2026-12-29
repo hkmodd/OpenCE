@@ -315,8 +315,12 @@ int vr_sound_place(
 	real_point3d *place,
 	real_vector3d *velocity)
 {
-	if (!vr_sound_own_place(object_index, node_index, position, place))
+	/* (the last picture's view, which a new map or a checkpoint outlives) */
+	if (!object_try_and_get(vr_sound.view.unit_index) ||
+		!vr_sound_own_place(object_index, node_index, position, place))
+	{
 		return FALSE;
+	}
 	/* (it goes as the ears do: no Doppler of the hands') */
 	object_get_point_velocity(vr_sound.view.unit_index, &vr_sound.matrix.position, velocity);
 	/* (a loop's, before the frame's own head and hands are known: the last

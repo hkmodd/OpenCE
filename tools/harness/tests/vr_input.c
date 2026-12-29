@@ -2930,6 +2930,31 @@ int main(int argc, char **argv)
         STEP();
         CHECK(!input.left_handed && input.holding && !input.gripped && pad.analog[VR_PAD_RIGHT_TRIGGER] == 255,
             "the finger on the trigger holds it");
+        right->buttons = 0;
+        right->trigger = 0.0f;
+        STEP();
+        CHECK(input.fore && input.left_handed && input.holding && input.passes == passes + 3,
+            "and off it, the left keeps it (%d, %d)", input.fore, input.left_handed);
+        /* that hand lay lightly on it, and did not move: its grip counts as closed as it did */
+        CHECK(vr_input_kept(&input, &settings) == 1 << VR_HAND_LEFT, "the light hand's grip kept");
+        left->buttons = 0;
+        for (index = 0; index < 60; index++)
+            STEP();
+        CHECK(!input.holding && !vr_input_kept(&input, &settings), "till it opens");
+        /* the finger alone, and the left opens; then the finger: it falls, and is not stuck to an open hand */
+        BOTH();
+        right->buttons = VR_BUTTON_TRIGGER;
+        right->trigger = 1.0f;
+        STEP();
+        left->buttons = 0;
+        for (index = 0; index < 30; index++)
+            STEP();
+        CHECK(input.holding && !input.left_handed, "the finger has it alone");
+        right->buttons = 0;
+        right->trigger = 0.0f;
+        for (index = 0; index < 60; index++)
+            STEP();
+        CHECK(!input.holding && input.shoulder_kind == VR_SHOULDER_DROP, "no hand on it: it falls");
 
         /* the trigger pulled at the handle takes it too, its grip open */
         BOTH();
@@ -2941,6 +2966,16 @@ int main(int argc, char **argv)
         STEP();
         CHECK(!input.fore && !input.left_handed && !input.gripped && pad.analog[VR_PAD_RIGHT_TRIGGER] == 255 &&
             !input.grenade_held[VR_HAND_RIGHT], "the finger takes it, and fires");
+        /* off it, it is that hand's while it lies on the handle, and the left's as it is lifted */
+        right->buttons = 0;
+        right->trigger = 0.0f;
+        right->thumb = 0.75f;
+        for (index = 0; index < 30; index++)
+            STEP();
+        CHECK(!input.fore && !input.left_handed && input.holding, "a hand that lies on it");
+        right->thumb = 0.0f;
+        STEP();
+        CHECK(input.fore && input.left_handed && input.holding, "lifted: the left's");
 
         /* the left opens as well: it falls; but with the right hand still lying on the handle, that one has it */
         for (way = 0; way < 3; way++)
@@ -4012,10 +4047,38 @@ int main(int argc, char **argv)
         RIGHT(BOTH);
         STEP(2);
         CHECK(left->out && right->out, "both (%d %d)", left->out, right->out);
-        /* off, or in a seat, there is none */
+        /* the weapon's hand not seen for a frame: what holds the player holds on, and no new one is fired */
         settings.on_foot = 0;
         STEP(1);
-        CHECK(!left->out && !right->out, "none in a seat");
+        CHECK(left->out && right->out && left->shots == 1, "held on to unseen (%d %d)", left->out, right->out);
+        LEFT(0);
+        STEP(1);
+        LEFT(VR_BUTTON_GRIP);
+        STEP(20);
+        CHECK(!left->ready && !left->out, "none new");
+        settings.on_foot = 1;
+        /* in a seat there is none, and those fired are counted on */
+        settings.walking = 0;
+        STEP(1);
+        CHECK(!left->out && !right->out && left->shots == 1 && right->shots == 1, "none in a seat (%lu %lu)", left->shots,
+            right->shots);
+        /* a weapon drawn in to the hand: the pull that drew it is no shot, the next is */
+        START;
+        vr_input_bare(&input);
+        RIGHT(VR_BUTTON_GRIP);
+        STEP(20);
+        RIGHT(BOTH);
+        STEP(5);
+        CHECK(right->out, "out");
+        input.hook_ended[VR_HAND_RIGHT]++;
+        vr_input_weapon_taken(&input);
+        STEP(20);
+        CHECK(!right->out && input.holding && !pad.analog[VR_PAD_RIGHT_TRIGGER], "no shot (%d)", input.holding);
+        RIGHT(VR_BUTTON_GRIP);
+        STEP(2);
+        RIGHT(BOTH);
+        STEP(2);
+        CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER], "then its own");
         START;
         settings.hook = 0;
         LEFT(VR_BUTTON_GRIP);

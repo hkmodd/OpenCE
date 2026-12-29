@@ -96,6 +96,8 @@ static float pulses[2][2];
 static int pulse_count, told;
 static float told_position[3], told_front[3], told_top[3], told_seconds;
 static real_matrix4x3 nodes[8][4], first_person_nodes[2][4];
+static int gone; /* the player's unit, with its map */
+static void *object_try_and_get(long object_index) { return object_index == 1 && !gone ? &frame : NULL; }
 static struct vr_frame const *vr_frame_get(void) { return &frame; }
 static int vr_active(void) { return active; }
 static int vr_frame_seconds(double *seconds) { *seconds = 0.0111; return 1; }
@@ -283,6 +285,9 @@ int main(int argc, char **argv)
 		vr_sound_place(RIFLE, NONE, &origin, FALSE, &place, &velocity);
 		at(&place, -0.2f, -0.54f, 0.95f, "the click at the hip");
 		CHECK(!vr_sound_place(OTHER, NONE, &origin, FALSE, &place, &velocity), "another's weapon in his hand");
+		gone = 1;
+		CHECK(!vr_sound_place(RIFLE, NONE, &origin, TRUE, &place, &velocity), "a unit of the last map's");
+		gone = 0;
 		/* seen from outside: the game's places */
 		now.first_person = FALSE;
 		next_frame();
