@@ -35,6 +35,8 @@ static void pthread_mutex_unlock(pthread_mutex_t *lock) {assert(*lock); *lock = 
 static float effects_volume = 1.0f;
 static double config_real(const char *name) {(void)name; return effects_volume;}
 static void audio_start(void) {}
+/* (no headset is worn here: its clock is never asked) */
+#define HEADSET_SECONDS() 0.0
 
 /* TYPES */
 /* MIXER */
