@@ -1893,6 +1893,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 	input->turn = 0.0f;
 	input->talking = 0;
 	input->reload[VR_ROLE_MAIN] = input->reload[VR_ROLE_OFF] = 0;
+	input->acting = 0;
 	if (!(seconds > 0.0f && seconds < 1.0f))
 		seconds = 0.0f;
 	if (input->melee_wait > 0.0f)
@@ -2148,6 +2149,31 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			if (frame->hand[move_index].buttons & ~input->held[move_index] & VR_BUTTON_STICK)
 				input->view_switches++;
 		}
+		/* (a weapon in each hand: the buttons of the action and of the switch
+		each reload the weapon of the hand they are under, nothing else's. The
+		main hand's action is the game's own, which acts or, with nothing to
+		act on, reloads that hand's weapon; the other hand's acts alone, and
+		reloads its own) */
+		if (input->off_holding)
+		{
+			for (hand = 0; hand < VR_HAND_COUNT; hand++)
+			{
+				role = hand == main_index ? VR_ROLE_MAIN : VR_ROLE_OFF;
+				for (control = VR_CONTROL_LOWER; control < VR_CONTROL_COUNT; control++)
+				{
+					int action = hand_bindings[hand][control];
+					unsigned long pressed = frame->hand[hand].buttons & vr_control_buttons[control];
+
+					if (action != VR_BIND_SWITCH_WEAPON && (action != VR_BIND_ACTION || role == VR_ROLE_MAIN))
+						continue;
+					hand_bindings[hand][control] = VR_BIND_NONE;
+					if (action == VR_BIND_ACTION && pressed)
+						input->acting = 1;
+					if (pressed & ~input->held[hand])
+						input->reload_seconds[role] = VR_RELOAD_SECONDS;
+				}
+			}
+		}
 		/* (the weapons in their places: the switch button presses nothing, it
 		is the main hand's exchange with a shoulder, vr_view.c) */
 		if (input->places)
@@ -2363,16 +2389,13 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			vr_bind(pad, VR_BIND_FLASHLIGHT, 1.0f);
 			input->light_seconds -= seconds;
 		}
-		/* (a gesture's, its own weapon's; the button's, the other hand's
-		too, the one in hand's being the game's to tell from an action) */
+		/* (a gesture's or a button's, its own hand's weapon's) */
 		for (role = 0; role < VR_ROLE_COUNT; role++)
 		{
 			input->reload[role] = input->reload_seconds[role] > 0.0f;
 			if (input->reload[role])
 				input->reload_seconds[role] -= seconds;
 		}
-		if (input->off_holding && pad->analog[VR_PAD_X])
-			input->reload[VR_ROLE_OFF] = 1;
 		if (input->throw_seconds > 0.0f)
 		{
 			vr_bind(pad, VR_BIND_THROW_GRENADE, 1.0f);
@@ -3220,6 +3243,11 @@ int vr_input_magazine_held(unsigned long *reloads)
 int vr_input_reload(int role)
 {
 	return vr_active() && vr_input_state.reload[role];
+}
+
+int vr_input_acting(void)
+{
+	return vr_active() && vr_input_state.acting;
 }
 
 unsigned long vr_input_whipped(int hand)

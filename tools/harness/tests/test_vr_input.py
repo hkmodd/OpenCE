@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "hold", "held-aim", "feel", "haptic-mix", "ray",
-         "bindings", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "scope-trigger", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch"]
+         "bindings", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "scope-trigger", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch", "each"]
 CONTROLS = {
     "pad-slides": (("	if (was)\n		return was;\n	return y >", "	return y >"), "trackpad"),
     "pad-upside-down": (("y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_UPPER", "y > VR_TRACKPAD_MIDDLE ? VR_BUTTON_LOWER"), "trackpad"),
@@ -66,7 +66,16 @@ CONTROLS = {
     "whip-firing": (("(state->buttons & VR_BUTTON_TRIGGER) || whip->wait", "whip->wait"), "whip"),
     "whip-wrong-weapon": (("int role = hand == main_index ? VR_ROLE_MAIN : VR_ROLE_OFF;\n\t\tfloat inverse", "int role = VR_ROLE_MAIN;\n\t\tfloat inverse"), "whip"),
     "whip-world": (("float const across[3] = { 1.0f, 0.0f, 0.0f }, still", "float const across[3] = { 0.0f, 0.0f, 1.0f }, still"), "whip"),
-    "button-one-weapon": (("if (input->off_holding && pad->analog[VR_PAD_X])", "if (0)"), "whip"),
+    "button-switches": (("if (action != VR_BIND_SWITCH_WEAPON && (action != VR_BIND_ACTION || role == VR_ROLE_MAIN))",
+                         "if (action != VR_BIND_ACTION || role == VR_ROLE_MAIN)"), "each"),
+    "button-both": (("						input->reload_seconds[role] = VR_RELOAD_SECONDS;",
+                     "						input->reload_seconds[0] = input->reload_seconds[1] = VR_RELOAD_SECONDS;"), "each"),
+    "button-wrong-hand": (("				role = hand == main_index ? VR_ROLE_MAIN : VR_ROLE_OFF;\n				for",
+                           "				role = hand == VR_HAND_RIGHT ? VR_ROLE_MAIN : VR_ROLE_OFF;\n				for"), "each"),
+    "button-held": (("					if (pressed & ~input->held[hand])\n						input->reload_seconds",
+                     "					if (pressed)\n						input->reload_seconds"), "each"),
+    "button-acts-never": (("						input->acting = 1;", "						;"), "each"),
+    "button-one-weapon": (("		if (input->off_holding)\n		{\n			for (hand", "		if (1)\n		{\n			for (hand"), "each"),
     "reload-kept-let-go": (("|| input->off_holding || !(off->buttons & VR_BUTTON_GRIP) ||", "|| input->off_holding ||"), "reload"),
     "reload-nothing-to-take": (("if ((!settings->can_reload[VR_ROLE_MAIN] && !(settings->reload & VR_RELOAD_BEGUN)) || !input->holding ||",
                                 "if (!input->holding ||"), "reload"),
@@ -113,7 +122,8 @@ CONTROLS = {
                                       "if (input->off_holding &&"), "places"),
     "places-transfer-gripped": (("input->gripped = settings->places ? input->off_gripped : 1;", "input->gripped = 1;"),
                                 "places"),
-    "places-switch-presses": (("\t\t\t\t\t\tcontinue;\n\t\t\t\t\thand_bindings[hand][control] = VR_BIND_NONE;\n", "\t\t\t\t\t\tcontinue;\n"), "places"),
+    "places-switch-presses": (("\t\t\t\t\t\tcontinue;\n\t\t\t\t\thand_bindings[hand][control] = VR_BIND_NONE;\n\t\t\t\t\tif (frame->",
+                                "\t\t\t\t\t\tcontinue;\n\t\t\t\t\tif (frame->"), "places"),
     "places-off-take-gripped": (("input->off_gripped = vr_gripping(input, input->left_handed ? VR_HAND_RIGHT : VR_HAND_LEFT);",
                                  "input->off_gripped = 1;"), "places"),
     "places-taken-not-gripped": (("\t\tinput->gripped = vr_gripping(input, hand);\n", ""), "places"),

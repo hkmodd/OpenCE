@@ -1881,19 +1881,77 @@ int main(int argc, char **argv)
             "the left's whip reloads the left's (%lu)", input.whips[VR_HAND_LEFT]);
         TO(left, 0.0f, 300, -0.05f);
         STILL(60);
-        /* the reload's button (the right's upper): the left's too, the right's the game's to tell from an action */
-        right->buttons = VR_BUTTON_GRIP | VR_BUTTON_UPPER;
-        STILL(1);
-        CHECK(pad.analog[VR_PAD_X] == 255 && input.reload[VR_ROLE_OFF] && !input.reload[VR_ROLE_MAIN],
-            "the button reloads both (%d, %d)", pad.analog[VR_PAD_X], input.reload[VR_ROLE_OFF]);
-        right->buttons = VR_BUTTON_GRIP;
-        STILL(1);
-        CHECK(!input.reload[VR_ROLE_OFF], "and no longer than it is pressed");
         return 0;
 #undef TO
 #undef STILL
 #undef WHIP
 #undef NONE_OF
+    }
+    CASE("each") {
+        struct vr_hand *right = &frame.hand[VR_HAND_RIGHT], *left = &frame.hand[VR_HAND_LEFT];
+        int layout, main_hand, hand;
+
+        /* a weapon in each hand, by either layout and with either hand's the one in hand: the button above, under
+           each hand, reloads that hand's weapon and does nothing to the other's */
+        for (layout = 0; layout < 2; layout++)
+        {
+            for (main_hand = 0; main_hand < VR_HAND_COUNT; main_hand++)
+            {
+                memset(&input, 0, sizeof(input));
+                settings = settings_of(layout, 0.5f, 1);
+                settings.physical = settings.drop = settings.dual = settings.places = 1;
+                frame_of(&frame);
+                right->grip.position[0] = 0.3f;
+                left->grip.position[0] = -0.3f;
+                right->grip.position[1] = left->grip.position[1] = -0.4f;
+                right->grip.position[2] = left->grip.position[2] = -0.4f;
+                right->buttons = left->buttons = VR_BUTTON_GRIP;
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                input.left_handed = main_hand == VR_HAND_LEFT;
+                input.holding = input.gripped = input.off_holding = input.off_gripped = 1;
+                for (index = 0; index < 20; index++)
+                    vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                CHECK(input.off_holding && input.holding, "a weapon in each");
+                for (hand = 0; hand < VR_HAND_COUNT; hand++)
+                {
+                    int role = hand == main_hand ? VR_ROLE_MAIN : VR_ROLE_OFF;
+                    /* (the layout's action is under its own hand) */
+                    int acts = hand == (layout ? VR_HAND_LEFT : VR_HAND_RIGHT);
+
+                    frame.hand[hand].buttons = VR_BUTTON_GRIP | VR_BUTTON_UPPER;
+                    vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                    CHECK(!input.reload[!role], "never the other's (%d %d %d)", layout, main_hand, hand);
+                    if (acts && role == VR_ROLE_MAIN)
+                        CHECK(pad.analog[VR_PAD_X] == 255 && !input.reload[role] && !input.acting,
+                            "the action in the main hand: the game's, which acts or reloads it");
+                    else
+                        CHECK(pad.analog[VR_PAD_X] == 0 && input.reload[role] && input.acting == acts,
+                            "its own reloads (%d %d %d: %d, %d)", layout, main_hand, hand, input.reload[role], input.acting);
+                    for (index = 0; index < 60; index++)
+                        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                    CHECK(!input.reload[role], "once a press");
+                    frame.hand[hand].buttons = VR_BUTTON_GRIP;
+                    vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                    CHECK(!input.acting, "let go");
+                }
+                CHECK(!input.weapon_switches && !pad.analog[VR_PAD_Y], "and no switch (%lu)", input.weapon_switches);
+            }
+        }
+        /* one weapon: the switch and the action, as ever */
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        settings.physical = settings.drop = settings.dual = settings.places = 1;
+        frame_of(&frame);
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        vr_input_weapon_taken(&input);
+        left->buttons = VR_BUTTON_UPPER;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.weapon_switches == 1 && !input.reload[VR_ROLE_OFF] && !input.reload[VR_ROLE_MAIN], "the switch");
+        left->buttons = 0;
+        right->buttons = VR_BUTTON_UPPER;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.analog[VR_PAD_X] == 255 && !input.reload[VR_ROLE_OFF] && !input.acting, "the action");
+        return 0;
     }
     CASE("hips") {
         unsigned long grabs;

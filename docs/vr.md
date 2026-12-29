@@ -617,7 +617,15 @@ What sets the size the world is seen at, each measured or derived:
   shooting down at a foe reloaded). The main hand's gives the reload action
   alone (`xinput_sdl.c`), which boards and picks up nothing; the other
   hand's reloads its own weapon (`dual_wield_set_controls`), told to the
-  others with the pose (VR revision 9). The button reloads both.
+  others with the pose (VR revision 9).
+- With a weapon in each hand each controller's upper button (the action's and
+  the switch's, wherever they are bound) reloads its own hand's weapon and
+  nothing else. The main hand's action is still the game's: it acts, or
+  reloads that hand's weapon with nothing to act on. An action under the
+  other hand acts alone (`UNIT_CONTROL_PORT_ACTION_ONLY_BIT`, as the
+  keyboard's action key) and reloads that hand's. The switch, which exchanged
+  the main hand's weapon with a shoulder's, does so with one weapon only; with
+  two, a hand let go at a shoulder keeps its weapon there or exchanges it.
 - A strike is by touch (`port/linux/game/vr_melee.c`): each frame a hand
   that moves is looked for against what a blow can strike (a foe before all
   else, then a vehicle, glass, a machine that a blow opens), along its
@@ -1095,7 +1103,7 @@ keeps none is kept there; let go at a shoulder that keeps one, it is
 exchanged for that one, which the hand then holds (by its grip once that
 is pressed again); let go elsewhere, it falls. The switch button exchanges
 the main hand's weapon with its own shoulder's, or the other's if its own
-keeps none. A weapon the game gives (a new life's, one a script forces)
+keeps none (with a weapon in each hand it reloads its own hand's instead). A weapon the game gives (a new life's, one a script forces)
 goes to the main hand, the one held there to a shoulder that keeps none.
 The other hand's weapon let fall is asked of the host with its slot (VR
 revision 1), which drops it as a swap drops a weapon

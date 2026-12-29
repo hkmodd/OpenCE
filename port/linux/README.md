@@ -1208,7 +1208,9 @@ screen, with the cause in the log.
   from the ground (with both hands full, throw one away first), a weapon
   let go at a shoulder that keeps another is exchanged for it, and the
   switch button exchanges the weapon in hand with a shoulder's
-  (`docs/vr.md`). With `vr.holsters` `"hips"` all this is at the hips
+  (`docs/vr.md`). With a weapon in each hand, each controller's upper button
+  (B and Y) reloads the weapon of its own hand; the shoulders' are reached
+  by the hands. With `vr.holsters` `"hips"` all this is at the hips
   instead, and the magazines are over the shoulders; a weapon on the
   ground within the hand's reach then comes before the one at the hip.
   A grenade is thrown with the arm (`vr.throw_gesture`): the trigger held

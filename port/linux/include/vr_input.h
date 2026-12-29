@@ -529,9 +529,11 @@ struct vr_input
 	/* each hand's turns of late, and the reloads by a whip so far */
 	struct vr_whip whip[VR_HAND_COUNT];
 	unsigned long whips[VR_HAND_COUNT];
-	/* this frame's reloads: the main hand's weapon's by a gesture, and the
-	other hand's by a gesture or the button (vr_input_reload) */
+	/* this frame's reloads, each hand's own weapon's (vr_input_reload) */
 	int reload[VR_ROLE_COUNT];
+	/* the action held under the other hand while it holds a weapon
+	(vr_input_acting) */
+	int acting;
 	/* the move hand's clicks that switched a seat's view (the settings'
 	seat_switch), for vr_view.c to take */
 	unsigned long view_switches;
@@ -751,8 +753,12 @@ int vr_input_grenade_held(int hand);
 int vr_input_magazine_held(unsigned long *reloads);
 /* the reload held for the weapon in the main hand (VR_ROLE_MAIN: by a
 gesture, xinput_sdl.c gives it the game as the keyboard's reload key) or in
-the other (VR_ROLE_OFF: by a gesture or the button, dual_wield.c's) */
+the other (VR_ROLE_OFF: dual_wield.c's), or by the button under that hand
+with a weapon in each */
 int vr_input_reload(int role);
+/* the action held that reloads nothing in the main hand (xinput_sdl.c gives
+it the game as the keyboard's action key) */
+int vr_input_acting(void);
 /* how many times a hand has whipped its weapon, with one in each */
 unsigned long vr_input_whipped(int hand);
 /* vr_view.c: the grenades thrown with the arm (vr.throw_gesture), how many,

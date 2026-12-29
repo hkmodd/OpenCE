@@ -940,6 +940,8 @@ unsigned long halo_keyboard_actions(short controller_index)
 	/* (a headset's hands reload as the reload key does, never acting) */
 	if (controller_index == 0 && vr_input_reload(VR_ROLE_MAIN))
 		held |= 1UL << HALO_KEYBOARD_RELOAD;
+	if (controller_index == 0 && vr_input_acting())
+		held |= 1UL << HALO_KEYBOARD_ACTION;
 #endif
 	return held;
 }
