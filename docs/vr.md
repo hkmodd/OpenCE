@@ -523,6 +523,8 @@ What sets the size the world is seen at, each measured or derived:
   weapon's crosshair at its zoom, the ticks and numbers that follow the zoom)
   and the square at its middle goes over that image, a third of the screen's
   height, since all of it left the pistol's ring a quarter of a degree wide.
+  Last the image becomes a lens (`vr_draw_lens`): round, in a dark rim, and
+  clear past it.
   The picture is taken on the barrel's own line, half a metre past the muzzle
   (or short of a wall), out of the flash's way: the middle of the lens is
   where the shot goes. The eyes keep their field, and the HUD leaves out those

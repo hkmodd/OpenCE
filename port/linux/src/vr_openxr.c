@@ -260,7 +260,7 @@ static struct
 	GLuint framebuffers[2];
 	GLuint mirror;
 	long mirror_width, mirror_height;
-	GLuint panel_program, vertex_array;
+	GLuint panel_program, lens_program, vertex_array;
 	/* the visor (vr_visor.c): its program (0 without it), its shape and what
 	that was made for, and whether this frame has one */
 	GLuint visor_program;
@@ -846,6 +846,28 @@ static GLuint vr_panel_program(void)
 	glUniform1i(glGetUniformLocation(program, "picture"), 0);
 	glUseProgram(0);
 	return program;
+}
+
+/* the lens of a zoomed weapon without a screen of its own: round, in a dark
+rim, laid over the picture drawn in its square. First the colours, each as
+much of itself as the lens is clear there, then the lens's own alpha */
+static GLuint vr_lens_program(void)
+{
+	static const char *const fragment_text =
+		"#version 330 core\n"
+		"uniform bool shape;\n"
+		"in vec2 position;\n"
+		"out vec4 colour;\n"
+		"void main()\n"
+		"{\n"
+		"	float away = length(position * 2.0 - 1.0), pixel = fwidth(away);\n"
+		"	float whole = 1.0 - smoothstep(1.0 - 2.0 * pixel, 1.0, away);\n"
+		"	float clear = 1.0 - smoothstep(0.94 - pixel, 0.94 + pixel, away);\n"
+		"	float edge = smoothstep(0.90, 0.94, away);\n"
+		"	colour = shape ? vec4(whole) : vec4(vec3(0.05) * (1.0 - clear) * whole, clear * (1.0 - 0.45 * edge));\n"
+		"}\n";
+
+	return vr_image_program(fragment_text, "the lens's");
 }
 
 /* the HUD's fixed pieces on the visor (vr_visor.c): a pixel's ray from the
@@ -1532,6 +1554,7 @@ static int vr_create_drawing(long width, long height)
 	vr.mirror_width = width;
 	vr.mirror_height = height;
 	vr.panel_program = vr_panel_program();
+	vr.lens_program = vr_lens_program();
 	/* (without it, the HUD is all on its panel) */
 	vr.visor_program = vr_visor_program();
 	/* (without it, no vignette) */
@@ -3595,11 +3618,41 @@ void vr_resolve_scope(unsigned int texture, int width, int height, int x0, int y
 	vr.scope_drawn = 1;
 }
 
+/* the lens cut out of the picture in its image */
+static void vr_draw_lens(GLuint image)
+{
+	if (!vr.lens_program)
+		return;
+	glBindFramebuffer(GL_FRAMEBUFFER, vr.framebuffers[1]);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, image, 0);
+	glViewport(0, 0, VR_SCOPE_SIZE, VR_SCOPE_SIZE);
+	glDisable(GL_SCISSOR_TEST);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_CULL_FACE);
+	glUseProgram(vr.lens_program);
+	glBindVertexArray(vr.vertex_array);
+	glEnable(GL_BLEND);
+	glBlendEquation(GL_FUNC_ADD);
+	glBlendFunc(GL_ONE, GL_SRC_ALPHA);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+	glUniform1i(glGetUniformLocation(vr.lens_program, "shape"), 0);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+	glDisable(GL_BLEND);
+	glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+	glUniform1i(glGetUniformLocation(vr.lens_program, "shape"), 1);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 /* the scope's image is finished: given to the runtime */
 static void vr_scope_finish(void)
 {
 	if (!vr.scope_held)
 		return;
+	vr_draw_lens(vr.scope.images[vr.scope.index]);
 	if (vr.dumping)
 	{
 		vr_dump_texture(vr.scope.images[vr.scope.index], VR_SCOPE_SIZE, VR_SCOPE_SIZE, "scope", 0, 0);
@@ -4219,6 +4272,9 @@ int vr_present(unsigned int texture, int width, int height)
 		scope.type = XR_TYPE_COMPOSITION_LAYER_QUAD;
 		scope.space = vr.local;
 		scope.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+		/* (round: without its program, the whole square) */
+		if (vr.lens_program)
+			scope.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
 		scope.subImage.swapchain = vr.scope.handle;
 		scope.subImage.imageRect.extent.width = VR_SCOPE_SIZE;
 		scope.subImage.imageRect.extent.height = VR_SCOPE_SIZE;
