@@ -100,6 +100,9 @@ boolean vr_arms_forearm(real_matrix4x3 const *matrices, short count, struct anim
 (vr_magazine.c, vr_melee.c) */
 void vr_arms_animated(struct animation *animation, short frame, short const *parents, short count,
 	real_matrix4x3 *matrices);
+/* ... and as so many of its nodes' orientations have them (vr_rest.c) */
+void vr_arms_from_orientations(real_orientation const *orientations, short const *parents, short count,
+	real_matrix4x3 *matrices);
 char const *vr_arms_graph_node_name(struct animation_graph *graph, short index);
 /* each of the graph's nodes' parent, before it (NONE: a root, or not so) */
 void vr_arms_graph_parents(struct animation_graph *graph, short count, short *parents);

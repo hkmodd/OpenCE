@@ -1050,6 +1050,34 @@ struct animation *first_person_weapon_get_melee_animation(
 	return first_person_weapon_get_animation(local_player_index, _first_person_weapon_animation_melee);
 }
 
+/* port: the drawn weapon's nodes as it is held at rest, whatever it does now:
+its idle animation's first frame, with its rounds (the needler's needles);
+how many (0: it has none). The headset's left hand holds a weapon drawn for
+the first time by it (port/linux/game/vr_rest.c) */
+short first_person_weapon_rest_orientations(
+	short local_player_index,
+	real_orientation *node_orientations)
+{
+	struct first_person_weapon *first_person_weapon= first_person_weapon_get(local_player_index);
+	struct animation_graph *animation_graph= first_person_weapon_get_animation_graph(local_player_index);
+	struct animation *idle= first_person_weapon_get_animation(local_player_index, _first_person_weapon_animation_idle);
+	struct animation *rounds= first_person_weapon_get_animation(local_player_index, _first_person_weapon_animation_ammunition);
+	struct weapon_datum *weapon;
+
+	if (!animation_graph || !idle || !first_person_weapon_animation_fits(animation_graph, idle))
+	{
+		return 0;
+	}
+	weapon= weapon_get(first_person_weapon->weapon_index);
+	animation_get_node_orientations(NULL, idle, 0, node_orientations);
+	if (rounds && first_person_weapon_animation_fits(animation_graph, rounds) &&
+		VALID_INDEX(weapon->weapon.magazines[0].rounds_loaded, rounds->frame_count))
+	{
+		overlay_animation_apply(rounds, weapon->weapon.magazines[0].rounds_loaded, node_orientations);
+	}
+	return (short)MIN(animation_graph->nodes.count, MAXIMUM_NODES_PER_ANIMATION);
+}
+
 /* port: the off hand reloads the weapon in an animation: the headset holds
 that hand to the weapon as animated, not to its controller, which it
 otherwise never leaves (port/linux/game/vr_arms.c) */

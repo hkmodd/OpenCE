@@ -115,6 +115,11 @@ struct animation *first_person_weapon_get_melee_animation(
 	short local_player_index);
 struct animation_graph *first_person_weapon_get_animation_graph(
 	short local_player_index);
+/* port: the nodes of the drawn weapon at rest, and how many
+(port/linux/game/vr_rest.c) */
+short first_person_weapon_rest_orientations(
+	short local_player_index,
+	real_orientation *node_orientations);
 /* port: an animation of the off hand's own plays: the weapon readied or put
 away, reloaded, a grenade thrown, a melee (port/linux/game/vr_arms.c) */
 boolean first_person_weapon_off_hand_busy(

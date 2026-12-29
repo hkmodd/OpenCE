@@ -115,6 +115,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_stock.h"
 #include "vr_trim.h"
 #include "vr_twirl.h"
+#include "vr_rest.h"
 #include "vr_hum.h"
 #include "vr_sound.h"
 #include "vr_hook.h"
@@ -906,14 +907,6 @@ static struct
 	often the hands have begun one, and the trigger as it was */
 	boolean reload_steps, reload_trigger;
 	unsigned long reload_presses;
-	/* the weapon in hand, and the other hand's, as it last was idle, from its
-	camera (vr_arms_mirror) */
-	struct vr_weapon_rest
-	{
-		long weapon_index;
-		short count;
-		real_matrix4x3 nodes[MAXIMUM_NODES_PER_ANIMATION];
-	} rests[2];
 	/* the whips seen of each hand (vr_input_whipped) */
 	unsigned long whips[VR_HAND_COUNT];
 	boolean hints_on, reload_by_hand, reload_waits, hip_holsters;
@@ -5664,27 +5657,25 @@ static void vr_shot_origin(
 /* where the model's barrel is, from its pose (before the arms are
 mirrored: the weapon never is): the first-person weapon `weapon`'s (the
 weapon in hand's or the other hand's, first_person_weapons.h), the weapon
-`weapon_index`, posed from `camera` */
-static void vr_weapon_learn(
+`weapon_index`, posed from `camera`; `seen`, it is drawn so */
+static void vr_weapon_learn_posed(
 	short weapon,
 	struct render_camera const *camera,
-	long weapon_index)
+	long weapon_index,
+	real_matrix4x3 const *matrices,
+	short count,
+	boolean seen)
 {
 	struct vr_weapon_fit *fit;
 	struct object_marker marker;
 	real_vector3d left, relative;
 	real_point3d palm, off_palm;
-	real_matrix4x3 const *matrices;
 	float muzzle[3], forward[3], grip[3], off[3], length;
 	boolean off_valid = FALSE;
-	short count;
 	int axis;
 
-	if (weapon_index == NONE || !first_person_weapon_idle(weapon) ||
-		first_person_weapon_get_marker_by_name(weapon_index, "primary trigger", &marker, 1) < 1)
-	{
+	if (first_person_weapon_get_marker_by_name(weapon_index, "primary trigger", &marker, 1) < 1)
 		return;
-	}
 	/* (the game's forward, left and up are LOCAL's -z, -x and y) */
 	cross_product3d(&camera->up, &camera->forward, &left);
 	vector_from_points3d(&camera->position, &marker.matrix.position, &relative);
@@ -5709,8 +5700,7 @@ static void vr_weapon_learn(
 	grip[0] = muzzle[0];
 	grip[1] = vr_weapon_grip[1];
 	grip[2] = vr_weapon_grip[2];
-	matrices = first_person_weapon_get_node_matrices(weapon, &count);
-	if (matrices && vr_arms_model_palms(matrices, count, first_person_weapon_get_animation_graph(weapon),
+	if (vr_arms_model_palms(matrices, count, first_person_weapon_get_animation_graph(weapon),
 		vr_hands_model(), &palm, &off_palm))
 	{
 		/* (and the other's on it, no further than an arm may be) */
@@ -5741,8 +5731,9 @@ static void vr_weapon_learn(
 		fit->definition_index = object_get(weapon_index)->definition_index;
 		memcpy(fit->muzzle, muzzle, sizeof(muzzle));
 		memcpy(fit->forward, forward, sizeof(forward));
-		/* (the hand goes there, as the fit's next ones ease it) */
-		memcpy(fit->grip, vr_weapon_grip, sizeof(fit->grip));
+		/* (the hand goes there, as the fit's next ones ease it; a weapon not
+		drawn yet has it at once) */
+		memcpy(fit->grip, seen ? vr_weapon_grip : grip, sizeof(fit->grip));
 		if (off_valid)
 		{
 			platform_log("vr: weapon %lx's other hand %.3f to the right of its grip, %.3f above it, %.3f ahead",
@@ -5772,6 +5763,33 @@ static void vr_weapon_learn(
 		fit->forward[2] * fit->forward[2]);
 	for (axis = 0; axis < 3; axis++)
 		fit->forward[axis] /= length;
+}
+
+/* ... once a frame: as it is idle, and once before that */
+static void vr_weapon_learn(
+	short weapon,
+	struct render_camera const *camera,
+	long weapon_index)
+{
+	real_matrix4x3 *matrices, now[MAXIMUM_NODES_PER_ANIMATION], rest[MAXIMUM_NODES_PER_ANIMATION];
+	boolean idle = first_person_weapon_idle(weapon);
+	short count;
+
+	if (weapon_index == NONE || !(matrices = first_person_weapon_get_node_matrices(weapon, &count)))
+		return;
+	vr_rest_learn(weapon, camera, weapon_index, matrices, count);
+	/* (one never seen at rest, as it is drawn: as its animations have it
+	there, posed so for as long as it is looked at) */
+	if (!idle && (vr_weapon_fit(weapon_index) || !vr_rest_pose(weapon, camera, rest, count)))
+		return;
+	if (!idle)
+	{
+		memcpy(now, matrices, sizeof(*now) * count);
+		memcpy(matrices, rest, sizeof(*rest) * count);
+	}
+	vr_weapon_learn_posed(weapon, camera, weapon_index, matrices, count, idle);
+	if (!idle)
+		memcpy(matrices, now, sizeof(*now) * count);
 }
 
 /* a matrix across the plane through `middle` */
@@ -5822,7 +5840,7 @@ static boolean vr_arms_mirror(
 {
 	struct vr_weapon_fit const *fit = vr_weapon_fit(weapon_index);
 	boolean arms[MAXIMUM_NODES_PER_ANIMATION];
-	struct vr_weapon_rest *rest = &vr_view.rests[weapon >= FIRST_PERSON_WEAPON_OTHER_HAND];
+	real_matrix4x3 const *rest = vr_rest_nodes(weapon, weapon_index, node_count);
 	real_matrix4x3 from_camera;
 	real_vector3d normal;
 	real_point3d middle;
@@ -5831,13 +5849,6 @@ static boolean vr_arms_mirror(
 	if (node_count > MAXIMUM_NODES_PER_ANIMATION)
 		return FALSE;
 	matrix4x3_from_point_and_vectors(&from_camera, &camera->position, &camera->forward, &camera->up);
-	if (first_person_weapon_idle(weapon))
-	{
-		rest->weapon_index = weapon_index;
-		rest->count = node_count;
-		for (index = 0; index < node_count; index++)
-			vr_arms_detach(&from_camera, &matrices[index], &rest->nodes[index]);
-	}
 	if (first_person_weapon_arm_nodes(weapon, arms, node_count) <= 0)
 		return FALSE;
 	cross_product3d(&camera->up, &camera->forward, &normal);
@@ -5854,9 +5865,9 @@ static boolean vr_arms_mirror(
 		{
 			real_matrix4x3 at_rest, mirrored, local;
 
-			if (rest->weapon_index != weapon_index || rest->count != node_count)
+			if (!rest)
 				continue;
-			vr_arms_attach(&from_camera, &rest->nodes[index], &at_rest);
+			vr_arms_attach(&from_camera, &rest[index], &at_rest);
 			mirrored = at_rest;
 			vr_matrix_mirror(&mirrored, &middle, &normal);
 			vr_matrix_mirror(matrix, &middle, &normal);
@@ -8067,7 +8078,7 @@ void vr_view_reset(
 	vr_arms_reset();
 	vr_magazine_reset();
 	vr_dropped_reset();
-	vr_view.rests[0].weapon_index = vr_view.rests[1].weapon_index = NONE;
+	vr_rest_reset();
 	vr_melee_reset();
 	vr_twirl_reset();
 	vr_hook_reset();

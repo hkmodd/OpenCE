@@ -668,7 +668,14 @@ What sets the size the world is seen at, each measured or derived:
   the player looks elsewhere. It is this machine's alone.
 - In the left hand the arms are mirrored and the weapon is not; how an
   animation moves the weapon from its rest is (`vr_arms_mirror`), or its
-  reload takes it out of the hand.
+  reload takes it out of the hand. The rest is the pose it is seen in,
+  idle, taken before anything turns it in the hand (`vr_twirl.c`); a weapon
+  that was never idle yet, one drawn for the first time, has the first frame
+  of its idle animation instead, with its rounds (`vr_rest.c`), and by the
+  same pose where it lies in the palm. So it is in the left hand from its
+  first frame as it is from then on: within 1.2 mm for the pistols, the
+  rifles, the needler, the shotgun and the rocket launcher (their idle
+  animations themselves breathe by 3 to 9 mm).
 - The sniper rifle's scope is its own screen. Its model has a black glass
   plate at the scope's back, 11.7 by 4.2 cm, facing the eye, with a lamp
   painted at its right, "IR". The picture is drawn there in each eye

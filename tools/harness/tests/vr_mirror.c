@@ -13,8 +13,19 @@ typedef union { real n[3]; struct { real i, j, k; }; } test_vector3d;
 typedef struct { real scale; real_vector3d forward, left, up; real_point3d position; } real_matrix4x3;
 struct render_camera { real_point3d position; real_vector3d forward, up; };
 struct vr_weapon_fit { float muzzle[3]; };
-struct vr_weapon_rest { long weapon_index; short count; real_matrix4x3 nodes[MAXIMUM_NODES_PER_ANIMATION]; };
-static struct { struct vr_weapon_rest rests[2]; } vr_view;
+typedef struct { int node; } real_orientation;
+struct animation_graph { int unused; };
+static struct animation_graph graph_of;
+#define first_person_weapon_get_animation_graph(weapon) (&graph_of)
+/* the weapon's animations' own rest, and how many nodes they have */
+static real_matrix4x3 tagged[MAXIMUM_NODES_PER_ANIMATION];
+static short tagged_count;
+static short first_person_weapon_rest_orientations(short weapon, real_orientation *orientations)
+{ (void)weapon; (void)orientations; return tagged_count; }
+static void vr_arms_graph_parents(struct animation_graph *of, short count, short *parents)
+{ (void)of; while (count--) parents[count] = NONE; }
+static void vr_arms_from_orientations(real_orientation const *orientations, short const *parents, short count, real_matrix4x3 *matrices)
+{ (void)orientations; (void)parents; memcpy(matrices, tagged, sizeof(*matrices) * count); }
 static float const vr_weapon_grip[3] = { 0.057f, -0.1f, -0.2f };
 static struct vr_weapon_fit fit = { { 0.06f, -0.05f, -0.4f } };
 static boolean idle;
@@ -126,9 +137,10 @@ int main(int argc, char **argv)
     turned(&rest[OFF], 0.5f, 0.4f, -0.3f, 0.07f, 0.00f, -0.09f);
 
     /* no rest known: the weapon as it was */
-    vr_view.rests[1].weapon_index = NONE;
+    vr_rest_reset();
     for (index = 0; index < NODES; index++)
         vr_arms_attach(&world, &rest[index], &now[index]);
+    vr_rest_learn(FIRST_PERSON_WEAPON_OTHER_HAND, &camera, 7, now, NODES);
     was = now[GUN];
     CHECK(vr_arms_mirror(now, NODES, FIRST_PERSON_WEAPON_OTHER_HAND, &camera, 7), "mirrored");
     CHECK(unlike(&was, &now[GUN]) < 1e-5f, "the weapon stays while its rest is not known");
@@ -139,6 +151,7 @@ int main(int argc, char **argv)
         vr_arms_attach(&world, &rest[index], &now[index]);
     was = now[GUN];
     held = now[HAND];
+    vr_rest_learn(FIRST_PERSON_WEAPON_OTHER_HAND, &camera, 7, now, NODES);
     vr_arms_mirror(now, NODES, FIRST_PERSON_WEAPON_OTHER_HAND, &camera, 7);
     CHECK(unlike(&was, &now[GUN]) < 1e-5f, "the weapon at rest stays (%f)", (double)unlike(&was, &now[GUN]));
     CHECK(unlike(&held, &now[HAND]) > 0.05f, "the hand does not");
@@ -165,6 +178,7 @@ int main(int argc, char **argv)
             vr_arms_attach(&world, &across, &now[index]);
         }
         was = now[GUN];
+        vr_rest_learn(FIRST_PERSON_WEAPON_OTHER_HAND, &camera, 7, now, NODES);
         vr_arms_mirror(now, NODES, FIRST_PERSON_WEAPON_OTHER_HAND, &camera, 7);
         CHECK(unlike(&was, &now[GUN]) > 0.02f, "its movement is mirrored");
         vr_arms_detach(&now[HAND], &now[GUN], &after);
@@ -183,5 +197,50 @@ int main(int argc, char **argv)
     was = now[GUN];
     vr_arms_mirror(now, NODES, FIRST_PERSON_WEAPON_OTHER_HAND, &camera, 8);
     CHECK(unlike(&was, &now[GUN]) < 1e-5f, "another weapon's rest");
+    /* one drawn for the first time, never idle: its animations' own rest, so that it is in the hand from its first frame as it
+    is from then on */
+    memcpy(tagged, rest, sizeof(rest));
+    tagged_count = NODES;
+    turned(&moved, 0.5f, -0.4f, 0.8f, 0.03f, -0.06f, 0.05f);
+    for (step = 0; step < 2; step++)
+    {
+        real_matrix4x3 first, later;
+
+        for (index = 0; index < NODES; index++)
+        {
+            vr_arms_attach(&moved, &rest[index], &across);
+            vr_arms_attach(&world, step ? &rest[index] : &across, &now[index]);
+        }
+        idle = step == 1;
+        vr_rest_learn(FIRST_PERSON_WEAPON_OTHER_HAND, &camera, 9, now, NODES);
+        CHECK(vr_rest_nodes(FIRST_PERSON_WEAPON_OTHER_HAND, 9, NODES), "its rest");
+        vr_arms_mirror(now, NODES, FIRST_PERSON_WEAPON_OTHER_HAND, &camera, 9);
+        if (!step)
+            vr_arms_detach(&now[HAND], &now[GUN], &held);
+        else
+        {
+            first = held;
+            vr_arms_detach(&now[HAND], &now[GUN], &later);
+            CHECK(unlike(&first, &later) < 1e-4f, "drawn the first time it is not in the hand as later (%f)",
+                (double)unlike(&first, &later));
+        }
+    }
+    /* turned in the hand though it is idle (vr_twirl.c, after its rest is learnt): mirrored with the hand, at once */
+    for (index = 0; index < NODES; index++)
+        vr_arms_attach(&world, &rest[index], &now[index]);
+    vr_rest_learn(FIRST_PERSON_WEAPON_OTHER_HAND, &camera, 9, now, NODES);
+    turned(&moved, 0.9f, 1.4f, 0.3f, 0.0f, 0.0f, 0.0f);
+    vr_arms_attach(&now[HAND], &moved, &now[GUN]);
+    was = now[GUN];
+    held = now[HAND];
+    vr_arms_mirror(now, NODES, FIRST_PERSON_WEAPON_OTHER_HAND, &camera, 9);
+    CHECK(unlike(&was, &now[GUN]) > 0.05f, "a twirl in the left hand is the right hand's");
+    CHECK(apart(&held, &was) > 0.0f || apart(&now[HAND], &now[GUN]) < 0.05f, "and out of it");
+    /* that rest in the world, for where it lies in the palm (vr_weapon_learn) */
+    CHECK(vr_rest_pose(FIRST_PERSON_WEAPON_OTHER_HAND, &camera, now, NODES), "posed at rest");
+    vr_arms_attach(&world, &rest[GUN], &was);
+    CHECK(unlike(&was, &now[GUN]) < 1e-5f, "at rest elsewhere");
+    tagged_count = 2;
+    CHECK(!vr_rest_pose(FIRST_PERSON_WEAPON_OTHER_HAND, &camera, now, NODES), "animations of other nodes");
     return 0;
 }
