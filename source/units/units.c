@@ -6333,7 +6333,9 @@ boolean unit_update(
 
 			if (effect_index!=NONE)
 			{
-				effect_new_from_object(effect_index, unit_index, unit_index, NONE, 0.f, 0.f, NULL, NULL);
+				/* port: heard at the weapon a headset's hand holds, whose scope it is (port/linux/game/vr_sound.c) */
+				effect_new_from_object(effect_index, unit_index,
+					vr_sound_weapon(unit_index, unit_get_current_weapon_index(unit_index)), NONE, 0.f, 0.f, NULL, NULL);
 			}
 
 			unit->unit.flags ^= FLAG(_unit_integrated_night_vision_on_bit);

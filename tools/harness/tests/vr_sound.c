@@ -128,6 +128,21 @@ static real_matrix4x3 *first_person_weapon_get_node_matrix(short index, short no
 #define RIFLE 2
 #define PISTOL 3
 #define OTHER 4
+
+/* the night vision going on or off (units.c) */
+static long current_weapon = PISTOL, effect_on = NONE, effect_owner = NONE;
+static long unit_get_current_weapon_index(long unit_index) { (void)unit_index; return current_weapon; }
+static void effect_new_from_object(long definition_index, long owner, long object_index, short player, real a, real b,
+	void const *color, void const *field)
+{
+	CHECK(definition_index == 55 && player == NONE && a == 0 && b == 0 && !color && !field, "another effect");
+	effect_owner = owner;
+	effect_on = object_index;
+}
+static void night_vision(long unit_index, long effect_index)
+{
+#include "night_vision.inc"
+}
 static struct vr_sound_view now;
 
 /* the unit's head is its node 1; a weapon's muzzle 0.5 m ahead of its root, its coil its node 1 */
@@ -418,6 +433,29 @@ int main(int argc, char **argv)
 		next_frame();
 		gone = 1;
 		CHECK(!vr_sound_unplaced(NONE, 78, 0.5f), "a unit of the last map's");
+		return 0;
+	}
+	CASE("night-vision")
+	{
+		/* its effect sounds at the root of the object it is on: the weapon in hand; with no headset, a chase view or
+		no weapon there, the unit, as the game has it */
+		night_vision(UNIT, 55);
+		CHECK(effect_on == PISTOL && effect_owner == UNIT, "on %ld", effect_on);
+		CHECK(vr_sound_place(PISTOL, 0, &origin, FALSE, &place, &velocity), "nowhere");
+		CHECK(distance3d(&place, &now.weapons[1].grip) < 0.3f * METRE, "%f from the grip", distance3d(&place, &now.weapons[1].grip) / METRE);
+		current_weapon = NONE;
+		night_vision(UNIT, 55);
+		CHECK(effect_on == UNIT, "with no weapon, on %ld", effect_on);
+		current_weapon = PISTOL;
+		now.first_person = FALSE;
+		next_frame();
+		night_vision(UNIT, 55);
+		CHECK(effect_on == UNIT, "in a chase view, on %ld", effect_on);
+		now.first_person = TRUE;
+		now.stereo = FALSE;
+		next_frame();
+		night_vision(UNIT, 55);
+		CHECK(effect_on == UNIT, "with no headset, on %ld", effect_on);
 		return 0;
 	}
 	CASE("around")

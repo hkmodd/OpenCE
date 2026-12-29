@@ -12,12 +12,16 @@ from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
 def generated(fault=None):
     code = '\n'.join(read(f'port/linux/game/{name}').replace('\r\n', '\n') for name in ('vr_sound.h', 'vr_sound.c'))
+    # units.c's own lines: the night vision's effect, and on what
+    lines = re.search(r'effect_new_from_object\(effect_index, unit_index,[^;]*vr_sound_weapon[^;]*;',
+                      read('source/units/units.c')).group(0)
     if fault:
-        code = mutated(code, *fault)
-    return (('under_test.inc', re.sub(r'^#include [<"].*[>"]$', '', code, flags=re.M)),)
+        lines, code = (mutated(text, *fault) if fault[0] in text else text for text in (lines, code))
+    return (('night_vision.inc', lines),
+            ('under_test.inc', re.sub(r'^#include [<"].*[>"]$', '', code, flags=re.M)),)
 
 
-@pytest.mark.parametrize('case', ['ears', 'hands', 'muzzle', 'reload', 'body', 'unplaced', 'around', 'steps', 'landing'])
+@pytest.mark.parametrize('case', ['ears', 'hands', 'muzzle', 'reload', 'body', 'unplaced', 'night-vision', 'around', 'steps', 'landing'])
 def test_case(case):
     status, output = run(build('vr_sound', generated()), case)
     assert status == 0, output
@@ -48,6 +52,9 @@ def test_case(case):
     (('vr_sound.view.throw_hand ? 1 : 0', '0'), 'unplaced'),
     (('vr_sound.throw_seconds -= vr_sound.seconds;', ''), 'unplaced'),
     (('vr_sound.was_worn && view.throws', 'view.throws'), 'unplaced'),
+    (('vr_sound_weapon(unit_index, unit_get_current_weapon_index(unit_index))', 'unit_index'), 'night-vision'),
+    (('vr_sound_weapon(unit_index, unit_get_current_weapon_index(unit_index))', 'unit_get_current_weapon_index(unit_index)'),
+     'night-vision'),
     (('matrix4x3_inverse_transform_normal(&vr_sound.matrix, &away, &away);', ''), 'around'),
     (('(foot ? -VR_SOUND_FOOT_ASIDE', '(!foot ? -VR_SOUND_FOOT_ASIDE'), 'steps'),
     (('\tobject_get_origin(unit_index, place);\n', ''), 'steps'),
