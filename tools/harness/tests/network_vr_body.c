@@ -86,6 +86,14 @@ static void cross_product3d(real_vector3d const *a, real_vector3d const *b, real
 { c->i = a->j * b->k - a->k * b->j; c->j = a->k * b->i - a->i * b->k; c->k = a->i * b->j - a->j * b->i; }
 void vr_body_palm(struct vr_body_model const *model, short side, real_matrix4x3 const *nodes, real_matrix4x3 *palm)
 { *palm = nodes[side ? HAND_R : HAND_L]; }
+void vr_body_soles(struct vr_body_model const *model, struct vr_body_target const *target, real_matrix4x3 const *game, real_point3d soles[2][2])
+{ memset(soles, 0, sizeof(real_point3d) * 4); }
+#include "vr_feet.h"
+/* (each foot held a hand's breadth on, over ground that is still) */
+static int feet_of = NONE; static boolean feet_go;
+void vr_feet_hold(short player, long unit_index, long now, real part, real_point3d const *origin, real_point3d soles[2][NUMBER_OF_VR_SOLE_ENDS],
+	boolean goes, real_vector3d shift[2])
+{ feet_of = player; feet_go = goes; memset(shift, 0, sizeof(real_vector3d) * 2); shift[1].i = 0.03f; }
 real_matrix4x3 *render_interpolation_object_node_matrices(long object_index);
 #include "vr_gait.h"
 static struct vr_gait_steps steps_of;
@@ -287,6 +295,10 @@ int main(int count, char **arguments)
 		render_interpolation_object_node_matrices(OWN);
 		CHECK(fabsf(posed_by.legs_turn - 0.9f) < 1e-3f && fabsf(atan2f(posed_by.legs_forward.j, posed_by.legs_forward.i) - 0.9f) < 1e-3f, "%f", posed_by.legs_turn);
 		CHECK(posed_by.step_less == 0.3f && posed_by.step_way.j == 1.0f, "shorter steps, along the way gone");
+		CHECK(feet_of == 0 && feet_go && posed_by.foot_shift[1].i == 0.03f, "his foot held where it bears");
+		steps_of.rides = TRUE; frame++; render_interpolation_object_node_matrices(OWN); CHECK(!feet_go, "not over a deck that goes");
+		steps_of.rides = FALSE; steps_of.moving = 0.0f; frame++; render_interpolation_object_node_matrices(OWN); CHECK(!feet_go, "nor standing");
+		steps_of.moving = 1.0f;
 		CHECK(network_vr_body_way(OWN, &way, &size) && fabsf(size - 0.9f) < 1e-3f, "as large as he was drawn: %f", size);
 		sent_valid = poses_kept = TRUE; render_interpolation_object_node_matrices(OTHER);
 		CHECK(fabsf(posed_by.legs_turn - 0.7f) < 1e-3f && posed_by.step_less == 0.3f, "another's too");

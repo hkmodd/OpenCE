@@ -20,7 +20,7 @@ def generated(fault=None):
     return (('arms.inc', arms), ('under_test.inc', re.sub(r'^#include ["<].*[">]$', '', code, flags=re.M)))
 
 
-@pytest.mark.parametrize('case', ['round', 'busy', 'none'])
+@pytest.mark.parametrize('case', ['round', 'two', 'busy', 'none'])
 def test_case(case):
     status, output = run(build('vr_twirl', generated()), case)
     assert status == 0, output
@@ -31,6 +31,7 @@ def test_case(case):
     (('#define VR_TWIRL_FRAMES 30.0f', '#define VR_TWIRL_FRAMES 90.0f'), 'round'),
     (('&matrices[vr_twirls[other].gun], &local, &matrices[index]', '&was, &local, &matrices[index]'), 'round'),
     (('\tpart -= (real)(VR_TWIRL_LEAD + from);', '\tpart = 0.0f;'), 'round'),
+    (('\tvr_twirls[other].on = TRUE;\n\tvr_twirls[other].at = 0.0f;', '\tvr_twirls[0].on = vr_twirls[1].on = TRUE;\n\tvr_twirls[other].at = 0.0f;'), 'two'),
     (('if (busy || ', 'if ('), 'busy'),
     (('\t\tvr_twirls[other].on = FALSE;\n', ''), 'busy'),
     (('#define VR_TWIRL_FURTHEST 0.30f', '#define VR_TWIRL_FURTHEST 3.0f'), 'none'),

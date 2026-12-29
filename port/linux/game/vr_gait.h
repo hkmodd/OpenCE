@@ -29,6 +29,8 @@ struct vr_gait_steps
 	real moving;
 	real less;
 	real_vector3d way;
+	/* they go over a deck that goes too */
+	boolean rides;
 };
 void vr_gait_drawn(long unit_index, struct vr_gait_steps *steps);
 #endif

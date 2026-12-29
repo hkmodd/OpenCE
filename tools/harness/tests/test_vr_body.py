@@ -40,6 +40,8 @@ def test_case(case):
       'vr_body_turned(&game[leg[_vr_body_end]], &target->origin, 0.0f, 1.0f,'), 'legs'),
     (('point_from_line3d(&ball, &foot->left, VR_BODY_BALL_AHEAD, &ball);', ''), 'steps'),
     (('foot->position.z -= rise * target->step_less;', 'foot->position.z -= rise * 0.0f;'), 'steps'),
+    (('scaled.foot_shift[index].i *= scale;', ''), 'steps'),
+    (('target->foot_shift[side], 1.0f,', 'target->foot_shift[side], 0.0f,'), 'steps'),
     (('target->neck_given ? 1.0f : VR_BODY_HIPS_SHARE', '0.0f'), 'neck'),
     (('bones->parents[bones->arms[side][bone]] != bones->arms[side][bone - 1] ||', '0 ||'), 'bones'),
     (('node->parent_node_index >= index ||', ''), 'bones'),

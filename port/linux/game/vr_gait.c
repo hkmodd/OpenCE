@@ -99,6 +99,7 @@ struct vr_gait
 	real moving[2];
 	real less[2];
 	real_vector3d way;
+	boolean rides;
 };
 
 static struct vr_gait vr_gaits[MAXIMUM_TRACKED_PLAYERS];
@@ -353,7 +354,10 @@ boolean vr_gait_update(
 		speed = vr_gait_speed(unit_index, &forward, &along, &way);
 		if (speed > 0.0f)
 		{
+			real_vector3d const *velocity = &unit->object.translational_velocity;
+
 			gait->way = along;
+			gait->rides = fabs(velocity->i - along.i * speed) + fabs(velocity->j - along.j * speed) > VR_GAIT_STANDS;
 			turn = vr_body_angle(way - vr_gait_way(state));
 			moving = 1.0f;
 		}
@@ -467,4 +471,5 @@ void vr_gait_drawn(
 	steps->moving = gait->moving[0] + (gait->moving[1] - gait->moving[0]) * fraction;
 	steps->less = gait->less[0] + (gait->less[1] - gait->less[0]) * fraction;
 	steps->way = gait->way;
+	steps->rides = gait->rides;
 }

@@ -139,9 +139,15 @@ What sets the size the world is seen at, each measured or derived:
   way it goes, never the bones; under 2.0 to 2.4 m/s the legs take the
   graph's walk (the "alert" seat's, 1.4 m/s) in the run's stead, backwards
   too; and they turn under the body to the way it goes, with the nearest of
-  the game's four directions. The foot on the ground then slides 1 to 3 cm a
-  step running (9 at a walk's pace, where most of it is the heel's roll in
-  the animation). A foot's fall is the cycle's: it is heard once, whatever
+  the game's four directions. No animation's foot goes back under the body
+  quite as fast as the body goes on, though, and as it comes down and rolls
+  onto its ball it was still drawn over the ground, 13 to 16 cm a step at a
+  walk. So the end of the sole that bears, the heel and then the ball, is held
+  where it came down (`port/linux/game/vr_feet.c`), and the foot is given back
+  to its animation in the air, over a twelfth of a second. As drawn, its leg's
+  reach counted, it slides 2 to 3 cm a step ahead, back and on a diagonal at 0.8 to
+  1.7 m/s, 6 (from 16) at 1.5 to a side, and 5 (from 8) in the run. A foot's
+  fall is the cycle's: it is heard once, whatever
   frames a tick goes over. Stunned, in the air, seated and turning on the
   spot the legs are the game's, as a pad's player's always are.
 - The player's own body (`port/linux/game/vr_body.c`, posed for
@@ -878,12 +884,15 @@ What sets the size the world is seen at, each measured or derived:
 - The pistol's twirl (`port/linux/game/vr_twirl.c`): the last third of its
   melee's animation turns it right round in the hand. After a strike that
   part alone is played, over half a second, the weapon from the wrist as
-  animated, the wrist the player's; a shot, a reload or the other hand ends
+  animated, the wrist the player's, in either hand, and each of two pistols
+  by itself; a shot, a reload or the other hand ends
   it. A weapon has one if its own animation has: once the blow is over the
   weapon turns in the hand that holds it, no more than 30 cm away, and comes
   back. Of the game's only the pistol does; the plasma pistol changes hands,
-  the rifles are held turned for the blow alone, and a plasma rifle never
-  moves in the hand. `tools/harness/tests/test_vr_twirl.py`.
+  the assault rifle is held turned for the blow alone, the needler, the
+  shotgun, the sniper rifle and the rocket launcher are turned with both
+  hands on them, and a plasma
+  rifle and a flamethrower never move in the hand. `tools/harness/tests/test_vr_twirl.py`.
 - A hand with a magazine, as the second hand on a weapon, lets go when its
   grip is all but open (12%), not where a press ends, as a hand on a wheel
   does (`vr_input_kept`); not seen, or the weapon unsure that it needs one,

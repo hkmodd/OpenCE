@@ -327,6 +327,21 @@ int main(int count, char **arguments)
 			CHECK(fabsf(ball[0].x - target.origin.x - 0.6f * (0.1f - i * 0.08f)) < 1e-4f && fabsf(ball[0].y - target.origin.y - 0.05f) < 1e-4f &&
 				fabsf(ball[0].z - target.origin.z - 0.006f) < 1e-4f, "the ball %d at %f %f %f", i, ball[0].x - target.origin.x, ball[0].y - target.origin.y, ball[0].z - target.origin.z);
 			CHECK(dot_product3d(&drawn[L_FOOT].forward, &game[L_FOOT].forward) > 0.9999f, "the foot turned as it was");
+			/* that ball, told before the body is posed, for vr_feet.c; and the foot held off it, as far whatever the body's size */
+			{
+				real_point3d soles[2][2], held; int size;
+				for (size = 0; size < 2; size++)
+				{
+					target.size = size ? 0.85f : 1.0f; target.eyes.z = target.origin.z + 0.6f * target.size; set(&target.foot_shift[0], 0, 0, 0);
+					vr_body_soles(model, &target, game, soles);
+					if (!size) CHECK(apart(&soles[0][1], &ball[0]) < 1e-4f && fabsf(apart(&soles[0][0], &soles[0][1]) - 0.084f) < 1e-3f, "the sole");
+					CHECK(vr_body_pose(model, &target, game, drawn), "posed"); held = drawn[L_FOOT].position;
+					set(&target.foot_shift[0], -0.01f, -0.005f, 0); CHECK(vr_body_pose(model, &target, game, drawn), "posed");
+					CHECK(fabsf(drawn[L_FOOT].position.x - held.x + 0.01f) < 1e-4f && fabsf(drawn[L_FOOT].position.y - held.y + 0.005f) < 1e-4f,
+						"held %f %f", drawn[L_FOOT].position.x - held.x, drawn[L_FOOT].position.y - held.y);
+				}
+				target.size = 1.0f; set(&target.foot_shift[0], 0, 0, 0);
+			}
 		}
 	} else CASE("neck") {
 		stand(0.0f); target.neck_given = TRUE; at(&target.neck, -0.06f, 0.0f, 0.57f); model = pose(0.0f); whole(model, "neck", TRUE); feet_kept("neck");

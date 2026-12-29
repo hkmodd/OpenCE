@@ -75,6 +75,8 @@ units) */
 model's "left foot" and "right foot" markers; world units) */
 #define VR_BODY_BALL_DOWN 0.065f
 #define VR_BODY_BALL_AHEAD 0.054f
+/* ... and the heel, behind it */
+#define VR_BODY_HEEL_BEHIND 0.03f
 /* a stance is this far from square at most (radians) */
 #define VR_BODY_STANCE_MOST 1.0f
 
@@ -625,6 +627,8 @@ static boolean vr_body_solve(
 		vr_body_turned(&game[leg[_vr_body_lower]], &target->origin, sine, cosine, &calf);
 		vr_body_turned(&game[leg[_vr_body_end]], &target->origin, sine, cosine, &posed[leg[_vr_body_end]]);
 		vr_body_shorten(target, &posed[leg[_vr_body_end]]);
+		point_from_line3d(&posed[leg[_vr_body_end]].position, &target->foot_shift[side], 1.0f,
+			&posed[leg[_vr_body_end]].position);
 		end = posed[leg[_vr_body_end]].position;
 		vector_from_points3d(&thigh.position, &end, &reach);
 		normalize3d(&reach);
@@ -752,7 +756,12 @@ boolean vr_body_pose(
 	vr_body_scale_point(&target->origin, scale, &scaled.eyes);
 	vr_body_scale_point(&target->origin, scale, &scaled.neck);
 	for (index = 0; index < NUMBER_OF_VR_BODY_SIDES; index++)
+	{
 		vr_body_scale_point(&target->origin, scale, &scaled.grips[index]);
+		scaled.foot_shift[index].i *= scale;
+		scaled.foot_shift[index].j *= scale;
+		scaled.foot_shift[index].k *= scale;
+	}
 	if (!vr_body_solve(model, &scaled, game, nodes))
 		return FALSE;
 	for (index = 0; index < model->node_count; index++)
@@ -761,6 +770,31 @@ boolean vr_body_pose(
 		nodes[index].scale *= target->size;
 	}
 	return TRUE;
+}
+
+void vr_body_soles(
+	struct vr_body_model const *model,
+	struct vr_body_target const *target,
+	real_matrix4x3 const *game,
+	real_point3d soles[NUMBER_OF_VR_BODY_SIDES][2])
+{
+	real sine = (real)sin(target->legs_turn), cosine = (real)cos(target->legs_turn);
+	short side, end;
+
+	for (side = 0; side < NUMBER_OF_VR_BODY_SIDES; side++)
+	{
+		real_matrix4x3 foot;
+
+		vr_body_turned(&game[model->legs[side][_vr_body_end]], &target->origin, sine, cosine, &foot);
+		vr_body_shorten(target, &foot);
+		for (end = 0; end < 2; end++)
+		{
+			point_from_line3d(&foot.position, &foot.forward, VR_BODY_BALL_DOWN, &soles[side][end]);
+			point_from_line3d(&soles[side][end], &foot.left, end ? VR_BODY_BALL_AHEAD : -VR_BODY_HEEL_BEHIND,
+				&soles[side][end]);
+			vr_body_scale_point(&target->origin, target->size, &soles[side][end]);
+		}
+	}
 }
 
 void vr_body_palm(

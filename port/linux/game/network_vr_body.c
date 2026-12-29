@@ -34,6 +34,7 @@ poses it. */
 #include "dual_wield.h"
 #include "vr_body.h"
 #include "vr_gait.h"
+#include "vr_feet.h"
 #include <math.h>
 
 /* port/linux/game/render_interpolation.c */
@@ -233,6 +234,7 @@ static boolean network_vr_body_pose(
 	struct vr_body_target target;
 	real_point3d places;
 	struct vr_gait_steps steps;
+	real_point3d soles[NUMBER_OF_VR_BODY_SIDES][NUMBER_OF_VR_SOLE_ENDS];
 	real standing, eyes;
 	short side;
 
@@ -283,6 +285,10 @@ static boolean network_vr_body_pose(
 		target.grip_forwards[side] = pose->hand_forwards[side];
 		target.grip_ups[side] = pose->hand_ups[side];
 	}
+	/* (a foot that bears stays where it came down) */
+	vr_body_soles(bones, &target, posed->game, soles);
+	vr_feet_hold((short)DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index), unit_index, game_time_get(),
+		render_interpolation_fraction(), &target.origin, soles, steps.moving > 0.0f && !steps.rides, target.foot_shift);
 	if (!vr_body_pose(bones, &target, posed->game, posed->nodes))
 		return FALSE;
 	if (own)

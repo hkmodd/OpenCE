@@ -134,6 +134,21 @@ int main(int argc, char **argv)
 		CHECK(round > 330.0f && round < 361.0f, "right round (%.0f)", round);
 		CHECK(!vr_twirl(1, &graph, &hands, &melee, FALSE, 0.01f, pose, 3), "the other hand's not");
 	}
+	else CASE("two") {
+		/* two pistols, the second's blow while the first still turns, and that one fired: each hand's own */
+		short frame, first = 0, second = 0;
+
+		vr_twirl_begin(0);
+		for (frame = 0; frame < 80; frame++)
+		{
+			if (frame == 10) vr_twirl_begin(1);
+			posed();
+			first += vr_twirl(0, &graph, &hands, &melee, (boolean)(frame == 20), 1.0f / 90.0f, pose, 3);
+			posed();
+			second += vr_twirl(1, &graph, &hands, &melee, FALSE, 1.0f / 90.0f, pose, 3);
+		}
+		CHECK(first == 20 && second >= 40 && second <= 44, "the first %d frames, the second %d", first, second);
+	}
 	else CASE("busy") {
 		frames = twirled(&melee, 9, &round);
 		CHECK(frames == 9, "ended by a shot (%d)", frames);

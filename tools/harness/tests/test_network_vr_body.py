@@ -21,7 +21,7 @@ def generated(fault=None):
     if fault:
         code = mutated(code, *fault)
     return (('vr_body.h', text('port/linux/game/vr_body.h')), ('network_vr_body.h', text('port/linux/game/network_vr_body.h')),
-            ('vr_gait.h', text('port/linux/game/vr_gait.h')), ('network_vr_pose.h', pose), ('under_test.inc', code))
+            ('vr_feet.h', text('port/linux/game/vr_feet.h')), ('vr_gait.h', text('port/linux/game/vr_gait.h')), ('network_vr_pose.h', pose), ('under_test.inc', code))
 
 
 @pytest.mark.parametrize('case', ['own', 'held', 'other', 'forearm', 'fingers', 'turn', 'steps'])
@@ -52,6 +52,8 @@ def test_case(case):
     (('vr_body_angle(own->facing[1] - own->facing[0]) * render_interpolation_fraction()',
       'vr_body_angle(own->facing[1] - own->facing[0])'), 'turn'),
     (('own->stance * (1.0f - moving)', 'own->stance'), 'steps'),
+    (('&& !steps.rides,', ','), 'steps'),
+    (('steps.moving > 0.0f && !steps.rides', '!steps.rides'), 'steps'),
     (('target.legs_turn = steps.turn;', 'target.legs_turn = 0.0f;'), 'steps'),
     (('target.step_less = steps.less;', ''), 'steps'),
     (('share = own->seconds / NETWORK_VR_BODY_STANCE_TIME;', 'share = 1.0f;'), 'turn'),

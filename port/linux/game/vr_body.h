@@ -64,6 +64,8 @@ struct vr_body_target
 	the pose's its steps are along it, and lower (0: as they are, 1: none) */
 	real_vector3d step_way;
 	real step_less;
+	/* how far each foot is held from where its step has it (vr_feet.c) */
+	real_vector3d foot_shift[NUMBER_OF_VR_BODY_SIDES];
 	/* the body's place, on the ground, and how large it is (of the model) */
 	real_point3d origin;
 	real size;
@@ -83,6 +85,10 @@ void vr_body_reset(void);
 into `nodes`; FALSE (nodes untouched) if the target has no way to be posed */
 boolean vr_body_pose(struct vr_body_model const *model, struct vr_body_target const *target,
 	real_matrix4x3 const *game, real_matrix4x3 *nodes);
+/* where the pose's step has each foot's heel and ball, without the feet's
+shift (vr_feet.c) */
+void vr_body_soles(struct vr_body_model const *model, struct vr_body_target const *target,
+	real_matrix4x3 const *game, real_point3d soles[NUMBER_OF_VR_BODY_SIDES][2]);
 /* where a hand of a posed body holds */
 void vr_body_palm(struct vr_body_model const *model, short side, real_matrix4x3 const *nodes, real_matrix4x3 *palm);
 /* how far a pose's hips are from square to the way it faces (radians, to the
