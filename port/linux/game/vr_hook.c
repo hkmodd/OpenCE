@@ -559,6 +559,30 @@ static void vr_hook_item(
 	item_accelerate(line->bite.object_index, &push, FALSE);
 }
 
+/* never through the level: a body's movement sees so many of its edges at
+once and leaves the rest out in silence (MAXIMUM_COLLISION_FEATURES_PER_TEST),
+which this speed meets more often than a walk does. A tick whose way crosses a
+wall ends where it began */
+static void vr_hook_walls(
+	struct biped_physics *physics)
+{
+	real_point3d from = physics->position;
+	real_vector3d way;
+	struct collision_result collision;
+
+	from.z += VR_HOOK_CHEST;
+	vector_from_points3d(&physics->position, &physics->new_position, &way);
+	if (!collision_test_vector(FLAG(_collision_test_structure_bit) | FLAG(_collision_test_front_facing_surfaces_bit),
+		&from, &way, physics->biped_index, &collision) || collision.material_index == NONE)
+	{
+		return;
+	}
+	platform_log("vr hook: through a wall at %.2f %.2f %.2f, held back", collision.point.x, collision.point.y,
+		collision.point.z);
+	physics->new_position = physics->position;
+	physics->new_velocity = *global_zero_vector3d;
+}
+
 /* ---------- code */
 
 int vr_hook_allowed(
@@ -902,6 +926,7 @@ void vr_hook_biped_land(
 			physics->landing_velocity = most;
 		}
 	}
+	vr_hook_walls(physics);
 	if (!TEST_FLAG(physics->out_flags, _biped_physics_out_airborne_bit))
 	{
 		if (vr_hook.vault <= 0 && !TEST_FLAG(physics->in_flags, _biped_physics_in_airborne_bit))
