@@ -2,15 +2,28 @@
 #define NETWORK_VR_BODY_H
 #include "cseries.h"
 #include "math/real_math.h"
-/* the other headsets' players' bodies in a VR server's game, drawn as their
-headsets pose them (network_vr_body.c, from network_vr.c's poses) */
+/* the headsets' players' bodies, drawn as their players stand
+(network_vr_body.c): this machine's own, and a VR server's game's others'
+(from network_vr.c's poses) */
 
-/* any player's pose is kept: the bodies are to be posed */
+struct network_vr_pose;
+
+/* any player's body is to be posed */
 boolean network_vr_bodies(void);
+/* (vr_view.c, each frame before its windows are drawn) this machine's
+player's body: its unit on foot, their pose now (its places from the unit's),
+the way their body faces, how high their eyes stand (world units) and the
+seconds since the last frame; unit_index NONE: as the game poses it */
+void network_vr_body_own_set(long unit_index, struct network_vr_pose const *pose, real_vector3d const *forward,
+	real eyes_height, real seconds);
+/* (first_person_legs.c, once the body was drawn from) the same body with the
+base of its neck there: what its player sees of it looking down; NULL if it is
+not posed */
+real_matrix4x3 const *network_vr_body_own_legs(long unit_index, real_point3d const *neck);
 /* (render_interpolation.c, while a frame is drawn) the node matrices to
-draw an object by: a headset's player's body with its head and arms as the
-headset poses them, and what that body holds moved with its hand; else
-nodes (as drawn: blended between the ticks, or NULL for the object's own).
-frame: the frame drawn, which the poses are found once in */
+draw an object by: a headset's player's body as its player stands, and what
+that body holds in the hand that holds it; else nodes (as drawn: blended
+between the ticks, or NULL for the object's own). frame: the frame drawn,
+which the poses are found once in */
 real_matrix4x3 *network_vr_body_node_matrices(long object_index, real_matrix4x3 *nodes, long frame);
 #endif

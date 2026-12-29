@@ -49,6 +49,13 @@ vehicle's way */
 static float head_over[3], head_way[3];
 static int vr_render_legs(float under[3], float body[3])
 { memcpy(under, head_over, sizeof(head_over)); memcpy(body, head_way, sizeof(head_way)); return 1; }
+/* the body as its headset's player stands (network_vr_body.c), or none */
+static real_matrix4x3 stood[NODES];
+static int stands;
+static real_point3d stood_neck;
+static real_matrix4x3 const *network_vr_body_own_legs(long index, real_point3d const *neck)
+{ (void)index; stood_neck = *neck; return stands ? stood : NULL; }
+static real_point3d *set_real_point3d(real_point3d *p, real x, real y, real z) { p->x = x; p->y = y; p->z = z; return p; }
 #include "under_test.inc"
 
 static real_matrix4x3 pose[NODES];
@@ -87,6 +94,29 @@ static real apart(real_point3d const *a, real_point3d const *b)
 int main(int count, char **arguments)
 {
     int seated = count > 1 && !strcmp(arguments[1], "seated"), step, index;
+
+    /* on foot, the body as its player stands: drawn so, neither turned nor
+    sized again, its arms and head folded */
+    if (count > 1 && !strcmp(arguments[1], "stood"))
+    {
+        real_matrix4x3 const *drawn;
+
+        stands = 1;
+        place(1.0f);
+        memcpy(stood, pose, sizeof(stood));
+        for (index = 0; index < NODES; index++)
+            stood[index].position.x += 0.3f;
+        body_of.object.parent_object_index = NONE;
+        body_of.object.forward.i = 1.0f;
+        drawn = first_person_legs_node_matrices(1, pose);
+        CHECK(drawn != NULL, "drawn");
+        CHECK(apart(&stood_neck, (real_point3d *)head_over) < 1e-6f, "its neck asked under the head");
+        for (index = 1; index <= 8; index++)
+            CHECK(apart(&drawn[index].position, &stood[index].position) < 1e-6f && drawn[index].scale == 1.0f,
+                "node %d is %f from where the player has it", index, apart(&drawn[index].position, &stood[index].position));
+        CHECK(drawn[9].scale < 0.01f, "the neck folded");
+        return 0;
+    }
 
     for (step = 0; step < 12; step++)
     {

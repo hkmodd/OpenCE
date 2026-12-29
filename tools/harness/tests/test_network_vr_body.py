@@ -1,5 +1,5 @@
-"""The other headsets' players' arms: the wrist's place reached with the arm's own bones, the elbow down, straight
-beyond its reach, the hand turned to its controller's way (port/linux/game/network_vr_body.c)."""
+"""Whose body is drawn as its headset's player stands, what it holds and how its legs are turned
+(port/linux/game/network_vr_body.c)."""
 import re
 import sys
 from pathlib import Path
@@ -7,35 +7,43 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
+from harness import CHECK_FAILED, build, enum_with, mutated, read, run, structure  # noqa: E402
+
+
+def text(path):
+    return re.sub(r'^#include.*$', '', read(path).replace('\r\n', '\n'), flags=re.M)
 
 
 def generated(fault=None):
-    source = read('port/linux/game/network_vr_body.c')
-    code = '\n'.join(re.findall(r'^#define NETWORK_VR_BODY_\w+ .*$', source, re.M) +
-                     [function(source, name) for name in (
-                         'network_vr_body_frame', 'network_vr_body_turn_frames', 'network_vr_body_turn_node',
-                         'network_vr_body_least_turn', 'network_vr_body_way', 'network_vr_body_arm')])
+    code = text('port/linux/game/network_vr_body.c')
+    network = read('port/linux/game/network_vr.h').replace('\r\n', '\n')
+    pose = enum_with(network, '_network_vr_pose_left_hand_bit') + '\n' + structure(network, 'network_vr_pose')
     if fault:
         code = mutated(code, *fault)
-    return (('under_test.inc', code),)
+    return (('vr_body.h', text('port/linux/game/vr_body.h')), ('network_vr_body.h', text('port/linux/game/network_vr_body.h')),
+            ('network_vr_pose.h', pose), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['reach', 'straight', 'hand'])
+@pytest.mark.parametrize('case', ['own', 'held', 'other', 'turn'])
 def test_case(case):
     status, output = run(build('network_vr_body', generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize('fault,case', [
-    (('pole.k = outward->k * 0.5f - aim->forward.k * 0.3f - 1.0f;', 'pole.k = outward->k * 0.5f + 1.0f;'), 'reach'),
-    (('point_from_line3d(grip, &controller.forward, -NETWORK_VR_BODY_WRIST_BACK, &wrist);',
-      'wrist = *grip;'), 'reach'),
-    (('\tnodes[forearm].position = elbow;\n', ''), 'reach'),
-    (('if (distance > (upper + fore) * NETWORK_VR_BODY_STRAIGHT)\n\t\tdistance = (upper + fore) * NETWORK_VR_BODY_STRAIGHT;',
-      ''), 'straight'),
-    (('network_vr_body_turn_node(aim, &controller, &nodes[hand]);', ''), 'hand'),
-    (('if (!network_vr_body_frame(grip_forward, grip_up, &controller))\n\t\treturn;', ''), 'hand'),
+    (('network_vr_body_own.unit_index != NONE || network_vr_poses_kept()', 'network_vr_poses_kept()'), 'own'),
+    (('\t\tfor (index = 0; index < NETWORK_VR_BODY_OBJECTS; index++)\n\t\t\tnetwork_vr_body_objects[index].frame = NONE;', '\t\t;'), 'own'),
+    (('from.scale = to.scale = 1.0f;', ''), 'own'),
+    (('unit->object.parent_object_index != NONE ||\n', '0 ||\n'), 'own'),
+    (('TEST_FLAG(pose->flags, _network_vr_pose_left_handed_bit) ? _vr_body_left : _vr_body_right', '_vr_body_right'), 'held'),
+    (('posed->nodes[index].scale = NETWORK_VR_BODY_HIDDEN;', ''), 'held'),
+    ((' && object_index == unit->unit.current_weapon_index', ''), 'held'),
+    (('way->i = pose->head_forward.i + pose->head_up.i * top;\n\tway->j = pose->head_forward.j + pose->head_up.j * top;',
+      'way->i = pose->head_forward.i;\n\tway->j = pose->head_forward.j;'), 'other'),
+    (('else if (head > height->eyes * NETWORK_VR_BODY_CROUCHED)', 'else'), 'other'),
+    (('vr_body_angle(own->facing[1] - own->facing[0]) * render_interpolation_fraction()',
+      'vr_body_angle(own->facing[1] - own->facing[0])'), 'turn'),
+    (('share = own->seconds / NETWORK_VR_BODY_STANCE_TIME;', 'share = 1.0f;'), 'turn'),
 ])
 def test_negative_control(fault, case):
     status, output = run(build('network_vr_body', generated(fault)), case)

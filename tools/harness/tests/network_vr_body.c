@@ -1,126 +1,220 @@
 #include "harness.h"
 #include <math.h>
-/* The other headsets' players' arms (port/linux/game/network_vr_body.c): an
-arm reaches its wrist's place with its own bones' lengths, its elbow bent
-down, straight toward a place beyond its reach, its hand turned from the
-game's aim to its controller's way. */
-typedef struct real_matrix4x3
-{
- real scale;
- real_vector3d forward, left, up;
- real_point3d position;
-} real_matrix4x3;
-#define square_root(x) ((real)sqrt(x))
-static real dot_product3d(real_vector3d const *a, real_vector3d const *b){return a->i*b->i+a->j*b->j+a->k*b->k;}
-static real_vector3d *cross_product3d(real_vector3d const *a, real_vector3d const *b, real_vector3d *result)
-{
- real_vector3d c;
- c.i=a->j*b->k-a->k*b->j;c.j=a->k*b->i-a->i*b->k;c.k=a->i*b->j-a->j*b->i;
- *result=c;return result;
-}
+/* Whose body is posed as its player stands, and by what
+(port/linux/game/network_vr_body.c): this machine's player's from the pose
+of this very frame, another's from the pose their machine sent; the weapon at
+the hand that holds it, none in bare hands; the legs squared with the body.
+(vr_body.c's posing is stood in for: each node moved by the eyes' place, the
+hands where they hold.) */
+typedef unsigned short word;
+typedef struct real_matrix4x3 { real scale; real_vector3d forward, left, up; real_point3d position; } real_matrix4x3;
+#define PIN(v, a, b) ((v) < (a) ? (a) : (v) > (b) ? (b) : (v))
+#define csmemset memset
+#define csmemcpy memcpy
+#define SET_FLAG(flags, bit, on) ((flags) = (on) ? (flags) | FLAG(bit) : (flags) & ~FLAG(bit))
+enum { _object_type_biped, _object_type_vehicle, _object_type_weapon };
+enum { _object_dead_bit = 2, MAXIMUM_TRACKED_PLAYERS = 16, NODES = 4, HAND_L = 1, HAND_R = 2 };
+struct object_fields { short type; long parent_object_index; short parent_node_index; unsigned long damage_flags; real_point3d position; real_vector3d forward;
+	struct { long size; } node_matrices; };
+struct object_datum { long definition_index; struct object_fields object; };
+struct unit_datum { long definition_index; struct object_fields object; struct { long player_index, current_weapon_index; } unit; };
+struct object_definition { struct { struct { long index; } model; } object; };
+struct biped_definition { struct { struct { long index; } model; } object; struct { real standing_camera_height; } biped; };
+static struct object_definition object_definition_of = { { { 3 } } };
+static struct biped_definition biped_definition_of = { { { 3 } }, { 0.62f } };
+#define object_definition_get(index) (&object_definition_of)
+#define biped_definition_get(index) (&biped_definition_of)
+/* 0: this machine's player, 1: another's, 2: the first's weapon, 3: the
+other's, 4: a flat player, 5: a vehicle */
+enum { OWN, OTHER, OWN_WEAPON, OTHER_WEAPON, FLAT, VEHICLE, OBJECTS };
+static struct unit_datum objects[OBJECTS];
+static real_matrix4x3 nodes_of[OBJECTS][NODES];
+static struct object_datum *object_try_and_get(long index) { return index == NONE ? NULL : (struct object_datum *)&objects[index]; }
+static void *object_header_block_get(long index, void const *block) { (void)block; return nodes_of[index]; }
+static long tick = 100;
+static long game_time_get(void) { return tick; }
+static real fraction = 1.0f;
+static real render_interpolation_fraction(void) { return fraction; }
+static boolean poses_kept;
+static boolean network_vr_poses_kept(void) { return poses_kept; }
+static real dot_product3d(real_vector3d const *a, real_vector3d const *b) { return a->i*b->i + a->j*b->j + a->k*b->k; }
 static real normalize3d(real_vector3d *v)
-{
- real length=(real)sqrt(dot_product3d(v,v));
- if (length<1e-6f) return 0.0f;
- v->i/=length;v->j/=length;v->k/=length;return length;
-}
-static real_vector3d *vector_from_points3d(real_point3d const *a, real_point3d const *b, real_vector3d *result)
-{
- result->i=b->x-a->x;result->j=b->y-a->y;result->k=b->z-a->z;return result;
-}
+{ real length = (real)sqrt(dot_product3d(v, v)); if (length < 1e-4f) return 0.0f; v->i /= length; v->j /= length; v->k /= length; return length; }
 static real_point3d *point_from_line3d(real_point3d const *p, real_vector3d const *v, real t, real_point3d *result)
+{ result->x = p->x + v->i*t; result->y = p->y + v->j*t; result->z = p->z + v->k*t; return result; }
+static real_vector3d *vector3d_from_angle(real_vector3d *v, real angle) { v->i = (real)cos(angle); v->j = (real)sin(angle); v->k = 0.0f; return v; }
+/* (nodes that only move) */
+static void matrix4x3_multiply(real_matrix4x3 const *a, real_matrix4x3 const *b, real_matrix4x3 *result)
 {
- result->x=v->i*t+p->x;result->y=v->j*t+p->y;result->z=v->k*t+p->z;return result;
+	real_matrix4x3 m = *b;
+	m.scale = a->scale * b->scale;
+	m.position.x = a->position.x + a->scale * b->position.x; m.position.y = a->position.y + a->scale * b->position.y;
+	m.position.z = a->position.z + a->scale * b->position.z;
+	*result = m;
 }
-static real_vector3d *scale_vector3d(real_vector3d const *a, real c, real_vector3d *result)
+static void matrix4x3_inverse(real_matrix4x3 const *a, real_matrix4x3 *result)
 {
- result->i=c*a->i;result->j=c*a->j;result->k=c*a->k;return result;
+	real_matrix4x3 m = *a;
+	m.scale = 1.0f / a->scale;
+	m.position.x = -a->position.x * m.scale; m.position.y = -a->position.y * m.scale; m.position.z = -a->position.z * m.scale;
+	*result = m;
 }
+#include "network_vr_pose.h"
+#include "vr_body.h"
+static struct network_vr_pose sent;
+static boolean sent_valid;
+static struct network_vr_pose const *network_vr_pose_get(long player) { return player == 1 && sent_valid ? &sent : NULL; }
+
+static struct vr_body_model model_of;
+static struct vr_body_target posed_by;
+static int posed_count;
+static real stance_of;
+struct vr_body_model const *vr_body_model_get(long model_index, short node_count) { return model_index == 3 && node_count == NODES ? &model_of : NULL; }
+real vr_body_angle(real angle) { return (real)atan2(sin(angle), cos(angle)); }
+real vr_body_stance(struct vr_body_model const *model, real_matrix4x3 const *nodes, real_vector3d const *facing) { return stance_of; }
+boolean vr_body_pose(struct vr_body_model const *model, struct vr_body_target const *target, real_matrix4x3 const *game, real_matrix4x3 *nodes)
+{
+	posed_by = *target; posed_count++;
+	nodes[0].position = target->eyes; nodes[0].scale = target->size;
+	nodes[HAND_L].position = target->grips[0]; nodes[HAND_R].position = target->grips[1];
+	nodes[HAND_L].scale = nodes[HAND_R].scale = target->size;
+	return TRUE;
+}
+void vr_body_palm(struct vr_body_model const *model, short side, real_matrix4x3 const *nodes, real_matrix4x3 *palm)
+{ *palm = nodes[side ? HAND_R : HAND_L]; }
+real_matrix4x3 *render_interpolation_object_node_matrices(long object_index);
+#include "network_vr_body.h"
 #include "under_test.inc"
+static long frame = 5;
+real_matrix4x3 *render_interpolation_object_node_matrices(long object_index)
+{ return network_vr_body_node_matrices(object_index, nodes_of[object_index], frame); }
 
-enum { UPPER, FORE, HAND, NODES };
-
-static void set(real_vector3d *v, real i, real j, real k){v->i=i;v->j=j;v->k=k;}
-static void place(real_point3d *p, real x, real y, real z){p->x=x;p->y=y;p->z=z;}
-static real distance(real_point3d const *a, real_point3d const *b)
+static void place(real_point3d *p, real x, real y, real z) { p->x = x; p->y = y; p->z = z; }
+static void set(real_vector3d *v, real i, real j, real k) { v->i = i; v->j = j; v->k = k; }
+static boolean is(real_point3d const *p, real x, real y, real z) { return fabsf(p->x - x) < 1e-4f && fabsf(p->y - y) < 1e-4f && fabsf(p->z - z) < 1e-4f; }
+static void begin(void)
 {
- real_vector3d v;
- vector_from_points3d(a,b,&v);
- return (real)sqrt(dot_product3d(&v,&v));
+	int i, k;
+	model_of.arms[0][2] = HAND_L; model_of.arms[1][2] = HAND_R;
+	for (i = 0; i < OBJECTS; i++)
+	{
+		objects[i].object.type = i == VEHICLE ? _object_type_vehicle : i == OWN_WEAPON || i == OTHER_WEAPON ? _object_type_weapon : _object_type_biped;
+		objects[i].object.parent_object_index = i == OWN_WEAPON ? OWN : i == OTHER_WEAPON ? OTHER : NONE;
+		objects[i].object.parent_node_index = HAND_R;
+		objects[i].object.node_matrices.size = NODES * sizeof(real_matrix4x3);
+		set(&objects[i].object.forward, 1, 0, 0);
+		objects[i].unit.player_index = i == OWN ? 0 : i == OTHER ? 1 : i == FLAT ? 2 : NONE;
+		objects[i].unit.current_weapon_index = i == OWN ? OWN_WEAPON : i == OTHER ? OTHER_WEAPON : NONE;
+		place(&objects[i].object.position, 10.0f * i, 0, 0);
+		for (k = 0; k < NODES; k++) { memset(&nodes_of[i][k], 0, sizeof(nodes_of[i][k])); nodes_of[i][k].scale = 1.0f; place(&nodes_of[i][k].position, 10.0f * i, 0.1f * k, 0.4f); }
+	}
+	/* (each weapon a little ahead of its hand) */
+	for (k = 0; k < NODES; k++)
+	{
+		place(&nodes_of[OWN_WEAPON][k].position, 0.05f, 0.2f, 0.4f);
+		place(&nodes_of[OTHER_WEAPON][k].position, 10.05f, 0.2f, 0.4f);
+	}
+	memset(&sent, 0, sizeof(sent));
+	set(&sent.head, 0.02f, 0, 0.62f); set(&sent.head_forward, 1, 0, 0); set(&sent.head_up, 0, 0, 1);
+	set(&sent.hands[0], 0.2f, 0.1f, 0.5f); set(&sent.hands[1], 0.2f, -0.1f, 0.5f);
+	SET_FLAG(sent.flags, _network_vr_pose_left_hand_bit, TRUE); SET_FLAG(sent.flags, _network_vr_pose_right_hand_bit, TRUE);
 }
 
-/* a right arm held down from its shoulder at (0, -0.06, 0.6), facing +x
-(left +y, up +z): upper arm 0.1, forearm 0.1, each node's forward along
-its bone */
-static void arm_of(real_matrix4x3 *nodes)
+int main(int count, char **arguments)
 {
- short index;
- memset(nodes,0,NODES*sizeof(*nodes));
- for (index=0;index<NODES;index++)
- {
-  nodes[index].scale=1.0f;
-  set(&nodes[index].forward,0,0,-1);set(&nodes[index].left,0,1,0);set(&nodes[index].up,1,0,0);
- }
- place(&nodes[UPPER].position,0,-0.06f,0.6f);
- place(&nodes[FORE].position,0,-0.06f,0.5f);
- place(&nodes[HAND].position,0,-0.06f,0.4f);
-}
+	char const *case_name = count > 1 ? arguments[1] : "";
+	real_vector3d ahead;
+	real_matrix4x3 const *nodes;
 
-static void reach(real_matrix4x3 *nodes, real_point3d const *grip, real_vector3d const *forward, real_vector3d const *up)
-{
- real_matrix4x3 game[NODES], aim;
- real_vector3d outward, aim_up;
- memcpy(game,nodes,sizeof(game));
- set(&aim.forward,1,0,0);set(&aim_up,0,0,1);
- network_vr_body_frame(&aim.forward,&aim_up,&aim);
- set(&outward,0,-1,0);
- network_vr_body_arm(game,nodes,UPPER,FORE,HAND,grip,forward,up,&aim,&outward);
-}
-
-int main(int argc,char **argv)
-{
- const char *case_name=argc>1?argv[1]:"";
- real_matrix4x3 nodes[NODES];
- real_point3d grip, wrist;
- real_vector3d forward, up, bone;
- CASE("reach") {
-  arm_of(nodes);
-  place(&grip,0.15f,-0.1f,0.55f);set(&forward,1,0,0);set(&up,0,0,1);
-  reach(nodes,&grip,&forward,&up);
-  point_from_line3d(&grip,&forward,-NETWORK_VR_BODY_WRIST_BACK,&wrist);
-  CHECK(distance(&nodes[HAND].position,&wrist)<1e-4f,"the wrist behind the grip: %f",distance(&nodes[HAND].position,&wrist));
-  CHECK(fabsf(distance(&nodes[UPPER].position,&nodes[FORE].position)-0.1f)<1e-4f,"the upper arm's length kept");
-  CHECK(fabsf(distance(&nodes[FORE].position,&nodes[HAND].position)-0.1f)<1e-4f,"the forearm's length kept");
-  CHECK(nodes[FORE].position.z<0.6f && nodes[FORE].position.z<nodes[HAND].position.z,"the elbow bent down: %f",
-   nodes[FORE].position.z);
-  CHECK(nodes[UPPER].position.y==-0.06f && nodes[UPPER].position.z==0.6f,"the shoulder kept");
-  vector_from_points3d(&nodes[UPPER].position,&nodes[FORE].position,&bone);normalize3d(&bone);
-  CHECK(dot_product3d(&nodes[UPPER].forward,&bone)>0.9999f,"the upper arm turned along its bone");
-  vector_from_points3d(&nodes[FORE].position,&nodes[HAND].position,&bone);normalize3d(&bone);
-  CHECK(dot_product3d(&nodes[FORE].forward,&bone)>0.9999f,"the forearm turned along its bone");
-  CHECK(fabsf(dot_product3d(&nodes[UPPER].forward,&nodes[UPPER].left))<1e-4f &&
-   fabsf(dot_product3d(&nodes[FORE].up,&nodes[FORE].left))<1e-4f,"the bones' axes square");
- } else CASE("straight") {
-  arm_of(nodes);
-  place(&grip,0.6f,-0.06f,0.6f);set(&forward,1,0,0);set(&up,0,0,1);
-  reach(nodes,&grip,&forward,&up);
-  CHECK(fabsf(distance(&nodes[UPPER].position,&nodes[HAND].position)-0.2f*NETWORK_VR_BODY_STRAIGHT)<1e-4f,
-   "beyond its reach the arm straight: %f",distance(&nodes[UPPER].position,&nodes[HAND].position));
-  CHECK(fabsf(nodes[HAND].position.y+0.06f)<1e-4f && fabsf(nodes[HAND].position.z-0.6f)<1e-4f,
-   "toward the place it reaches for");
- } else CASE("hand") {
-  arm_of(nodes);
-  /* (the game's aim +x: the hand's forward -z, as held; the controller
-  pointing +y turns it as the aim turns to +y) */
-  place(&grip,0.1f,0.0f,0.5f);set(&forward,0,1,0);set(&up,0,0,1);
-  reach(nodes,&grip,&forward,&up);
-  CHECK(fabsf(nodes[HAND].forward.k+1.0f)<1e-4f,"the hand's forward, square to the turn, kept");
-  CHECK(fabsf(nodes[HAND].up.j-1.0f)<1e-4f,"the hand's up, along the aim, turned with the aim to the controller's: %f %f %f",
-   nodes[HAND].up.i,nodes[HAND].up.j,nodes[HAND].up.k);
-  arm_of(nodes);
-  set(&forward,0,0,0);
-  reach(nodes,&grip,&forward,&up);
-  CHECK(nodes[HAND].position.z==0.4f && nodes[FORE].position.z==0.5f,"a controller with no way: the arm as the game poses it");
- } else return 2;
- return 0;
+	begin(); set(&ahead, 1, 0, 0);
+	CASE("own") {
+		struct network_vr_pose pose = sent;
+		real_point3d neck = { 0, 0, 0 };
+		CHECK(!network_vr_bodies(), "no headset's body: nothing posed");
+		CHECK(render_interpolation_object_node_matrices(OWN) == nodes_of[OWN], "this machine's player's as the game's");
+		network_vr_body_own_set(OWN, &pose, &ahead, 0.558f, 0.01f);
+		CHECK(network_vr_bodies(), "a headset's player's body with no network");
+		nodes = render_interpolation_object_node_matrices(OWN);
+		CHECK(is(&nodes[0].position, 0.02f, 0, 0.62f) && fabsf(nodes[0].scale - 0.9f) < 1e-4f, "the head at the eyes, as tall as the player");
+		nodes = render_interpolation_object_node_matrices(OWN_WEAPON);
+		CHECK(is(&nodes[0].position, 0.25f, -0.1f, 0.5f) && fabsf(nodes[0].scale - 1.0f) < 1e-4f, "the weapon at its hand, its own size: %f %f %f",
+			nodes[0].position.x, nodes[0].position.y, nodes[0].position.z);
+		CHECK(posed_count == 1, "posed once a frame: %d", posed_count);
+		/* the same frame's pose found anew when the headset's moves */
+		pose.head.k = 0.5f; network_vr_body_own_set(OWN, &pose, &ahead, 0.558f, 0.01f);
+		CHECK(network_vr_body_own_legs(OWN, &neck) == NULL, "no legs before the body");
+		CHECK(is(&render_interpolation_object_node_matrices(OWN)[0].position, 0.02f, 0, 0.5f), "the pose of this frame, not the last");
+		place(&neck, 1, 2, 3);
+		CHECK(network_vr_body_own_legs(OWN, &neck) != NULL && posed_by.neck_given && is(&posed_by.neck, 1, 2, 3) &&
+			is(&posed_by.eyes, 0.02f, 0, 0.5f), "the legs under the neck given");
+		CHECK(network_vr_body_own_legs(OTHER, &neck) == NULL, "nobody else's");
+		CHECK(render_interpolation_object_node_matrices(FLAT) == nodes_of[FLAT] && render_interpolation_object_node_matrices(VEHICLE) == nodes_of[VEHICLE],
+			"a flat player's and a vehicle's the game's");
+		objects[OWN].object.parent_object_index = VEHICLE;
+		CHECK(render_interpolation_object_node_matrices(OWN) == nodes_of[OWN], "in a seat the game's");
+		objects[OWN].object.parent_object_index = NONE; SET_FLAG(objects[OWN].object.damage_flags, _object_dead_bit, TRUE);
+		CHECK(render_interpolation_object_node_matrices(OWN) == nodes_of[OWN], "dead the game's");
+		SET_FLAG(objects[OWN].object.damage_flags, _object_dead_bit, FALSE);
+		network_vr_body_own_set(NONE, NULL, NULL, 0, 0);
+		CHECK(!network_vr_bodies() && render_interpolation_object_node_matrices(OWN) == nodes_of[OWN], "the headset off: the game's");
+	} else CASE("held") {
+		struct network_vr_pose pose = sent;
+		SET_FLAG(pose.flags, _network_vr_pose_left_handed_bit, TRUE);
+		network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f);
+		nodes = render_interpolation_object_node_matrices(OWN_WEAPON);
+		CHECK(is(&nodes[0].position, 0.25f, 0.1f, 0.5f), "a left-handed player's weapon in the left hand: %f", nodes[0].position.y);
+		SET_FLAG(pose.flags, _network_vr_pose_bare_bit, TRUE);
+		network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f);
+		nodes = render_interpolation_object_node_matrices(OWN_WEAPON);
+		CHECK(nodes[0].scale < 0.01f && nodes[3].scale < 0.01f && is(&nodes[3].position, 0.2f, 0.1f, 0.5f), "bare hands hold no weapon");
+		CHECK(render_interpolation_object_node_matrices(OWN)[HAND_L].scale > 0.9f, "but are drawn");
+		objects[OWN].unit.current_weapon_index = NONE; network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f);
+		CHECK(render_interpolation_object_node_matrices(OWN_WEAPON)[0].scale > 0.9f, "nor hide what is not that weapon");
+		sent_valid = poses_kept = TRUE; SET_FLAG(sent.flags, _network_vr_pose_bare_bit, TRUE);
+		CHECK(render_interpolation_object_node_matrices(OTHER_WEAPON)[0].scale < 0.01f, "nor another player's bare hands");
+	} else CASE("other") {
+		int i;
+		sent_valid = poses_kept = TRUE; stance_of = 0.4f;
+		nodes = render_interpolation_object_node_matrices(OTHER);
+		CHECK(is(&nodes[0].position, 10.02f, 0, 0.62f), "another's body from the pose sent");
+		CHECK(posed_by.legs_turn == 0.0f && fabsf(atan2f(posed_by.legs_forward.j, posed_by.legs_forward.i) + 0.4f) < 1e-3f,
+			"its legs where the game's animation has them, its stance its own");
+		CHECK(fabsf(posed_by.forward.i - 1.0f) < 1e-4f, "its body as the game has it face");
+		/* the head turned a right angle to the left, then looking at the feet */
+		set(&sent.head_forward, 0, 1, 0); frame++; render_interpolation_object_node_matrices(OTHER);
+		CHECK(fabsf(atan2f(posed_by.forward.j, posed_by.forward.i) - (1.5708f - NETWORK_VR_BODY_NECK_TURN)) < 1e-3f, "turned after its head: %f",
+			atan2f(posed_by.forward.j, posed_by.forward.i));
+		set(&sent.head_forward, 0, 0, -1); set(&sent.head_up, 0, 1, 0); frame++; render_interpolation_object_node_matrices(OTHER);
+		CHECK(fabsf(atan2f(posed_by.forward.j, posed_by.forward.i) - (1.5708f - NETWORK_VR_BODY_NECK_TURN)) < 1e-3f, "looking down, the head's top is ahead");
+		/* a shorter player: their height learnt; a crouch is none */
+		set(&sent.head, 0, 0, 0.55f);
+		for (i = 0; i < 1500; i++) { tick++; frame++; render_interpolation_object_node_matrices(OTHER); }
+		CHECK(fabsf(posed_by.size * 0.62f - 0.55f) < 0.002f, "their height learnt: %f", posed_by.size * 0.62f);
+		set(&sent.head, 0, 0, 0.35f);
+		for (i = 0; i < 1500; i++) { tick++; frame++; render_interpolation_object_node_matrices(OTHER); }
+		CHECK(fabsf(posed_by.size * 0.62f - 0.55f) < 0.002f, "a crouch is no height: %f", posed_by.size * 0.62f);
+		set(&sent.head, 0, 0, 0.62f);
+		for (i = 0; i < 40; i++) { tick++; frame++; render_interpolation_object_node_matrices(OTHER); }
+		CHECK(posed_by.size > 0.99f, "a taller head is one at once: %f", posed_by.size);
+		sent_valid = FALSE; frame++;
+		CHECK(render_interpolation_object_node_matrices(OTHER) == nodes_of[OTHER] && render_interpolation_object_node_matrices(OTHER_WEAPON) == nodes_of[OTHER_WEAPON],
+			"no pose: the game's");
+	} else CASE("turn") {
+		struct network_vr_pose pose = sent;
+		int i;
+		stance_of = 0.5f; vector3d_from_angle(&objects[OWN].object.forward, 1.0f); vector3d_from_angle(&ahead, 1.2f);
+		network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f); render_interpolation_object_node_matrices(OWN);
+		CHECK(fabsf(posed_by.legs_turn - 0.7f) < 1e-3f, "the legs squared with the body: %f", posed_by.legs_turn);
+		/* the unit turns in a tick: the legs as it is drawn, between the two */
+		tick++; vector3d_from_angle(&objects[OWN].object.forward, 1.4f); fraction = 0.25f;
+		network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f); render_interpolation_object_node_matrices(OWN);
+		CHECK(fabsf(posed_by.legs_turn - (1.2f - 1.1f + 0.5f)) < 1e-3f, "between the ticks: %f", posed_by.legs_turn);
+		/* a stride's sway is not the stance */
+		fraction = 1.0f; stance_of = 0.9f;
+		network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f); render_interpolation_object_node_matrices(OWN);
+		CHECK(fabsf(posed_by.legs_turn - (1.2f - 1.4f + 0.51f)) < 1e-3f, "a sway of the hips: %f", posed_by.legs_turn);
+		for (i = 0; i < 300; i++) { network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f); render_interpolation_object_node_matrices(OWN); }
+		CHECK(fabsf(posed_by.legs_turn - (1.2f - 1.4f + 0.9f)) < 1e-2f, "a stance is: %f", posed_by.legs_turn);
+	} else return 2;
+	return 0;
 }

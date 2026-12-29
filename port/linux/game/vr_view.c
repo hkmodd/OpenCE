@@ -94,6 +94,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "networking/network_game_globals.h"
 #include "networking/network_game_manager.h"
 #include "network_vr.h"
+#include "network_vr_body.h"
 #include "dual_wield.h"
 #include "passenger_camera.h"
 #include "vr_places.h"
@@ -4598,10 +4599,21 @@ static void vr_comfort(
 		vr_view.still_quick);
 }
 
+/* how high the player's eyes stand (world units): their own, or the game's
+*/
+static real vr_eyes_stand(
+	struct vr_frame const *frame,
+	struct unit_datum const *unit)
+{
+	return vr_view.eye_height_player && frame->floor_known ? frame->floor_height * vr_player_metre :
+		biped_definition_get(((struct object_datum const *)unit)->definition_index)->biped.standing_camera_height;
+}
+
 /* on foot, the head's and the hands' places from the unit's and their axes,
-to the host of a VR server's game (network_vr.c: it does nothing in any
-other), for the other machines to pose the player's body by; the hands that
-both hold the weapon are where it has them, along it */
+for the player's own body to be posed by (network_vr_body.c: their shadow's),
+and to the host of a VR server's game (network_vr.c: it does nothing in any
+other), for the other machines to pose it by; the hands that both hold the
+weapon are where it has them, along it */
 static void vr_pose_send(
 	struct vr_frame const *frame,
 	short local_player_index)
@@ -4617,9 +4629,10 @@ static void vr_pose_send(
 	int side;
 	short hand;
 
-	if (!unit || unit->object.parent_object_index != NONE || !vr_view.hand_aiming ||
-		game_connection() == _game_connection_local)
+	if (!unit || unit->object.type != _object_type_biped || unit->object.parent_object_index != NONE ||
+		!vr_view.hand_aiming || vr_view.cinematic)
 	{
+		network_vr_body_own_set(NONE, NULL, NULL, 0.0f, 0.0f);
 		return;
 	}
 	csmemset(&pose, 0, sizeof(pose));
@@ -4671,7 +4684,10 @@ static void vr_pose_send(
 		SET_FLAG(pose.flags, _network_vr_pose_strike_bit, TRUE);
 		SET_FLAG(pose.flags, _network_vr_pose_strike_surface_bit, vr_view.strike.object_index == NONE);
 	}
-	network_vr_send(local_player_get_player_index(local_player_index), &pose);
+	network_vr_body_own_set(vr_view.unit_index, &pose, &vr_view.body_forward, vr_eyes_stand(frame, unit),
+		vr_view.period);
+	if (game_connection() != _game_connection_local)
+		network_vr_send(local_player_get_player_index(local_player_index), &pose);
 }
 
 static boolean vr_fire_origin(short local_player_index, real_vector3d *offset);
@@ -4718,6 +4734,7 @@ short vr_render_windows(
 		vr_grips_kept(0);
 		vr_comfort_none();
 		vr_input_weapon_hands(0);
+		network_vr_body_own_set(NONE, NULL, NULL, 0.0f, 0.0f);
 		return window_count;
 	}
 	player = windows[0];

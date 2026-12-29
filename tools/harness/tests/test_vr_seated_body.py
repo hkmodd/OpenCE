@@ -22,16 +22,17 @@ def generated(fault=None):
     return (('under_test.inc', code),)
 
 
-@pytest.mark.parametrize('case', ['seated', 'foot'])
+@pytest.mark.parametrize('case', ['seated', 'foot', 'stood'])
 def test_case(case):
     status, output = run(build('vr_seated_body', generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize('fault,case', [
-    (('if (headset && !seated)\n\t{', 'if (headset)\n\t{'), 'seated'),
+    (('if (headset && !seated && !own)\n\t{', 'if (headset)\n\t{'), 'seated'),
     (('headset && !seated ? first_person_legs_headset_node', 'headset ? first_person_legs_headset_node'), 'seated'),
-    (('if (headset && !seated)\n\t{', 'if (0)\n\t{'), 'foot'),
+    (('if (headset && !seated && !own)\n\t{', 'if (0)\n\t{'), 'foot'),
+    (('if (headset && !seated && !own)\n\t{', 'if (headset && !seated)\n\t{'), 'stood'),
 ])
 def test_negative_control(fault, case):
     status, output = run(build('vr_seated_body', generated(fault)), case)

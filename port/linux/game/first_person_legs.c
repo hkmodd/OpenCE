@@ -41,6 +41,8 @@ that stays where the vehicle has it.
 #include "rasterizer/xbox/rasterizer_xbox.h"
 
 #include "object_mesh.h"
+#include "network_vr_body.h"
+#include "vr_body.h"
 #include "halo_vr.h"
 
 
@@ -162,6 +164,7 @@ void first_person_legs_reset(
 	first_person_legs_waist_model = NONE;
 	first_person_legs_rim_count = 0;
 	object_mesh_reset();
+	vr_body_reset();
 }
 
 static boolean first_person_legs_waist(
@@ -330,6 +333,7 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 	real_point3d fold;
 	real_vector3d back;
 	real_matrix4x3 skin;
+	real_matrix4x3 const *own = NULL;
 	real set_back;
 	float under[3], body[3];
 	boolean headset, seated;
@@ -355,6 +359,19 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 	}
 	if (pelvis == NONE || thighs == 0)
 		return NULL;
+	/* (in a headset, on foot: the body as its player stands, its neck under
+	the head: network_vr_body.c) */
+	headset = vr_render_legs(under, body) != 0;
+	seated = object->object.parent_object_index != NONE;
+	if (headset && !seated)
+	{
+		real_point3d base;
+
+		set_real_point3d(&base, under[0], under[1], under[2]);
+		own = network_vr_body_own_legs(object_index, &base);
+		if (own)
+			nodes = own;
+	}
 	/* (the waist's middle as the hips are posed now) */
 	{
 		struct object_mesh const *mesh = object_mesh_get(object_index);
@@ -368,8 +385,6 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 
 	/* (set back away from the way the eye looks, level; in a headset not:
 	the neck goes under the head) */
-	headset = vr_render_legs(under, body) != 0;
-	seated = object->object.parent_object_index != NONE;
 	back.i = -global_window_parameters.camera.forward.i;
 	back.j = -global_window_parameters.camera.forward.j;
 	back.k = 0.f;
@@ -453,8 +468,8 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 	}
 	/* (grown or shrunk from the lower foot; none without one. Not a seated
 	body: its vehicle has it, and its forward is its seat's, not the
-	world's) */
-	if (headset && !seated)
+	world's; nor one posed as its player stands) */
+	if (headset && !seated && !own)
 	{
 		short anchor = neck != NONE ? neck : pelvis;
 

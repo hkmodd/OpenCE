@@ -116,15 +116,38 @@ What sets the size the world is seen at, each measured or derived:
   torso, seen looking down) and folds its head, neck and arms into the
   joint each hangs from. The base of its neck goes 25 cm behind the eyes
   (the armour's chest stands out past a chest: looking down, the eyes
-  look past it at the feet) and 22 cm below them, the body grown or shrunk
-  from the feet (0.7 to 1.3 times) to put it there: at any eye height
-  (`vr.eye_height`, or the head lowered) the eyes are never inside the
-  chest and the feet stay on the ground. No lid over the waist hides the
-  floor. A stand's stance has a rifle's, the hips and the shoulders about 30
-  degrees to the right of where the unit faces, its left foot ahead: the
-  pose is turned by as much as the two lines between the thighs and between
-  the collarbones are from square (`first_person_legs_stance`), so that the
-  body looked down at faces ahead.
+  look past it at the feet) and 22 cm below them, the back upright under
+  it, the knees bent as the head's height asks and the feet on the ground
+  where the game's animation has them (`network_vr_body_own_legs`): at any
+  height of the head the eyes are never inside the chest, and a lean moves
+  the chest and not the feet. No lid over the waist hides the floor. Without
+  tracked hands the body is the game's pose, grown or shrunk from the feet
+  (0.7 to 1.3 times) to put its neck there. A stand's stance has a rifle's,
+  the hips and the shoulders about 30 degrees to the right of where the unit
+  faces, its left foot ahead: the legs are turned by as much as the line
+  between the thighs is from square, found over 0.4 s so that a stride's
+  sway of the hips is none, and the body looked down at faces ahead.
+- The player's own body (`port/linux/game/vr_body.c`, posed for
+  `network_vr_body.c`) is theirs in every place it is drawn that they do not
+  see from inside it: their shadow, of every kind, and a mirror. The game's
+  pose has one hand aim and the other hold, the head look where the gun
+  points and both hands before the chest. In its stead, each frame: the head
+  under the eyes, turned as the headset is; the chest facing the way the
+  body faces, the back straight between the neck and the hips; the hips
+  half as far to a side as the neck and, as the neck comes down, back and
+  down, so that a nod bends nothing, a bow the back and a crouch the knees;
+  the feet where the game's animation puts them; each arm from its shoulder
+  to its controller, with the arm's own bones' lengths, the elbow down, out
+  and back, the forearm taking half of the wrist's turn. The hand's marker,
+  which a weapon is held at, is at the controller's grip and along where it
+  points (0.0 mm and 0 degrees off within the arm's reach; a hand further is
+  reached for, the shoulder 9 cm after it), so the weapon is in the hand
+  that holds it, along its barrel, and the other hand's weapon in its own.
+  Hands bare hold nothing: the weapon the game still has in them is not
+  drawn. The body is as tall as its player (`vr.eye_height` "player": their
+  standing height over 1.89 m, 0.7 to 1.3 times). Seated, dead or in a
+  cinematic it is the game's. The hit boxes are the game's always. The
+  weapons at the shoulders are drawn on nobody.
 
 ## A frame
 
@@ -1042,15 +1065,16 @@ machine keeps each player's latest for a second, for its body to be posed by.
 The pose is only drawn: the game's hits, shots and movement stay the unit's.
 
 Every machine, a flat one too, draws such a player's body as the headset
-poses it (`port/linux/game/network_vr_body.c`): the head turned from where
-the game has it look to where the headset looks, each arm reaching from its
-shoulder to its controller with its own bones' lengths, the elbow down, out
-and back, and the hand turned from the game's aim to the controller's way,
-holding the weapon as the game's hand holds it (the model's right arm is
-the weapon's hand's). Hands that both hold the weapon are sent where the
-weapon has them, along its aim, not where the controllers are. The fingers and the weapon move with the hand. A copy
-of the pose is posed as a frame is drawn, so the body's hit boxes and
-markers stay the game's.
+poses it (`port/linux/game/network_vr_body.c`), by the same means as the
+player's own is posed for their shadow (above): the head, the back, the
+knees and both arms by the pose sent, a left-handed player's weapon in their
+left hand, bare hands holding nothing. What the pose does not say is found:
+the body faces as the game has the unit face, within 35 degrees of the head;
+its height is the one its head settles at (rising to it in a third of a
+second, coming down to it in ten, a head under 85% of it a crouch). Hands
+that both hold the weapon are sent where the weapon has them, along its aim,
+not where the controllers are. A copy of the pose is posed as a frame is
+drawn, so the body's hit boxes and markers stay the game's.
 
 A VR server's headset's player who lets go of the weapon at no shoulder
 lets it fall, thrown with the hand's velocity (its last 50 ms): the game
