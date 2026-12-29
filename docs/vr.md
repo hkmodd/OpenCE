@@ -781,7 +781,8 @@ What sets the size the world is seen at, each measured or derived:
   takes the game's time for a round (15 ticks), counted in the player's own
   campaign from when the hand took the shell and ended at 0.6 of it: brought
   from the pouch, the round is in as the shell is. A shot takes no shell
-  away and waits for none in the hand. The reload's button loads all of them
+  away and waits for none, in the hand or set: with the trigger held a shell
+  set is loaded after the shot, but in an empty weapon at once. The reload's button loads all of them
   in the game's animation, as always. On another machine's server the game's
   loading, once begun, is the server's, which nothing tells to stop after
   one: there a shell brought to the weapon begins it, as with `"simple"`,

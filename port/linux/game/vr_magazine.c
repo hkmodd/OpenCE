@@ -644,6 +644,14 @@ static unsigned long vr_magazine_shells(
 	{
 		vr_magazine.resting = FALSE;
 	}
+	/* (what is set waits for a shot, which moves the weapon as always) */
+	if (vr_magazine.shells.set > 0)
+	{
+		if (frame->trigger_held && !frame->reloading)
+			vr_magazine.resting = FALSE;
+		else if (frame->idle || frame->reloading)
+			vr_magazine.resting = TRUE;
+	}
 	if (vr_magazine.resting)
 	{
 		for (index = 0; index < vr_magazine.count; index++)
@@ -841,7 +849,7 @@ struct vr_reload_script const *vr_magazine_script(
 boolean vr_magazine_heard(
 	void)
 {
-	return vr_magazine.shells_active ? vr_magazine.resting : vr_magazine.reload.begun;
+	return vr_magazine.shells_active ? vr_magazine.resting || vr_magazine.shells.set > 0 : vr_magazine.reload.begun;
 }
 
 boolean vr_magazine_shell_loaded(

@@ -70,7 +70,7 @@ static boolean frame_get(void *data, short frame, real_matrix4x3 *m, real_point3
 #define TAG_BLOCK_GET_ELEMENT(block, index, type) ((type *)(block)->elements + (index))
 struct weapon_magazine { short state, state_timer, rounds_total, rounds_loaded; };
 struct weapon_magazine_definition { unsigned long flags; short rounds_loaded_maximum, rounds_reloaded; };
-struct weapon_datum { long definition_index; struct { unsigned long flags; } item; struct { unsigned long control_flags; struct weapon_magazine magazines[2]; } weapon; };
+struct weapon_datum { long definition_index; struct { unsigned long flags; } item; struct { unsigned long flags, control_flags; struct weapon_magazine magazines[2]; } weapon; };
 struct weapon_definition { struct { struct { void *elements; } magazines; } weapon; };
 static struct { boolean infinite_ammo; } cheat;
 static boolean mcc_campaign_unlimited_ammo(void) { return FALSE; }
@@ -84,6 +84,8 @@ static struct weapon_magazine *weapon_magazine_get(struct weapon_datum *of, shor
 static struct weapon_definition *weapon_definition_get(long index) { (void)index; return &definition; }
 static void weapon_magazine_start_reload(long index, short magazine, boolean first) { (void)index; (void)magazine; (void)first; started++; }
 static int vr_player_shell_loaded(long index) { (void)index; return vr_shells_loaded(&shells); }
+#define _weapon_needs_to_reload_bit 3
+static int vr_player_shell_waits(long index) { (void)index; return shells.set > 0; }
 #include "game.inc"
 #define LOADED weapon.weapon.magazines[0].rounds_loaded
 #define TOTAL weapon.weapon.magazines[0].rounds_total
@@ -174,6 +176,34 @@ int main(int argc, char **argv)
 		/* (the button's: the game goes on by itself) */
 		weapon_magazine_finish_reload(0, 0);
 		CHECK(LOADED == 8 && TOTAL == 18 && started == 1, "the button's stopped");
+	}
+	/* a shell set begins the game's loading, after the shot of a trigger held, at once in an empty weapon */
+	CASE("trigger") {
+		int flag;
+
+		start();
+		begins(0);
+		CHECK(!started, "none set");
+		shell_in();
+		for (flag = 1; flag < 6; flag++)
+		{
+			if (flag == 3 || flag == 4)
+				continue;
+			weapon.weapon.control_flags = 1UL << flag;
+			begins(0);
+			CHECK(!started, "before the shot (%d)", flag);
+		}
+		weapon.weapon.control_flags = 0;
+		begins(0);
+		CHECK(started == 1, "after it");
+		weapon.weapon.control_flags = 2;
+		LOADED = 0;
+		begins(0);
+		CHECK(started == 2, "an empty weapon has no shot to wait for");
+		LOADED = 6;
+		weapon.weapon.flags = 1UL << _weapon_needs_to_reload_bit;
+		begins(0);
+		CHECK(started == 3, "the button's reload is the game's");
 	}
 	/* the grip still closed: another shell once the hand has gone back, and the pouch's is spent */
 	CASE("closed") {

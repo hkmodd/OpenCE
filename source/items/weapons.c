@@ -3286,8 +3286,11 @@ boolean weapon_update(
 	{
 		SET_FLAG(weapon->weapon.flags, _weapon_needs_to_reload_bit, TRUE);
 	}
+	/* port: ... or by hand (port/linux/game/vr_shells.c): that waits for the
+	trigger, as the game's next shell does, but not in an empty weapon */
 	if (TEST_FLAG(weapon->weapon.flags, _weapon_needs_to_reload_bit) ||
-		vr_player_shell_waits(weapon_index)) /* port: ... by hand (port/linux/game/vr_shells.c) */
+		(vr_player_shell_waits(weapon_index) &&
+			(!(weapon->weapon.control_flags & 0x26) || weapon->weapon.magazines[0].rounds_loaded<=0)))
 	{
 		weapon_magazine_start_reload(weapon_index, 0, TRUE);
 	}

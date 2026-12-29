@@ -15,6 +15,11 @@ def generated(fault=None):
                      for name in ('vr_reload.h', 'vr_shells.h', 'vr_shells.c'))
     weapons = read('source/items/weapons.c').replace('\r\n', '\n')
     game = function(weapons, 'weapon_magazine_finish_reload')
+    # weapon_update's own few lines: when a reload begins
+    begins = re.search(r'\tif \(TEST_FLAG\(weapon->weapon\.flags, _weapon_needs_to_reload_bit\) \|\|\n.*?\n\t\}\n',
+                       weapons, re.S).group(0)
+    game += ('\nstatic void begins(long weapon_index)\n{\n\tstruct weapon_datum *weapon = weapon_get(weapon_index);\n\n' +
+             begins + '}\n')
     if fault:
         game, code = (mutated(text, *fault) if fault[0] in text else text for text in (game, code))
     return (('under_test.inc', '\n'.join((function(arms, 'vr_arms_dot'), function(arms, 'vr_arms_detach'),
@@ -22,7 +27,7 @@ def generated(fault=None):
             ('game.inc', game))
 
 
-@pytest.mark.parametrize('case', ['learn', 'learn-none', 'loaded', 'one-each', 'closed', 'full', 'button', 'soonest',
+@pytest.mark.parametrize('case', ['learn', 'learn-none', 'loaded', 'one-each', 'trigger', 'closed', 'full', 'button', 'soonest',
                                   'pump', 'drift', 'aiming-hand', 'let-go', 'due'])
 def test_case(case):
     status, output = run(build('vr_shells', generated()), case)
@@ -35,6 +40,9 @@ def test_case(case):
     (('most < VR_SHELLS_PUMP_MOST * metre', 'TRUE'), 'learn'),
     (('#define VR_SHELLS_IN 0.04f', '#define VR_SHELLS_IN 0.30f'), 'learn'),
     (('if (!ends &&\n', 'if ((ends || TRUE) &&\n'), 'one-each'),
+    (('(!(weapon->weapon.control_flags & 0x26) || ', '(TRUE || '), 'trigger'),
+    ((' || weapon->weapon.magazines[0].rounds_loaded<=0', ''), 'trigger'),
+    (('(vr_player_shell_waits(weapon_index) &&', '(FALSE &&'), 'trigger'),
     (('return --shells->set == 0;', 'return --shells->set >= 0;'), 'loaded'),
     (('\tif (shells->again)\n\t\ttaken = FALSE;\n', ''), 'closed'),
     (('shells->again && hand->room > shells->set', 'shells->again'), 'full'),
