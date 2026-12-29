@@ -419,9 +419,10 @@ static void vr_hook_claw_end(
 /* the rope laid round the corners it met since the last tick, and hung from the
 last of them; its whole length stays what it was */
 static void vr_hook_lay(
-	struct vr_hook_line *line,
+	int hand,
 	real_point3d const *chest)
 {
+	struct vr_hook_line *line = &vr_hook.line[hand];
 	real_point3d claw;
 	float const *pivot;
 	float wrapped = line->path.wrapped;
@@ -433,6 +434,9 @@ static void vr_hook_lay(
 	{
 		platform_log("vr hook: the rope bends round %d corners at %.2f %.2f %.2f", line->path.count, chest->x, chest->y,
 			chest->z);
+		/* (felt, as it catches) */
+		if (line->path.count > bent)
+			vr_haptic(hand, 0.5f, 0.03f);
 	}
 	pivot = line->path.count ? vr_rope_path_pivot(&line->path) : line->bite.point.n;
 	for (axis = 0; axis < 3; axis++)
@@ -1055,7 +1059,7 @@ void vr_hook_biped_prepare(
 			line->laid = TRUE;
 		}
 		line->held = line->bite.point;
-		vr_hook_lay(line, &chest);
+		vr_hook_lay(hand, &chest);
 		away = distance3d(&chest, (real_point3d const *)line->rope.anchor);
 		if (distance3d(&was, &line->bite.point) > VR_HOOK_ANCHOR_JUMP ||
 			away + line->path.wrapped > VR_HOOK_LONGEST * vr_hook.metre)
