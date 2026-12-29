@@ -53,6 +53,11 @@ int text_hires_covers(long font, unsigned long code);
 /* the glyph of a character (rasterized into the atlas if it is not yet);
 0 if it has none */
 int text_hires_glyph(long font, unsigned long code, struct text_hires_glyph *glyph);
+/* a line of text in the HUD's own font, not in the atlas: a picture of a byte
+a pixel, `stride` wide, its capitals so many pixels high from its top (a
+round one up to an eighth over it), no more than `columns` and `rows` of it
+written; how wide it is */
+int text_hires_line(const char *text, int capitals, unsigned char *pixels, int stride, int columns, int rows);
 /* the atlas's placeholder: the D3D texture of the bitmap the game binds,
 and its size; NULL forgets it */
 void text_hires_register_atlas(const unsigned long *texture, unsigned long width, unsigned long height);

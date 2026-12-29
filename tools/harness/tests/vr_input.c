@@ -4191,6 +4191,26 @@ int main(int argc, char **argv)
         CHECK(vr_trackpad_button(0, 0.8f, VR_BUTTON_STICK, 0) == 0, "only touched");
         return 0;
     }
+    CASE("hatch") {
+        /* a tank's driver: the weapons' switch is the hatch's, a press each, and presses nothing; not without one */
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 0);
+        settings.hatch = 1;
+        frame_of(&frame);
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_UPPER;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.weapon_switches == 1, "a press moves the hatch (%lu)", input.weapon_switches);
+        CHECK(!pad.analog[VR_PAD_Y], "and switches no weapon");
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.weapon_switches == 1, "held, once (%lu)", input.weapon_switches);
+        frame.hand[VR_HAND_LEFT].buttons = 0;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        settings.hatch = 0;
+        frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_UPPER;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.weapon_switches == 1 && pad.analog[VR_PAD_Y], "without a hatch, the switch as ever");
+        return 0;
+    }
     CASE("seat-switch") {
         for (index = 0; index < 2; index++)
         {

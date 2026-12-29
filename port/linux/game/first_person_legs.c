@@ -24,10 +24,11 @@ any height of the head, the feet on the ground), and the body faces as the
 shoulders' body that follows the head does (vr_view.c).
 
 Seated in a headset's driver's or gunner's seat seen from it the same body
-is drawn (vr_render_seat_body) exactly where the game seats it, its hips on
-the saddle and its feet on their rests, however the player leans; from the
-waist down, as without a headset: the eyes are over the hollow of a chest
-that stays where the vehicle has it.
+is drawn (vr_render_seat_body) exactly where the game seats it (lower as a
+tank's driver shuts the hatch, vr_render_seat_low), its hips on the saddle
+and its feet on their rests, however the player leans; from the waist down,
+as without a headset: the eyes are over the hollow of a chest that stays
+where the vehicle has it.
 */
 
 #include "cseries.h"
@@ -464,7 +465,7 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 		}
 		matrix->position.x += back.i * set_back;
 		matrix->position.y += back.j * set_back;
-		matrix->position.z += back.k * set_back;
+		matrix->position.z += back.k * set_back - (seated ? vr_render_seat_low() : 0.0f);
 	}
 	/* (grown or shrunk from the lower foot; none without one. Not a seated
 	body: its vehicle has it, and its forward is its seat's, not the

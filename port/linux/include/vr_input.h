@@ -210,6 +210,9 @@ struct vr_input_settings
 	move hand's stick click switches between that view and the seat's, and
 	presses nothing */
 	int seat_switch;
+	/* a tank's driver with a hatch (vr_view.c): the switch button moves it
+	(vr_input_weapon_switches) and presses nothing */
+	int hatch;
 	/* room scale (vr.roomscale), on foot: how far the head has stepped from
 	where the body stands (LOCAL x and z, metres), which the body walks
 	after while the off stick is still */

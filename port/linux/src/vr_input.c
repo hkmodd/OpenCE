@@ -2288,8 +2288,9 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			}
 		}
 		/* (the weapons in their places: the switch button presses nothing, it
-		is the main hand's exchange with a shoulder, vr_view.c) */
-		if (input->places)
+		is the main hand's exchange with a shoulder, vr_view.c; and a tank's
+		driver has no weapon to switch: it is their hatch's) */
+		if (input->places || settings->hatch)
 		{
 			static unsigned long const control_buttons[VR_CONTROL_COUNT] =
 				{ 0, 0, VR_BUTTON_LOWER, VR_BUTTON_UPPER, VR_BUTTON_STICK };
@@ -2982,6 +2983,7 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->sticks = vr_render_sticks_held(settings->stick_push);
 	settings->scope = vr_render_scope_hands();
 	settings->seat_switch = vr_render_seat_switch();
+	settings->hatch = vr_render_hatch();
 	settings->room = vr_render_room(settings->room_offset);
 	settings->aim_pitch = vr_render_aim_pitch();
 	settings->weapon = vr_render_off_place(settings->off_place);

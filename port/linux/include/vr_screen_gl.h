@@ -35,7 +35,10 @@ painted on (three floats each, the glass's frame), 0 for none; and what it
 shows, drawn on it over the world */
 void vr_screen_gl_display_store(const float *corners, int count);
 void vr_screen_gl_display_draw(const struct vr_screen_view *view);
-/* d3d8_gl.c: the draws that follow are the vehicle's hull, or no longer */
+/* d3d8_gl.c: the draws that follow are the vehicle's hull, or no longer; or
+they mark where they are, as the glass is marked: the arms, whose depths are
+of a nearer picture than the world's, with a shell drawn round them */
+#define VR_SCREEN_HULL_MARKS 2
 void halo_vr_screen_hull(int drawing);
 
 /* corners of one of the hull's vertex buffers, somewhere else: a stick the

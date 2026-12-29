@@ -3950,8 +3950,8 @@ static int vr_hidden_eye = -1;
 /* both faces of the triangles drawn: the headset's first-person arms, seen
 from where the stock view never sees them (halo_vr_two_sided) */
 static int vr_two_sided;
-/* the draws are a vehicle's hull, whose glass is marked in the stencil
-(halo_vr_screen_hull) */
+/* the draws are a vehicle's hull, whose glass is marked in the stencil, or
+mark themselves there (halo_vr_screen_hull) */
 static int vr_screen_hull;
 #ifndef HALO_GLES
 /* the vertices of the hull that are not where the game has them
@@ -6400,6 +6400,15 @@ static void apply_stencil_state(BOOL has_depth)
 		operations[1] = stencil_operation(rs[D3DRS_STENCILZFAIL]);
 		operations[2] = stencil_operation(rs[D3DRS_STENCILPASS]);
 #ifndef HALO_GLES
+		/* (draws marked themselves, that a glass drawn later be behind them) */
+		if (hull && vr_screen_hull == VR_SCREEN_HULL_MARKS)
+		{
+			function = GL_ALWAYS;
+			reference = write_mask = VR_SCREEN_STENCIL;
+			operations[0] = operations[1] = GL_KEEP;
+			operations[2] = GL_REPLACE;
+		}
+		else
 		/* a hull with a glass in it: nothing of it where the glass is (with
 		the game's own test, when it has one, which is for what is not
 		marked: rasterizer_set_stencil_mode's reject), and nothing marked */
@@ -10229,7 +10238,7 @@ void halo_vr_two_sided(int two_sided)
 
 void halo_vr_screen_hull(int drawing)
 {
-	vr_screen_hull = drawing != 0;
+	vr_screen_hull = drawing;
 }
 
 void halo_vr_moved_vertices(const struct vr_moved_vertices *lists, int count, unsigned long serial)

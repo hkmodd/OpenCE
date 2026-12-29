@@ -33,6 +33,8 @@ def test_case(case):
     (('headset && !seated ? first_person_legs_headset_node', 'headset ? first_person_legs_headset_node'), 'seated'),
     (('if (headset && !seated && !own)\n\t{', 'if (0)\n\t{'), 'foot'),
     (('if (headset && !seated && !own)\n\t{', 'if (headset && !seated)\n\t{'), 'stood'),
+    (('- (seated ? vr_render_seat_low() : 0.0f)', ''), 'seated'),
+    (('(seated ? vr_render_seat_low() : 0.0f)', 'vr_render_seat_low()'), 'foot'),
 ])
 def test_negative_control(fault, case):
     status, output = run(build('vr_seated_body', generated(fault)), case)

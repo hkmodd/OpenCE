@@ -56,6 +56,9 @@ static real_point3d stood_neck;
 static real_matrix4x3 const *network_vr_body_own_legs(long index, real_point3d const *neck)
 { (void)index; stood_neck = *neck; return stands ? stood : NULL; }
 static real_point3d *set_real_point3d(real_point3d *p, real x, real y, real z) { p->x = x; p->y = y; p->z = z; return p; }
+/* how far a tank's shut hatch lowers the seat */
+static float seat_low;
+static float vr_render_seat_low(void) { return seat_low; }
 #include "under_test.inc"
 
 static real_matrix4x3 pose[NODES];
@@ -118,11 +121,13 @@ int main(int count, char **arguments)
         return 0;
     }
 
-    for (step = 0; step < 12; step++)
+    for (step = 0; step < 24; step++)
     {
         real yaw = (real)step * 0.5235988f;
         real_matrix4x3 const *drawn;
 
+        /* (once round as it sits, once lowered; on foot nothing lowers it) */
+        seat_low = step < 12 ? 0.0f : 0.09f;
         place(yaw);
         /* (an object in a seat has its forward in the seat's frame) */
         body_of.object.parent_object_index = seated ? 5 : NONE;
@@ -134,6 +139,7 @@ int main(int count, char **arguments)
         {
             if (seated)
             {
+                pose[index].position.z -= seat_low;
                 CHECK(apart(&drawn[index].position, &pose[index].position) < 1e-4f && drawn[index].scale == 1.0f &&
                     fabsf(drawn[index].n[0][0] - pose[index].n[0][0]) < 1e-4f && fabsf(drawn[index].n[0][1] - pose[index].n[0][1]) < 1e-4f,
                     "seated facing %d, node %d is %f away", step * 30, index, apart(&drawn[index].position, &pose[index].position));
@@ -141,7 +147,7 @@ int main(int count, char **arguments)
         }
         if (seated)
             for (index = 6; index < NODES; index++)
-                CHECK(drawn[index].scale < 0.01f && fabsf(drawn[index].position.z - 1.1f) < 1e-3f,
+                CHECK(drawn[index].scale < 0.01f && fabsf(drawn[index].position.z - (1.1f - seat_low)) < 1e-3f,
                     "no chest over the waist: node %d at %f, %f big", index, drawn[index].position.z, drawn[index].scale);
         else
         {

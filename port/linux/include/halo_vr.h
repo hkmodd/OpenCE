@@ -327,6 +327,12 @@ driver's or a gunner's seat seen from it, not a seat the game hides its
 occupant in: its body is drawn as the game seats it, the hands on the
 vehicle's controls, the head and the neck folded */
 int vr_render_seat_body(long unit_index);
+/* first_person_legs.c: that body as far under where the game seats it as the
+eyes are (world units): a tank's driver shut in (vr_hatch.c) */
+float vr_render_seat_low(void);
+/* first_person_weapons.c: round the arms' draws (vr_view.c) */
+void vr_render_arms_begin(void);
+void vr_render_arms_end(void);
 /* object_lights.c: in an eye's pass, the light at `marker` of the Ghost the
 player drives seen from its seat is the one inside its hood, lit for who
 sees it from outside: a violet flare 60 degrees wide from the seat */
@@ -339,6 +345,9 @@ void vr_render_cockpit_material(void const *shader, float color[3]);
 which the move stick's click switches to and from (vr.vehicle_view
 written: vr_view.c) */
 int vr_render_seat_switch(void);
+/* vr_input.c: the player drives a tank whose hatch shuts over them
+(vr_hatch.c), which the weapons' switch moves */
+int vr_render_hatch(void);
 /* room scale (vr.roomscale), on foot: how far the head has stepped from
 where the body stands (LOCAL x and z), for the body to walk after it
 (vr_input.c); 0 elsewhere */
@@ -615,9 +624,13 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_render_drive() 0
 #define vr_render_weapon_hidden() 0
 #define vr_render_seat_body(unit_index) 0
+#define vr_render_seat_low() 0.0f
+#define vr_render_arms_begin() ((void)0)
+#define vr_render_arms_end() ((void)0)
 #define vr_render_own_cockpit_light(object_index, marker) 0
 #define vr_render_cockpit_material(shader, color) ((void)0)
 #define vr_render_seat_switch() 0
+#define vr_render_hatch() 0
 #define vr_render_room(offset) 0
 #define vr_render_hand_holds(unit_index) 0
 #define vr_render_aim_pitch() 0.0f

@@ -565,7 +565,10 @@ static const struct config_setting config_settings[] =
 		"With display.vr, seen from a Ghost's seat, the inside of its hood is a\n"
 		"screen that shows what is ahead, with a compass and a level line over\n"
 		"it, and not the hood itself, which hides it; the vehicle's own display\n"
-		"under it is lit and shows the speed." },
+		"under it is lit and shows the speed. In a tank's, duck to shut the\n"
+		"hatch: the walls are glass, with a display of the tank and its gun;\n"
+		"on the toes, or a hand pushed up over the head, it opens (the button\n"
+		"that changes weapons does both)." },
 	{ "vr.vehicle_steering", _config_string, "\"hands\"", "HALO_VR_VEHICLE_STEERING", _environment_value,
 		_platform_desktop,
 		"With display.vr, how a Warthog's or a Ghost's driver steers:\n"

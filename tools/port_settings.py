@@ -800,8 +800,8 @@ SCREENS["vr_setup/vehicles"] = {
         ("STEERING:", "vr.vehicle_steering", [("HANDS", "hands"), ("STICK", "drive"), ("AIM", "aim")],
          "Grip the wheel or the Ghost's sticks, the other\nthumbstick, or toward the aim as the game does.",
          "vr"),
-        ("GHOST SCREEN:", "vr.vehicle_screen", ON_OFF,
-         "In a Ghost's seat its hood is a screen that\nshows what is ahead. Off, the hood hides it.", "vr"),
+        ("VEHICLE SCREENS:", "vr.vehicle_screen", ON_OFF,
+         "A Ghost's hood shows what is ahead. In a tank,\nduck to shut the hatch: its walls are glass.", "vr"),
     ],
 }
 SCREENS["vr_setup/display"] = {

@@ -1017,6 +1017,26 @@ What sets the size the world is seen at, each measured or derived:
   its driver's eyes, where its flare covered the middle of the view
   (`vr_render_own_cockpit_light`). Only for the player in the headset, in the driver's
   seat, and not in a cinematic; it opens as they sit down.
+- A tank's driver, by the same setting, has the hatch to shut over the head
+  (`vr_hatch.c`, `vr_hatch_frame`). A duck, 12 cm down within a moment and
+  not a lean aside, shuts it, as do a fist closed over the head and pulled
+  down, and the button that changes weapons, which a tank has no use for
+  (`settings->hatch` in `vr_input.c`); on the toes, a hand pushed up past
+  the head and the same button open it. The eyes go down 29 cm into the
+  hull, in the dark; then the walls come on from where the gun points
+  outward, and are glass all round. The shell is the port's own
+  (`vr_hatch_shell`: nothing in the maps has an inside), drawn after the
+  world with the hull itself not drawn, only its turret and gun over the
+  head (`vr_tank_turret_alone`), so what is seen is the world, in depth and
+  with no second rendering (`vr_hatch_gl.c`). On the glass, at infinity, are
+  a compass with where the gun and the hull point and a level line that
+  stay with the world; before the knees a display with the speed, the hull
+  from above with its turret and what is looked at, the distance to where
+  the shell will land and the shell in its breech. The player's arms are
+  marked in the stencil as they are drawn (`vr_render_arms_begin`), for
+  their depth is not the world's, and the body goes down with the eyes
+  (`vr_render_seat_low`). Only this machine's picture: the hatch others see
+  does not move, and the driver is hit as ever.
 - A cinematic (`vr.cinematics`) is seen around the head, from its camera:
   each shot is set ahead of where the head faced as it began and turns as
   its camera turns (its pitch and roll are the head's), and a cut (the

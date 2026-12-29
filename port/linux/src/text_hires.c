@@ -42,6 +42,8 @@ unsigned char *win32_chat_font_load(void);
 #define MAXIMUM_FONTS MAXIMUM_TAG_FONTS
 #endif
 #define ATLAS_SIZE 2048
+/* text_hires_line's font */
+#define TEXT_LINE_FONT "Overpass-900"
 /* clear texels around each glyph, so that filtering never reaches the next */
 #define ATLAS_PADDING 2
 #define GLYPH_CACHE_SIZE 4096
@@ -207,6 +209,47 @@ int text_hires_covers(long font, unsigned long code)
 		return 0;
 	/* (control characters are never drawn) */
 	return code < 32 || code == ' ' || stbtt_FindGlyphIndex(&fonts[font].info, (int)code) != 0;
+}
+
+int text_hires_line(const char *text, int capitals, unsigned char *pixels, int stride, int columns, int rows)
+{
+	static stbtt_fontinfo font;
+	static int cap_units;
+	unsigned int index;
+	float scale, pen = 0.0f;
+
+	for (index = 0; !cap_units && index < text_hires_embedded_count; index++)
+	{
+		const unsigned char *data = (const unsigned char *)text_hires_embedded[index].data;
+		int x0, y0, x1, y1;
+
+		if (strstr(text_hires_embedded[index].file, TEXT_LINE_FONT) &&
+			stbtt_InitFont(&font, data, stbtt_GetFontOffsetForIndex(data, 0)) &&
+			stbtt_GetCodepointBox(&font, 'H', &x0, &y0, &x1, &y1) && y1 > 0)
+		{
+			cap_units = y1;
+		}
+	}
+	if (!cap_units)
+		return 0;
+	scale = (float)capitals / (float)cap_units;
+	for (; *text; text++)
+	{
+		int glyph = stbtt_FindGlyphIndex(&font, (unsigned char)*text), advance = 0, bearing = 0;
+		int x0 = 0, y0 = 0, x1 = 0, y1 = 0, left, top;
+
+		stbtt_GetGlyphHMetrics(&font, glyph, &advance, &bearing);
+		stbtt_GetGlyphBitmapBox(&font, glyph, scale, scale, &x0, &y0, &x1, &y1);
+		left = (int)(pen + 0.5f) + x0;
+		top = capitals + y0;
+		if (pixels && x1 > x0 && y1 > y0 && left >= 0 && top >= -capitals / 8 && left + x1 - x0 <= columns &&
+			top + y1 - y0 <= rows)
+		{
+			stbtt_MakeGlyphBitmap(&font, pixels + top * stride + left, x1 - x0, y1 - y0, stride, scale, scale, glyph);
+		}
+		pen += (float)advance * scale;
+	}
+	return (int)(pen + 0.999f);
 }
 
 #ifdef HALO_WINDOWS

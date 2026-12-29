@@ -515,9 +515,11 @@ void first_person_weapon_draw(
 		return;
 	if (render.local_player_index!=NONE)
 	{
+		vr_render_arms_begin(); /* port: a tank's glass is behind them (vr_view.c) */
 		first_person_weapon_draw_weapon(render.local_player_index);
 		/* port: and the weapon in a headset's other hand (dual_wield.c) */
 		first_person_weapon_draw_weapon((short)(render.local_player_index+FIRST_PERSON_WEAPON_OTHER_HAND));
+		vr_render_arms_end();
 	}
 
 	return;

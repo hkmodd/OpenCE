@@ -86,6 +86,17 @@ int main(void)
 		"a hull drawn with a mark of the game's is the game's");
 	apply_stencil_state(0);
 	CHECK(!enabled, "a hull without depth disables the stencil test");
+	/* The arms, with a shell drawn round them later (vr_hatch_gl.c), mark the glass's bit where they are seen. */
+	vr_screen_hull = VR_SCREEN_HULL_MARKS;
+	D3D__RenderState[D3DRS_STENCILENABLE] = 0;
+	apply_stencil_state(1);
+	CHECK(enabled && function == GL_ALWAYS && reference == VR_SCREEN_STENCIL && write_mask == VR_SCREEN_STENCIL,
+		"the arms mark the glass's bit and no other");
+	CHECK(operations[0] == GL_KEEP && operations[1] == GL_KEEP && operations[2] == GL_REPLACE,
+		"where they are seen");
+	vr_screen_hull = 0;
+	apply_stencil_state(1);
+	CHECK(!enabled, "and what follows marks nothing");
 #endif
 	return 0;
 }
