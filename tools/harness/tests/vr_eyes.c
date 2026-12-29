@@ -119,7 +119,7 @@ int main(int argc, char **argv)
             real t = frame_index < 60 ? frame_index / 60.0f : frame_index < 200 ? 1.0f : frame_index < 270 ? (270 - frame_index) / 70.0f : 0.0f;
             real under = 0.64f * t * t * (3.0f - 2.0f * t);
 
-            by_head = vr_crouch_head(&crouch, under, vr_view.period);
+            by_head = vr_crouch_head(&crouch, under, VR_CROUCH_DEPTH, vr_view.period);
             for (index = 6; index > 0; index--)
                 heard[index] = heard[index - 1];
             heard[0] = by_head;

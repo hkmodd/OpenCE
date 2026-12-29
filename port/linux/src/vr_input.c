@@ -2416,7 +2416,8 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 					vr_swap_hands(input);
 				}
 			}
-			if (vr_crouch_head(&input->crouch, input->standing - frame->head.position[1], seconds))
+			if (vr_crouch_head(&input->crouch, input->standing - frame->head.position[1],
+				settings->fair ? VR_CROUCH_DEPTH_FAIR : VR_CROUCH_DEPTH, seconds))
 				vr_bind(pad, VR_BIND_CROUCH, 1.0f);
 			vr_running(input, frame, settings, main_index, off_index, frame->hand[move_index].stick, seconds);
 			vr_jumping(input, frame, settings, seconds);
@@ -2955,6 +2956,7 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->shoulder_full[VR_HAND_LEFT] = vr_render_shoulder_full(VR_HAND_LEFT);
 	settings->shoulder_full[VR_HAND_RIGHT] = vr_render_shoulder_full(VR_HAND_RIGHT);
 	settings->drop = vr_rules_active();
+	settings->fair = !vr_rules_active();
 	settings->dual = vr_render_dual_wield();
 	settings->places = settings->dual;
 }

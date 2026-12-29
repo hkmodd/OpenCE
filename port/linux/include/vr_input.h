@@ -268,6 +268,9 @@ struct vr_input_settings
 	/* each shoulder (VR_HAND_LEFT, VR_HAND_RIGHT) keeps a weapon not in the
 	hand, for a grip there to draw (vr_view.c) */
 	int shoulder_full[VR_HAND_COUNT];
+	/* another's server, by no VR rules: the unit crouches with the head only
+	where the eyes see little more than its own (vr_crouch.h) */
+	int fair;
 	/* the game plays by a VR server's rules (vr_rules_active): the weapon
 	let go at no shoulder falls, thrown as the hand moved */
 	int drop;

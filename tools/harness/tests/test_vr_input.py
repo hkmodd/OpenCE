@@ -215,7 +215,7 @@ CONTROLS = {
     "standing-not-eased": (("over < VR_STANDING_EASE * seconds ? over : VR_STANDING_EASE * seconds;", "over;"), "gestures"),
     "standing-up-slowly": (("over > VR_STANDING_UP && ", "0 && "), "gestures"),
     "standing-by-gestures-only": (("if (settings->on_foot)\n\t\tvr_standing(", "if (settings->on_foot && settings->gestures)\n\t\tvr_standing("), "gestures"),
-    "crouch-no-hysteresis": (("#define VR_CROUCH_RISE 0.25f", "#define VR_CROUCH_RISE 0.30f"), "gestures"),
+    "crouch-no-hysteresis": (("#define VR_CROUCH_BACK 0.05f", "#define VR_CROUCH_BACK 0.0f"), "gestures"),
     "holster-strikes": (("input->holster || input->grabbing[main_index] || settings->handles ? VR_BIND_NONE :",
                          "input->grabbing[main_index] || settings->handles ? VR_BIND_NONE :"), "hands"),
     "shoulder-while-held": (("main_pressed = main_hand->buttons & ~input->held[main_index];",

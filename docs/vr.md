@@ -325,7 +325,8 @@ What sets the size the world is seen at, each measured or derived:
 - The main hand's stick turns the heading by snaps or smoothly (`vr.turning`); it never
   reaches the game's right stick.
 - A real crouch (`vr.gestures`, `vr_crouch.c`). The unit has two heights,
-  the player any: with the head 30 cm under standing the unit crouches, as by
+  the player any: with the head 30 cm under standing (55 on a server with no VR
+  rules, or the eyes would see over what hides the unit) the unit crouches, as by
   the button, and until it is told to stand again it stays crouched. The eyes
   are the head's own at every frame (`vr_crouch_share`: the unit's crouch
   lowers them only where the button made it). They were the lower of the

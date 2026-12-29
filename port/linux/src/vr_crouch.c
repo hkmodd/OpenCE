@@ -22,10 +22,8 @@ not be that high.
 #include <math.h>
 #include <string.h>
 
-/* the head this far below standing crouches, and back above this rises
-(metres) */
-#define VR_CROUCH_DEPTH 0.30f
-#define VR_CROUCH_RISE 0.25f
+/* the head that crouched rises so much above where it did (metres) */
+#define VR_CROUCH_BACK 0.05f
 /* getting up: at least so fast (metres a second), and seen so far ahead
 (seconds); a head that rises no faster than this may crouch */
 #define VR_CROUCH_UP 0.6f
@@ -38,7 +36,7 @@ this (metres a second): the tracking jumped */
 /* the unit's crouch begins this long after the head's at most (seconds) */
 #define VR_CROUCH_EXPECTED 0.3f
 
-int vr_crouch_head(struct vr_crouch *crouch, float under, float seconds)
+int vr_crouch_head(struct vr_crouch *crouch, float under, float depth, float seconds)
 {
 	float speed = crouch->followed && seconds > 0.0f ? (crouch->under - under) / seconds : 0.0f;
 
@@ -49,12 +47,12 @@ int vr_crouch_head(struct vr_crouch *crouch, float under, float seconds)
 	crouch->followed = 1;
 	if (crouch->crouched)
 	{
-		crouch->crouched = under > VR_CROUCH_RISE && !(crouch->rising > VR_CROUCH_UP &&
-			under - crouch->rising * VR_CROUCH_LEAD < VR_CROUCH_RISE);
+		crouch->crouched = under > depth - VR_CROUCH_BACK && !(crouch->rising > VR_CROUCH_UP &&
+			under - crouch->rising * VR_CROUCH_LEAD < depth - VR_CROUCH_BACK);
 	}
 	else
 	{
-		crouch->crouched = under > VR_CROUCH_DEPTH && crouch->rising < VR_CROUCH_STILL;
+		crouch->crouched = under > depth && crouch->rising < VR_CROUCH_STILL;
 	}
 	return crouch->crouched;
 }

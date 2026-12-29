@@ -8,14 +8,14 @@
 static float rate = 90.0f, now, under;
 static struct vr_crouch crouch;
 static int changes;
-static float changed_at, changed_under;
+static float changed_at, changed_under, depth_of = VR_CROUCH_DEPTH;
 
 static void at(float down)
 {
     int was = crouch.crouched;
 
     under = down;
-    if (vr_crouch_head(&crouch, down, 1.0f / rate) != was)
+    if (vr_crouch_head(&crouch, down, depth_of, 1.0f / rate) != was)
     {
         changes++;
         changed_at = now;
@@ -87,6 +87,20 @@ int main(int argc, char **argv)
             go(0.36f, 0.45f);
             go(0.36f, 1.0f);
             CHECK(crouch.crouched && changes <= 3, "crouched (%d changes)", changes);
+        }
+        CASE("fair") {
+            /* on another's server half a crouch is none, and a real one still is (his are 64 cm and more) */
+            depth_of = VR_CROUCH_DEPTH_FAIR;
+            go(0.5f, 0.6f);
+            go(0.5f, 1.0f);
+            CHECK(!changes, "bent knees: the unit stands (%d)", changes);
+            go(0.64f, 0.4f);
+            CHECK(changes == 1 && crouch.crouched && 0.82f - changed_under < 0.28f, "crouched (%d, at %.2f)", changes,
+                changed_under);
+            go(0.64f, 1.0f);
+            go(0.0f, 0.8f);
+            CHECK(changes == 2 && changed_under > 0.38f, "and up in time (%d, %.2f)", changes, changed_under);
+            depth_of = VR_CROUCH_DEPTH;
         }
         CASE("nod") {
             go(0.28f, 0.4f);

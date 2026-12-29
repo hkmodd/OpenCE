@@ -7,11 +7,12 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
-CASES = ["up", "stays", "half", "nod", "tracking", "share"]
+CASES = ["up", "stays", "half", "fair", "nod", "tracking", "share"]
 CONTROLS = {
     "late": ("#define VR_CROUCH_LEAD 0.25f", "#define VR_CROUCH_LEAD 0.0f", "up"),
     "any-shift": ("#define VR_CROUCH_LEAD 0.25f", "#define VR_CROUCH_LEAD 0.6f", "stays"),
-    "no-hysteresis": ("#define VR_CROUCH_RISE 0.25f", "#define VR_CROUCH_RISE 0.30f", "stays"),
+    "no-hysteresis": ("#define VR_CROUCH_BACK 0.05f", "#define VR_CROUCH_BACK 0.0f", "stays"),
+    "peeks": ("under > depth &&", "under > VR_CROUCH_DEPTH &&", "fair"),
     "flickers": (" && crouch->rising < VR_CROUCH_STILL", "", "up"),
     "stays-up": ("crouch->rising < VR_CROUCH_STILL", "crouch->rising < -9.0f", "half"),
     "shallow": ("#define VR_CROUCH_DEPTH 0.30f", "#define VR_CROUCH_DEPTH 0.2f", "nod"),
