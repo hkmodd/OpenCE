@@ -723,7 +723,8 @@ int main(int argc, char **argv)
     {
         /* a fist, a pointing finger, a thumb up: each finger its own */
         real open[5], closed[5];
-        int finger;
+        real_vector3d ways[VR_THUMB_PLACES], fist;
+        int finger, place, other_place;
 
         run_frames(matrices, NULL, &pose, 0, 60);
         for (finger = 0; finger < 5; finger++)
@@ -734,7 +735,8 @@ int main(int argc, char **argv)
             closed[finger] = length_of(matrices[tips[0][finger]].position.n, matrices[wrists[0]].position.n);
         CHECK(closed[1] < open[1] - 0.005f && closed[2] < open[2] - 0.005f && closed[3] < open[3] - 0.005f,
             "the grip did not close the fingers: %f %f", open[1], closed[1]);
-        CHECK(fabs(closed[0] - open[0]) < 1e-4f && fabs(closed[4] - open[4]) < 1e-4f, "it closed the index or the thumb");
+        CHECK(fabs(closed[0] - open[0]) < 1e-4f, "it closed the index");
+        CHECK(matrices[tips[0][4]].forward.k > 0.9f, "the thumb not up: %f", matrices[tips[0][4]].forward.k);
         CHECK(matrices[tips[0][1]].forward.i < 0.0f, "a fist's finger does not come back");
         palm_at(&matrices[wrists[0]], FALSE, palm);
         CHECK(matrices[tips[0][1]].position.y > matrices[wrists[0]].position.y, "the fingers closed off the palm");
@@ -742,6 +744,70 @@ int main(int argc, char **argv)
         run_frames(matrices, NULL, &pose, 0, 60);
         CHECK(length_of(matrices[tips[0][0]].position.n, matrices[wrists[0]].position.n) < open[0] - 0.005f,
             "the trigger did not close the index");
+        CHECK(matrices[tips[0][4]].forward.k > 0.9f, "the trigger moved the thumb");
+        /* the thumb across the fist, though it lies on the stick */
+        pose.main.thumb = 0.75f;
+        pose.main.thumb_over[VR_THUMB_STICK] = 1.0f;
+        run_frames(matrices, NULL, &pose, 0, 60);
+        fist = matrices[tips[0][4]].forward;
+        /* on each of the controller's places, its own way there */
+        {
+            pose.main.squeeze = 0.3f;
+            pose.main.index = 0.3f;
+            for (place = 0; place < VR_THUMB_PLACES; place++)
+            {
+                memset(pose.main.thumb_over, 0, sizeof(pose.main.thumb_over));
+                pose.main.thumb_over[place] = 1.0f;
+                run_frames(matrices, NULL, &pose, 0, 60);
+                ways[place] = matrices[tips[0][4]].forward;
+                for (other_place = 0; other_place < place; other_place++)
+                    CHECK(angle_of(&ways[place], &ways[other_place]) > 5.0f, "places %d and %d alike", place, other_place);
+            }
+        }
+        CHECK(angle_of(&fist, &ways[VR_THUMB_STICK]) > 8.0f, "the thumb not across the fist: %f",
+            angle_of(&fist, &ways[VR_THUMB_STICK]));
+        /* let go of altogether: straighter than with the thumb on it */
+        memset(pose.main.thumb_over, 0, sizeof(pose.main.thumb_over));
+        pose.main.squeeze = 0.0f;
+        pose.main.index = 0.3f;
+        run_frames(matrices, NULL, &pose, 0, 60);
+        closed[2] = length_of(matrices[tips[0][2]].position.n, matrices[wrists[0]].position.n);
+        pose.main.thumb = 0.0f;
+        pose.main.index = 0.1f;
+        run_frames(matrices, NULL, &pose, 0, 60);
+        CHECK(length_of(matrices[tips[0][2]].position.n, matrices[wrists[0]].position.n) > closed[2] + 0.0005f,
+            "the open hand's fingers bent as at rest: %f %f", closed[2],
+            length_of(matrices[tips[0][2]].position.n, matrices[wrists[0]].position.n));
+    }
+    else CASE("lifted")
+    {
+        /* the weapon's hand: with the player's fingers on the controller as animated; the index off the trigger straight
+           ahead, the thumb off the palm's side, each in its time; the others and the gun as they were */
+        real_matrix4x3 animated[MAXIMUM_NODES_PER_ANIMATION], *hand = &animated[wrists[0]];
+        float before, after;
+
+        animate(animated, 20);
+        pose.main.index = 0.3f;
+        pose.main.thumb = 0.75f;
+        run_frames(matrices, &graph, &pose, 20, 30);
+        CHECK(length_of(matrices[tips[0][0]].position.n, animated[tips[0][0]].position.n) < 1e-5f &&
+            length_of(matrices[tips[0][4]].position.n, animated[tips[0][4]].position.n) < 1e-5f, "not as animated");
+        pose.main.index = 0.0f;
+        pose.main.index_off = 1.0f;
+        pose.main.thumb = 0.0f;
+        run_frames(matrices, &graph, &pose, 20, 1);
+        after = length_of(matrices[tips[0][4]].position.n, animated[tips[0][4]].position.n);
+        run_frames(matrices, &graph, &pose, 20, 60);
+        CHECK(after < 0.5f * length_of(matrices[tips[0][4]].position.n, animated[tips[0][4]].position.n), "at once");
+        CHECK(angle_of(&matrices[tips[0][0]].forward, &hand->forward) < 25.0f &&
+            length_of(matrices[tips[0][0]].position.n, animated[tips[0][0]].position.n) > 0.0005f,
+            "the index not off the trigger, along the hand: %f, %f", angle_of(&matrices[tips[0][0]].forward, &hand->forward),
+            length_of(matrices[tips[0][0]].position.n, animated[tips[0][0]].position.n));
+        before = vr_arms_dot(animated[tips[0][4]].forward.n, hand->left.n);
+        after = vr_arms_dot(matrices[tips[0][4]].forward.n, hand->left.n);
+        CHECK(after > before + 0.1f, "the thumb not off the palm's side: %f, %f", before, after);
+        CHECK(length_of(matrices[tips[0][2]].position.n, animated[tips[0][2]].position.n) < 1e-5f &&
+            length_of(matrices[gun].position.n, animated[gun].position.n) < 1e-5f, "the rest of the hand moved");
     }
     else CASE("nodes")
     {

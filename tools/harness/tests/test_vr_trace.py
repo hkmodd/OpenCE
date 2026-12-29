@@ -20,7 +20,7 @@ def generated(fault=None):
     code = re.sub(r'^#include .*$|^(int config_boolean|void platform_log)\(.*;$|^extern .*$|^#(ifndef HALO_GLES|endif)$', '', code, flags=re.M)
     maths = read('port/linux/include/vr_math.h')
     return (('math.inc', structure(maths, 'vr_pose') + structure(maths, 'vr_fov')),
-            ('states.inc', enum_with(header, 'VR_BUTTON_LOWER') + enum_with(header, 'VR_HAND_COUNT') +
+            ('states.inc', enum_with(header, 'VR_BUTTON_LOWER') + enum_with(header, 'VR_HAND_COUNT') + enum_with(header, 'VR_THUMB_PLACES') +
              structure(header, 'vr_hand') + structure(header, 'vr_frame')),
             ('under_test.inc', code))
 

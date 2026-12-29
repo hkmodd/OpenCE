@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
-CASES = ["turn", "free", "weapon", "stays", "mirror", "lengths", "twist", "fingers", "nodes", "magazine-held",
+CASES = ["turn", "free", "weapon", "stays", "mirror", "lengths", "twist", "fingers", "lifted", "nodes", "magazine-held",
          "magazine-mirrored", "magazine-in", "magazine-steps", "magazine-none"]
 CONTROLS = {
     "goes-with-the-hand": (("arm == _vr_arm_weapon && pose->weapon_stays, free_hand);", "FALSE, free_hand);"), "stays"),
@@ -31,8 +31,14 @@ CONTROLS = {
     "twist-jumps": (("step = PIN(step, -most, most);", "(void)most;"), "twist"),
     "twist-none": (("angle * VR_ARMS_TWIST_SHARE - (float)side->taken", "0.0f - (float)side->taken"), "twist"),
     "fingers-backward": (("sine = (float)sin(angle) * palm;", "sine = -(float)sin(angle) * palm;"), "fingers"),
-    "index-squeezed": (("float closed = finger == _vr_finger_index ? index_curl : squeeze;", "float closed = squeeze;"),
+    "index-squeezed": (("float closed = finger == _vr_finger_index ? side->index : side->squeeze;", "float closed = side->squeeze;"),
                        "fingers"),
+    "never-open": (("(1.0f - (1.0f - VR_ARMS_OPEN_BENDS) * open)", "1.0f"), "fingers"),
+    "thumb-in-one-place": (("held += places[place][joint][k]", "held += places[0][joint][k]"), "fingers"),
+    "no-fist": (("over[index] = side->thumb_over[index] * (1.0f - fist);", "over[index] = side->thumb_over[index];"), "fingers"),
+    "finger-on-the-trigger": (("if (side->index_off > 0.001f)", "if (0)"), "lifted"),
+    "thumb-through-the-gun": (("aside[1] *= palm;", "aside[1] *= -palm;"), "lifted"),
+    "fingers-at-once": (("vr_arms_share((float)seconds, VR_ARMS_FINGER_EASE)", "1.0f"), "lifted"),
     "root-refused": (("if (parent == index)\n\t\t\tparent = NONE;", ""), "nodes"),
     "hold-in-the-gun": (("rest.position.n) > VR_MAGAZINE_AWAY * VR_UNITS_PER_METRE", "rest.position.n) > -1.0f"),
                         "magazine-held"),
@@ -65,7 +71,9 @@ def generated(control=None):
                                                              "vr_reload.c", "vr_magazine.c"))
     if control:
         code = mutated(code, *CONTROLS[control][0])
-    code = read("port/linux/include/vr_math.h") + "\n" + read("port/linux/game/vr_math.c") + "\n" + code
+    places = re.search(r"enum\n\{\n\tVR_THUMB_STICK,.*?\n\};\n", read("port/linux/include/halo_vr.h").replace("\r\n", "\n"),
+                       re.S).group(0)
+    code = read("port/linux/include/vr_math.h") + "\n" + read("port/linux/game/vr_math.c") + "\n" + places + code
     return (("under_test.inc", re.sub(r'^#include ".*"$', "", code, flags=re.M)),)
 
 

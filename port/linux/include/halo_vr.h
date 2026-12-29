@@ -71,6 +71,15 @@ enum
 };
 
 /* a controller in the frame (vr_frame.hand) */
+enum
+{
+	VR_THUMB_STICK,
+	VR_THUMB_LOWER,
+	VR_THUMB_UPPER,
+	VR_THUMB_REST,
+	VR_THUMB_PLACES
+};
+
 struct vr_hand
 {
 	/* the poses are tracked (else they are the last tracked) */
@@ -84,8 +93,11 @@ struct vr_hand
 	float trigger, squeeze;
 	/* how far the index finger and the thumb are closed, from straight (0:
 	lifted off what they touch) to a fist's (1), as the controller feels them
-	(half way at rest, where it does not) */
+	(half way at rest, where it does not: vr_fingers.c) */
 	float index, thumb;
+	/* the index finger off the trigger (1), near it or on it (0), and where
+	the thumb lies: the shares of its places, all 0 when it is on none */
+	float index_off, thumb_over[VR_THUMB_PLACES];
 	/* the stick (or trackpad): +x right, +y forward, -1 to 1 */
 	float stick[2];
 	unsigned long buttons;

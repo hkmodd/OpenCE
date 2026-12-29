@@ -487,9 +487,20 @@ What sets the size the world is seen at, each measured or derived:
   alone. The other hand goes where the weapon's animation has it, blended
   over 0.15 s, while both hands hold it (`vr_two_hands`) and while it is reloaded
   (`first_person_weapon_off_hand_busy`). A free hand's fingers are the
-  controller's: open at rest, closed as its grip is squeezed; the index
-  closed by the trigger and straight when the finger is off it, the thumb
-  up when it is off the buttons (the runtime's touch actions).
+  controller's (`vr_fingers.c`): the last three closed as its grip is
+  squeezed; the index closed by the trigger and straight when the finger is
+  off it; the thumb on the stick, on either button or on its rest, wherever
+  it lies, across the fingers of a fist, and up when it is off them. With
+  the grip let go and the thumb off everything the hand is open, the index
+  nearly straight even where it is felt on the trigger, as a CV1's always
+  is. On the weapon the animation has the hand, but the index leaves the
+  trigger and lies along the weapon as the player's does, and the thumb
+  comes off its side. The runtime's touch actions feel it, with the
+  proximity of `XR_FB_touch_controller_proximity` and, on Touch Pro and
+  Touch Plus, how the index lies on the trigger
+  (`XR_FB_touch_controller_pro`, `XR_META_touch_controller_plus`), each
+  where the runtime has the extension. The other players see none of it: a
+  pose's message has the hands' places and ways alone.
   Each arm reaches its wrist with its
   own bones' lengths (0.312 and 0.332 m for the stock arms) by two-bone IK
   (`vr_arm_elbow`, the elbow down and out); a wrist out of reach moves the

@@ -5489,6 +5489,7 @@ static void vr_arms_hand_get(
 {
 	struct vr_hand const *state = &vr_frame_get()->hand[hand];
 	real hold = vr_view.seat_hold[hand];
+	short place;
 
 	out->valid = vr_view.grip_valid[hand];
 	out->forward = vr_view.grips[hand].forward;
@@ -5528,6 +5529,9 @@ static void vr_arms_hand_get(
 	out->squeeze = MAX(state->squeeze, hold);
 	out->index = MAX(state->index, hold);
 	out->thumb = MAX(state->thumb, hold);
+	out->index_off = state->index_off;
+	for (place = 0; place < VR_THUMB_PLACES; place++)
+		out->thumb_over[place] = state->thumb_over[place] * (1.0f - PIN(hold, 0.0f, 1.0f));
 }
 
 /* each arm its own (vr.arms "free"): from its shoulder, the weapon's hand

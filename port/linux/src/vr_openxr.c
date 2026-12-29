@@ -39,6 +39,7 @@ Win32 names before SDL_opengl.h's windows.h) */
 #include "gl.h"
 #include "port_config.h"
 #include "xgpu.h"
+#include "vr_fingers.h"
 #include "vr_input.h"
 #include "vr_still.h"
 #include "vr_trace.h"
@@ -193,9 +194,15 @@ enum
 	(vr_trackpad_button), and its click */
 	_vr_action_pad,
 	_vr_action_pad_click,
-	/* a finger on the trigger, and the thumb on anything */
+	/* what is felt of the fingers (vr_fingers.c): the index on the trigger,
+	near it, how it lies there; the thumb on each of its places
+	(VR_THUMB_STICK and the rest, in their order), and near them */
 	_vr_action_index_touch,
+	_vr_action_index_near,
+	_vr_action_index_curl,
+	_vr_action_index_slide,
 	_vr_action_thumb_touch,
+	_vr_action_thumb_near = _vr_action_thumb_touch + VR_THUMB_PLACES,
 	VR_ACTION_COUNT
 };
 
@@ -214,6 +221,8 @@ static struct
 	void *library;
 	PFN_xrGetInstanceProcAddr get_instance_proc_address;
 	XrInstance instance;
+	/* those of vr_finger_extensions enabled, a bit each */
+	int finger_extensions;
 	XrSystemId system;
 	XrSession session;
 	XrSpace local, view;
@@ -612,16 +621,33 @@ static void vr_image_rows(const char *runtime_name)
 		platform_log("vr: the runtime's images are written with their rows from the top (vr.image_rows)");
 }
 
+/* the extensions by which controllers feel more of the fingers, each enabled
+where the runtime has it */
+enum
+{
+	_vr_fingers_near,
+	_vr_fingers_pro,
+	_vr_fingers_plus
+};
+
+static const char *const vr_finger_extensions[] =
+{
+	XR_FB_TOUCH_CONTROLLER_PROXIMITY_EXTENSION_NAME,
+	XR_FB_TOUCH_CONTROLLER_PRO_EXTENSION_NAME,
+	XR_META_TOUCH_CONTROLLER_PLUS_EXTENSION_NAME,
+};
+
 static int vr_create_instance(void)
 {
 	XrExtensionProperties *extensions;
 	uint32_t count = 0, index;
-	int opengl = 0, binding = 0, hidden = 0, refresh = 0;
-	const char *enabled[4], *binding_extension = vr_platform_graphics_extension();
+	int opengl = 0, binding = 0, hidden = 0, refresh = 0, felt;
+	const char *enabled[4 + VR_COUNT(vr_finger_extensions)], *binding_extension = vr_platform_graphics_extension();
 	XrInstanceCreateInfo create;
 	XrInstanceProperties properties;
 	XrResult result;
 
+	vr.finger_extensions = 0;
 	if (!vr_check(xrEnumerateInstanceExtensionProperties(NULL, 0, &count, NULL), "listing the extensions"))
 		return 0;
 	extensions = calloc(count ? count : 1, sizeof(*extensions));
@@ -644,6 +670,11 @@ static int vr_create_instance(void)
 			hidden = 1;
 		if (!strcmp(extensions[index].extensionName, XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME))
 			refresh = 1;
+		for (felt = 0; felt < (int)VR_COUNT(vr_finger_extensions); felt++)
+		{
+			if (!strcmp(extensions[index].extensionName, vr_finger_extensions[felt]))
+				vr.finger_extensions |= 1 << felt;
+		}
 	}
 	free(extensions);
 	if (!opengl)
@@ -659,6 +690,9 @@ static int vr_create_instance(void)
 		platform_log("vr: the OpenGL context is EGL's, and the OpenXR runtime has no %s", binding_extension);
 		return 0;
 	}
+	platform_log("vr: fingers felt: touch%s%s%s", vr.finger_extensions & (1 << _vr_fingers_near) ? ", proximity" : "",
+		vr.finger_extensions & (1 << _vr_fingers_pro) ? ", Touch Pro" : "",
+		vr.finger_extensions & (1 << _vr_fingers_plus) ? ", Touch Plus" : "");
 	count = 0;
 	enabled[count++] = XR_KHR_OPENGL_ENABLE_EXTENSION_NAME;
 	if (binding_extension)
@@ -667,6 +701,11 @@ static int vr_create_instance(void)
 		enabled[count++] = XR_KHR_VISIBILITY_MASK_EXTENSION_NAME;
 	if (refresh)
 		enabled[count++] = XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME;
+	for (felt = 0; felt < (int)VR_COUNT(vr_finger_extensions); felt++)
+	{
+		if (vr.finger_extensions & (1 << felt))
+			enabled[count++] = vr_finger_extensions[felt];
+	}
 	memset(&create, 0, sizeof(create));
 	create.type = XR_TYPE_INSTANCE_CREATE_INFO;
 	strcpy(create.applicationInfo.applicationName, "OpenCE");
@@ -1519,33 +1558,73 @@ struct vr_binding
 	{ _vr_action_aim_pose, "/user/hand/" hand "/input/aim/pose" }, \
 	{ _vr_action_haptic, "/user/hand/" hand "/output/haptic" }
 
+/* a Touch controller's, of any make */
+#define VR_TOUCH_BINDINGS \
+	VR_HAND_BINDINGS("left"), \
+	VR_HAND_BINDINGS("right"), \
+	{ _vr_action_trigger, "/user/hand/left/input/trigger/value" }, \
+	{ _vr_action_trigger, "/user/hand/right/input/trigger/value" }, \
+	{ _vr_action_squeeze, "/user/hand/left/input/squeeze/value" }, \
+	{ _vr_action_squeeze, "/user/hand/right/input/squeeze/value" }, \
+	{ _vr_action_stick, "/user/hand/left/input/thumbstick" }, \
+	{ _vr_action_stick, "/user/hand/right/input/thumbstick" }, \
+	{ _vr_action_stick_click, "/user/hand/left/input/thumbstick/click" }, \
+	{ _vr_action_stick_click, "/user/hand/right/input/thumbstick/click" }, \
+	{ _vr_action_lower, "/user/hand/left/input/x/click" }, \
+	{ _vr_action_lower, "/user/hand/right/input/a/click" }, \
+	{ _vr_action_upper, "/user/hand/left/input/y/click" }, \
+	{ _vr_action_upper, "/user/hand/right/input/b/click" }, \
+	{ _vr_action_menu, "/user/hand/left/input/menu/click" }, \
+	{ _vr_action_index_touch, "/user/hand/left/input/trigger/touch" }, \
+	{ _vr_action_index_touch, "/user/hand/right/input/trigger/touch" }, \
+	{ _vr_action_thumb_touch + VR_THUMB_STICK, "/user/hand/left/input/thumbstick/touch" }, \
+	{ _vr_action_thumb_touch + VR_THUMB_STICK, "/user/hand/right/input/thumbstick/touch" }, \
+	{ _vr_action_thumb_touch + VR_THUMB_LOWER, "/user/hand/left/input/x/touch" }, \
+	{ _vr_action_thumb_touch + VR_THUMB_LOWER, "/user/hand/right/input/a/touch" }, \
+	{ _vr_action_thumb_touch + VR_THUMB_UPPER, "/user/hand/left/input/y/touch" }, \
+	{ _vr_action_thumb_touch + VR_THUMB_UPPER, "/user/hand/right/input/b/touch" }, \
+	{ _vr_action_thumb_touch + VR_THUMB_REST, "/user/hand/left/input/thumbrest/touch" }, \
+	{ _vr_action_thumb_touch + VR_THUMB_REST, "/user/hand/right/input/thumbrest/touch" }
+
 static const struct vr_binding vr_touch_bindings[] =
 {
-	VR_HAND_BINDINGS("left"),
-	VR_HAND_BINDINGS("right"),
-	{ _vr_action_trigger, "/user/hand/left/input/trigger/value" },
-	{ _vr_action_trigger, "/user/hand/right/input/trigger/value" },
-	{ _vr_action_squeeze, "/user/hand/left/input/squeeze/value" },
-	{ _vr_action_squeeze, "/user/hand/right/input/squeeze/value" },
-	{ _vr_action_stick, "/user/hand/left/input/thumbstick" },
-	{ _vr_action_stick, "/user/hand/right/input/thumbstick" },
-	{ _vr_action_stick_click, "/user/hand/left/input/thumbstick/click" },
-	{ _vr_action_stick_click, "/user/hand/right/input/thumbstick/click" },
-	{ _vr_action_lower, "/user/hand/left/input/x/click" },
-	{ _vr_action_lower, "/user/hand/right/input/a/click" },
-	{ _vr_action_upper, "/user/hand/left/input/y/click" },
-	{ _vr_action_upper, "/user/hand/right/input/b/click" },
-	{ _vr_action_menu, "/user/hand/left/input/menu/click" },
-	{ _vr_action_index_touch, "/user/hand/left/input/trigger/touch" },
-	{ _vr_action_index_touch, "/user/hand/right/input/trigger/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/left/input/thumbstick/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/right/input/thumbstick/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/left/input/x/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/right/input/a/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/left/input/y/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/right/input/b/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/left/input/thumbrest/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/right/input/thumbrest/touch" },
+	VR_TOUCH_BINDINGS,
+};
+
+/* (with XR_FB_touch_controller_proximity) */
+static const struct vr_binding vr_touch_near_bindings[] =
+{
+	VR_TOUCH_BINDINGS,
+	{ _vr_action_index_near, "/user/hand/left/input/trigger/proximity_fb" },
+	{ _vr_action_index_near, "/user/hand/right/input/trigger/proximity_fb" },
+	{ _vr_action_thumb_near, "/user/hand/left/input/thumb_fb/proximity_fb" },
+	{ _vr_action_thumb_near, "/user/hand/right/input/thumb_fb/proximity_fb" },
+};
+
+static const struct vr_binding vr_touch_pro_bindings[] =
+{
+	VR_TOUCH_BINDINGS,
+	{ _vr_action_index_near, "/user/hand/left/input/trigger/proximity_fb" },
+	{ _vr_action_index_near, "/user/hand/right/input/trigger/proximity_fb" },
+	{ _vr_action_index_curl, "/user/hand/left/input/trigger/curl_fb" },
+	{ _vr_action_index_curl, "/user/hand/right/input/trigger/curl_fb" },
+	{ _vr_action_index_slide, "/user/hand/left/input/trigger/slide_fb" },
+	{ _vr_action_index_slide, "/user/hand/right/input/trigger/slide_fb" },
+	{ _vr_action_thumb_near, "/user/hand/left/input/thumb_fb/proximity_fb" },
+	{ _vr_action_thumb_near, "/user/hand/right/input/thumb_fb/proximity_fb" },
+};
+
+static const struct vr_binding vr_touch_plus_bindings[] =
+{
+	VR_TOUCH_BINDINGS,
+	{ _vr_action_index_near, "/user/hand/left/input/trigger/proximity_meta" },
+	{ _vr_action_index_near, "/user/hand/right/input/trigger/proximity_meta" },
+	{ _vr_action_index_curl, "/user/hand/left/input/trigger/curl_meta" },
+	{ _vr_action_index_curl, "/user/hand/right/input/trigger/curl_meta" },
+	{ _vr_action_index_slide, "/user/hand/left/input/trigger/slide_meta" },
+	{ _vr_action_index_slide, "/user/hand/right/input/trigger/slide_meta" },
+	{ _vr_action_thumb_near, "/user/hand/left/input/thumb_meta/proximity_meta" },
+	{ _vr_action_thumb_near, "/user/hand/right/input/thumb_meta/proximity_meta" },
 };
 
 /* (the system buttons are the runtime's: a firm press of the left trackpad
@@ -1571,14 +1650,14 @@ static const struct vr_binding vr_index_bindings[] =
 	{ _vr_action_menu, "/user/hand/right/input/trackpad/force" },
 	{ _vr_action_index_touch, "/user/hand/left/input/trigger/touch" },
 	{ _vr_action_index_touch, "/user/hand/right/input/trigger/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/left/input/thumbstick/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/right/input/thumbstick/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/left/input/a/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/right/input/a/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/left/input/b/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/right/input/b/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/left/input/trackpad/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/right/input/trackpad/touch" },
+	{ _vr_action_thumb_touch + VR_THUMB_STICK, "/user/hand/left/input/thumbstick/touch" },
+	{ _vr_action_thumb_touch + VR_THUMB_STICK, "/user/hand/right/input/thumbstick/touch" },
+	{ _vr_action_thumb_touch + VR_THUMB_LOWER, "/user/hand/left/input/a/touch" },
+	{ _vr_action_thumb_touch + VR_THUMB_LOWER, "/user/hand/right/input/a/touch" },
+	{ _vr_action_thumb_touch + VR_THUMB_UPPER, "/user/hand/left/input/b/touch" },
+	{ _vr_action_thumb_touch + VR_THUMB_UPPER, "/user/hand/right/input/b/touch" },
+	{ _vr_action_thumb_touch + VR_THUMB_REST, "/user/hand/left/input/trackpad/touch" },
+	{ _vr_action_thumb_touch + VR_THUMB_REST, "/user/hand/right/input/trackpad/touch" },
 };
 
 /* (the trackpads stand for the sticks, and their clicks for the face
@@ -1597,8 +1676,8 @@ static const struct vr_binding vr_vive_bindings[] =
 	{ _vr_action_pad, "/user/hand/right/input/trackpad" },
 	{ _vr_action_pad_click, "/user/hand/left/input/trackpad/click" },
 	{ _vr_action_pad_click, "/user/hand/right/input/trackpad/click" },
-	{ _vr_action_thumb_touch, "/user/hand/left/input/trackpad/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/right/input/trackpad/touch" },
+	{ _vr_action_thumb_touch + VR_THUMB_REST, "/user/hand/left/input/trackpad/touch" },
+	{ _vr_action_thumb_touch + VR_THUMB_REST, "/user/hand/right/input/trackpad/touch" },
 	{ _vr_action_menu, "/user/hand/left/input/menu/click" },
 	{ _vr_action_menu, "/user/hand/right/input/menu/click" },
 };
@@ -1620,8 +1699,8 @@ static const struct vr_binding vr_wmr_bindings[] =
 	{ _vr_action_pad, "/user/hand/right/input/trackpad" },
 	{ _vr_action_pad_click, "/user/hand/left/input/trackpad/click" },
 	{ _vr_action_pad_click, "/user/hand/right/input/trackpad/click" },
-	{ _vr_action_thumb_touch, "/user/hand/left/input/trackpad/touch" },
-	{ _vr_action_thumb_touch, "/user/hand/right/input/trackpad/touch" },
+	{ _vr_action_thumb_touch + VR_THUMB_REST, "/user/hand/left/input/trackpad/touch" },
+	{ _vr_action_thumb_touch + VR_THUMB_REST, "/user/hand/right/input/trackpad/touch" },
 	{ _vr_action_menu, "/user/hand/left/input/menu/click" },
 	{ _vr_action_menu, "/user/hand/right/input/menu/click" },
 };
@@ -1641,9 +1720,18 @@ static const struct
 	const char *profile;
 	const struct vr_binding *bindings;
 	int count;
+	/* the extension it needs, plus one (vr_finger_extensions) */
+	int extension;
 } vr_profiles[] =
 {
+	/* (the later of two for one profile is what the runtime keeps) */
 	{ "/interaction_profiles/oculus/touch_controller", vr_touch_bindings, VR_COUNT(vr_touch_bindings) },
+	{ "/interaction_profiles/oculus/touch_controller", vr_touch_near_bindings, VR_COUNT(vr_touch_near_bindings),
+		_vr_fingers_near + 1 },
+	{ "/interaction_profiles/facebook/touch_controller_pro", vr_touch_pro_bindings, VR_COUNT(vr_touch_pro_bindings),
+		_vr_fingers_pro + 1 },
+	{ "/interaction_profiles/meta/touch_controller_plus", vr_touch_plus_bindings, VR_COUNT(vr_touch_plus_bindings),
+		_vr_fingers_plus + 1 },
 	{ "/interaction_profiles/valve/index_controller", vr_index_bindings, VR_COUNT(vr_index_bindings) },
 	{ "/interaction_profiles/htc/vive_controller", vr_vive_bindings, VR_COUNT(vr_vive_bindings) },
 	{ "/interaction_profiles/microsoft/motion_controller", vr_wmr_bindings, VR_COUNT(vr_wmr_bindings) },
@@ -1708,13 +1796,26 @@ static int vr_create_actions(void)
 	ok &= vr_create_action(_vr_action_pad_click, XR_ACTION_TYPE_BOOLEAN_INPUT, "pad_click",
 		"Trackpad click (top: upper button, bottom: lower button)");
 	ok &= vr_create_action(_vr_action_index_touch, XR_ACTION_TYPE_BOOLEAN_INPUT, "index_touch", "Index finger resting");
-	ok &= vr_create_action(_vr_action_thumb_touch, XR_ACTION_TYPE_BOOLEAN_INPUT, "thumb_touch", "Thumb resting");
+	ok &= vr_create_action(_vr_action_index_near, XR_ACTION_TYPE_BOOLEAN_INPUT, "index_near", "Index finger near");
+	ok &= vr_create_action(_vr_action_index_curl, XR_ACTION_TYPE_FLOAT_INPUT, "index_curl", "Index finger curled");
+	ok &= vr_create_action(_vr_action_index_slide, XR_ACTION_TYPE_FLOAT_INPUT, "index_slide", "Index finger drawn back");
+	ok &= vr_create_action(_vr_action_thumb_touch + VR_THUMB_STICK, XR_ACTION_TYPE_BOOLEAN_INPUT, "thumb_stick",
+		"Thumb on the stick");
+	ok &= vr_create_action(_vr_action_thumb_touch + VR_THUMB_LOWER, XR_ACTION_TYPE_BOOLEAN_INPUT, "thumb_lower",
+		"Thumb on the lower button");
+	ok &= vr_create_action(_vr_action_thumb_touch + VR_THUMB_UPPER, XR_ACTION_TYPE_BOOLEAN_INPUT, "thumb_upper",
+		"Thumb on the upper button");
+	ok &= vr_create_action(_vr_action_thumb_touch + VR_THUMB_REST, XR_ACTION_TYPE_BOOLEAN_INPUT, "thumb_rest",
+		"Thumb on its rest");
+	ok &= vr_create_action(_vr_action_thumb_near, XR_ACTION_TYPE_BOOLEAN_INPUT, "thumb_near", "Thumb near");
 	if (!ok)
 		return 0;
 	for (index = 0; index < (int)VR_COUNT(vr_profiles); index++)
 	{
 		XrResult result;
 
+		if (vr_profiles[index].extension && !(vr.finger_extensions & (1 << (vr_profiles[index].extension - 1))))
+			continue;
 		for (binding = 0; binding < vr_profiles[index].count; binding++)
 		{
 			suggested[binding].action = vr.actions[vr_profiles[index].bindings[binding].action];
@@ -1775,7 +1876,8 @@ static int vr_action_boolean(int action, int hand)
 	return vr_action_sensed(action, hand) > 0;
 }
 
-static float vr_action_float(int action, int hand)
+/* 0 to 1, or -1 where the controller has no such input */
+static float vr_action_amount(int action, int hand)
 {
 	XrActionStateGetInfo get;
 	XrActionStateFloat state;
@@ -1789,9 +1891,16 @@ static float vr_action_float(int action, int hand)
 	if (!XR_SUCCEEDED(xrGetActionStateFloat(vr.session, &get, &state)) || !state.isActive ||
 		!vr_finite(&state.currentState, 1))
 	{
-		return 0.0f;
+		return -1.0f;
 	}
 	return state.currentState < 0.0f ? 0.0f : state.currentState > 1.0f ? 1.0f : state.currentState;
+}
+
+static float vr_action_float(int action, int hand)
+{
+	float amount = vr_action_amount(action, hand);
+
+	return amount > 0.0f ? amount : 0.0f;
 }
 
 static int vr_action_vector(int action, int hand, float out[2])
@@ -1839,20 +1948,18 @@ static int vr_locate_hand(XrSpace space, XrTime time, struct vr_pose *out, int *
 	return 1;
 }
 
-/* how far the index finger and the thumb are closed: on the trigger with its
-pull, the thumb over what it touches; lifted off, straight; half way with
-the grip, where the controller does not feel them (`index_touch` and
-`thumb_touch` -1) */
-#define VR_INDEX_RESTS 0.3f
-#define VR_THUMB_RESTS 0.4f
-#define VR_THUMB_TOUCHES 0.75f
-
-static void vr_fingers(struct vr_hand *state, int index_touch, int thumb_touch)
+/* what the controller feels of the hand's fingers */
+static void vr_read_fingers(int hand, struct vr_fingers_felt *felt)
 {
-	state->index = index_touch || state->trigger > 0.0f ? VR_INDEX_RESTS + (1.0f - VR_INDEX_RESTS) * state->trigger :
-		0.0f;
-	state->thumb = thumb_touch > 0 ? VR_THUMB_TOUCHES : !thumb_touch ? 0.0f :
-		VR_THUMB_RESTS + (1.0f - VR_THUMB_RESTS) * state->squeeze;
+	int place;
+
+	felt->index_touch = vr_action_sensed(_vr_action_index_touch, hand);
+	felt->index_near = vr_action_sensed(_vr_action_index_near, hand);
+	felt->index_curl = vr_action_amount(_vr_action_index_curl, hand);
+	felt->index_slide = vr_action_amount(_vr_action_index_slide, hand);
+	for (place = 0; place < VR_THUMB_PLACES; place++)
+		felt->thumb_touch[place] = vr_action_sensed(_vr_action_thumb_touch + place, hand);
+	felt->thumb_near = vr_action_sensed(_vr_action_thumb_near, hand);
 }
 
 /* a trigger or grip held past its threshold, with some hysteresis */
@@ -1926,16 +2033,18 @@ static void vr_read_controllers(XrTime time)
 {
 	XrActiveActionSet active;
 	XrActionsSyncInfo sync;
+	struct vr_fingers_felt felt;
 	int hand;
 
+	vr_fingers_unfelt(&felt);
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
 		struct vr_hand *state = &vr.frame.hand[hand];
 
 		state->buttons = 0;
 		state->trigger = state->squeeze = 0.0f;
-		vr_fingers(state, -1, -1);
 		state->stick[0] = state->stick[1] = 0.0f;
+		vr_fingers_pose(state, &felt);
 		state->tracked = 0;
 	}
 	if (vr.action_set == XR_NULL_HANDLE || vr.state != XR_SESSION_STATE_FOCUSED)
@@ -1967,8 +2076,6 @@ static void vr_read_controllers(XrTime time)
 
 		state->trigger = vr_action_float(_vr_action_trigger, hand);
 		state->squeeze = vr_action_float(_vr_action_squeeze, hand);
-		vr_fingers(state, vr_action_sensed(_vr_action_index_touch, hand),
-			vr_action_sensed(_vr_action_thumb_touch, hand));
 		vr_action_vector(_vr_action_stick, hand, state->stick);
 		if (vr_action_boolean(_vr_action_stick_click, hand))
 			state->buttons |= VR_BUTTON_STICK;
@@ -1989,6 +2096,8 @@ static void vr_read_controllers(XrTime time)
 		if (vr_gripped(hand, state->squeeze, (held & VR_BUTTON_GRIP) != 0))
 			state->buttons |= VR_BUTTON_GRIP;
 		vr.held[hand] = state->buttons;
+		vr_read_fingers(hand, &felt);
+		vr_fingers_pose(state, &felt);
 		state->tracked = vr_locate_hand(vr.grip_spaces[hand], time, &state->grip, &state->guessed);
 		state->tracked &= vr_locate_hand(vr.aim_spaces[hand], time, &state->aim, &state->guessed);
 		if (state->tracked && !vr.aim_logged[hand])
@@ -2189,7 +2298,9 @@ turned up as a Touch controller's: VR_SIMULATED_GRIP_TILT), and what
 debug.vr_simulate_input has them do: a list of FIRST[-LAST]:HAND.CONTROL
 or FIRST[-LAST]:HAND.CONTROL=VALUES (the frames, counted from 1; HAND left
 or right; CONTROL trigger, grip, stick=X,Y, click, lower, upper, menu,
-index=TOUCH and thumb=TOUCH, 0 lifted, else as if not felt,
+index=TOUCH, 1 on the trigger, 0 off it, -1 near it, and thumb=PLACE, 1 on
+the stick, 2 the lower button, 3 the upper, 4 the rest, 0 on none, -1 near
+them, else as if not felt,
 aim=YAW,PITCH,ROLL in degrees, at=X,Y,Z in LOCAL metres), separated by spaces or
 semicolons; and head.at=X,Y,Z, the head's place (a hand not placed goes
 with it), and head.aim=YAW,PITCH, a turn of the head after the settings' */
@@ -2197,14 +2308,15 @@ static void vr_simulate_hands(void)
 {
 	const char *at = config_string("debug.vr_simulate_input");
 	struct vr_hand head;
-	int placed[VR_HAND_COUNT] = { 0, 0 }, index_touch[VR_HAND_COUNT] = { -1, -1 };
-	int thumb_touch[VR_HAND_COUNT] = { -1, -1 };
+	int placed[VR_HAND_COUNT] = { 0, 0 };
+	struct vr_fingers_felt felt[VR_HAND_COUNT];
 	int hand, axis;
 
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
 		struct vr_hand *state = &vr.frame.hand[hand];
 
+		vr_fingers_unfelt(&felt[hand]);
 		memset(state, 0, sizeof(*state));
 		state->tracked = 1;
 		state->grip.position[0] = hand == VR_HAND_LEFT ? -0.2f : 0.2f;
@@ -2294,9 +2406,20 @@ static void vr_simulate_hands(void)
 		else if (length == 4 && !strncmp(control, "away", 4))
 			vr.frame.focused = 0;
 		else if (length == 5 && !strncmp(control, "index", 5) && state != &head)
-			index_touch[state == &vr.frame.hand[VR_HAND_LEFT] ? VR_HAND_LEFT : VR_HAND_RIGHT] = values[0] != 0.0f;
+		{
+			struct vr_fingers_felt *finger = &felt[state == &vr.frame.hand[VR_HAND_LEFT] ? VR_HAND_LEFT : VR_HAND_RIGHT];
+
+			finger->index_touch = values[0] > 0.0f;
+			finger->index_near = values[0] != 0.0f;
+		}
 		else if (length == 5 && !strncmp(control, "thumb", 5) && state != &head)
-			thumb_touch[state == &vr.frame.hand[VR_HAND_LEFT] ? VR_HAND_LEFT : VR_HAND_RIGHT] = values[0] != 0.0f;
+		{
+			struct vr_fingers_felt *finger = &felt[state == &vr.frame.hand[VR_HAND_LEFT] ? VR_HAND_LEFT : VR_HAND_RIGHT];
+
+			for (axis = 0; axis < VR_THUMB_PLACES; axis++)
+				finger->thumb_touch[axis] = values[0] == (float)(axis + 1);
+			finger->thumb_near = values[0] != 0.0f;
+		}
 		else if (length == 3 && !strncmp(control, "aim", 3))
 		{
 			vr_simulate_turn((float)(values[0] * VR_DEGREES), (float)(values[1] * VR_DEGREES),
@@ -2335,12 +2458,12 @@ static void vr_simulate_hands(void)
 		tilt[0] = sinf(VR_SIMULATED_GRIP_TILT * 0.5f);
 		tilt[3] = cosf(VR_SIMULATED_GRIP_TILT * 0.5f);
 		vr_quaternion_multiply(state->aim.orientation, tilt, state->grip.orientation);
-		vr_fingers(state, index_touch[hand], thumb_touch[hand]);
 		if (vr_pressed(state->trigger, (vr.held[hand] & VR_BUTTON_TRIGGER) != 0))
 			state->buttons |= VR_BUTTON_TRIGGER;
 		if (vr_gripped(hand, state->squeeze, (vr.held[hand] & VR_BUTTON_GRIP) != 0))
 			state->buttons |= VR_BUTTON_GRIP;
 		vr.held[hand] = state->buttons;
+		vr_fingers_pose(state, &felt[hand]);
 	}
 	vr.frame.controllers = vr.frame.lettered = 1;
 }

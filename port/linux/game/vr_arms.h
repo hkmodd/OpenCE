@@ -8,6 +8,7 @@ The first-person arms in the headset (vr_arms.c).
 #define VR_ARMS_H
 
 #include "math/real_math.h"
+#include "halo_vr.h"
 
 struct animation_graph;
 struct model;
@@ -22,8 +23,10 @@ struct vr_arms_hand
 	real_point3d grip;
 	real_vector3d forward, up;
 	/* the fingers, 0 to 1: the grip's (the middle finger to the little one)
-	open to closed, the index pointing to closed, the thumb up to closed */
-	real squeeze, index, thumb;
+	open to closed, the index pointing to closed, the thumb up to closed; the
+	index off the trigger, and the shares of the thumb's places
+	(VR_THUMB_STICK and the rest, halo_vr.h) */
+	real squeeze, index, thumb, index_off, thumb_over[VR_THUMB_PLACES];
 };
 
 /* what the arms are posed to this frame: the world's places and axes */

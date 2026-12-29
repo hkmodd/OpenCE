@@ -847,7 +847,7 @@ the setting for one start of the game. It has priority over the file.
 | `debug.vr_simulate_resolution` | `""` | `HALO_VR_SIMULATE_RESOLUTION` | `FRAME:SCALE`: `vr.resolution_scale` set at that simulated frame, as the menu sets it. |
 | `debug.vr_simulate_paced` | `false` | `HALO_VR_SIMULATE_PACED` | The simulated headset's frames 90 a second, as a runtime's, so that the game's clock keeps time (a network game's client, which a host drops when its clock runs fast); else at once. |
 | `debug.vr_simulate_yaw`, `_pitch`, `_roll` | `0.0` | `HALO_VR_SIMULATE_YAW`, `_PITCH`, `_ROLL` | The simulated head's turn, in degrees (left, up, to the left). |
-| `debug.vr_simulate_input` | `""` | `HALO_VR_SIMULATE_INPUT` | What the simulated controllers do: `FIRST[-LAST]:HAND.CONTROL[=VALUES]` items separated by spaces or semicolons (frames from 1; `left` or `right`; `trigger`, `grip`, `stick=X,Y`, `click`, `lower`, `upper`, `menu`, `aim=YAW,PITCH,ROLL` in degrees, `at=X,Y,Z` in metres, `index=TOUCH` and `thumb=TOUCH`, 0 or 1, a finger on the trigger or the buttons). |
+| `debug.vr_simulate_input` | `""` | `HALO_VR_SIMULATE_INPUT` | What the simulated controllers do: `FIRST[-LAST]:HAND.CONTROL[=VALUES]` items separated by spaces or semicolons (frames from 1; `left` or `right`; `trigger`, `grip`, `stick=X,Y`, `click`, `lower`, `upper`, `menu`, `aim=YAW,PITCH,ROLL` in degrees, `at=X,Y,Z` in metres, `index=TOUCH`, 1 on the trigger, 0 off it, -1 near it, and `thumb=PLACE`, 1 on the stick, 2 the lower button, 3 the upper, 4 the rest, 0 on none, -1 near them). |
 | `debug.vr_dump_frame`, `debug.vr_dump_every` | `0`, `0` | `HALO_VR_DUMP_FRAME`, `HALO_VR_DUMP_EVERY` | Write the headset's images of that stereo frame (and every Nth after it) to `debug.screenshot_directory`, as `vr-<image>-<frame>.bmp`: the eyes, the HUD's panel, the flat screen. |
 | `debug.hidden_window`, `debug.null_renderer` | `false` | `HALO_HIDDEN_WINDOW`, `HALO_NULL_RENDERER` | `true`: no visible window, or no graphics. |
 | `debug.gpu_stats`, `debug.gpu_trace_frame`, `debug.gpu_trace_constants`, `debug.gpu_dump_shaders`, `debug.texture_dump_directory`, `debug.texture_log`, `debug.gl_debug`, `debug.texture_no_cache` | off | `HALO_GPU_STATS`, `HALO_GPU_TRACE`, `HALO_GPU_TRACE_CONSTANTS`, `HALO_GPU_DUMP_SHADERS`, `HALO_TEXTURE_DUMP`, `HALO_TEXTURE_LOG`, `HALO_GL_DEBUG`, `HALO_TEXTURE_NO_CACHE` | Tools to find problems in the graphics: counts for each frame, all the GL state of one frame, the GLSL code, the textures. |
@@ -1120,7 +1120,9 @@ screen, with the cause in the log.
   steadier, from both hands, its tremor smoothed. A free hand is its controller: its palm
   where the controller's handle is, turning with it, whatever is in the
   other hand. Its fingers close with the grip, the index points when it is
-  off the trigger, and the thumb is up when it is off the buttons.
+  off the trigger, and the thumb lies on the stick, a button or its rest as
+  yours does, or is up when it is off them; let go of altogether, the hand
+  is open. On a weapon too the index leaves the trigger as yours does.
 - Against motion sickness, the edges of the eyes' field stand still while
   the view moves or turns without the head (`vr.still_edges`): they show the
   world as from a place at rest in the room, a new one every 0.3 s. Nothing
