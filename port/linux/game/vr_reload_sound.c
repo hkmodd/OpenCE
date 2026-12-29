@@ -18,6 +18,7 @@ that starts.
 
 #include "cseries.h"
 #include "vr_reload_sound.h"
+#include "vr_sound.h"
 #include "halo_vr.h"
 #include "sound/sound_definitions.h"
 #include "sound/game_sound.h"
@@ -181,7 +182,11 @@ void vr_reload_sound_play(
 			return;
 		}
 	}
-	sound_index = object_impulse_sound_new(weapon_index, definition_index, NONE, global_origin3d, global_forward3d, 1.0f);
+	/* (where the part is on the gun: a magazine at its well, vr_sound.c) */
+	sound_index = object_impulse_sound_new(weapon_index, definition_index,
+		(short)(VR_SOUND_FIRST_PERSON_NODE | script->gun),
+		script->steps[step].kind == _vr_reload_in ? &script->steps[step].place_to : &script->steps[step].place,
+		global_forward3d, 1.0f);
 	if (sound_index == NONE)
 		return;
 	if (!vr_reload_sound.used)

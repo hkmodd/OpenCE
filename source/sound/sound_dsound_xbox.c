@@ -16,6 +16,7 @@ SOUND_DSOUND_XBOX.C
 #include "sound/sound_environment_definitions.h"
 #include "sound/sound_preferences.h"
 #include "text/draw_string.h"
+#include "halo_vr.h" /* port: port/linux/game/vr_sound.c */
 
 #include <xtl.h>
 
@@ -1976,6 +1977,28 @@ void dsound_port_set_channel_stereo_position(
 	return;
 }
 
+/* port: where a positioned stereo sound is from the listener, for a
+headset's ears (port/linux/src/dsound_headset.inl) */
+void dsound_port_set_channel_stereo_place(
+	short virtual_channel_index,
+	real_point3d const *place)
+{
+#ifndef HALO_GLES
+	extern void dsound_sdl_stream_set_stereo_place(IDirectSoundStream *stream, float x, float y, float z);
+	short channel_index= dsound_virtual_touch(virtual_channel_index);
+
+	if (channel_index!=NONE)
+	{
+		struct sound_channel *channel= channel_get(channel_index);
+
+		if (channel->stream && TEST_FLAG(channel->type_flags, _sound_channel_stereo_bit))
+			dsound_sdl_stream_set_stereo_place(channel->stream, DSOUND_POINT3D(*place));
+	}
+#endif
+
+	return;
+}
+
 static void dsound_virtual_set_properties(
 	short virtual_channel_index,
 	struct platform_sound_channel_properties const *properties,
@@ -2349,6 +2372,8 @@ static void dsound_channel_set_location(
 {
 	struct sound_channel *channel= channel_get(channel_index);
 	boolean spatialization_changed= FALSE;
+	/* port: a headset's sounds stand where they are, not within 15 cm of it */
+	boolean exact= vr_sound_worn();
 
 	match_assert(
 		"c:\\halo\\SOURCE\\sound\\sound_dsound_xbox.c",
@@ -2378,6 +2403,7 @@ static void dsound_channel_set_location(
 	if (!realcmp_epsilon(location->position.x, channel->position.x, 0.05f) ||
 		!realcmp_epsilon(location->position.y, channel->position.y, 0.05f) ||
 		!realcmp_epsilon(location->position.z, channel->position.z, 0.05f) ||
+		exact ||
 		!dsound_globals.initialized)
 	{
 		HRESULT result= IDirectSoundStream_SetPosition(
@@ -2421,6 +2447,7 @@ static void dsound_channel_set_location(
 	if (!realcmp_epsilon(location->translational_velocity.i, channel->translational_velocity.i, 0.01f) ||
 		!realcmp_epsilon(location->translational_velocity.j, channel->translational_velocity.j, 0.01f) ||
 		!realcmp_epsilon(location->translational_velocity.k, channel->translational_velocity.k, 0.01f) ||
+		exact ||
 		!dsound_globals.initialized)
 	{
 		HRESULT result= IDirectSoundStream_SetVelocity(

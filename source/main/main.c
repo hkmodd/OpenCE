@@ -3478,7 +3478,9 @@ static void main_game_render(
 
 	lock_global_random_seed();
 	collision_log_continue_period(TRUE);
-	sound_render();
+	/* port: a headset's sound from this frame's head and hands (below) */
+	if (!vr_active())
+		sound_render();
 	force_single_screen = game_engine_force_single_screen();
 	last_local_player_index = NONE;
 
@@ -3550,6 +3552,8 @@ static void main_game_render(
 			global_screenshot_count.windows,
 			(short)(player_window_count + 1));
 
+		if (vr_active())
+			sound_render();
 		render_frame(
 			global_screenshot_count.windows,
 			render_window_count,
@@ -3560,6 +3564,8 @@ static void main_game_render(
 	}
 	else
 	{
+		if (vr_active())
+			sound_render();
 		screenshot_render(global_screenshot_count.windows);
 	}
 

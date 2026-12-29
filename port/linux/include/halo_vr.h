@@ -505,7 +505,43 @@ that shakes the camera so far (world units, radians) for so long (seconds)
 kicks the hand: the view is spared the shake (vr_input.c's vr_kick_start) */
 void vr_render_kick(int other, float translation, float rotation, float seconds);
 
+/* what the headset's player hears (vr_sound.c) */
+struct sound_location;
+/* sound_manager.c: the listener's matrix (the game's camera's) made the
+player's own ears', the mixer told where they are in the room; and a place
+from the listener that belongs to none of the world's things (a detail of the
+air round him) kept still in the world as he looks about */
+void vr_sound_listener(short local_player_index, struct real_matrix4x3 *matrix);
+void vr_sound_around(struct sound_location const *source, struct sound_location *location);
+/* sound_dsound_xbox.c: the ears are his (or were, the last frame): every
+place is the mixer's, however little it moved */
+int vr_sound_worn(void);
+/* game_sound.c: a sound of an object's node (NONE: of the whole object) at a
+place of what the player has in his hands or of his own body, and its velocity
+(a tick); `early` before this frame's poses. 0: where the object has it. And
+the node as the object has it */
+int vr_sound_place(long object_index, short node_index, union real_point3d const *position, int early,
+	union real_point3d *place, union real_vector3d *velocity);
+short vr_sound_node(short node_index);
+/* ... how far the sound is, in reach of the player's own arms: nothing is
+between; and where a wall is looked for from */
+int vr_sound_at_hand(float distance);
+union real_point3d const *vr_sound_from(union real_point3d const *camera);
+/* weapons.c: what a sound of a unit's weapon is on: the unit, or the weapon
+in the player's hand */
+long vr_sound_weapon(long unit_index, long weapon_index);
+
 #else
+
+#define vr_sound_listener(local_player_index, matrix) ((void)0)
+#define vr_sound_around(source, location) ((void)(*(location) = *(source)))
+#define vr_sound_worn() 0
+#define vr_sound_place(object_index, node_index, position, early, place, velocity) 0
+#define vr_sound_node(node_index) (node_index)
+#define vr_sound_at_hand(distance) 0
+#define vr_sound_from(camera) (camera)
+#define vr_sound_weapon(unit_index, weapon_index) (unit_index)
+#define vr_active() 0
 
 #define VR_RENDER_EYE() 0
 #define VR_RENDER_HUD() 0

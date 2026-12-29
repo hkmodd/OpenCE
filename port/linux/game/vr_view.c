@@ -106,6 +106,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_reach.h"
 #include "vr_twirl.h"
 #include "vr_hum.h"
+#include "vr_sound.h"
 #include "object_mesh.h"
 
 #include "models/model_definitions.h"
@@ -7052,6 +7053,40 @@ void vr_view_reset(
 	memset(vr_view.fits, 0, sizeof(vr_view.fits));
 	vr_view.next_fit = 0;
 	vr_render_pass = _vr_render_pass_none;
+}
+
+/* this frame's head and weapons, for the player's ears (vr_sound.c) */
+void vr_view_sound(
+	struct vr_sound_view *view)
+{
+	short local = 0, index;
+
+	view->stereo = vr_view.stereo;
+	view->unit_index = vr_view.unit_index;
+	view->weapons[0].weapon_index = view->weapons[1].weapon_index = NONE;
+	if (!vr_view.stereo)
+		return;
+	view->first_person = !vr_view.cinematic && (vr_render_on_foot() || vr_view.seat_view);
+	matrix4x3_from_point_and_vectors(&view->head, &vr_view.head_camera.position, &vr_view.head_camera.forward,
+		&vr_view.head_camera.up);
+	for (index = 0; index < 2; index++)
+	{
+		struct vr_sound_weapon *weapon = &view->weapons[index];
+		struct render_camera const *camera = index ? &vr_view.other_camera : &vr_view.weapon_camera;
+
+		if (index ? !vr_view.other_valid : !vr_view.weapon_in_hand || vr_view.bare)
+			continue;
+		weapon->weapon_index = index ? dual_wield_weapon(vr_view.unit_index) : vr_held_weapon();
+		weapon->first_person = (short)(index ? local + FIRST_PERSON_WEAPON_OTHER_HAND : local);
+		matrix4x3_from_point_and_vectors(&weapon->camera, &camera->position, &camera->forward, &camera->up);
+		weapon->grip = vr_view.grips[index ? !vr_view.main_hand : vr_view.main_hand].position;
+		weapon->muzzle = index ? vr_view.other_muzzle : vr_view.muzzle;
+		weapon->barrel = index ? vr_view.other_barrel : vr_view.barrel;
+	}
+	view->strikes = vr_view.strikes;
+	view->strike = vr_view.strike.kind != VR_TOUCH_NONE;
+	if (view->strike)
+		vr_melee_place(&vr_view.strike, &view->strike_place);
 }
 
 #endif

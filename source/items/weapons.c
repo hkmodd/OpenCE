@@ -2183,6 +2183,8 @@ static long weapon_effect_new(
 			
 			if (group_tag==SOUND_DEFINITION_TAG)
 			{
+				/* port: in a headset, heard where the hand has it (port/linux/game/vr_sound.c) */
+				object_index = vr_sound_weapon(object_index, weapon_index);
 				object_impulse_sound_new(object_index, effect_index, NONE, global_origin3d, global_forward3d, effect_scale);
 				result = NONE;
 			}

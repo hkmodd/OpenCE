@@ -883,6 +883,47 @@ What sets the size the world is seen at, each measured or derived:
   views and the controls can be checked without a headset
   (`debug.vr_dump_frame` writes the images).
 
+## What the player hears
+
+The game hears with its camera, which in a headset turns with the weapon,
+once a frame, and plays a player's own weapon from the copy of it that the
+others see. In a headset (`port/linux/game/vr_sound.c`,
+`port/linux/src/dsound_headset.inl`), and nowhere else:
+
+- The ears are the head's: 8.5 cm behind the eyes and 2 cm below them, with
+  this frame's pose (`sound_render` comes after `vr_render_windows` then).
+  The mixer is given that pose in the room and every voice's place in the
+  room, and moves the ears itself, each 128 frames (2.7 ms): on from the last
+  pose at the speed the head had, to where it is as the block is heard. A
+  turn at 300 degrees a second is 0.02 degrees off its head in the mixer's
+  test, 8.4 by the frames alone. A sound goes to its new place in a line over
+  a frame; the filters and the delays go from each block's to the next's.
+  The 5 ms from the mixer to the ear beyond its own buffer
+  (`HEADSET_LATER`) is an estimate, not a measure of any headset.
+- Within 2 m the Xbox's directions, measured from afar, are not enough: each
+  ear's level at each frequency is changed by what a rigid sphere of 8.75 cm
+  does to a source at that distance (Duda and Martens 1998, as the distance
+  variation function of Kan, Jin and van Schaik 2009), and the time between
+  the ears by the way round it. The two ears together keep their power: a
+  sound is as loud as the game made it. Without a headset a sound within
+  76 cm fades to the middle, as on the Xbox.
+- A weapon in a hand is heard there: a sound of a place on its model (the
+  shot, the coil's hum) as far from the muzzle he sees as it is from the
+  other's; one of the whole weapon (the dry click, the bolt, a weapon drawn)
+  at the receiver, just over the grip; a step of the reload where its part is
+  on the gun. Each hand has its own weapon's. The dry click, which the game
+  plays at the feet of the player's own body, behind it, is no longer
+  muffled by it.
+- His voice is at his mouth, a blow of his hand where it landed, and the rest
+  of his body's sounds as far from his head as from the copy's. What is
+  within 1.2 m of the ears is not muffled by a wall; further off the wall is
+  looked for from the ears. Stereo sounds with a place are heard from it, as
+  the others are. The details of the air round him (`relative` in
+  `sound_manager.c`) stay where they are as he looks about.
+
+Music, the interface and the zoom have no place, as ever, and the speakers of
+5.1 are the game's own.
+
 ## VR servers
 
 A host decides how its game's headsets play (`network.vr_rules`, VR SERVER

@@ -254,6 +254,7 @@ and reverberated as a 3D channel's is (sound_dsound_xbox.c; update_channels) */
 void dsound_port_set_channel_stereo_position(short virtual_channel_index, boolean positioned, real pan,
 	real distance, real minimum_distance, real distance_fade, real occlusion, real obstruction,
 	boolean attenuate_direct_path, real approach);
+void dsound_port_set_channel_stereo_place(short virtual_channel_index, real_point3d const *place);
 
 /* ---------- constants */
 
@@ -3848,13 +3849,20 @@ static void update_channels(
 					break;
 
 				case _sound_spatialization_mode_relative:
-					sound_manager_globals.platform_definition->set_channel_location(
-						channel_index,
-						TRUE,
-						&sound->source.location,
-						0.f,
-						0.f,
-						FALSE);
+					{
+						struct sound_location location;
+
+						/* port: still in the world as a headset's head turns
+						(port/linux/game/vr_sound.c) */
+						vr_sound_around(&sound->source.location, &location);
+						sound_manager_globals.platform_definition->set_channel_location(
+							channel_index,
+							TRUE,
+							&location,
+							0.f,
+							0.f,
+							FALSE);
+					}
 					break;
 
 				default:
@@ -3973,6 +3981,8 @@ static void update_channels(
 							dsound_port_set_channel_stereo_position(channel_index, TRUE, 0.75f * pan,
 								distance, minimum_distance, distance_fade,
 								stereo_obstruction, stereo_occlusion, stereo_underwater, approach);
+							if (vr_sound_worn())
+								dsound_port_set_channel_stereo_place(channel_index, &relative_position);
 						}
 					}
 					break;
@@ -4342,6 +4352,8 @@ static void refresh_listener(
 				&camera->position,
 				&camera->forward,
 				&camera->up);
+			/* port: a headset's player's own ears (port/linux/game/vr_sound.c) */
+			vr_sound_listener(local_player_index, &listener->matrix);
 			/* port: not the observer's velocity (camera->velocity) but the
 			game's for the camera's point as if fixed to the unit it follows,
 			or, with none, the focus's motion measured

@@ -20,7 +20,7 @@ def generated(fault=None):
         code = mutated(code, *fault)
     code = re.sub(r'^#include [<"].*[>"]$', '', code, flags=re.M)
     frame = function(read('port/linux/game/vr_reload.c'), 'vr_reload_frame_seconds')
-    return (('under_test.inc', '\n'.join((types, read('port/linux/src/xbox_adpcm.h'), '#define VR_RELOAD_FRAMES 30.0f',
+    return (('under_test.inc', '\n'.join((types, read('port/linux/src/xbox_adpcm.h'), '#define VR_RELOAD_FRAMES 30.0f\n#define VR_SOUND_FIRST_PERSON_NODE 0x4000',
                                           code.replace('#ifndef HALO_GLES\n', frame_first(frame), 1)))),)
 
 

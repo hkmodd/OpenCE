@@ -115,6 +115,7 @@ symbols in this file:
 #include "structures/structure_bsp_definitions.h"
 #include "structures/structures.h"
 #include "units/units.h"
+#include "halo_vr.h" /* port: port/linux/game/vr_sound.c */
 
 /* ---------- constants */
 
@@ -969,6 +970,14 @@ void compute_sound_obstruction(
 		return;
 	}
 
+	/* port: what a headset's player holds, nothing is before (port/linux/game/vr_sound.c) */
+	if (vr_sound_at_hand(distance))
+	{
+		source->obstruction = 0.0f;
+		source->occlusion = 0.0f;
+		return;
+	}
+
 	match_assert(
 		"c:\\halo\\SOURCE\\sound\\game_sound.c",
 		882,
@@ -1007,7 +1016,7 @@ void compute_sound_obstruction(
 
 				source->obstruction = 0.45f;
 				vector_from_points3d(
-					&camera->position,
+					vr_sound_from(&camera->position), /* port: a headset's ears */
 					&source->location.position,
 					&listener_to_source);
 				/* port: whether it is blocked, from a test that ends at its
@@ -1019,7 +1028,7 @@ void compute_sound_obstruction(
 						FLAG(_collision_test_objects_bit) |
 						FLAG(_collision_test_objects_scenery_bit) |
 						FLAG(_collision_test_objects_machines_bit),
-					&camera->position,
+					vr_sound_from(&camera->position),
 					&listener_to_source,
 					NONE,
 					&collision))
@@ -1161,7 +1170,7 @@ boolean track_object_impulse_sound(
 		{
 			node_matrix = object_get_node_matrix(
 				object_index,
-				attachment->node_index == NONE ? 0 : attachment->node_index);
+				vr_sound_node(attachment->node_index) == NONE ? 0 : attachment->node_index);
 			source->location.game_location = location;
 			matrix4x3_transform_point(
 				node_matrix,
@@ -1176,6 +1185,9 @@ boolean track_object_impulse_sound(
 				object_index,
 				&source->location.position,
 				&source->location.translational_velocity);
+			/* port: a headset's player's own, where his hands have it */
+			vr_sound_place(object_index, attachment->node_index, &attachment->position, FALSE,
+				&source->location.position, &source->location.translational_velocity);
 
 			return TRUE;
 		}
@@ -1230,6 +1242,8 @@ static void update_potentially_audible_looping_sound(
 				sound->object_index,
 				&source.location.position,
 				&source.location.translational_velocity);
+			vr_sound_place(sound->object_index, sound->node_index, &sound->position, TRUE,
+				&source.location.position, &source.location.translational_velocity);
 			source.location.game_location = *location;
 			source.spatialization_mode = _sound_spatialization_mode_absolute;
 		}

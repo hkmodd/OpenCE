@@ -1,0 +1,47 @@
+"""Where a headset's player hears what is in his hands from, his voice and his blows, and his ears
+(port/linux/game/vr_sound.c)."""
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
+
+
+def generated(fault=None):
+    code = '\n'.join(read(f'port/linux/game/{name}').replace('\r\n', '\n') for name in ('vr_sound.h', 'vr_sound.c'))
+    if fault:
+        code = mutated(code, *fault)
+    return (('under_test.inc', re.sub(r'^#include [<"].*[>"]$', '', code, flags=re.M)),)
+
+
+@pytest.mark.parametrize('case', ['ears', 'hands', 'muzzle', 'reload', 'body', 'around'])
+def test_case(case):
+    status, output = run(build('vr_sound', generated()), case)
+    assert status == 0, output
+
+
+@pytest.mark.parametrize('fault,case', [
+    (('-VR_SOUND_EARS_BACK, -VR_SOUND_EARS_DOWN, &matrix', '0.0f, 0.0f, &matrix'), 'ears'),
+    (('\t\tears[2] = -ears[2];\n', ''), 'ears'),
+    (('\t\tahead[2] = -ahead[2];\n', '\t\tahead[0] = -ahead[0];\n'), 'ears'),
+    (('frame->recentres == vr_sound.recentres', '1'), 'ears'),
+    (('\t\tif (vr_sound.was_worn)\n\t\t\tdsound_sdl_headset(NULL, NULL, NULL, 0.0f);\n', ''), 'ears'),
+    (('weapons[hand].weapon_index == object_index)', 'weapons[0].weapon_index == object_index)'), 'hands'),
+    (('*place = weapon->grip;', '*place = weapon->muzzle;'), 'hands'),
+    (('vr_sound.worn && vr_sound.view.first_person && object_index != NONE)', 'vr_sound.worn && object_index != NONE)'), 'hands'),
+    (('point_from_line3d(place, &weapon->barrel, dot', 'point_from_line3d(place, &root->forward, dot'), 'muzzle'),
+    (('if (!(magnitude3d(&away) < VR_SOUND_WEAPON_LENGTH * VR_UNITS_PER_METRE))\n\t\treturn;', ''), 'muzzle'),
+    (('matrix4x3_inverse_transform_point(&drawn->camera,', 'matrix4x3_inverse_transform_point(&weapon->camera,'), 'reload'),
+    (('node_index >= VR_SOUND_FIRST_PERSON_NODE ? NONE', 'node_index < 0 ? NONE'), 'reload'),
+    (('there.x - head.matrix.position.x', 'there.x'), 'body'),
+    (('VR_SOUND_MOUTH_AHEAD, -VR_SOUND_MOUTH_DOWN', 'VR_SOUND_MOUTH_AHEAD, VR_SOUND_MOUTH_DOWN'), 'body'),
+    (('vr_sound.strike_seconds -= vr_sound.seconds;', ''), 'body'),
+    (('\tif (early)\n', '\tif (0)\n'), 'body'),
+    (('matrix4x3_inverse_transform_normal(&vr_sound.matrix, &away, &away);', ''), 'around'),
+])
+def test_negative_control(fault, case):
+    status, output = run(build('vr_sound', generated(fault)), case)
+    assert status == CHECK_FAILED, f'{fault[0]!r} escaped {case}: {output}'
