@@ -1042,6 +1042,14 @@ struct animation *first_person_weapon_get_reload_animation(
 		full ? _first_person_weapon_animation_reload_while_full : _first_person_weapon_animation_reload_while_empty);
 }
 
+/* port: ... and has its pump worked in, after its last shell (the shotgun:
+port/linux/game/vr_shells.c) */
+struct animation *first_person_weapon_get_pump_animation(
+	short local_player_index)
+{
+	return first_person_weapon_get_animation(local_player_index, _first_person_weapon_animation_shotgun_exit_empty);
+}
+
 /* port: ... and strikes in: the way the headset's player strikes with it
 (port/linux/game/vr_melee.c) */
 struct animation *first_person_weapon_get_melee_animation(
@@ -2453,8 +2461,7 @@ static void first_person_weapon_update(
 		/* port: a reload that a headset's hand does is heard step by step
 		(vr_reload_sound.c): the animation's sound is not, nor any more if
 		the hand took it over (its button pressed first) */
-		if ((first_person_weapon->state==_first_person_weapon_state_reload_while_empty ||
-				first_person_weapon->state==_first_person_weapon_state_reload_while_full) &&
+		if (first_person_weapon_off_hand_busy(local_player_index) &&
 			vr_render_reload_heard(first_person_weapon->weapon_index))
 		{
 			sound_definition_index= NONE;

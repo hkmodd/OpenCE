@@ -28,8 +28,20 @@ struct vr_magazine_frame
 	real frame_seconds[2];
 	/* the camera it was posed from */
 	real_matrix4x3 camera;
-	/* it is loaded a round at a time (the shotgun): the hand has a round */
+	/* it is loaded a round at a time (the shotgun): the hand has a round;
+	and with `steps`, the hand loads each (vr_shells.c), a server's game
+	left out: how many it takes yet, its pump's animation (NULL: none) and
+	how long a frame of that is */
 	boolean one_round;
+	boolean shells;
+	short room;
+	struct animation *pump;
+	real pump_seconds;
+	/* the second hand holds it, how firmly (0 to 1); its trigger is held; the
+	two hands' places in the room (metres: the weapon's, the other) */
+	boolean on_pump, trigger_held;
+	real squeeze;
+	real_point3d places[2];
 	/* it is idle; the game reloads it */
 	boolean idle, reloading;
 	/* the free hand holds a magazine, and how many it has brought to a
@@ -66,7 +78,9 @@ struct vr_magazine_reload
 
 /* the weapon's node matrices as the game posed them, before the arms are
 posed (and mirrored): while it is reloaded by hand, as it rests in the hand.
-What the hand did to its parts (vr_reload.h's bits) */
+What the hand did to its parts (vr_reload.h's bits, and vr_shells.h's from
+VR_MAGAZINE_SHELLS on) */
+#define VR_MAGAZINE_SHELLS 16
 unsigned long vr_magazine_weapon(real_matrix4x3 *matrices, short count, struct vr_magazine_frame const *frame);
 void vr_magazine_reload(struct vr_magazine_reload *out);
 /* the steps of the reload that is done, and the animation they are learnt
@@ -74,6 +88,13 @@ from (NULL: none is begun); the step to be heard (vr_reload.h's sounded) */
 struct vr_reload_script;
 struct animation;
 struct vr_reload_script const *vr_magazine_script(struct animation const **animation, short *sounded);
+/* the game's sound of the reload is not heard, the hand's is */
+boolean vr_magazine_heard(void);
+/* a round loaded for one that the hand set (vr_shells.c); a shell waits for
+the game to load it; and is loaded by now, `elapsed` of `whole` ticks gone */
+boolean vr_magazine_shell_loaded(long weapon_index);
+boolean vr_magazine_shell_waits(long weapon_index);
+boolean vr_magazine_shell_ends(real elapsed, real whole, real tick_seconds, real soonest);
 /* the free hand holds a magazine this frame */
 boolean vr_magazine_in_hand(void);
 /* the weapon is reloaded by hand: the free hand stays the player's */

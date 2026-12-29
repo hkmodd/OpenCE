@@ -28,14 +28,14 @@ def frame_first(frame):
     return f'#ifndef HALO_GLES\n{frame}\n'
 
 
-@pytest.mark.parametrize('case', ['cut', 'stereo', 'odd', 'taken'])
+@pytest.mark.parametrize('case', ['cut', 'stereo', 'odd', 'taken', 'clacks'])
 def test_case(case):
     status, output = run(build('vr_reload_sound', generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize('fault,case', [
-    (('frame = vr_reload_frame_seconds(script)', 'frame = 1.0f / 30.0f'), 'cut'),
+    (('best = 0.0f, frame = vr_reload_frame_seconds(script)', 'best = 0.0f, frame = 1.0f / 30.0f'), 'cut'),
     (('#define VR_RELOAD_SOUND_QUIET 0.00158f', '#define VR_RELOAD_SOUND_QUIET 0.1f'), 'cut'),
     (('bursts[index].to + after, index', 'bursts[index].to + 9 * after, index'), 'cut'),
     (('- before, 0) * block_size', '- before, 0) * XBOX_ADPCM_BLOCK_BYTES'), 'stereo'),
@@ -43,6 +43,9 @@ def test_case(case):
     (('vr_reload_sound.pending[index].sound_index = NONE;\n\t\t\tscript', 'script'), 'taken'),
     (('vr_reload_sound.known[index].pieces[step].to == 0)', 'FALSE)'), 'taken'),
     (('\t\tif (step > 0)\n', '\t\tif (FALSE)\n'), 'taken'),
+    (('if (script->clacks)', 'if (FALSE)'), 'clacks'),
+    (('block >= peak - rise', 'block >= peak'), 'clacks'),
+    (('\t\tend = start;\n', ''), 'clacks'),
 ])
 def test_negative_control(fault, case):
     status, output = run(build('vr_reload_sound', generated(fault)), case)

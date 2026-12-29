@@ -145,6 +145,39 @@ int main(int argc, char **argv)
 		vr_reload_sound_cut(samples, size, 1, 0, &script, pieces);
 		CHECK(pieces[0].to == 0, "pieces of nothing");
 	}
+	else if (!strcmp(name, "clacks"))
+	{
+		/* the shotgun's pump: a scrape all its way, loudest as it leaves, comes back and is home */
+		memset(samples, 0, sizeof(samples));
+		clack(0.53, 1.00, 0.06, 1);
+		clack(0.60, 0.62, 0.3, 1);
+		clack(0.70, 0.74, 0.9, 1);
+		clack(0.80, 0.84, 0.03, 1);
+		clack(0.87, 0.91, 1.0, 1);
+		memset(&script, 0, sizeof(script));
+		script.clacks = TRUE;
+		script.count = 3;
+		script.frame_seconds = 1.4f / 34.0f;
+		script.steps[0].to = 15;
+		script.steps[1].to = 18;
+		script.steps[2].to = 23;
+		vr_reload_sound_cut(samples, size, 1, RATE, &script, pieces);
+		for (k = 0; k < 3; k++)
+		{
+			static double const peaks[3] = { 0.60, 0.70, 0.87 }, ends[3] = { 0.70, 0.87, 1.04 };
+			double from_seconds = seconds_of(pieces[k].from, 1), to_seconds = seconds_of(pieces[k].to, 1);
+
+			CHECK(from_seconds <= peaks[k] + 0.003 && from_seconds > peaks[k] - 0.06, "clack %d from %.3f", k, from_seconds);
+			CHECK(to_seconds > peaks[k] + 0.02 && to_seconds <= ends[k] + 0.003, "clack %d to %.3f", k, to_seconds);
+		}
+		CHECK(pieces[0].to == pieces[1].from && pieces[1].to == pieces[2].from, "a piece in two of them");
+		/* a shell's rattle and its clack, and silence */
+		script.count = 2;
+		memset(samples, 0, sizeof(samples));
+		clack(0.33, 0.43, 1.0, 1);
+		vr_reload_sound_cut(samples, size, 1, RATE, &script, pieces);
+		CHECK(pieces[2].to == 0, "more pieces than steps");
+	}
 	else if (!strcmp(name, "taken"))
 	{
 		permutation.unknown1 = (unsigned long)(size_t)samples;

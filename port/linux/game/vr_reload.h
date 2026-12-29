@@ -47,6 +47,9 @@ struct vr_reload_script
 	short frames;
 	/* a frame of it, in the game (0: a tick; a PAL map's are longer) */
 	real frame_seconds;
+	/* each step is heard from just before its own loudest (the shotgun's,
+	whose shells rattle on their way: vr_reload_sound.c) */
+	boolean clacks;
 	short count;
 	struct vr_reload_step steps[VR_RELOAD_STEPS];
 };

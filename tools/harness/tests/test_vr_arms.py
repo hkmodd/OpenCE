@@ -70,8 +70,8 @@ CONTROLS = {
 
 
 def generated(control=None):
-    code = "\n".join(read(f"port/linux/game/{name}") for name in ("vr_arms.h", "vr_magazine.h", "vr_reload.h", "vr_arms.c",
-                                                             "vr_reload.c", "vr_magazine.c"))
+    code = "\n".join(read(f"port/linux/game/{name}") for name in ("vr_arms.h", "vr_magazine.h", "vr_reload.h", "vr_shells.h",
+                                                             "vr_arms.c", "vr_reload.c", "vr_shells.c", "vr_magazine.c"))
     if control:
         code = mutated(code, *CONTROLS[control][0])
     places = re.search(r"enum\n\{\n\tVR_THUMB_STICK,.*?\n\};\n", read("port/linux/include/halo_vr.h").replace("\r\n", "\n"),

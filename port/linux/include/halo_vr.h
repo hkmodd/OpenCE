@@ -397,6 +397,11 @@ long vr_render_grenade_held(struct real_matrix4x3 *matrices);
 /* whether a reload `elapsed` ticks old, of `whole`, ends now: the headset's
 player has done it by hand, in a campaign of this machine's alone */
 int vr_player_reload_ends(long weapon_index, short elapsed, short whole);
+/* weapons.c: the headset's player set a shell in the weapon by hand, which
+the game is to load; and it has loaded a round, the last of those set
+(vr_shells.c) */
+int vr_player_shell_waits(long weapon_index);
+int vr_player_shell_loaded(long weapon_index);
 /* a magazine the headset's player let fall, the index-th: its model (NONE:
 none there) and that one's nodes in the world (vr_dropped.c) */
 #define VR_RENDER_DROPPED 8
@@ -661,6 +666,8 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_render_grenade_held(matrices) ((void)(matrices), NONE)
 #define VR_RENDER_DROPPED 0
 #define vr_player_reload_ends(weapon_index, elapsed, whole) ((void)(weapon_index), (void)(elapsed), (void)(whole), 0)
+#define vr_player_shell_waits(weapon_index) ((void)(weapon_index), 0)
+#define vr_player_shell_loaded(weapon_index) ((void)(weapon_index), 0)
 #define vr_render_dropped(index, matrices) ((void)(index), (void)(matrices), NONE)
 #define vr_render_empty_hands(matrices) ((void)(matrices), 0)
 #define vr_render_grab_reach(hand) 0

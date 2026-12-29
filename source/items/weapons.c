@@ -1558,6 +1558,7 @@ static void weapon_magazine_finish_reload(
 	struct weapon_magazine_definition *magazine_definition = TAG_BLOCK_GET_ELEMENT(&weapon_definition->weapon.magazines, magazine_index, struct weapon_magazine_definition);
 	long rounds_to_load;
 	short rounds_loaded;
+	boolean ends; /* port: below */
 
 	if (!magazine)
 		return;
@@ -1578,7 +1579,11 @@ static void weapon_magazine_finish_reload(
 	magazine->state = _magazine_unchambered;
 	magazine->state_timer = 0;
 
-	if (magazine->rounds_total>0 &&
+	/* port: a shell that a headset's player set by hand is loaded alone
+	(port/linux/game/vr_shells.c) */
+	ends = magazine_index==0 && vr_player_shell_loaded(weapon_index);
+	if (!ends &&
+		magazine->rounds_total>0 &&
 		magazine->rounds_loaded<magazine_definition->rounds_loaded_maximum &&
 		!TEST_FLAG(magazine_definition->flags, 0) &&
 		!(weapon->weapon.control_flags & 0x26))
@@ -3281,7 +3286,8 @@ boolean weapon_update(
 	{
 		SET_FLAG(weapon->weapon.flags, _weapon_needs_to_reload_bit, TRUE);
 	}
-	if (TEST_FLAG(weapon->weapon.flags, _weapon_needs_to_reload_bit))
+	if (TEST_FLAG(weapon->weapon.flags, _weapon_needs_to_reload_bit) ||
+		vr_player_shell_waits(weapon_index)) /* port: ... by hand (port/linux/game/vr_shells.c) */
 	{
 		weapon_magazine_start_reload(weapon_index, 0, TRUE);
 	}

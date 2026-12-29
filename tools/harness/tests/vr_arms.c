@@ -49,6 +49,12 @@ static void matrix4x3_from_orientation(real_matrix4x3 *matrix, real_orientation 
 static void animation_get_node_orientations(struct model const *of, struct animation const *animation, short frame,
     real_orientation *orientations);
 
+/* what the weapon learnt, for the log */
+void platform_log(char const *format, ...)
+{
+    (void)format;
+}
+
 #include "under_test.inc"
 
 /* ---------- the model: a root, two arms, a gun in the graph's right hand */

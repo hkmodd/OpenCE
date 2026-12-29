@@ -60,6 +60,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_dropped.h"
 #include "vr_reload.h"
 #include "vr_reload_sound.h"
+#include "vr_shells.h"
 #include "vr_scope.h"
 #include "vr_scope_gl.h"
 #include "vr_scope_kick.h"
@@ -6206,6 +6207,48 @@ static void vr_reload_felt(
 		vr_reload_heard(graph, weapon_index);
 }
 
+/* ... to the shotgun's shells and its pump (vr_shells.c) */
+static void vr_shells_felt(
+	struct animation_graph *graph,
+	long weapon_index,
+	unsigned long bits)
+{
+	static struct
+	{
+		char const *what;
+		float off, main, seconds;
+	} const told[] =
+	{
+		{ "a shell in", 0.7f, 0.3f, 0.03f },
+		{ "another shell in the fingers", 0.25f, 0.0f, 0.02f },
+		{ "a shell let go", 0.15f, 0.0f, 0.02f },
+		{ NULL, 0.15f, 0.0f, 0.02f },
+		{ "the pump back", 0.6f, 0.4f, 0.03f },
+		{ "the pump home", 0.6f, 0.4f, 0.03f },
+		{ "... the first of a weapon that was empty", 1.0f, 0.8f, 0.07f },
+	};
+	struct weapon_magazine const *magazine;
+	short bit, most;
+
+	if (!bits)
+		return;
+	magazine = vr_weapon_magazine(weapon_index, &most);
+	for (bit = 0; bit < (short)(sizeof(told) / sizeof(told[0])); bit++)
+	{
+		if (!(bits & (1UL << bit)))
+			continue;
+		vr_haptic(!vr_view.main_hand, told[bit].off, told[bit].seconds);
+		if (told[bit].main > 0.0f)
+			vr_haptic(vr_view.main_hand, told[bit].main, told[bit].seconds);
+		if (told[bit].what)
+		{
+			platform_log("vr: the shotgun: %s (%d in it, %d to spare)", told[bit].what,
+				magazine ? magazine->rounds_loaded : 0, magazine ? magazine->rounds_total : 0);
+		}
+	}
+	vr_reload_heard(graph, weapon_index);
+}
+
 /* the weapon in hand, before its arms are posed: its magazine and the
 reload by hand (vr_magazine.c); not with a weapon in the other hand too, nor
 with the hands bare or the arms the game's */
@@ -6242,6 +6285,11 @@ static void vr_magazine_update(
 		&vr_view.weapon_camera.up);
 	frame.one_round = TAG_BLOCK_GET_ELEMENT(&definition->weapon.magazines, 0,
 		struct weapon_magazine_definition)->rounds_reloaded == 1;
+	/* (each by hand where this machine counts them: a server loads all, once
+	begun) */
+	frame.shells = frame.one_round && game_connection() != _game_connection_network_client;
+	frame.pump = first_person_weapon_get_pump_animation(render.local_player_index);
+	frame.pump_seconds = vr_animation_frame_seconds(definition, graph, frame.pump);
 	frame.idle = first_person_weapon_idle(render.local_player_index);
 	frame.reloading = first_person_weapon_off_hand_busy(render.local_player_index);
 	frame.held = vr_input_magazine_held(&frame.reloads);
@@ -6250,6 +6298,7 @@ static void vr_magazine_update(
 	magazine = vr_weapon_magazine(frame.weapon_index, &most);
 	frame.wanted = vr_render_can_reload(VR_ROLE_MAIN);
 	frame.empty = magazine && magazine->rounds_loaded == 0;
+	frame.room = magazine ? (short)MIN(most - magazine->rounds_loaded, magazine->rounds_total) : 0;
 	frame.game_reloads = magazine && magazine->state == _magazine_reloading;
 	off = &vr_frame_get()->hand[!vr_view.main_hand];
 	frame.hand_closed = (off->buttons & VR_BUTTON_GRIP) != 0;
@@ -6259,7 +6308,14 @@ static void vr_magazine_update(
 	frame.hand_free = !vr_weapon_hands() && !vr_input_grenade_held(!vr_view.main_hand) &&
 		(reload.begun || frame.game_reloads || (vr_render_off_place(place) && place[2] < -VR_RELOAD_LONG) ||
 			vr_weapon_low(VR_ROLE_MAIN));
+	if (frame.shells)
+		frame.hand_free = !vr_weapon_hands() && !vr_view.fore && !vr_input_grenade_held(!vr_view.main_hand);
+	frame.on_pump = vr_weapon_hands() == VR_HELD_BOTH && off->tracked && vr_frame_get()->hand[vr_view.main_hand].tracked;
+	frame.squeeze = off->squeeze;
+	memcpy(frame.places[0].n, vr_frame_get()->hand[vr_view.main_hand].grip.position, sizeof(frame.places[0].n));
+	memcpy(frame.places[1].n, off->grip.position, sizeof(frame.places[1].n));
 	trigger = (vr_frame_get()->hand[vr_view.main_hand].buttons & VR_BUTTON_TRIGGER) != 0;
+	frame.trigger_held = trigger;
 	frame.trigger = trigger && !vr_view.reload_trigger;
 	vr_view.reload_trigger = trigger;
 	vr_reload_palm(&frame);
@@ -6272,7 +6328,8 @@ static void vr_magazine_update(
 		vr_dropped_fall(from_hand ? _vr_dropped_hand : _vr_dropped_main, frame.weapon_index, graph, fallen, count);
 	}
 	vr_dropped_moves(_vr_dropped_main, graph, matrices, count, frame.seconds);
-	vr_reload_felt(graph, frame.weapon_index, bits);
+	vr_reload_felt(graph, frame.weapon_index, bits & ((1UL << VR_MAGAZINE_SHELLS) - 1));
+	vr_shells_felt(graph, frame.weapon_index, bits >> VR_MAGAZINE_SHELLS);
 }
 
 real_matrix4x3 const *vr_render_magazine(
@@ -7509,12 +7566,32 @@ int vr_player_reload_ends(
 	struct vr_magazine_reload reload;
 
 	if (!vr_view.stereo || weapon_index != vr_held_weapon() || game_connection() != _game_connection_local ||
-		game_engine_running() || elapsed < VR_RELOAD_SOONEST * whole)
+		game_engine_running())
 	{
 		return FALSE;
 	}
+	/* (a shell's from when the hand took it) */
+	if (vr_magazine_shell_ends(elapsed, whole, 1.0f / TICKS_PER_SECOND, VR_RELOAD_SOONEST))
+		return TRUE;
+	if (elapsed < VR_RELOAD_SOONEST * whole)
+		return FALSE;
 	vr_magazine_reload(&reload);
 	return reload.done;
+}
+
+/* the shells set in the player's weapon by hand (vr_shells.c), where this
+machine counts its rounds: one waits to be loaded; the game has loaded a
+round, and goes no further by itself */
+int vr_player_shell_waits(
+	long weapon_index)
+{
+	return vr_view.stereo && weapon_index == vr_held_weapon() && vr_magazine_shell_waits(weapon_index);
+}
+
+int vr_player_shell_loaded(
+	long weapon_index)
+{
+	return vr_view.stereo && weapon_index == vr_held_weapon() && vr_magazine_shell_loaded(weapon_index);
 }
 
 int vr_render_can_reload(
@@ -7545,11 +7622,8 @@ int vr_render_reload(
 int vr_render_reload_heard(
 	long weapon_index)
 {
-	struct animation const *animation;
-	short step;
-
 	return vr_view.stereo && vr_view.weapon_in_hand && !vr_view.bare && weapon_index == vr_held_weapon() &&
-		vr_magazine_script(&animation, &step) != NULL;
+		vr_magazine_heard();
 }
 
 int vr_render_grab_reach(

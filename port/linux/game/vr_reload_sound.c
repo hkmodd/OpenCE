@@ -9,6 +9,11 @@ cut at its silences, each piece given to the stroke it lies nearest to, and
 a step plays its own. No sound is added to the game's: a map's own weapon
 has its own.
 
+The shotgun's have little silence in them (a shell rattles all its way, a
+pump slides from one end to the other), so theirs are cut by their peaks: the
+loudest about the end of each stroke, from just before it (vr_reload.h's
+`clacks`).
+
 The samples are in memory only once the sound cache has loaded them, so a
 piece is found when its sound starts (sound_manager.c asks), from the sound
 that starts.
@@ -35,6 +40,10 @@ that starts.
 /* what is kept before a piece and after it, if the next leaves it (seconds) */
 #define VR_RELOAD_SOUND_BEFORE 0.006f
 #define VR_RELOAD_SOUND_AFTER 0.03f
+/* a peak is heard this soon after its step at most, from the quietest there
+for so long (seconds) */
+#define VR_RELOAD_SOUND_RISE 0.05f
+#define VR_RELOAD_SOUND_LULL 0.01f
 /* more pieces than any reload has; a sound of more blocks than this (11 s at
 22 kHz) is not cut */
 #define VR_RELOAD_SOUND_PIECES 32
@@ -97,6 +106,58 @@ static short vr_reload_sound_step(
 	return nearest;
 }
 
+/* the pieces of a script of `clacks`, by the power of its blocks */
+static void vr_reload_sound_clacks(
+	real const *power,
+	long blocks,
+	real loudest,
+	real block_seconds,
+	long block_size,
+	struct vr_reload_script const *script,
+	struct vr_reload_piece *pieces)
+{
+	real frame = vr_reload_frame_seconds(script);
+	long rise = (long)(VR_RELOAD_SOUND_RISE / block_seconds), lull = (long)(VR_RELOAD_SOUND_LULL / block_seconds) + 1;
+	long after = (long)(VR_RELOAD_SOUND_AFTER / block_seconds) + 1, end = blocks;
+	short index;
+
+	while (end > 0 && power[end - 1] < loudest * VR_RELOAD_SOUND_QUIET)
+		end--;
+	end = MIN(end + after, blocks);
+	/* (the last first: one ends where the next begins) */
+	for (index = (short)(script->count - 1); index >= 0; index--)
+	{
+		long from = index == 0 ? 0 : (long)((real)(script->steps[index - 1].to + script->steps[index].to) * 0.5f *
+			frame / block_seconds);
+		long block, peak = NONE, start, at;
+		real least = 0.0f;
+
+		for (block = from; block < end; block++)
+		{
+			if (power[block] >= loudest * VR_RELOAD_SOUND_QUIET && (peak == NONE || power[block] > power[peak]))
+				peak = block;
+		}
+		if (peak == NONE)
+			continue;
+		start = peak;
+		for (block = peak; block >= 0 && block >= peak - rise; block--)
+		{
+			real sum = 0.0f;
+
+			for (at = block; at < block + lull && at < blocks; at++)
+				sum += power[at];
+			if (block == peak || sum < least)
+			{
+				least = sum;
+				start = block;
+			}
+		}
+		pieces[index].from = start * block_size;
+		pieces[index].to = end * block_size;
+		end = start;
+	}
+}
+
 void vr_reload_sound_cut(
 	void const *samples,
 	long size,
@@ -131,6 +192,11 @@ void vr_reload_sound_cut(
 	}
 	if (loudest <= 0.0f)
 		return;
+	if (script->clacks)
+	{
+		vr_reload_sound_clacks(power, blocks, loudest, XBOX_ADPCM_BLOCK_SAMPLES / (real)rate, block_size, script, pieces);
+		return;
+	}
 	gap = (long)(VR_RELOAD_SOUND_GAP * (real)rate / XBOX_ADPCM_BLOCK_SAMPLES) + 1;
 	before = (long)(VR_RELOAD_SOUND_BEFORE * (real)rate / XBOX_ADPCM_BLOCK_SAMPLES) + 1;
 	after = (long)(VR_RELOAD_SOUND_AFTER * (real)rate / XBOX_ADPCM_BLOCK_SAMPLES) + 1;

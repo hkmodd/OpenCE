@@ -755,6 +755,35 @@ What sets the size the world is seen at, each measured or derived:
   for a second leaves the rest to it. The first step presses the reload
   button (`VR_RELOAD_` in `vr_input.h`), so nothing new goes to any other
   machine; with its magazine out the trigger does nothing.
+- The shotgun's shells (`port/linux/game/vr_shells.c`, with the same
+  setting): the game loads it a round at a time, each its own short
+  animation, and so does the hand. A shell from the pouch goes in with the
+  palm within 10 cm of the animation's (on the left of the receiver, over
+  the port on its top) or the shell itself within 7 cm of its own place, and
+  one round goes from the reserve into the magazine. With the grip still
+  closed the hand has the next shell once it is 25 cm from there, as with a
+  magazine, so that the pouch is needed once. `weapons.c` asks for each: a
+  shell set is loaded as the button's reload would be
+  (`vr_player_shell_waits`), and the game goes on to no other
+  (`vr_player_shell_loaded`), so the ammunition is all the game's count. It
+  takes the game's time for a round (15 ticks), counted in the player's own
+  campaign from when the hand took the shell and ended at 0.6 of it: brought
+  from the pouch, the round is in as the shell is. A shot takes no shell
+  away and waits for none in the hand. The reload's button loads all of them
+  in the game's animation, as always. On another machine's server the game's
+  loading, once begun, is the server's, which nothing tells to stop after
+  one: there a shell brought to the weapon begins it, as with `"simple"`.
+- Its pump: the second hand on it pulls it back 10.4 cm and pushes it home,
+  the hand going with it, each end heard and felt. It is never needed: the
+  game chambers a round just loaded at once, whatever its animation shows,
+  and works the pump itself after each shot; a pump that had to be worked
+  would be slower than every other player's. After the shells of a weapon
+  that was empty, where the game's animation pumps too, its return is felt
+  the strongest. A pull is faster than 0.3 m/s, with a firm grip, done in
+  half a second, and by the second hand: 1.5 times as far as the aiming one
+  goes. In 775 s of a player's two hands on his weapons, none of them a
+  shotgun, the hands' distance alone would have pumped 29 times, this 12.
+  `tools/harness/tests/test_vr_shells.py`.
 - What those steps sound like (`port/linux/game/vr_reload_sound.c`): the
   animation has one sound for all of it. Done by hand it is not started
   (`vr_render_reload_heard`); it is cut at its silences (28 dB under its
@@ -763,7 +792,9 @@ What sets the size the world is seen at, each measured or derived:
   block and ends it with its last (`dsound_port_queue_sound_from`). A PAL
   map's animations have fewer frames for the same time (`pal_tags.c`),
   which is reckoned with. A sound in another format than Xbox ADPCM is
-  heard whole at the first step.
+  heard whole at the first step. The shotgun's sounds have little silence in
+  them, so theirs are cut by their peaks: the loudest about the end of each
+  stroke, from the quietest of the 50 ms before it.
 - The empty weapon (`vr.empty_reload`): the game reloads a weapon by itself
   as it runs out, which would leave the gesture nothing to do. With `"hand"`
   it does not (`network_vr_reload_waits`, asked in `weapon_update`), for a
@@ -864,8 +895,7 @@ What sets the size the world is seen at, each measured or derived:
   weapon, it goes into its place over 0.12 s, and until the game has
   reloaded the arms and the weapon are the player's, not the animation's,
   whose hands would do it a second time; the weapon's other parts move as
-  animated. The shotgun, loaded shell after shell, is reloaded in its
-  animation.
+  animated. The shotgun's shells are `vr_shells.c`'s, above.
 - The holsters (`vr.holsters`): with `"hips"` the weapons' places and the
   magazines' change over (`vr_at_holster`). A weapon's place is then at a
   hip: as low and as near as the magazines' was, 12 cm to a side of the

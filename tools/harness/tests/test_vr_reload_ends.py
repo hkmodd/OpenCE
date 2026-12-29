@@ -26,6 +26,7 @@ def test_ends():
     ("elapsed < VR_RELOAD_SOONEST * whole", "0"),
     ("weapon_index != vr_held_weapon()", "0"),
     ("return reload.done;", "return TRUE;"),
+    ("if (vr_magazine_shell_ends(elapsed", "if (0 && vr_magazine_shell_ends(elapsed"),
 ])
 def test_negative_control(fault):
     status, output = run(build("vr_reload_ends", generated(fault)), "all")
