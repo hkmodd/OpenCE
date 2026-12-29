@@ -325,7 +325,9 @@ static void vr_hook_scene_light(
 	struct vr_hook_scene *scene,
 	long unit_index)
 {
-	struct render_lighting const *lighting = object_get_cached_render_lighting(unit_index, FLT_MAX);
+	/* (a network game may take the unit away between a tick and its picture) */
+	struct render_lighting const *lighting = object_try_and_get(unit_index) ?
+		object_get_cached_render_lighting(unit_index, FLT_MAX) : NULL;
 	short index, k;
 
 	if (!lighting)
