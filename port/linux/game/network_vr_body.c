@@ -421,6 +421,44 @@ boolean network_vr_body_way(
 	return normalize3d(forward) > 0.0f;
 }
 
+boolean network_vr_body_forearm(
+	long unit_index,
+	short side,
+	real_matrix4x3 *forearm)
+{
+	struct unit_datum const *unit = (struct unit_datum const *)object_try_and_get(unit_index);
+	struct network_vr_pose const *pose = network_vr_bodies() ? network_vr_body_on_foot(unit_index, unit) : NULL;
+	struct vr_body_model const *bones;
+	real_matrix4x3 const *nodes;
+	real_matrix4x3 palm;
+	real_vector3d forward, up;
+	long model_index;
+	short count;
+
+	if (!pose || !TEST_FLAG(pose->flags, _network_vr_pose_left_hand_bit + side))
+		return FALSE;
+	model_index = object_definition_get(((struct object_datum const *)unit)->definition_index)->object.model.index;
+	count = (short)(unit->object.node_matrices.size / sizeof(real_matrix4x3));
+	nodes = render_interpolation_object_node_matrices(unit_index);
+	if (!nodes || model_index == NONE || !(bones = vr_body_model_get(model_index, count)))
+		return FALSE;
+	vr_body_palm(bones, side, nodes, &palm);
+	*forearm = nodes[bones->arms[side][_vr_body_end]];
+	vector_from_points3d(&nodes[bones->arms[side][_vr_body_lower]].position, &forearm->position, &forward);
+	if (normalize3d(&forward) == 0.0f)
+		return FALSE;
+	point_from_line3d((real_point3d const *)&palm.up, &forward, -dot_product3d(&palm.up, &forward), (real_point3d *)&up);
+	if (normalize3d(&up) == 0.0f)
+		return FALSE;
+	forearm->forward = forward;
+	forearm->up = up;
+	cross_product3d(&up, &forward, &forearm->left);
+	forearm->scale = network_vr_body_sizes[DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index) % MAXIMUM_TRACKED_PLAYERS];
+	if (!(forearm->scale > 0.0f))
+		forearm->scale = 1.0f;
+	return TRUE;
+}
+
 void network_vr_body_own_set(
 	long unit_index,
 	struct network_vr_pose const *pose,

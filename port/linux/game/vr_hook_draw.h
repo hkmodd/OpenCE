@@ -19,6 +19,9 @@ void vr_hook_draw_forearm(int hand, real_matrix4x3 const *forearm);
 void vr_hook_draw_frame(real seconds);
 /* in an eye's picture, the world drawn */
 void vr_hook_draw(long unit_index);
+/* in any view, flat ones too: the other headsets' players' of a VR server
+that has the hook */
+void vr_hook_draw_others(void);
 
 #endif
 

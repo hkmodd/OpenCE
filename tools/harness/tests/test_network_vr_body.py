@@ -24,13 +24,15 @@ def generated(fault=None):
             ('vr_gait.h', text('port/linux/game/vr_gait.h')), ('network_vr_pose.h', pose), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['own', 'held', 'other', 'turn', 'steps'])
+@pytest.mark.parametrize('case', ['own', 'held', 'other', 'forearm', 'turn', 'steps'])
 def test_case(case):
     status, output = run(build('network_vr_body', generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize('fault,case', [
+    (('-dot_product3d(&palm.up, &forward), (real_point3d *)&up)', '0.0f, (real_point3d *)&up)'), 'forearm'),
+    (('if (!pose || !TEST_FLAG(pose->flags, _network_vr_pose_left_hand_bit + side))', 'if (!pose)'), 'forearm'),
     (('network_vr_body_own.unit_index != NONE || network_vr_poses_kept()', 'network_vr_poses_kept()'), 'own'),
     (('\t\tfor (index = 0; index < NETWORK_VR_BODY_OBJECTS; index++)\n\t\t\tnetwork_vr_body_objects[index].frame = NONE;', '\t\t;'), 'own'),
     (('from.scale = to.scale = 1.0f;', ''), 'own'),

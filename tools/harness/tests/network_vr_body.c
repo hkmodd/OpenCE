@@ -81,6 +81,9 @@ boolean vr_body_pose(struct vr_body_model const *model, struct vr_body_target co
 	nodes[HAND_L].scale = nodes[HAND_R].scale = target->size;
 	return TRUE;
 }
+static void vector_from_points3d(real_point3d const *a, real_point3d const *b, real_vector3d *v) { v->i = b->x - a->x; v->j = b->y - a->y; v->k = b->z - a->z; }
+static void cross_product3d(real_vector3d const *a, real_vector3d const *b, real_vector3d *c)
+{ c->i = a->j * b->k - a->k * b->j; c->j = a->k * b->i - a->i * b->k; c->k = a->i * b->j - a->j * b->i; }
 void vr_body_palm(struct vr_body_model const *model, short side, real_matrix4x3 const *nodes, real_matrix4x3 *palm)
 { *palm = nodes[side ? HAND_R : HAND_L]; }
 real_matrix4x3 *render_interpolation_object_node_matrices(long object_index);
@@ -229,6 +232,21 @@ int main(int count, char **arguments)
 		sent_valid = FALSE; frame++;
 		CHECK(render_interpolation_object_node_matrices(OTHER) == nodes_of[OTHER] && render_interpolation_object_node_matrices(OTHER_WEAPON) == nodes_of[OTHER_WEAPON],
 			"no pose: the game's");
+	} else CASE("forearm") {
+		real_matrix4x3 forearm;
+		CHECK(!network_vr_body_forearm(OTHER, 0, &forearm), "no pose, no forearm");
+		sent_valid = poses_kept = TRUE;
+		model_of.arms[0][1] = 0; place(&nodes_of[OTHER][HAND_L].position, 0, 0, 0);
+		set(&nodes_of[OTHER][HAND_L].up, 0.6f, 0, 0.8f);
+		nodes = render_interpolation_object_node_matrices(OTHER);
+		CHECK(network_vr_body_forearm(OTHER, 0, &forearm) && forearm.position.x == nodes[HAND_L].position.x &&
+			forearm.position.z == nodes[HAND_L].position.z, "at the wrist");
+		CHECK(fabsf(dot_product3d(&forearm.forward, &forearm.up)) < 1e-5f && fabsf(dot_product3d(&forearm.up, &forearm.up) - 1.0f) < 1e-5f &&
+			dot_product3d(&forearm.up, &nodes[HAND_L].up) > 0.1f && forearm.forward.k < 0.0f, "square, ahead from the elbow, up to the thumb: %f %f %f",
+			forearm.up.i, forearm.up.j, forearm.up.k);
+		CHECK(forearm.scale == posed_by.size, "as large as the body");
+		SET_FLAG(sent.flags, _network_vr_pose_left_hand_bit, FALSE); CHECK(!network_vr_body_forearm(OTHER, 0, &forearm), "no hand, none");
+		CHECK(!network_vr_body_forearm(FLAT, 0, &forearm) && !network_vr_body_forearm(NONE, 0, &forearm), "nor a flat player's");
 	} else CASE("turn") {
 		struct network_vr_pose pose = sent;
 		int i;

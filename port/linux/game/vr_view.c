@@ -5565,6 +5565,7 @@ void vr_render_screens(
 		vr_hook_draw(vr_view.unit_index);
 		vr_tank_marks_draw();
 	}
+	vr_hook_draw_others();
 }
 
 /* (the scope's window has the index 2: the lens flares' hidden parts are

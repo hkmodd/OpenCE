@@ -464,6 +464,10 @@ What sets the size the world is seen at, each measured or derived:
   flies at once on their own machine; the host checks what the claw bit and
   gives back what it does not take, and draws the weapon it holds to them
   (`network_vr_hook.c`; `port/linux/NETCODE.md` has its bounds).
+  Everyone else in that game, flat or in a headset, sees the launchers on the
+  forearms of the headsets' players, and their claws and cables round their
+  corners (`vr_hook_draw_others`; not on Android or the web). The claw flies on
+  between its machine's words, and moves with what it bit as that is drawn.
   What is seen of it (`vr_hook_draw.c`, `vr_hook_gl.c`) is made by code: a
   launcher on each forearm, where the arm is this frame, the claw, the cable
   and the mark. The hands are drawn before the world with a depth of their

@@ -18,6 +18,9 @@ boolean network_vr_body_hides(long object_index);
 /* a headset's player's unit, on foot: the way its body faces, level, and how
 large it is drawn (of the model); FALSE for any other's */
 boolean network_vr_body_way(long unit_index, real_vector3d *forward, real *size);
+/* its forearm as drawn this frame: at the wrist, its forward to the hand, its
+up to the thumb's side, its scale the body's size; FALSE for none posed */
+boolean network_vr_body_forearm(long unit_index, short side, real_matrix4x3 *forearm);
 /* (vr_view.c, each frame before its windows are drawn) this machine's
 player's body: its unit on foot, their pose now (its places from the unit's),
 the way their body faces, how high their eyes stand (world units) and the
