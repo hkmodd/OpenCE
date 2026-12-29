@@ -85,8 +85,10 @@ as a player's own, never its action, which by a vehicle would board it.
 
 With a weapon in each hand and none free, a weapon reloads in its own hand:
 whipped, a little up and sharply down to a dead stop (VR_WHIP_), as the game
-has it for a pistol. Each hand's whip reloads its own weapon alone; the
-button, which works as ever, both.
+has it for a pistol. Each hand's whip reloads its own weapon alone, and so
+does each controller's upper button; the lower one of the hand the weapons
+are switched with, with no grenade to choose for hands that are full, the
+other hand's: X the right one's, by Y, which is the left one's.
 
 The throw (vr.throw_gesture). The grenade's button (the off trigger) held
 takes a grenade, if the player has one, and presses nothing; let go in a
@@ -2296,7 +2298,8 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		each reload the weapon of the hand they are under, nothing else's. The
 		main hand's action is the game's own, which acts or, with nothing to
 		act on, reloads that hand's weapon; the other hand's acts alone, and
-		reloads its own) */
+		reloads its own. The grenades' switch, which full hands have no use
+		for, reloads the weapon of the hand it is not under) */
 		if (input->off_holding || input->fore)
 		{
 			for (hand = 0; hand < VR_HAND_COUNT; hand++)
@@ -2305,12 +2308,13 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 				for (control = VR_CONTROL_LOWER; control < VR_CONTROL_COUNT; control++)
 				{
 					int action = hand_bindings[hand][control];
+					int across = !input->fore && action == VR_BIND_SWITCH_GRENADE;
 					unsigned long pressed = frame->hand[hand].buttons & vr_control_buttons[control];
 
 					/* (no hand on the handle of the one weapon: the action
 					reloads nothing) */
 					if (input->fore ? action != VR_BIND_ACTION :
-						action != VR_BIND_SWITCH_WEAPON && (action != VR_BIND_ACTION || role == VR_ROLE_MAIN))
+						!across && action != VR_BIND_SWITCH_WEAPON && (action != VR_BIND_ACTION || role == VR_ROLE_MAIN))
 					{
 						continue;
 					}
@@ -2318,7 +2322,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 					if (action == VR_BIND_ACTION && pressed)
 						input->acting = 1;
 					if (!input->fore && (pressed & ~input->held[hand]))
-						input->reload_seconds[role] = VR_RELOAD_SECONDS;
+						input->reload_seconds[across ? !role : role] = VR_RELOAD_SECONDS;
 				}
 			}
 		}

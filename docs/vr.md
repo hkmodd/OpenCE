@@ -780,7 +780,10 @@ What sets the size the world is seen at, each measured or derived:
   nothing else. The main hand's action is still the game's: it acts, or
   reloads that hand's weapon with nothing to act on. An action under the
   other hand acts alone (`UNIT_CONTROL_PORT_ACTION_ONLY_BIT`, as the
-  keyboard's action key) and reloads that hand's. The switch, which exchanged
+  keyboard's action key) and reloads that hand's. The grenades' switch
+  (X on Touch) reloads the weapon of the hand it is not under, the right
+  one's: with both hands full there is no grenade to throw, and with one
+  weapon it chooses the grenade as ever. The switch, which exchanged
   the main hand's weapon with a shoulder's, does so with one weapon only; with
   two, a hand let go at a shoulder keeps its weapon there or exchanges it.
 - A strike is by touch (`port/linux/game/vr_melee.c`): each frame a hand

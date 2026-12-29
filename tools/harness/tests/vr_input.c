@@ -1935,6 +1935,17 @@ int main(int argc, char **argv)
                     CHECK(!input.acting, "let go");
                 }
                 CHECK(!input.weapon_switches && !pad.analog[VR_PAD_Y], "and no switch (%lu)", input.weapon_switches);
+                /* the grenades' switch, under the hand the weapons' is under: the other hand's weapon, and no grenade */
+                hand = layout ? VR_HAND_RIGHT : VR_HAND_LEFT;
+                frame.hand[hand].buttons = VR_BUTTON_GRIP | VR_BUTTON_LOWER;
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                CHECK(input.reload[hand == main_hand ? VR_ROLE_OFF : VR_ROLE_MAIN] &&
+                    !input.reload[hand == main_hand ? VR_ROLE_MAIN : VR_ROLE_OFF] && !input.acting,
+                    "the other hand's reloads (%d %d)", layout, main_hand);
+                CHECK(pad.analog[VR_PAD_BLACK] == 0 && pad.analog[VR_PAD_X] == 0, "no grenade is changed");
+                for (index = 0; index < 60; index++)
+                    vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                CHECK(!input.reload[VR_ROLE_MAIN] && !input.reload[VR_ROLE_OFF], "once a press of it");
             }
         }
         /* one weapon: the switch and the action, as ever */
@@ -1947,6 +1958,9 @@ int main(int argc, char **argv)
         left->buttons = VR_BUTTON_UPPER;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(input.weapon_switches == 1 && !input.reload[VR_ROLE_OFF] && !input.reload[VR_ROLE_MAIN], "the switch");
+        left->buttons = VR_BUTTON_LOWER;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.analog[VR_PAD_BLACK] == 255 && !input.reload[VR_ROLE_OFF] && !input.reload[VR_ROLE_MAIN], "the grenades");
         left->buttons = 0;
         right->buttons = VR_BUTTON_UPPER;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
