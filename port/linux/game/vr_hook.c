@@ -555,7 +555,7 @@ static void vr_hook_item(
 	real_point3d const *chest)
 {
 	struct vr_hook_line *line = &vr_hook.line[hand];
-	struct object_datum *object = object_get(line->bite.object_index);
+	struct item_datum *object = item_get(line->bite.object_index);
 	real_vector3d to, push;
 	real away;
 
@@ -573,6 +573,9 @@ static void vr_hook_item(
 	push.i = to.i - object->object.translational_velocity.i;
 	push.j = to.j - object->object.translational_velocity.j;
 	push.k = to.k - object->object.translational_velocity.k;
+	/* (what the map laid there to stay is moved by nothing till a hand takes it:
+	the claw has) */
+	object->item.flags &= ~FLAG(_item_does_not_accelerate_bit);
 	item_accelerate(line->bite.object_index, &push, FALSE);
 }
 
