@@ -403,9 +403,11 @@ long vr_pull_flying_weapon(void);
 int vr_render_shoulder_full(int side);
 /* vr_input.c: the player is on foot, the weapon in the hand */
 int vr_render_on_foot(void);
-/* the arms' run may go faster than the game's here (vr.run_gesture): in a
-game of this machine alone */
+/* the arms' run may go faster than the game's here (vr.run_gesture): by a VR
+server's rules, or in a game with no network */
 int vr_render_can_run(void);
+/* a game of this machine alone */
+int vr_render_alone(void);
 /* bipeds.c: the speed of that run for a body, 1 the game's own; in the air it
 keeps the one it left the ground with */
 float vr_player_run(long unit_index, int airborne);

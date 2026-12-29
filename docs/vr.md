@@ -356,9 +356,12 @@ What sets the size the world is seen at, each measured or derived:
   2.8 steps a second. A trigger, a grenade in the hand, a reload, a crouch or
   the zoom end it. While it lasts a hand strikes from 3.5 m/s only, the whip
   does not reload and a dip of the knees does not jump. The body keeps the
-  speed it left the ground with (`vr_player_run`, `biped_update_moving`). It
-  is for a game of this machine alone: another would see the player go at
-  the game's speed. The legs' animation still goes at the game's.
+  speed it left the ground with (`network_vr_player_run`,
+  `biped_update_moving`). In a game with no network, and by a VR server's
+  rules: the pose says how much of the run there is (VR revision 13), the
+  host's and the others' copies of the player go as fast, and none faster
+  than the 32%, whatever the pose says. On another server the player goes at
+  the game's speed.
 - The hand aims on foot (`vr.aim`): the facing is where the hand points,
   its aim pose's -z (the pointing ray each runtime gives its controllers;
   the grip pose's -z runs along the handle, 60 degrees higher on a Touch

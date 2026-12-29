@@ -4447,6 +4447,8 @@ static void vr_pose_send(
 	SET_FLAG(pose.flags, _network_vr_pose_bare_bit, vr_view.bare);
 	SET_FLAG(pose.flags, _network_vr_pose_places_bit, vr_render_carries_four(vr_view.unit_index));
 	SET_FLAG(pose.flags, _network_vr_pose_reload_waits_bit, vr_render_reload_waits(vr_view.unit_index));
+	pose.run = vr_render_can_run() ? (vr_view.run - 1.0f) / NETWORK_VR_RUN : 0.0f;
+	pose.run = PIN(pose.run, 0.0f, 1.0f);
 	pose.off_slot = dual_wield_slot(vr_view.unit_index);
 	vr_input_off_holding(&side, &trigger, &transfers);
 	pose.off_trigger = pose.off_slot != NONE ? PIN(trigger, 0.0f, 1.0f) : 0.0f;
@@ -6794,11 +6796,18 @@ void vr_player_control_throttle(
 	}
 }
 
+int vr_render_alone(
+	void)
+{
+	return game_connection() == _game_connection_local || network_game_is_splitscreen_local();
+}
+
 int vr_render_can_run(
 	void)
 {
-	/* (another machine's copy of the player goes at the game's speed) */
-	return game_connection() == _game_connection_local || network_game_is_splitscreen_local();
+	/* (elsewhere another machine's copy of the player goes at the game's speed;
+	a VR server's follows the pose: network_vr_player_run) */
+	return vr_rules_active();
 }
 
 float vr_player_run(

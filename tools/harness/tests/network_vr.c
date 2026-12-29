@@ -95,6 +95,8 @@ static int drops, slot_drops;
 static short dropped_slot = NONE;
 /* this machine's headset's player carries four */
 static boolean headset_four;
+static float headset_run=1.0f;static int headset_airborne;
+static float vr_player_run(long unit_index,int airborne){(void)unit_index;headset_airborne=airborne;return headset_run;}
 static int vr_render_carries_four(long unit_index){(void)unit_index;return headset_four;}
 /* ... and its empty weapon waits for the hand */
 static boolean headset_waits;
@@ -289,6 +291,15 @@ int main(int argc,char **argv)
   pose.off_trigger=7.0f;
   entry=entry_of(5,&pose);
   CHECK(entry.off_trigger==255,"a trigger past its end sent pulled: %d",entry.off_trigger);
+  CHECK(entry.run==0,"no run sent as none");
+  pose.run=0.3f;
+  entry=entry_of(5,&pose);
+  network_vr_pose_unpack(&entry,&back);
+  CHECK(fabsf(back.run-0.3f)<=0.5f/255.0f,"the arms' run: %f",back.run);
+  pose.run=4.0f;
+  entry=entry_of(5,&pose);
+  CHECK(entry.run==255,"a run past the fastest sent as the fastest: %d",entry.run);
+  pose.run=0.0f;
   pose.off_slot=NONE;pose.off_trigger=0.0f;
   pose.flags|=FLAG(_network_vr_pose_strike_bit)|FLAG(_network_vr_pose_strike_surface_bit);
   vector_set(&pose.strike,0.6f,-0.3f,0.35f);
@@ -329,6 +340,12 @@ int main(int argc,char **argv)
   CHECK(!network_vr_pose_valid(&pose),"a trigger not a number refused");
   pose.off_trigger=1.5f;
   CHECK(!network_vr_pose_valid(&pose),"a trigger past its end refused");
+  pose=pose_of();pose.run=1.0f;
+  CHECK(network_vr_pose_valid(&pose),"the fastest run");
+  pose.run=1.01f;
+  CHECK(!network_vr_pose_valid(&pose),"a run past the fastest refused");
+  pose.run=sqrtf(-1.0f);
+  CHECK(!network_vr_pose_valid(&pose),"a run not a number refused");
  } else CASE("host") {
   struct network_vr_pose pose=pose_of();
   struct distributed_vr_pose entry;
@@ -536,6 +553,28 @@ int main(int argc,char **argv)
   CHECK(!network_vr_carries_four(0),"this machine's player not by the rules: two");
   headset_four=TRUE;
   CHECK(network_vr_carries_four(0),"this machine's headset's player: four");
+ } else CASE("run") {
+  struct network_vr_pose pose=pose_of();
+  struct distributed_vr_pose entry;
+  connection=_game_connection_network_server;
+  players();
+  unit_data[0].unit.player_index=distributed_player_from_byte(0);local[0]=TRUE;
+  unit_data[1].unit.player_index=distributed_player_from_byte(1);
+  unit_data[2].unit.player_index=NONE;
+  game.cooperative_flags=FLAG(_network_game_port_vr_rules_bit);
+  CHECK(network_vr_player_run(1,FALSE)==1.0f,"a player with no pose: the game's speed");
+  pose.run=1.0f;
+  entry=entry_of(1,&pose);
+  network_vr_handle_up(2,now,&entry,1);
+  CHECK(fabsf(network_vr_player_run(1,TRUE)-1.32f)<1e-5f,"all of the run, on the host's copy: %f",network_vr_player_run(1,TRUE));
+  game.cooperative_flags=0;
+  CHECK(network_vr_player_run(1,FALSE)==1.0f,"an ordinary server's: the game's speed");
+  game.cooperative_flags=FLAG(_network_game_port_vr_rules_bit);
+  now+=NETWORK_VR_POSE_TICKS+2;
+  CHECK(network_vr_player_run(1,FALSE)==1.0f,"a pose no longer coming: the game's speed");
+  headset_run=1.2f;
+  CHECK(network_vr_player_run(0,TRUE)==1.2f && headset_airborne,"this machine's own, as the headset says, in the air");
+  CHECK(network_vr_player_run(2,FALSE)==1.0f,"a unit no player's: the game's speed");
  } else CASE("waits") {
   struct network_vr_pose pose=pose_of();
   struct distributed_vr_pose entry;

@@ -37,7 +37,7 @@ seconds' ticks: a client runs ahead by its latency) */
 
 /* a pose on the wire: its player, the other hand's weapon's slot (-1:
 none), flags, the head's and hands' places and axes, a strike's place and
-the other hand's trigger (of 255) */
+the other hand's trigger and the run's part (of 255) */
 struct distributed_vr_pose
 {
 	byte player_index;
@@ -51,7 +51,7 @@ struct distributed_vr_pose
 	struct distributed_vector hand_ups[2];
 	struct distributed_vector strike;
 	byte off_trigger;
-	byte unused;
+	byte run;
 };
 
 typedef char network_vr_pose_entry_size_assert[sizeof(struct distributed_vr_pose) == 4 + 10 * 6 + 2 ? 1 : -1];
@@ -127,6 +127,7 @@ static void network_vr_pose_pack(short player_index, struct network_vr_pose cons
 	entry->flags = pose->flags;
 	entry->off_slot = (char)pose->off_slot;
 	entry->off_trigger = (byte)(long)floor(PIN(pose->off_trigger, 0.0f, 1.0f) * 255.0f + 0.5f);
+	entry->run = (byte)(long)floor(PIN(pose->run, 0.0f, 1.0f) * 255.0f + 0.5f);
 	distributed_vector_pack(&pose->head, NETWORK_VR_PLACE_SCALE, &entry->head);
 	distributed_vector_pack(&pose->head_forward, DISTRIBUTED_UNIT_SCALE, &entry->head_forward);
 	distributed_vector_pack(&pose->head_up, DISTRIBUTED_UNIT_SCALE, &entry->head_up);
@@ -150,6 +151,7 @@ static void network_vr_pose_unpack(struct distributed_vr_pose const *entry, stru
 	pose->flags = entry->flags;
 	pose->off_slot = entry->off_slot;
 	pose->off_trigger = (real)entry->off_trigger / 255.0f;
+	pose->run = (real)entry->run / 255.0f;
 	distributed_vector_unpack(&entry->head, NETWORK_VR_PLACE_SCALE, &pose->head);
 	distributed_unit_vector_unpack(&entry->head_forward, &pose->head_forward);
 	distributed_unit_vector_unpack(&entry->head_up, &pose->head_up);
@@ -182,7 +184,7 @@ boolean network_vr_pose_valid(struct network_vr_pose const *pose)
 		(TEST_FLAG(pose->flags, _network_vr_pose_strike_bit) &&
 			!(network_vr_distance_squared(&pose->strike, &pose->head) <=
 				NETWORK_VR_STRIKE_REACH * NETWORK_VR_STRIKE_REACH)) ||
-		!(pose->off_trigger >= 0.0f && pose->off_trigger <= 1.0f))
+		!(pose->off_trigger >= 0.0f && pose->off_trigger <= 1.0f) || !(pose->run >= 0.0f && pose->run <= 1.0f))
 	{
 		return FALSE;
 	}
@@ -738,6 +740,19 @@ boolean network_vr_carries_four(long unit_index)
 		return vr_render_carries_four(unit_index);
 	return network_vr_server() && network_vr_pose_get(unit->unit.player_index) != NULL &&
 		TEST_FLAG(network_vr_pose_get(unit->unit.player_index)->flags, _network_vr_pose_places_bit);
+}
+
+real network_vr_player_run(long unit_index, boolean airborne)
+{
+	struct unit_datum *unit = unit_try_and_get(unit_index);
+	struct network_vr_pose const *pose;
+
+	if (!unit || unit->unit.player_index == NONE)
+		return 1.0f;
+	if (distributed_player_is_local(unit->unit.player_index))
+		return vr_player_run(unit_index, airborne);
+	pose = network_vr_server() ? network_vr_pose_get(unit->unit.player_index) : NULL;
+	return pose ? 1.0f + pose->run * NETWORK_VR_RUN : 1.0f;
 }
 
 boolean network_vr_reload_waits(long unit_index)

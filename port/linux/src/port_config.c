@@ -660,8 +660,8 @@ static const struct config_setting config_settings[] =
 		"With display.vr, run with your arms and the Chief runs faster, up to a\n"
 		"third: with the stick pushed ahead, swing the hand that holds no weapon\n"
 		"up and down, or the weapon from side to side with both hands on it, at a\n"
-		"run's pace. A shot, a grenade, a reload or a crouch ends it. In a game of\n"
-		"this machine alone (a campaign); in every other, the game's own speed." },
+		"run's pace. A shot, a grenade, a reload or a crouch ends it. In a\n"
+		"campaign alone and on a VR server; on another, the game's own speed." },
 	{ "vr.throw_gesture", _config_boolean, "true", "HALO_VR_THROW_GESTURE", _environment_value, _platform_desktop,
 		"With display.vr, a grenade is thrown with the arm: its button (the\n"
 		"off trigger) held takes one, and let go in a throwing swing (1.8 m/s\n"

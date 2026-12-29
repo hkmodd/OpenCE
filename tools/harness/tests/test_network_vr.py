@@ -43,7 +43,7 @@ def generated(fault=None):
     return (('enums.inc', enums), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['wire', 'valid', 'host', 'send', 'client', 'drop', 'four', 'waits', 'throw', 'thrown',
+@pytest.mark.parametrize('case', ['wire', 'valid', 'host', 'send', 'client', 'drop', 'four', 'run', 'waits', 'throw', 'thrown',
                                   'melee', 'grab'])
 def test_case(case):
     status, output = run(build('network_vr', generated()), case)
@@ -142,6 +142,11 @@ def test_case(case):
       'TRUE;'), 'four'),
     (('\tif (distributed_player_is_local(unit->unit.player_index))\n\t\treturn vr_render_carries_four(unit_index);\n', ''),
      'four'),
+    (('pose = network_vr_server() ? network_vr_pose_get(unit->unit.player_index) : NULL;',
+      'pose = network_vr_pose_get(unit->unit.player_index);'), 'run'),
+    (('\t\treturn vr_player_run(unit_index, airborne);\n', '\t\treturn 1.0f;\n'), 'run'),
+    (('\tpose->run = (real)entry->run / 255.0f;\n', ''), 'run'),
+    ((' || !(pose->run >= 0.0f && pose->run <= 1.0f))', ')'), 'valid'),
     (('if (!unit || unit->unit.player_index == NONE || unit->object.parent_object_index != NONE)',
       'if (!unit || unit->unit.player_index == NONE)'), 'waits'),
     (('->flags, _network_vr_pose_reload_waits_bit);', '->flags, _network_vr_pose_places_bit);'), 'waits'),
@@ -205,3 +210,10 @@ def test_case(case):
 def test_negative_control(fault, case):
     status, output = run(build('network_vr', generated(fault)), case)
     assert status == CHECK_FAILED, output
+
+
+def test_run_is_the_headsets():
+    """what a pose can say is as fast as the arms can go"""
+    most = float(re.search(r'#define NETWORK_VR_RUN ([\d.]+)f', read('port/linux/game/network_vr.h')).group(1))
+    fastest = float(re.search(r'#define VR_RUN_FASTEST ([\d.]+)f', read('port/linux/include/vr_run.h')).group(1))
+    assert abs(fastest - 1.0 - most) < 1e-6

@@ -45,6 +45,9 @@ struct network_vr_pose
 	real_vector3d hand_ups[2];
 	short off_slot;
 	real off_trigger;
+	/* how much faster than the game the player goes, running with their arms
+	(0: not at all, 1: all of NETWORK_VR_RUN) */
+	real run;
 	/* the place touched, from the unit's (its bit alone) */
 	real_vector3d strike;
 };
@@ -56,6 +59,9 @@ units: 1.5 m and 1.2 m) */
 /* ... and a strike's place from the head (3 m: the game's melee reaches
 2.4, and what was touched may move off before the blow) */
 #define NETWORK_VR_STRIKE_REACH 1.0f
+/* the fastest a player runs with their arms, over the game's run (vr_run.h's
+VR_RUN_MOST less one): what a pose can say, whatever sent it */
+#define NETWORK_VR_RUN 0.32f
 /* a pose's life: the ticks after it was taken */
 #define NETWORK_VR_POSE_TICKS 30
 /* a weapon let fall: the fastest it is thrown (world units a tick: 27
@@ -129,6 +135,11 @@ alone (the game's action takes none): this machine's headset's player's by
 a VR server's rules (or in a game with no network) with the weapons in
 their places, or a VR server's player whose pose says so */
 boolean network_vr_carries_four(long unit_index);
+/* (bipeds.c) how fast a unit goes over the game's speed, 1 for the game's: a
+headset's player who runs with their arms (vr.run_gesture), this machine's or,
+by a VR server's rules, as their pose says; `airborne`: the unit is in the
+air, where it keeps the speed it left the ground with */
+real network_vr_player_run(long unit_index, boolean airborne);
 /* (weapons.c) an empty weapon of the unit's is not reloaded by the game but
 by the player's hand (or button), as said above: a unit on foot */
 boolean network_vr_reload_waits(long unit_index);

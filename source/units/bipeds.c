@@ -279,6 +279,7 @@ symbols in this file:
 #include "mcc_seats.h" /* port: port/linux/game/mcc_seats.c */
 #include "mcc_script_effects.h" /* port: MCC campaign effects and host-owned possession */
 #include "halo_vr.h" /* port: port/linux/game/vr_view.c */
+#include "network_vr.h" /* port: port/linux/game/network_vr.c */
 #include "mcc_movement.h" /* port: MCC weapon-authored movement penalties */
 
 /* port: port/linux/game/network_objects.c's (a client deletes the host's
@@ -3828,10 +3829,10 @@ static void biped_update_moving(
 				/* port: MCC-only input scaling; legacy player physics is unchanged. */
 				mcc_movement_apply(biped_index, &physics.movement_desired);
 				/* port: a headset's player who runs with their arms
-				(port/linux/game/vr_view.c) */
+				(port/linux/game/network_vr.c) */
 				scale_vector3d(
 					&physics.movement_desired,
-					vr_player_run(biped_index, TEST_FLAG(biped->biped.flags, _biped_airborne_bit)),
+					network_vr_player_run(biped_index, TEST_FLAG(biped->biped.flags, _biped_airborne_bit)),
 					&physics.movement_desired);
 				physics.airborne_acceleration_maximum =
 					player_information->airborne_acceleration / TICKS_PER_SECOND;
