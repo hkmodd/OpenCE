@@ -116,9 +116,11 @@ void network_game_server_port_set_cooperative_player_collisions(
 FRIENDLY FIRE), kept for the levels after */
 void network_game_server_port_set_cooperative_ally_friendly_fire(
 	boolean ally_friendly_fire);
-/* port: whether the game is a VR server (network.vr_rules), for any game */
+/* port: whether the game is a VR server (network.vr_rules), for any game, and
+whether its players may use the grappling hook there (network.vr_hook) */
 void network_game_server_port_set_vr_rules(
-	boolean vr_rules);
+	boolean vr_rules,
+	boolean vr_hook);
 boolean network_game_server_ban_player(
 	char const *text);
 /* port: the host's kick command: as the ban command, but nothing kept (no

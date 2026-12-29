@@ -233,6 +233,11 @@ static void platform_log(char const *format, ...)
         va_end(arguments);
     }
 }
+/* (a game of this machine alone: test_network_vr_hook.py has the others) */
+enum { _game_connection_local, _game_connection_network_client };
+#define game_connection() _game_connection_local
+struct unit_datum { struct { long player_index; } unit; };
+#define unit_try_and_get(index) ((struct unit_datum *)((void)(index), NULL))
 struct vr_hook_hand;
 static struct vr_hook_hand const *vr_input_hook(int hand);
 
@@ -241,6 +246,10 @@ static struct vr_hook_hand const *vr_input_hook(int hand);
 static struct vr_hook_hand input[2];
 static struct vr_hook_hand const *vr_input_hook(int hand) { return &input[hand]; }
 boolean vr_hook_brings(long weapon, int hand) { return brought; }
+boolean network_vr_hook_rules(void) { return FALSE; }
+void network_vr_hook_send(long player, struct network_vr_hook const hooks[2]) { }
+void network_vr_hook_biped_prepare(struct biped_physics *physics) { }
+void network_vr_hook_biped_land(struct biped_physics *physics) { }
 
 /* ---------- a player in it */
 

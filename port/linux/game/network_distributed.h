@@ -222,6 +222,12 @@ enum
 	/* the throw above, from the host to its clients, reliably: each throws
 	that player's grenade in its own simulation */
 	_distributed_message_vr_thrown = 120,
+	/* a headset's player's hands' grappling hooks in a VR server's game that
+	has them (network_vr_hook.c): from the player's machine to the host once a
+	tick while one is out, and from the host to each client machine that sees
+	the player; to the player's own machine, a hook the host does not take */
+	_distributed_message_vr_hook_up = 121,
+	_distributed_message_vr_hook_down = 122,
 
 	NUMBER_OF_DISTRIBUTED_MESSAGES
 };

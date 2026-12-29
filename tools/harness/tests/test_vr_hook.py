@@ -38,7 +38,7 @@ def generated(fault=None):
         structure(riding, "biped_physics"),
         *(re.sub(r'#include "(?!harness)[^"]+"', "", read(path)) for path in (
             "port/linux/include/vr_rope.h", "port/linux/include/vr_rope_bend.h", "port/linux/include/vr_hook_hand.h",
-            "port/linux/game/vr_hook.h", "port/linux/src/vr_rope.c", "port/linux/src/vr_rope_bend.c",
+            "port/linux/game/network_vr_hook.h", "port/linux/game/vr_hook.h", "port/linux/src/vr_rope.c", "port/linux/src/vr_rope_bend.c",
             "port/linux/src/vr_hook_hand.c", "port/linux/game/vr_hook.c"))))
     return (("under_test.inc", mutated(code, *fault) if fault else code),)
 

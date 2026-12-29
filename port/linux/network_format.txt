@@ -36,6 +36,7 @@ bound NETWORK_MAP_VOTE_GAMETYPE_SIZE 24
 bound NETWORK_MAP_VOTE_LEVEL_SIZE 128
 bound NETWORK_MAP_VOTE_MAP_SIZE 32
 bound NETWORK_MAP_VOTE_MAXIMUM_CHOICES 8
+bound NETWORK_VR_HOOK_BENDS 5
 bound NUMBER_OF_ANGLES enum f0ce7d0319b6
 bound NUMBER_OF_DISTRIBUTED_POSE_VECTORS enum 5538f02632fd
 bound NUMBER_OF_OBJECT_CHANGE_COLORS enum b00724872e2d
@@ -166,6 +167,8 @@ enum _distributed_message_votekick 78
 enum _distributed_message_votekick_status 79
 enum _distributed_message_vr_drop 117
 enum _distributed_message_vr_grab 119
+enum _distributed_message_vr_hook_down 122
+enum _distributed_message_vr_hook_up 121
 enum _distributed_message_vr_pose_down 116
 enum _distributed_message_vr_pose_up 115
 enum _distributed_message_vr_throw 118
@@ -208,6 +211,8 @@ enum _distributed_unit_shield_depleted_bit 4
 enum _distributed_unit_shield_over_charging_bit 6
 enum _distributed_unit_super_camouflaged_bit 1
 enum _distributed_unit_suspended_bit 2
+enum _distributed_vr_hook_reels_bit 1
+enum _distributed_vr_hook_right_hand_bit 0
 enum _message_client_add_player_request_ingame 26
 enum _message_client_add_player_request_pregame 13
 enum _message_client_broadcast_game_search 0
@@ -288,7 +293,7 @@ fields server_switch_to_pregame 678699dea271
 layout HALO_PORT_NETWORK_GAME_LOCAL_DATA_OFFSET (HALO_PORT_NETWORK_GAME_PLAYERS_END + 0x36)
 layout HALO_PORT_NETWORK_GAME_SIZE (HALO_PORT_NETWORK_GAME_PLAYERS_END + 0x3A + 64) /* MCC content and metadata SHA-256 */
 layout HALO_PORT_NETWORK_GAME_VARIANT_OPTIONS_OFFSET (HALO_PORT_NETWORK_GAME_PLAYERS_END + 0xA)
-revision HALO_PORT_NETWORK_VR_REVISION 13
+revision HALO_PORT_NETWORK_VR_REVISION 14
 size message_client_add_player_request_ingame 0x20
 size message_client_add_player_request_pregame 0x20
 size message_client_broadcast_game_search 0x0C
@@ -398,6 +403,8 @@ struct distributed_vr_drop 60e270c5ce50
 struct distributed_vr_drop_message 4b2dc1ec43fa
 struct distributed_vr_grab aaccc5331a2d
 struct distributed_vr_grab_message 132805abadbf
+struct distributed_vr_hook 1de96910fb67
+struct distributed_vr_hook_message 6e940e200e33
 struct distributed_vr_pose c7565925d474
 struct distributed_vr_pose_message e3dd8f702d7e
 struct distributed_vr_throw dddee8b981b8

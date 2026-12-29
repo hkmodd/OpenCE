@@ -633,7 +633,7 @@ the listing stamp's fifth); a VR build joins it only at its own VR revision,
 and shows it as "VR" before the gametype. Its game's settings say so too (a
 bit of the game's port switches, `_network_game_port_vr_rules_bit`, 5, which
 other builds leave alone): every machine plays its headsets' players by its
-rules. VR revision 13 (its messages numbered after the kill feed's 114), in a
+rules. VR revision 14 (its messages numbered after the kill feed's 114), in a
 VR server's game: each headset's player's machine sends its head and hands,
 from its unit, to the host once a tick (distributed message 115,
 `network_vr.c`, unreliably), which takes a pose only of the sending
@@ -692,6 +692,33 @@ headset's player plays as any: shots leave the unit's eyes, a melee strikes
 what the hand touched on its own machine and where the weapon aims on the
 others (whose glass, doors and vehicles it then may miss; the foe is hurt all
 the same, as the player's machine tells the host), two weapons, no other hand's, no arm's throw.
+
+The grappling hook (`vr.hook`; since revision 14, `network_vr_hook.c`) is a VR
+server's that has it, no other: a second bit of the game's port switches
+(`_network_game_port_vr_hook_bit`, 6), set by its host's `network.vr_hook`
+("auto": in a co-op campaign whose host has `vr.hook` true, never a dedicated
+server's). The player's machine flies them, as it moves them in all else, and
+once a tick while a hook is out, and five ticks after, sends the host what
+each hand's does (distributed message 121, unreliably, 64 bytes a hand: the
+player; the hand, and whether it draws in; the claw's state and what it bit;
+its way out; how loose the cable hangs; the hand's shots; the cable's bends, 5
+at most, from the claw; the object, its node and the face's normal; and the
+claw's place, in the world or in the node). The host takes a word of
+the machine's own player, newer than the last, one a tick; and a new bite only of a
+player alive and on foot, by a hand their pose has empty, within 12 world units of
+that hand, on something that is there (the level's face, or the object), with no
+wall between it and the hand or the eyes, 6 ticks after the hand's last. A
+bite it did not take in five words it gives back to that machine alone
+(message 122, no hook, the shot's count): the claw lets go, and the player falls where
+the host has them. The others who see the player get each word taken
+(message 122). While a claw holds, and after it till the player has stood a
+second, the host lets their prediction go 0.34 world units a tick (30 m/s, the
+rope's most, and a tick's gravity) across and up; while it holds, their height
+counts from where they hang, but no higher than 2.2 over the claw, nor further than
+20.5 from it; let go of, they rise and fall as a thing thrown. Their landings then do no
+harm, as in the campaign; a pit does. A weapon or equipment that a claw holds the host
+draws to the player, whose hand takes it as one pulled (message 119). A claw
+not heard of for 10 ticks holds nothing. A flat player on such a server has no hook.
 
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the

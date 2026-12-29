@@ -88,6 +88,7 @@ machine (their datum identifiers need not be).
 #include "network_chat.h"
 #include "network_host_policy.h"
 #include "network_vr.h"
+#include "network_vr_hook.h"
 #include "map_share.h"
 #include "mcc_share.h"
 #include "mcc_admission.h"
@@ -2977,6 +2978,7 @@ static void distributed_on_foot_bound(
 	real base_speed;
 	real added_rise;
 	real rise_speed;
+	boolean hangs;
 
 	/* (the host's transitions count even when a client's words stop) */
 	if (riding_applies)
@@ -3095,6 +3097,18 @@ static void distributed_on_foot_bound(
 	}
 	if (noted->grounded || object->object.position.z > noted->top_height)
 		noted->top_height = object->object.position.z;
+	/* (a VR server's player on the grappling hook's rope, or flying from it:
+	as fast as that takes them, up too, and from where it holds them) */
+	if (network_vr_hook_flying(player_index, unit_index, &hangs))
+	{
+		noted->speeds[0] = MAX(noted->speeds[0], NETWORK_VR_HOOK_SPEED);
+		noted->rises[0] = MAX(noted->rises[0], NETWORK_VR_HOOK_SPEED);
+		if (hangs)
+		{
+			noted->ground_height = object->object.position.z;
+			noted->ground_time = now;
+		}
+	}
 	if (noted->grounded || biped->biped.airborne_ticks >= SCHAR_MAX)
 	{
 		noted->flight_speed = 0.0f;
@@ -5090,6 +5104,7 @@ void network_distributed_new_game(
 	network_coop_new_game();
 	network_host_policy_reset();
 	network_vr_reset();
+	network_vr_hook_reset();
 	network_votekick_new_game();
 	network_afk_new_game();
 	network_map_vote_reset();
@@ -6301,6 +6316,8 @@ void network_distributed_handle_message(
 	case _distributed_message_vr_throw:
 	case _distributed_message_vr_thrown: entry_size = network_vr_throw_entry_size(); break;
 	case _distributed_message_vr_grab: entry_size = network_vr_grab_entry_size(); break;
+	case _distributed_message_vr_hook_up:
+	case _distributed_message_vr_hook_down: entry_size = network_vr_hook_entry_size(); break;
 	case _distributed_message_player_inputs: entry_size = sizeof(struct distributed_player_input); break;
 	case _distributed_message_relayed_actions: entry_size = DISTRIBUTED_RELAYED_ACTION_MINIMUM_SIZE; break;
 	case _distributed_message_game_state:
@@ -6338,6 +6355,8 @@ void network_distributed_handle_message(
 	case _distributed_message_vr_throw:
 	case _distributed_message_vr_thrown:
 	case _distributed_message_vr_grab:
+	case _distributed_message_vr_hook_up:
+	case _distributed_message_vr_hook_down:
 		if (header.count < 1)
 			return;
 		break;
@@ -6374,6 +6393,7 @@ void network_distributed_handle_message(
 	case _distributed_message_vr_drop:
 	case _distributed_message_vr_throw:
 	case _distributed_message_vr_grab:
+	case _distributed_message_vr_hook_up:
 		if (machine_index == NONE || game_connection() != _game_connection_network_server)
 			return;
 		/* (heard from: the latency meter's connection problem) */
@@ -6480,6 +6500,12 @@ void network_distributed_handle_message(
 		break;
 	case _distributed_message_vr_grab:
 		network_vr_handle_grab(machine_index, entries, header.count, distributed_handling_stream_message);
+		break;
+	case _distributed_message_vr_hook_up:
+		network_vr_hook_handle_up(machine_index, header.game_time, entries, header.count);
+		break;
+	case _distributed_message_vr_hook_down:
+		network_vr_hook_handle_down(header.game_time, entries, header.count);
 		break;
 	case _distributed_message_coop_device_groups:
 		network_coop_handle_device_groups(entries, header.count);

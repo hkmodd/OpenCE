@@ -3536,7 +3536,8 @@ void network_game_server_port_set_settings(wchar_t const *name, long maximum_pla
 void network_game_server_port_set_cooperative_friendly_fire(short friendly_fire);
 void network_game_server_port_set_cooperative_player_collisions(boolean player_collisions);
 void network_game_server_port_set_cooperative_ally_friendly_fire(boolean ally_friendly_fire);
-void network_game_server_port_set_vr_rules(boolean vr_rules);
+void network_game_server_port_set_vr_rules(boolean vr_rules, boolean vr_hook);
+boolean network_vr_hook_served(boolean vr_rules, boolean cooperative); /* network_vr_hook.c */
 void *global_network_game_client_get(void);
 void *global_network_game_server_get(void);
 boolean network_game_is_splitscreen_local(void);
@@ -5692,8 +5693,10 @@ static boolean server_start(void)
 	}
 	else if (!gametype_setup_apply())
 		return campaign_fail();
-	/* (a VR server or not: network.vr_rules) */
-	network_game_server_port_set_vr_rules(config_boolean("network.vr_rules"));
+	/* (a VR server or not: network.vr_rules; with the grappling hook or not:
+	network.vr_hook) */
+	network_game_server_port_set_vr_rules(config_boolean("network.vr_rules"),
+		network_vr_hook_served(config_boolean("network.vr_rules"), hosting_cooperative()));
 	return global_network_game_server_get() != NULL;
 }
 

@@ -4971,13 +4971,15 @@ void network_game_server_port_set_cooperative_ally_friendly_fire(
 }
 
 void network_game_server_port_set_vr_rules(
-	boolean vr_rules)
+	boolean vr_rules,
+	boolean vr_hook)
 {
 	struct network_game_server *server = global_network_game_server_get();
 
 	if (!server)
 		return;
 	SET_FLAG(server->game.cooperative_flags, _network_game_port_vr_rules_bit, vr_rules);
+	SET_FLAG(server->game.cooperative_flags, _network_game_port_vr_hook_bit, vr_rules && vr_hook);
 	if (server->state == _network_game_server_state_pregame && !network_game_server_send_game_data_pregame(server))
 		network_event("network_game_server_port_set_vr_rules() failed to send updated game settings to clients");
 }

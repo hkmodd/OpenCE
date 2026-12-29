@@ -17,14 +17,16 @@ biped's own movement gives it, before the game moves it through the level
 have it as ever. Falls after a hook do no harm, till the player has stood a
 second.
 
-For a game of this machine's alone (vr_render_alone): no other machine is
-told of it.
+In a game of this machine's alone (vr_render_alone), and on a VR server that
+has it, whose host checks what it bites and does what it does to others
+(network_vr_hook.c).
 */
 
 #ifndef HALO_GLES
 
 #include "cseries.h"
 #include "vr_hook.h"
+#include "network_vr_hook.h"
 #include "vr_rope.h"
 #include "vr_rope_bend.h"
 #include "vr_input.h"
@@ -96,6 +98,8 @@ fast (metres a second), and a weapon is the hand's from so near (metres) */
 #define VR_HOOK_OFF 0.03f
 
 #define VR_HOOK_TICK (1.0f / 30.0f)
+/* a network game's time goes back no more than this but to a checkpoint */
+#define VR_HOOK_CLOCK_BACK 30
 
 enum
 {
@@ -108,11 +112,12 @@ enum
 
 enum
 {
-	_vr_hook_nothing,
-	_vr_hook_level,
-	_vr_hook_object,
-	_vr_hook_foe,
-	_vr_hook_item,
+	/* (as a VR server's machines tell them) */
+	_vr_hook_nothing = _network_vr_hook_nothing,
+	_vr_hook_level = _network_vr_hook_level,
+	_vr_hook_object = _network_vr_hook_object,
+	_vr_hook_foe = _network_vr_hook_foe,
+	_vr_hook_item = _network_vr_hook_item,
 };
 
 /* ---------- structures */
@@ -486,7 +491,8 @@ static void vr_hook_reverted(
 {
 	long time = game_time_get();
 
-	if (time < vr_hook.time)
+	/* (a network game's client may set its clock back a little) */
+	if (time < vr_hook.time - (vr_render_alone() ? 0 : VR_HOOK_CLOCK_BACK))
 	{
 		vr_hook_drop();
 		vr_hook.flying = FALSE;
@@ -641,6 +647,9 @@ static void vr_hook_item(
 		vr_hook_let_go(hand, TRUE);
 		return;
 	}
+	/* (a client's host does, by its word) */
+	if (game_connection() == _game_connection_network_client)
+		return;
 	/* (a little up, off the ground) */
 	scale_vector3d(&to, VR_HOOK_ITEM_SPEED * VR_ROPE_SPEED, &to);
 	to.k += 1.0f * VR_ROPE_SPEED;
@@ -682,7 +691,8 @@ static void vr_hook_walls(
 int vr_hook_allowed(
 	void)
 {
-	return vr_active() && vr_render_alone() && player_input_enabled() && !cinematic_in_progress();
+	return vr_active() && (vr_render_alone() || network_vr_hook_rules()) && player_input_enabled() &&
+		!cinematic_in_progress();
 }
 
 boolean vr_hook_flying(
@@ -707,7 +717,68 @@ void vr_hook_reset(
 		vr_hook.line[hand].shots = vr_input_hook(hand)->shots;
 }
 
-void vr_hook_frame(
+void vr_hook_refused(
+	int hand,
+	int shots)
+{
+	struct vr_hook_line *line = &vr_hook.line[hand];
+
+	if (line->state == _vr_hook_holds && (byte)line->shots == (byte)shots)
+	{
+		platform_log("vr hook: the host does not take the %s hand's bite", hand == VR_HAND_LEFT ? "left" : "right");
+		vr_hook_let_go(hand, TRUE);
+	}
+}
+
+/* what the host is told of a hand's hook (its kinds are the network's) */
+static void vr_hook_told(
+	int hand,
+	struct network_vr_hook *hook)
+{
+	struct vr_hook_line const *line = &vr_hook.line[hand];
+	struct vr_hook_shown shown;
+	struct vr_hook_cable cable;
+	short bend;
+
+	csmemset(hook, 0, sizeof(*hook));
+	hook->object_index = NONE;
+	hook->shots = (byte)line->shots;
+	if (line->state == _vr_hook_none || !vr_hook_cable((short)hand, &cable))
+		return;
+	vr_hook_shown_get(hand, &shown);
+	hook->state = line->state;
+	hook->kind = line->bite.kind;
+	hook->reels = line->state == _vr_hook_holds && line->rope.reel;
+	hook->way = shown.way;
+	hook->slack = shown.length > 0.0f ? MIN(shown.slack / shown.length, 1.0f) : 0.0f;
+	hook->claw = line->bite.point;
+	hook->normal = line->bite.normal;
+	if (line->bite.kind >= _vr_hook_object)
+	{
+		hook->object_index = line->bite.object_index;
+		hook->node_index = line->bite.node_index;
+		hook->claw = line->bite.local;
+	}
+	/* (the cable's last place is the claw's) */
+	for (bend = 0; bend < cable.point_count - 1 && bend < NETWORK_VR_HOOK_BENDS; bend++)
+		hook->bends[hook->bend_count++] = cable.points[bend];
+}
+
+static void vr_hook_tell(
+	void)
+{
+	struct unit_datum const *unit = unit_try_and_get(vr_hook.unit_index);
+	struct network_vr_hook told[VR_HAND_COUNT];
+	int hand;
+
+	if (!unit || unit->unit.player_index == NONE || !network_vr_hook_rules())
+		return;
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+		vr_hook_told(hand, &told[hand]);
+	network_vr_hook_send(unit->unit.player_index, told);
+}
+
+static void vr_hook_hands_frame(
 	struct vr_hook_hands const *hands)
 {
 	int hand;
@@ -818,6 +889,13 @@ void vr_hook_frame(
 			break;
 		}
 	}
+}
+
+void vr_hook_frame(
+	struct vr_hook_hands const *hands)
+{
+	vr_hook_hands_frame(hands);
+	vr_hook_tell();
 }
 
 real vr_hook_metre(
@@ -935,6 +1013,7 @@ void vr_hook_biped_prepare(
 	real_point3d chest;
 	int hand;
 
+	network_vr_hook_biped_prepare(physics);
 	if (vr_hook.unit_index == NONE || physics->biped_index != vr_hook.unit_index)
 		return;
 	vr_hook_reverted();
@@ -1113,6 +1192,7 @@ void vr_hook_biped_land(
 	real_point3d chest;
 	int hand;
 
+	network_vr_hook_biped_land(physics);
 	if (vr_hook.unit_index == NONE || physics->biped_index != vr_hook.unit_index || (!vr_hook.flying && !vr_hook.soft))
 		return;
 	/* (no harm, nor the second on one's knees) */

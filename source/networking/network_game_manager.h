@@ -64,6 +64,9 @@ enum
 	play by its hands' rules, port/linux/game/vr_view.c's vr_rules_active),
 	in any game, co-op's or not */
 	_network_game_port_vr_rules_bit = 5,
+	/* ... and its players may use the grappling hook (network.vr_hook:
+	port/linux/game/network_vr_hook.c); never without the one before */
+	_network_game_port_vr_hook_bit = 6,
 };
 
 struct network_game

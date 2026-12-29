@@ -672,7 +672,8 @@ static const struct config_setting config_settings[] =
 		"you hang and swing; open the hand and you fly on as fast as you were. It\n"
 		"gets you over a ledge, holds on to what moves, takes you to a foe and\n"
 		"brings a weapon to your hand. Falls after it do no harm. In a game of\n"
-		"this machine alone (a campaign)." },
+		"this machine alone (a campaign), and on VR servers that have it\n"
+		"(network.vr_hook)." },
 	{ "vr.throw_gesture", _config_boolean, "true", "HALO_VR_THROW_GESTURE", _environment_value, _platform_desktop,
 		"With display.vr, a grenade is thrown with the arm: its button (the\n"
 		"off trigger) held takes one, and let go in a throwing swing (1.8 m/s\n"
@@ -1285,6 +1286,11 @@ static const struct config_setting config_settings[] =
 		"The games this machine hosts are VR servers: the server browser shows\n"
 		"\"VR\" before their gametype, and the headsets' players play there by\n"
 		"the hands' rules; false, as on any server, as the other players do." },
+	{ "network.vr_hook", _config_string, "\"auto\"", "HALO_NET_VR_HOOK", _environment_value, _platform_all,
+		"Whether the headsets' players may use the grappling hook (vr.hook) in\n"
+		"the VR servers this machine hosts (network.vr_rules): \"on\"; \"off\";\n"
+		"\"auto\", in a co-op campaign when vr.hook is true here, never on a\n"
+		"dedicated server. No other server ever has it." },
 	{ "network.coop_ally_friendly_fire", _config_boolean, "true", "HALO_NET_COOP_ALLY_FRIENDLY_FIRE",
 		_environment_value, _platform_all,
 		"Whether the players of an online co-op game hurt their AI allies (the\n"

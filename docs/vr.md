@@ -458,6 +458,12 @@ What sets the size the world is seen at, each measured or derived:
   it, or over it where it is a ledge's, and on to the claw. A corner holds the
   rope where it was met: it does not slide along the edge. `vr_hook_cable`
   gives a hand's cable with its bends to whoever draws it.
+  In a network game it is there on a VR server whose host has it
+  (`network.vr_hook`: "auto", in a co-op campaign if the host's own `vr.hook` is
+  on; a dedicated server's owner turns it on), and on no other. The player
+  flies at once on their own machine; the host checks what the claw bit and
+  gives back what it does not take, and draws the weapon it holds to them
+  (`network_vr_hook.c`; `port/linux/NETCODE.md` has its bounds).
   What is seen of it (`vr_hook_draw.c`, `vr_hook_gl.c`) is made by code: a
   launcher on each forearm, where the arm is this frame, the claw, the cable
   and the mark. The hands are drawn before the world with a depth of their

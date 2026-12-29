@@ -1710,7 +1710,8 @@ void network_test_update(
 				}
 				/* (a VR server or not, as Server Setup's hosting sets it:
 				network.vr_rules, menu_functions.c) */
-				network_game_server_port_set_vr_rules(config_boolean("network.vr_rules"));
+				network_game_server_port_set_vr_rules(config_boolean("network.vr_rules"),
+					network_vr_hook_served(config_boolean("network.vr_rules"), !strcmp(variant_name, "coop")));
 				network_test.map_set = TRUE;
 			}
 			if (!network_test.player_added && network_test.setup_seconds >= 2.0f && global_network_game_client_get())
