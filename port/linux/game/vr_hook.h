@@ -51,6 +51,27 @@ struct vr_hook_shown
 	unsigned long shots;
 };
 void vr_hook_shown_get(int hand, struct vr_hook_shown *shown);
+/* a hand's cable as anyone who sees the player draws it: where its claw is, and
+the way there from the hand, the bends round the level's corners first and the
+claw last. A plain structure, the same between frames till a tick changes it */
+#define VR_HOOK_CABLE_POINTS 6
+enum
+{
+	_vr_hook_cable_none,
+	/* the claw flies, holds, and goes back */
+	_vr_hook_cable_flies,
+	_vr_hook_cable_holds,
+	_vr_hook_cable_returns,
+};
+struct vr_hook_cable
+{
+	short state;
+	/* (at least the claw, while there is a cable) */
+	short point_count;
+	real_point3d points[VR_HOOK_CABLE_POINTS];
+};
+/* FALSE: none is out */
+boolean vr_hook_cable(short hand, struct vr_hook_cable *cable);
 /* world units a metre as the player sees them; 0: no frame yet */
 real vr_hook_metre(void);
 /* the hook holds the player, or did till they touch the ground */

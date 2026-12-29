@@ -96,11 +96,11 @@ fast (metres a second), and a weapon is the hand's from so near (metres) */
 
 enum
 {
-	_vr_hook_none,
-	/* the claw flies, holds, and goes back */
-	_vr_hook_flies,
-	_vr_hook_holds,
-	_vr_hook_returns,
+	/* (vr_hook_cable's own) */
+	_vr_hook_none = _vr_hook_cable_none,
+	_vr_hook_flies = _vr_hook_cable_flies,
+	_vr_hook_holds = _vr_hook_cable_holds,
+	_vr_hook_returns = _vr_hook_cable_returns,
 };
 
 enum
@@ -786,6 +786,25 @@ void vr_hook_shown_get(
 	{
 		shown->slack = shown->length * 0.02f;
 	}
+}
+
+boolean vr_hook_cable(
+	short hand,
+	struct vr_hook_cable *cable)
+{
+	struct vr_hook_shown shown;
+
+	csmemset(cable, 0, sizeof(*cable));
+	if (hand < 0 || hand >= VR_HAND_COUNT)
+		return FALSE;
+	vr_hook_shown_get(hand, &shown);
+	if (!shown.out)
+		return FALSE;
+	cable->state = vr_hook.line[hand].state;
+	/* (on its way there or back, where it is on that way) */
+	points_interpolate(&shown.hand, &shown.point, shown.way, &cable->points[0]);
+	cable->point_count = 1;
+	return TRUE;
 }
 
 void vr_hook_biped_prepare(

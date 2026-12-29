@@ -45,7 +45,7 @@ struct vr_hook_part
 	float glow[3];
 };
 
-struct vr_hook_cable
+struct vr_hook_strand
 {
 	float from[3], to[3];
 	/* how far it hangs through at its middle and how far it is thrown aside
@@ -71,7 +71,7 @@ struct vr_hook_scene
 	float ambient[3], light[2][4], way[2][4];
 	int part_count, cable_count, mark_count;
 	struct vr_hook_part parts[VR_HOOK_PARTS];
-	struct vr_hook_cable cables[VR_HOOK_LINES];
+	struct vr_hook_strand cables[VR_HOOK_LINES];
 	struct vr_hook_mark marks[VR_HOOK_LINES];
 };
 

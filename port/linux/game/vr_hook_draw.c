@@ -357,7 +357,7 @@ void vr_hook_draw(
 		}
 		if (shown.out)
 		{
-			struct vr_hook_cable *cable = &scene.cables[scene.cable_count++];
+			struct vr_hook_strand *cable = &scene.cables[scene.cable_count++];
 			real_vector3d way, bitten;
 			real length, larger, hang;
 
