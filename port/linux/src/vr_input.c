@@ -44,8 +44,8 @@ holds on (the weapon changes hands, the buttons stay: after astromaddie's
 VR port), and stays with the main hand if both stay together (a pistol
 held in both hands); near the weapon the off
 grip holds it with both hands (below); and the head lowered
-VR_CROUCH_DEPTH below its standing height (as the runtime last
-recentred, or higher since for a while) crouches.
+well below its standing height (as the runtime last recentred, or higher
+since for a while) crouches (vr_crouch.c).
 
 The hands as they hold (vr.hands "physical", with the gestures). The
 main hand holds the weapon by its grip (one that came otherwise, at a new
@@ -320,9 +320,6 @@ next, this long (seconds) */
 #define VR_WHIP_WRIST 4.36f
 #define VR_WHIP_STILL 2.0f
 #define VR_WHIP_WAIT 0.5f
-/* the head this far below standing crouches, and back above this rises */
-#define VR_CROUCH_DEPTH 0.30f
-#define VR_CROUCH_RISE 0.25f
 /* a real jump holds the jump button so long (seconds): three ticks */
 #define VR_JUMP_PRESS 0.1f
 /* running, a hand strikes from this speed (metres a second): the arms swing at
@@ -1718,7 +1715,7 @@ static void vr_standing(struct vr_input *input, struct vr_frame const *frame, fl
 		input->standing = height;
 		input->standing_valid = 1;
 		input->recentres = frame->recentres;
-		input->crouched = 0;
+		memset(&input->crouch, 0, sizeof(input->crouch));
 		input->risen_seconds = 0.0f;
 		memset(&input->jump, 0, sizeof(input->jump));
 	}
@@ -1772,7 +1769,7 @@ static void vr_running(struct vr_input *input, struct vr_frame const *frame, str
 	length = sqrtf(input->run_ahead[0] * input->run_ahead[0] + input->run_ahead[1] * input->run_ahead[1]);
 	/* (a hand that fires, holds a grenade or works on the weapon is no
 	runner's, nor is one not seen) */
-	if (settings->run_gesture && settings->on_foot && length > 0.1f && !input->crouched && !input->crouch_on &&
+	if (settings->run_gesture && settings->on_foot && length > 0.1f && !input->crouch.crouched && !input->crouch_on &&
 		!input->grenade_held[main_index] && !input->grenade_held[off_index] && !input->magazine &&
 		!(settings->reload & VR_RELOAD_BEGUN) && !(main_hand->buttons & VR_BUTTON_TRIGGER) &&
 		!(off_hand->buttons & VR_BUTTON_TRIGGER) && off_hand->tracked && !off_hand->guessed)
@@ -1788,18 +1785,6 @@ static void vr_running(struct vr_input *input, struct vr_frame const *frame, str
 			place[1] + VR_RUN_FORE * (place[0] * input->run_ahead[0] + place[2] * input->run_ahead[1]) / length;
 	}
 	vr_run_update(&input->run, way, swing, stick, seconds);
-}
-
-/* the head lowered from standing */
-static int vr_crouching(struct vr_input *input, struct vr_frame const *frame)
-{
-	float height = frame->head.position[1];
-
-	if (input->crouched)
-		input->crouched = height < input->standing - VR_CROUCH_RISE;
-	else
-		input->crouched = height < input->standing - VR_CROUCH_DEPTH;
-	return input->crouched;
 }
 
 void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struct vr_input_settings const *settings,
@@ -2260,6 +2245,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			input->turn = vr_stick_turn(input, settings, frame->hand[turn_index].stick[0], seconds);
 		}
 
+		input->crouch_button = (pad->buttons & VR_PAD_LEFT_THUMB) != 0;
 		vr_swings(input, frame, settings, seconds);
 		/* (the other hand let go of the weapon it held too: no strike from
 		how both swung it) */
@@ -2341,7 +2327,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 					vr_swap_hands(input);
 				}
 			}
-			if (vr_crouching(input, frame))
+			if (vr_crouch_head(&input->crouch, input->standing - frame->head.position[1], seconds))
 				vr_bind(pad, VR_BIND_CROUCH, 1.0f);
 			vr_running(input, frame, settings, main_index, off_index, frame->hand[move_index].stick, seconds);
 			vr_jumping(input, frame, settings, seconds);
@@ -2353,7 +2339,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		}
 		else
 		{
-			input->crouched = 0;
+			memset(&input->crouch, 0, sizeof(input->crouch));
 			input->jump_seconds = 0.0f;
 			memset(&input->jump, 0, sizeof(input->jump));
 			memset(&input->run, 0, sizeof(input->run));
@@ -3293,6 +3279,12 @@ int vr_input_standing(float *height)
 {
 	*height = vr_input_state.standing;
 	return vr_input_state.standing_valid;
+}
+
+int vr_input_crouching(int *button)
+{
+	*button = vr_input_state.crouch_button;
+	return vr_input_state.crouch.crouched;
 }
 
 int vr_input_stick_moving(void)

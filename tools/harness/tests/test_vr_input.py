@@ -205,8 +205,7 @@ CONTROLS = {
     "standing-not-eased": (("over < VR_STANDING_EASE * seconds ? over : VR_STANDING_EASE * seconds;", "over;"), "gestures"),
     "standing-up-slowly": (("over > VR_STANDING_UP && ", "0 && "), "gestures"),
     "standing-by-gestures-only": (("if (settings->on_foot)\n\t\tvr_standing(", "if (settings->on_foot && settings->gestures)\n\t\tvr_standing("), "gestures"),
-    "crouch-no-hysteresis": (("input->crouched = height < input->standing - VR_CROUCH_RISE;",
-                              "input->crouched = height < input->standing - VR_CROUCH_DEPTH;"), "gestures"),
+    "crouch-no-hysteresis": (("#define VR_CROUCH_RISE 0.25f", "#define VR_CROUCH_RISE 0.30f"), "gestures"),
     "holster-strikes": (("input->holster || input->grabbing[main_index] || settings->handles ? VR_BIND_NONE :",
                          "input->grabbing[main_index] || settings->handles ? VR_BIND_NONE :"), "hands"),
     "shoulder-while-held": (("main_pressed = main_hand->buttons & ~input->held[main_index];",
@@ -423,11 +422,13 @@ def generated(control=None):
     code += "\n" + read("port/linux/include/halo_vr.h").replace('#include "vr_math.h"', "")
     code += "\n" + read("port/linux/include/vr_input.h").replace('#include "halo_vr.h"', "").replace(
         '#include "vr_jump.h"', read("port/linux/include/vr_jump.h")).replace(
+        '#include "vr_crouch.h"', read("port/linux/include/vr_crouch.h")).replace(
         '#include "vr_run.h"', read("port/linux/include/vr_run.h"))
     code += "\n" + read("port/linux/src/vr_input.c").replace('#include "vr_input.h"', "")
     code += "\n" + read("port/linux/game/vr_math.c").replace('#include "vr_math.h"', "")
     code += "\n" + read("port/linux/src/vr_run.c").replace('#include "vr_run.h"', "")
     code += "\n" + read("port/linux/src/vr_jump.c").replace('#include "vr_jump.h"', "").replace('#include "vr_math.h"', "")
+    code += "\n" + read("port/linux/src/vr_crouch.c").replace('#include "vr_crouch.h"', "")
     if control:
         code = mutated(code, *CONTROLS[control][0])
     return (("under_test.inc", code),)

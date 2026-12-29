@@ -104,6 +104,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_screen_gl.h"
 #include "vr_tank.h"
 #include "vr_reach.h"
+#include "vr_crouch.h"
 #include "vr_twirl.h"
 #include "vr_hum.h"
 #include "vr_sound.h"
@@ -621,6 +622,8 @@ static struct
 	since the runtime last recentred (LOCAL's y) and the recentres then */
 	real eye_crouch[2];
 	long eye_crouch_tick;
+	/* ... and how much of it lowers the eyes */
+	struct vr_crouch_eyes crouch_eyes;
 	real standing;
 
 	/* the body's forward this frame (the world's, level: vr_arms_body) */
@@ -3315,19 +3318,44 @@ static real vr_cinematic_heading(
 	return vr_wrap_angle(yaw - vr_view.cinematic_head_yaw);
 }
 
+/* how much of the way `vector` from a point the head may go: to a margin
+short of the first wall, floor or ceiling (the eyes beside the head and the
+near plane stay out of it too) */
+static real vr_head_way(
+	real_point3d const *from,
+	real_vector3d const *vector)
+{
+	real length = magnitude3d(vector), allowed;
+	real_vector3d further;
+	struct collision_result collision;
+
+	if (length < 1e-4f)
+		return 1.0f;
+	scale_vector3d(vector, (length + VR_WALL_MARGIN) / length, &further);
+	if (!collision_test_vector(FLAG(_collision_test_structure_bit) | FLAG(_collision_test_front_facing_surfaces_bit),
+		from, &further, NONE, &collision))
+	{
+		return 1.0f;
+	}
+	allowed = collision.t * (length + VR_WALL_MARGIN) - VR_WALL_MARGIN;
+	return allowed > 0.0f ? allowed / length : 0.0f;
+}
+
 /* the head's offset from the origin (LOCAL metres), limited to a lean and
-stopped short of the walls around the game's camera */
+stopped short of the walls around the game's own camera (`camera`, inside the
+unit wherever it is): up or down first, then to the side. A head that rises
+while its unit may not, under a low ceiling, stops there */
 static void vr_head_offset(
 	struct vr_frame const *frame,
+	real_point3d const *camera,
 	real_point3d const *anchor,
 	real heading,
 	float reach,
 	float offset[3])
 {
 	real_vector3d vector;
-	float world[3];
-	struct collision_result collision;
-	real length;
+	real_point3d from = *camera;
+	float world[3], way;
 
 	offset[0] = frame->head.position[0] - vr_view.room_body[0];
 	offset[1] = frame->head.position[1] - vr_view.room_body_height;
@@ -3348,34 +3376,28 @@ static void vr_head_offset(
 		vr_limit_reach(offset, reach);
 	}
 	vr_local_to_world(offset, heading, world);
+	vector.i = vector.j = 0.0f;
+	vector.k = anchor->z + world[2] * vr_player_metre - camera->z;
+	way = (float)vr_head_way(&from, &vector);
+	from.z += vector.k * way;
+	if (way < 1.0f)
+		offset[1] = (float)((from.z - anchor->z) / vr_player_metre);
 	vector.i = world[0] * vr_player_metre;
 	vector.j = world[1] * vr_player_metre;
-	vector.k = world[2] * vr_player_metre;
-	length = magnitude3d(&vector);
-	if (length < 1e-4f)
-		return;
-	/* (tested a margin further, so that the eyes beside the head and the
-	near plane stay out of the wall too) */
-	scale_vector3d(&vector, (length + VR_WALL_MARGIN) / length, &vector);
-	if (collision_test_vector(FLAG(_collision_test_structure_bit) | FLAG(_collision_test_front_facing_surfaces_bit),
-		anchor, &vector, NONE, &collision))
-	{
-		real allowed = collision.t * (length + VR_WALL_MARGIN) - VR_WALL_MARGIN;
-		float scale = allowed > 0.0f ? (float)(allowed / length) : 0.0f;
-
-		offset[0] *= scale;
-		offset[1] *= scale;
-		offset[2] *= scale;
-	}
+	vector.k = 0.0f;
+	way = (float)vr_head_way(&from, &vector);
+	offset[0] *= way;
+	offset[2] *= way;
 }
 
 /* vr.eye_height, on foot: where the eyes are over the unit's feet.
 "chief": at the game's camera (the Master Chief's eyes, 0.62 world units,
 1.89 m, its crouch included) while the head is at its standing height
 (vr_input.c's: standing, or a seated player sitting), as much lower as the
-head is below that, and as much higher in a jump or on the toes: the
-button's crouch and the player's own (vr_input.c makes it the unit's) do
-not add up, the eyes going to the lower of the two. The eyes and the body the player sees (the legs, the
+head is below that, and as much higher in a jump or on the toes. The
+player's own crouch (vr_input.c makes it the unit's) lowers the eyes by the
+head alone, down and up, and the button's by the unit's crouch; both do not
+add up, the eyes going to the lower of the two. The eyes and the body the player sees (the legs, the
 arms' shoulders) are then the cyborg's, whatever the player's height.
 "player": as high over the ground as the player's eyes are over the floor
 (the runtime's STAGE): the cyborg is a head taller than most players, whose
@@ -3391,9 +3413,10 @@ static void vr_eye_height(
 	long unit_index = player_control_get_unit_index(local_player_index);
 	struct biped_datum *biped = unit_index == NONE ? NULL : biped_try_and_get(unit_index);
 	struct biped_definition const *definition;
-	real crouch, height, lowered, ducked;
+	real crouch, height, camera_lowered, lowered, ducked;
 	float standing;
 	long tick;
+	int crouched, button;
 
 	if (!vr_input_standing(&standing))
 		standing = frame->head.position[1];
@@ -3421,20 +3444,24 @@ static void vr_eye_height(
 		crouch * definition->biped.crouching_camera_height;
 	if (!(definition->biped.standing_camera_height > 0.0f) || !(height > 0.0f))
 		return;
+	crouched = vr_input_crouching(&button);
+	camera_lowered = definition->biped.standing_camera_height - height;
+	lowered = camera_lowered * vr_crouch_share(&vr_view.crouch_eyes, crouch, crouched, button,
+		definition->biped.runtime_crouch_transition_velocity * TICKS_PER_SECOND, vr_view.period);
 	if (!vr_view.eye_height_player)
 	{
-		/* (world units: how far the unit's crouch has lowered the camera,
-		and how far the head is below its standing height, which the head's
-		own offset lowers the eyes by, vr_head_offset: the lesser of the two
-		is given back) */
-		lowered = definition->biped.standing_camera_height - height;
+		/* (world units: how far the unit's crouch lowers the eyes, and how
+		far the head is below its standing height, which the head's own offset
+		lowers them by, vr_head_offset: the lesser of the two is given back,
+		and all that the camera is lowered by for the head's crouch) */
 		ducked = (standing - frame->head.position[1]) * vr_player_metre;
-		anchor->z += (ducked < 0.0f ? 0.0f : ducked < lowered ? ducked : lowered) - standing * vr_player_metre;
+		anchor->z += camera_lowered - lowered + (ducked < 0.0f ? 0.0f : ducked < lowered ? ducked : lowered) -
+			standing * vr_player_metre;
 		return;
 	}
 	/* (in metres: how far the unit's crouch lowers the player's eyes, and
 	how far the head is below where it stood as the runtime last centred) */
-	lowered = frame->floor_height * (1.0f - height / definition->biped.standing_camera_height);
+	lowered = frame->floor_height * lowered / definition->biped.standing_camera_height;
 	ducked = frame->head.position[1] < 0.0f ? -frame->head.position[1] : 0.0f;
 	anchor->z += (frame->floor_height - (lowered > ducked ? lowered - ducked : 0.0f)) * vr_player_metre - height;
 }
@@ -4581,7 +4608,7 @@ short vr_render_windows(
 {
 	struct vr_frame const *frame;
 	struct render_window player, console;
-	real_point3d anchor;
+	real_point3d anchor, camera_at;
 	float head[3], offset[3];
 	real heading, aspect;
 	short window_index;
@@ -4627,6 +4654,7 @@ short vr_render_windows(
 	eye height over its origin, inside the vehicle's body; astromaddie's) */
 	if (vr_view.seat_view && !cinematic_in_progress())
 		vr_seat_eye(&anchor);
+	camera_at = anchor;
 	if (!vr_view.seat_view && !cinematic_in_progress())
 		vr_eye_height(frame, player.local_player_index, &anchor);
 	/* (in a cinematic the head looks around its shot, without a letterbox;
@@ -4644,7 +4672,7 @@ short vr_render_windows(
 	}
 	aspect = (real)(player.render_camera.viewport_bounds.x1 - player.render_camera.viewport_bounds.x0) /
 		(real)(player.render_camera.viewport_bounds.y1 - player.render_camera.viewport_bounds.y0);
-	vr_head_offset(frame, &anchor, heading, vr_room_follow(frame, player.local_player_index, &anchor, heading), head);
+	vr_head_offset(frame, &camera_at, &anchor, heading, vr_room_follow(frame, player.local_player_index, &anchor, heading), head);
 	/* (none in a cinematic: its shots are the head's to look around) */
 	if (cinematic_in_progress())
 	{

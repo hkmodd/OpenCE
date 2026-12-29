@@ -86,7 +86,9 @@ What sets the size the world is seen at, each measured or derived:
   1.89 m, with the head at its standing height, and lower or higher by as
   much as the head is below or above that; a crouch of
   the button lowers them to the game's crouching camera, and a real crouch
-  and the button's do not add up (the lower of the two). The player is the
+  and the button's do not add up (the lower of the two). A real crouch
+  alone lowers them by the head and nothing else, down and up
+  (`vr_crouch.c`, below). The player is the
   cyborg: their eyes over its legs and between its shoulders, as tall as
   it (at a player's own height, the legs drawn under them put the eyes at
   the cyborg's chest). "player" puts them at the player's height over the
@@ -322,6 +324,21 @@ What sets the size the world is seen at, each measured or derived:
   (SteamVR's has one, Oculus's none) would not follow a swap of hands.
 - The main hand's stick turns the heading by snaps or smoothly (`vr.turning`); it never
   reaches the game's right stick.
+- A real crouch (`vr.gestures`, `vr_crouch.c`). The unit has two heights,
+  the player any: with the head 30 cm under standing the unit crouches, as by
+  the button, and until it is told to stand again it stays crouched. The eyes
+  are the head's own at every frame (`vr_crouch_share`: the unit's crouch
+  lowers them only where the button made it). They were the lower of the
+  head's and of the crouching camera's, which is 82 cm down: in a player's
+  own crouches, 64 to 91 cm deep and up again in 0.6 to 1 s, played over in the
+  simulator, they were up to 65 cm under the head on its way up. The
+  unit stands as soon as the game lets it: it takes two ticks to hear of it and
+  six to do it, so it is told when the head, rising at 0.6 m/s or more, will be
+  over the crouch in 0.25 s (0.2 s sooner than when it was; in 52 minutes
+  of play no crouch ended that way that did not end). Where a low ceiling
+  keeps the unit crouched the eyes stop under the ceiling (`vr_head_offset`,
+  from the game's own camera up, then to the side). `tools/harness/tests/`
+  `test_vr_crouch.py`, `test_vr_eyes.py`.
 - A real jump is the game's (`vr.jump_gesture`, `vr_jump.c`): the jump
   button pressed a tenth of a second, so on any server, and the game's own
   jump, since the levels are built on its height; the head's real rise adds

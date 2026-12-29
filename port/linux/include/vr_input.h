@@ -15,6 +15,7 @@ frame and of its own state alone, for the harness.
 #define VR_INPUT_H
 
 #include "halo_vr.h"
+#include "vr_crouch.h"
 #include "vr_jump.h"
 #include "vr_run.h"
 
@@ -483,12 +484,13 @@ struct vr_input
 	float handover_main[3], handover_off[3];
 	/* the head's height standing (as the runtime last recentred, or higher
 	since for a while: `risen`, for `risen_seconds`), and the crouch it
-	makes */
+	makes; the crouch's button held, or left on (crouch_on) */
 	float standing;
 	int standing_valid;
 	float risen, risen_seconds;
 	unsigned long recentres;
-	int crouched;
+	struct vr_crouch crouch;
+	int crouch_button;
 	/* the player's jumps: the head followed, how many, and the button's
 	press in seconds left */
 	struct vr_jump jump;
@@ -832,6 +834,9 @@ int vr_input_stick_moving(void);
 /* vr_view.c: the head's height as the player stands (LOCAL metres); 0 where
 it isn't known, not on foot */
 int vr_input_standing(float *height);
+/* vr_view.c: the head's own crouch is the unit's, and (`button`) the crouch's
+button's */
+int vr_input_crouching(int *button);
 /* vr_view.c: the clicks that switched a seat's view, how many */
 unsigned long vr_input_view_switches(void);
 /* vr_view.c: the head's yaw from the aiming hand's (radians to the left), 0

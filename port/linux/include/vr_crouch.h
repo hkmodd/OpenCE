@@ -1,0 +1,44 @@
+/*
+VR_CROUCH.H
+
+The headset's player bends their knees, and the unit crouches
+(port/linux/src/vr_crouch.c): the head's crouch, for vr_input.c, and how much
+of the unit's crouch the eyes are lowered by, for vr_view.c.
+*/
+
+#ifndef __VR_CROUCH_H
+#define __VR_CROUCH_H
+
+/* all zero before the first frame */
+struct vr_crouch
+{
+	int crouched;
+	/* the head's last depth under standing (metres), and how fast it rises of
+	late (metres a second) */
+	int followed;
+	float under, rising;
+};
+
+/* a frame of a player on foot, the head `under` its standing height (metres):
+whether the player crouches. Getting up is told as it begins, so that the unit,
+which takes a fifth of a second to stand, stands with the player */
+int vr_crouch_head(struct vr_crouch *crouch, float under, float seconds);
+
+/* all zero before the first frame */
+struct vr_crouch_eyes
+{
+	/* the unit's crouch is the head's own, and for how long yet (seconds) if
+	it has not begun */
+	int by_head;
+	float expected;
+	/* how much of the unit's crouch lowers the eyes: 1, or by the head 0 */
+	float share;
+};
+
+/* once a frame: `crouch`, how far the unit crouches (0 to 1); `head`, the head
+crouches it, `button`, the button does; `rate`, the unit's crouch a second. How
+much of what the unit's crouch lowers the game's camera by is the eyes' too:
+none of a crouch of the head's own, which lowers them itself */
+float vr_crouch_share(struct vr_crouch_eyes *eyes, float crouch, int head, int button, float rate, float seconds);
+
+#endif
