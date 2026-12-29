@@ -857,6 +857,14 @@ static void biped_start_landing(
 	real velocity_range;
 	real recovery_time;
 
+	/* port: felt in a headset's hands (port/linux/game/vr_sound.c) */
+	vr_sound_landed(
+		biped_index,
+		landing_velocity * TICKS_PER_SECOND,
+		definition->biped.minimum_soft_landing_velocity,
+		definition->biped.minimum_hard_landing_velocity,
+		definition->biped.maximum_hard_landing_velocity);
+
 	if (landing_velocity < minimum_soft_landing_velocity)
 		return;
 
@@ -1941,6 +1949,8 @@ static void biped_make_footstep(
 
 		if (object_get_marker_by_name(biped_index, contact_point->marker_name, &marker, 1))
 		{
+			/* port: a headset's player's, under his head (port/linux/game/vr_sound.c) */
+			vr_sound_foot(biped_index, contact_point_index, &marker.matrix.position);
 			material_effect_new_from_point(
 				definition->biped.material_effects.index,
 				event_index,
@@ -2006,6 +2016,9 @@ static void biped_try_to_make_footsteps(
 			short frame_index = biped->object.animation.state.frame_index;
 			boolean right_foot;
 
+			/* port: at the pace of a headset's arms' run (port/linux/game/vr_sound.c) */
+			frame_index = vr_sound_step(biped_index, frame_index, animation->frame_count,
+				animation->private_left_foot_frame_index, animation->private_right_foot_frame_index);
 			if (frame_index==animation->private_left_foot_frame_index)
 				right_foot = FALSE;
 			else if (frame_index==animation->private_right_foot_frame_index)

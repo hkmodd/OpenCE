@@ -7069,6 +7069,7 @@ void vr_view_sound(
 	view->first_person = !vr_view.cinematic && (vr_render_on_foot() || vr_view.seat_view);
 	matrix4x3_from_point_and_vectors(&view->head, &vr_view.head_camera.position, &vr_view.head_camera.forward,
 		&vr_view.head_camera.up);
+	view->body = vr_view.body_forward;
 	for (index = 0; index < 2; index++)
 	{
 		struct vr_sound_weapon *weapon = &view->weapons[index];

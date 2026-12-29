@@ -29,8 +29,9 @@ struct vr_sound_view
 	/* the eyes are drawn; from inside the unit's own body */
 	boolean stereo, first_person;
 	long unit_index;
-	/* the head between the eyes, in the world */
+	/* the head between the eyes, in the world, and his body's way, level */
 	real_matrix4x3 head;
+	real_vector3d body;
 	/* the main hand's and the other's (NONE: none in it) */
 	struct vr_sound_weapon weapons[2];
 	/* the blows struck, and where the last landed, if on anything */

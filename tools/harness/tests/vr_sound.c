@@ -5,10 +5,13 @@ with two weapons in it, its hands and head as vr_view.c would have them. A metre
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
+#define PIN(value, low, high) MIN(MAX(value, low), high)
 #define METRE 0.32808399f
 #define VR_UNITS_PER_METRE METRE
 #define TICKS_PER_SECOND 30
 #define MAXIMUM_NODES_PER_ANIMATION 64
+#define VR_HAND_LEFT 0
+#define VR_HAND_RIGHT 1
 #define csmemset memset
 typedef union { real n[3]; struct { real x, y, z; }; } test_point3d;
 typedef union { real n[3]; struct { real i, j, k; }; } test_vector3d;
@@ -89,17 +92,22 @@ static void vr_rotate(const float q[4], const float v[3], float out[3])
 /* what vr_sound.c asks of the others */
 static struct vr_frame frame;
 static int active = 1;
-static int told;
+static float run = 1.0f, pulses[2][2];
+static int pulse_count, told;
 static float told_position[3], told_front[3], told_top[3], told_seconds;
 static real_matrix4x3 nodes[8][4], first_person_nodes[2][4];
 static struct vr_frame const *vr_frame_get(void) { return &frame; }
 static int vr_active(void) { return active; }
 static int vr_frame_seconds(double *seconds) { *seconds = 0.0111; return 1; }
+static float vr_player_run(long unit_index, int airborne) { CHECK(airborne, "the run read anew"); (void)unit_index; return run; }
+static void vr_haptic(int hand, float amplitude, float seconds)
+{ pulses[hand][0] = amplitude; pulses[hand][1] = seconds; pulse_count++; }
 static real_matrix4x3 *object_get_node_matrix(long object_index, short node_index)
 { CHECK(node_index >= 0 && node_index < 4, "node %d", node_index); return &nodes[object_index][node_index]; }
 static void object_get_point_velocity(long object_index, real_point3d const *point, real_vector3d *velocity)
 { (void)point; CHECK(object_index == 1, "the velocity of %ld", object_index); set_real_vector3d(velocity, 0.1f, 0, 0); }
 static short object_get_marker_by_name(long object_index, char const *name, struct object_marker *marker, short most);
+static void object_get_origin(long object_index, real_point3d *origin) { *origin = nodes[object_index][0].position; }
 static void *first_person_weapon_get_animation_graph(short index) { (void)index; return &frame; }
 static real_matrix4x3 *first_person_weapon_get_node_matrix(short index, short node)
 { return &first_person_nodes[index ? 1 : 0][node]; }
@@ -196,6 +204,7 @@ static void world(void)
 	now.stereo = now.first_person = TRUE;
 	now.unit_index = UNIT;
 	matrix(&now.head, 0, 0, 0, 1.7f);
+	set_real_vector3d(&now.body, 1, 0, 0);
 	frame.head.orientation[3] = 1.0f;
 	frame.display_period = 0.0111f;
 	/* the copy others see: turned 90 degrees, a metre off */
@@ -362,6 +371,63 @@ int main(int argc, char **argv)
 		next_frame();
 		vr_sound_around(&wind, &heard);
 		CHECK(heard.position.x == 3 && !vr_sound_at_hand(0.1f) && vr_sound_from(&origin) == &origin, "with no headset");
+		return 0;
+	}
+	CASE("steps")
+	{
+		short tick, feet[2] = { 0, 0 }, last = NONE, count = 20, heard_early = 0, falls;
+
+		/* the game's own pace: its frame, as it is */
+		for (tick = 0; tick < 20; tick++)
+			CHECK(vr_sound_step(UNIT, tick, count, 4, 14) == tick, "the frame %d", tick);
+		/* a run at 1.32: that many more steps, left and right in turn, none twice nor missed */
+		run = 1.32f;
+		for (tick = 0; tick < 1500; tick++)
+		{
+			falls = vr_sound_step(UNIT, (short)(tick % count), count, 4, 14);
+			if (falls == NONE)
+				continue;
+			CHECK(falls != last, "the same foot twice at %d", tick);
+			last = falls;
+			feet[falls == 14]++;
+			heard_early += tick < 20;
+		}
+		CHECK(feet[0] >= 98 && feet[0] <= 100 && feet[1] >= 98 && feet[1] <= 100, "%d and %d steps in 1500 ticks", feet[0], feet[1]);
+		CHECK(heard_early >= 2, "%d", heard_early);
+		/* ... and one whose foot falls as the animation begins again */
+		for (tick = 0, falls = 0; tick < 1500; tick++)
+			falls += vr_sound_step(UNIT, (short)(tick % count), count, 1, 11) == 1;
+		CHECK(falls >= 98 && falls <= 100, "%d steps of the left foot in 1500 ticks", falls);
+		CHECK(vr_sound_step(OTHER, 7, count, 4, 14) == 7, "another's legs");
+		/* under his head, the left to the left as he faces */
+		set_real_vector3d(&now.body, 0, 1, 0);
+		matrix(&now.head, 0, 2, 3, 1.7f);
+		next_frame();
+		set_real_point3d(&place, 1, 1, 0.25f);
+		vr_sound_foot(UNIT, 0, &place);
+		CHECK(fabsf(place.x / METRE - 1.88f) < 1e-4f && fabsf(place.y / METRE - 3) < 1e-4f && place.z == METRE, "the left foot %g %g %g",
+			place.x / METRE, place.y / METRE, place.z / METRE);
+		vr_sound_foot(UNIT, 1, &place);
+		CHECK(fabsf(place.x / METRE - 2.12f) < 1e-4f, "the right foot %g", place.x / METRE);
+		set_real_point3d(&place, 1, 1, 0.25f);
+		vr_sound_foot(OTHER, 1, &place);
+		CHECK(place.x == 1, "another's foot moved");
+		return 0;
+	}
+	CASE("landing")
+	{
+		float before;
+
+		vr_sound_landed(UNIT, 1.9f, 2, 4, 8);
+		vr_sound_landed(OTHER, 5, 2, 4, 8);
+		CHECK(!pulse_count, "felt nothing's fall");
+		vr_sound_landed(UNIT, 2, 2, 4, 8);
+		CHECK(pulse_count == 2 && fabsf(pulses[0][0] - 0.2f) < 1e-5f && pulses[1][0] == pulses[0][0], "the least %g", pulses[0][0]);
+		before = pulses[0][1];
+		vr_sound_landed(UNIT, 4, 2, 4, 8);
+		CHECK(fabsf(pulses[1][0] - 0.6f) < 1e-5f && pulses[1][1] > before, "a hard one %g", pulses[1][0]);
+		vr_sound_landed(UNIT, 50, 2, 4, 8);
+		CHECK(pulses[1][0] == 1.0f && pulses[1][1] < 0.2f, "the hardest %g, %g s", pulses[1][0], pulses[1][1]);
 		return 0;
 	}
 	fprintf(stderr, "no case %s\n", case_name);

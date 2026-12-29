@@ -16,7 +16,8 @@ one of the weapon as a whole at its receiver, just over the hand that holds
 it (the dry click, the bolt, the sling), and a step of the reload where its
 part is on the gun. Each hand's weapon has its own. The body's sounds hang
 under the head as the body does: the voice at the mouth, a blow where it
-landed.
+landed, the steps under him, left and right, at the pace his arms run at
+(vr_run.c); and a landing is felt in the hands by the fall.
 */
 
 #ifndef HALO_GLES
@@ -24,6 +25,7 @@ landed.
 #include "cseries.h"
 #include "vr_sound.h"
 #include "halo_vr.h"
+#include "vr_input.h"
 #include "sound/game_sound.h"
 #include "sound/sound_manager.h"
 #include "objects/objects.h"
@@ -49,6 +51,15 @@ weapon's barrel in a wall is not muffled by it */
 #define VR_SOUND_ARMS_REACH 1.2f
 /* a blow's sound stays where it landed this long (seconds) */
 #define VR_SOUND_STRIKE 2.0f
+/* a foot to its side of the head (metres) */
+#define VR_SOUND_FOOT_ASIDE 0.12f
+/* a landing in the hands: how strong and how long (seconds) the least the
+game counts as one, one as fast as its hard ones begin, and its hardest */
+#define VR_SOUND_LAND_SOFT 0.2f
+#define VR_SOUND_LAND_HARD 0.6f
+#define VR_SOUND_LAND_MOST 1.0f
+#define VR_SOUND_LAND_SECONDS 0.05f
+#define VR_SOUND_LAND_LONG 0.18f
 
 /* the mixer's (port/linux/src/dsound_headset.inl) */
 void dsound_sdl_headset(float const position[3], float const front[3], float const top[3], float seconds);
@@ -65,6 +76,10 @@ static struct
 	real seconds;
 	unsigned long recentres;
 	real strike_seconds;
+	/* the legs' animation at the run's pace: its frame as last heard, and
+	the game's own then */
+	boolean stepping;
+	real step;
 } vr_sound;
 
 /* ---------- code */
@@ -313,6 +328,86 @@ int vr_sound_place(
 	if (early)
 		point_from_line3d(place, velocity, vr_sound.seconds * TICKS_PER_SECOND, place);
 	return TRUE;
+}
+
+static boolean vr_sound_of_player(
+	long unit_index)
+{
+	return vr_sound.worn && vr_sound.view.first_person && unit_index != NONE && unit_index == vr_sound.view.unit_index;
+}
+
+short vr_sound_step(
+	long unit_index,
+	short frame,
+	short count,
+	short left,
+	short right)
+{
+	real run = vr_sound_of_player(unit_index) ? vr_player_run(unit_index, TRUE) : 1.0f;
+	real to;
+	short foot, falls = NONE;
+
+	if (!(run > 1.0f) || count <= 0)
+	{
+		vr_sound.stepping = vr_sound.stepping && !vr_sound_of_player(unit_index);
+		return frame;
+	}
+	/* (from where the game's legs were, as the run began) */
+	if (!vr_sound.stepping)
+		vr_sound.step = (real)frame - 1.0f;
+	vr_sound.stepping = TRUE;
+	to = vr_sound.step + run;
+	for (foot = 0; foot < 2; foot++)
+	{
+		real at = (real)(foot ? right : left);
+
+		if ((at > vr_sound.step && at <= to) || at + (real)count <= to)
+			falls = foot ? right : left;
+	}
+	vr_sound.step = to >= (real)count ? to - (real)count : to;
+	return falls;
+}
+
+void vr_sound_foot(
+	long unit_index,
+	short foot,
+	real_point3d *place)
+{
+	real aside = (foot ? -VR_SOUND_FOOT_ASIDE : VR_SOUND_FOOT_ASIDE) * vr_player_metre;
+
+	if (!vr_sound_of_player(unit_index))
+		return;
+	/* (at the body's own floor: at the run's pace the game's foot may be up) */
+	object_get_origin(unit_index, place);
+	place->x = vr_sound.view.head.position.x - vr_sound.view.body.j * aside;
+	place->y = vr_sound.view.head.position.y + vr_sound.view.body.i * aside;
+}
+
+void vr_sound_landed(
+	long unit_index,
+	real velocity,
+	real soft,
+	real hard,
+	real most)
+{
+	real strength, share;
+
+	if (!vr_sound_of_player(unit_index) || !(velocity >= soft) || !(soft > 0.0f))
+		return;
+	if (velocity < hard)
+	{
+		share = (velocity - soft) / (hard - soft);
+		strength = VR_SOUND_LAND_SOFT + (VR_SOUND_LAND_HARD - VR_SOUND_LAND_SOFT) * share;
+	}
+	else
+	{
+		share = most > hard ? PIN((velocity - hard) / (most - hard), 0.0f, 1.0f) : 1.0f;
+		strength = VR_SOUND_LAND_HARD + (VR_SOUND_LAND_MOST - VR_SOUND_LAND_HARD) * share;
+	}
+	share = (strength - VR_SOUND_LAND_SOFT) / (VR_SOUND_LAND_MOST - VR_SOUND_LAND_SOFT);
+	share = VR_SOUND_LAND_SECONDS + (VR_SOUND_LAND_LONG - VR_SOUND_LAND_SECONDS) * share;
+	vr_haptic(VR_HAND_LEFT, strength, share);
+	vr_haptic(VR_HAND_RIGHT, strength, share);
 }
 
 short vr_sound_node(

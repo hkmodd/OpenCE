@@ -1,5 +1,5 @@
-"""Where a headset's player hears what is in his hands from, his voice and his blows, and his ears
-(port/linux/game/vr_sound.c)."""
+"""Where a headset's player hears what is in his hands, his voice, his blows and his steps from, his ears, and what a
+landing gives his hands (port/linux/game/vr_sound.c)."""
 import re
 import sys
 from pathlib import Path
@@ -17,7 +17,7 @@ def generated(fault=None):
     return (('under_test.inc', re.sub(r'^#include [<"].*[>"]$', '', code, flags=re.M)),)
 
 
-@pytest.mark.parametrize('case', ['ears', 'hands', 'muzzle', 'reload', 'body', 'around'])
+@pytest.mark.parametrize('case', ['ears', 'hands', 'muzzle', 'reload', 'body', 'around', 'steps', 'landing'])
 def test_case(case):
     status, output = run(build('vr_sound', generated()), case)
     assert status == 0, output
@@ -41,6 +41,12 @@ def test_case(case):
     (('vr_sound.strike_seconds -= vr_sound.seconds;', ''), 'body'),
     (('\tif (early)\n', '\tif (0)\n'), 'body'),
     (('matrix4x3_inverse_transform_normal(&vr_sound.matrix, &away, &away);', ''), 'around'),
+    (('to = vr_sound.step + run;', 'to = vr_sound.step + 1.0f;'), 'steps'),
+    ((' || at + (real)count <= to)', ')'), 'steps'),
+    (('(foot ? -VR_SOUND_FOOT_ASIDE', '(!foot ? -VR_SOUND_FOOT_ASIDE'), 'steps'),
+    (('\tobject_get_origin(unit_index, place);\n', ''), 'steps'),
+    (('!(velocity >= soft)', '!(velocity >= 0.0f)'), 'landing'),
+    (('PIN((velocity - hard) / (most - hard), 0.0f, 1.0f)', '(velocity - hard) / (most - hard)'), 'landing'),
 ])
 def test_negative_control(fault, case):
     status, output = run(build('vr_sound', generated(fault)), case)

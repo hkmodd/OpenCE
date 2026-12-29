@@ -920,6 +920,11 @@ others see. In a headset (`port/linux/game/vr_sound.c`,
   looked for from the ears. Stereo sounds with a place are heard from it, as
   the others are. The details of the air round him (`relative` in
   `sound_manager.c`) stay where they are as he looks about.
+- His steps fall under his head, 12 cm to each side, by the game's own
+  events; at the pace of his run (`vr.run_gesture`) there are that many more
+  of them (`vr_sound_step`), whatever frame the legs' animation is at. A
+  landing the game counts as one is felt in both hands, 0.2 to 1 by its
+  speed.
 
 Music, the interface and the zoom have no place, as ever, and the speakers of
 5.1 are the game's own.
