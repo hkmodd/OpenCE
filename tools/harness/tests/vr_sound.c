@@ -109,6 +109,15 @@ static void object_get_point_velocity(long object_index, real_point3d const *poi
 { (void)point; CHECK(object_index == 1, "the velocity of %ld", object_index); set_real_vector3d(velocity, 0.1f, 0, 0); }
 static short object_get_marker_by_name(long object_index, char const *name, struct object_marker *marker, short most);
 static void object_get_origin(long object_index, real_point3d *origin) { *origin = nodes[object_index][0].position; }
+static long played_on = -1, played;
+static short played_node;
+static long object_impulse_sound_new(long object_index, long definition_index, short node_index, real_point3d const *position,
+	real_vector3d const *forward, real scale)
+{
+	CHECK(position->x == 0 && position->y == 0 && position->z == 0 && forward->i == 1 && scale == 0.5f, "how it is played");
+	played_on = object_index; played_node = node_index; played = definition_index;
+	return 0;
+}
 static void *first_person_weapon_get_animation_graph(short index) { (void)index; return &frame; }
 static real_matrix4x3 *first_person_weapon_get_node_matrix(short index, short node)
 { return &first_person_nodes[index ? 1 : 0][node]; }
@@ -357,6 +366,58 @@ int main(int argc, char **argv)
 		/* a loop's place is told before the frame's own: gone on as he has */
 		vr_sound_place(UNIT, 1, &origin, TRUE, &place, &velocity);
 		at(&place, 0.01f + 0.1f * 0.0111f * 30 / METRE, 0, 1.625f, "a loop");
+		return 0;
+	}
+	CASE("unplaced")
+	{
+		int k;
+
+		/* a zoom: at the receiver of the weapon that zooms, either hand's; another's: the game's own way */
+		CHECK(vr_sound_unplaced(PISTOL, 77, 0.5f) && played_on == PISTOL && played_node == NONE && played == 77, "the pistol's zoom");
+		played_on = -1;
+		CHECK(!vr_sound_unplaced(OTHER, 77, 0.5f) && played_on == -1, "another's zoom");
+		/* what he picks up: at his belt, with his own body's way, whatever the copy's */
+		set_real_vector3d(&now.body, 0, 1, 0);
+		next_frame();
+		CHECK(vr_sound_unplaced(NONE, 78, 0.5f) && played_on == UNIT && played == 78, "a pick-up");
+		CHECK(vr_sound_place(UNIT, played_node, &origin, FALSE, &place, &velocity), "no belt");
+		at(&place, 0, 0.12f, 1.05f, "the belt");
+		CHECK(vr_sound_node(played_node) == NONE, "the belt is no node");
+		/* a throw: at the hand that threw, for as long as it sounds; before and after it the hips are the hips */
+		set_real_point3d(&now.hands[0], 0.1f * METRE, 0.6f * METRE, 1.9f * METRE);
+		set_real_point3d(&now.hands[1], 0.1f * METRE, -0.6f * METRE, 1.8f * METRE);
+		vr_sound_place(UNIT, 0, &origin, FALSE, &place, &velocity);
+		at(&place, 0, 0, 0.9f, "the hips");
+		for (k = 0; k < 2; k++)
+		{
+			now.throws++;
+			now.throw_hand = k;
+			next_frame();
+			next_frame();
+			vr_sound_place(UNIT, 0, &origin, FALSE, &place, &velocity);
+			at(&place, 0.1f, k ? -0.6f : 0.6f, k ? 1.8f : 1.9f, "the throw");
+		}
+		for (k = 0; k < 200; k++)
+			next_frame();
+		vr_sound_place(UNIT, 0, &origin, FALSE, &place, &velocity);
+		at(&place, 0, 0, 0.9f, "the hips again");
+		/* thrown before the headset's view: none to hear */
+		now.stereo = FALSE;
+		next_frame();
+		CHECK(!vr_sound_unplaced(NONE, 78, 0.5f) && !vr_sound_unplaced(PISTOL, 77, 0.5f), "with no headset");
+		now.stereo = TRUE;
+		now.throws++;
+		next_frame();
+		vr_sound_place(UNIT, 0, &origin, FALSE, &place, &velocity);
+		at(&place, 0, 0, 0.9f, "no throw of before");
+		/* from a chase view, and with the unit gone with its map */
+		now.first_person = FALSE;
+		next_frame();
+		CHECK(!vr_sound_unplaced(NONE, 78, 0.5f), "from a chase view");
+		now.first_person = TRUE;
+		next_frame();
+		gone = 1;
+		CHECK(!vr_sound_unplaced(NONE, 78, 0.5f), "a unit of the last map's");
 		return 0;
 	}
 	CASE("around")

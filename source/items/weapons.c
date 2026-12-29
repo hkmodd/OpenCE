@@ -1136,7 +1136,9 @@ boolean weapon_handle_potential_inventory_item(
 				{
 					item_magazine->rounds_total -= rounds_taken;
 
-					if (weapon_definition->weapon.pickup_sound.index!=NONE && local_player_index!=NONE)
+					/* port: at a headset's player's belt (port/linux/game/vr_sound.c) */
+					if (weapon_definition->weapon.pickup_sound.index!=NONE && local_player_index!=NONE &&
+						!vr_sound_unplaced(NONE, weapon_definition->weapon.pickup_sound.index, 1.0f))
 						unspatialized_impulse_sound_new(weapon_definition->weapon.pickup_sound.index, 1.0f);
 
 					if (item_magazine->rounds_total==0)

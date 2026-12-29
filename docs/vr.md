@@ -1164,6 +1164,10 @@ others see. In a headset (`port/linux/game/vr_sound.c`,
   on the gun. Each hand has its own weapon's. The dry click, which the game
   plays at the feet of the player's own body, behind it, is no longer
   muffled by it.
+- What the game plays with no place, in the middle of the head, has one where
+  a hand does it (`vr_sound_unplaced`): a zoom at the weapon that zooms, what
+  he picks up at his belt. The throw of a grenade, which the game plays at
+  the hips of the unit, is at the hand that throws it.
 - His voice is at his mouth, a blow of his hand where it landed, and the rest
   of his body's sounds as far from his head as from the copy's. What is
   within 1.2 m of the ears is not muffled by a wall; further off the wall is
@@ -1176,7 +1180,7 @@ others see. In a headset (`port/linux/game/vr_sound.c`,
   landing the game counts as one is felt in both hands, 0.2 to 1 by its
   speed.
 
-Music, the interface and the zoom have no place, as ever, and the speakers of
+Music and the interface have no place, as ever, and the speakers of
 5.1 are the game's own.
 
 ## VR servers

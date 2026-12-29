@@ -240,6 +240,7 @@ symbols in this file:
 #include "devices/devices.h"
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
 #include "network_vr.h" /* port: port/linux/game/network_vr.c */
+#include "halo_vr.h" /* port: port/linux/game/vr_sound.c */
 #include "bots.h" /* port: port/linux/game/bots.c */
 #include "dual_wield.h" /* port: port/linux/game/dual_wield.c */
 #include "server_team_switch.h" /* port: port/linux/game/server_team_switch.c */
@@ -1618,7 +1619,8 @@ void network_player_show_pickup(
 			struct weapon_definition *weapon_definition = weapon_definition_get(definition_index);
 
 			hud_picked_up_ammunition(player->local_player_index, definition_index, count);
-			if (weapon_definition->weapon.pickup_sound.index != NONE)
+			if (weapon_definition->weapon.pickup_sound.index != NONE &&
+				!vr_sound_unplaced(NONE, weapon_definition->weapon.pickup_sound.index, 1.0f))
 				unspatialized_impulse_sound_new(weapon_definition->weapon.pickup_sound.index, 1.0f);
 		}
 		break;

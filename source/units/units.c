@@ -5927,7 +5927,9 @@ boolean unit_update(
 
 						if (sound_index!=NONE)
 						{
-							unspatialized_impulse_sound_new(sound_index, scale);
+							/* port: at the weapon a headset's hand holds (port/linux/game/vr_sound.c) */
+							if (!vr_sound_unplaced(weapon_index, sound_index, scale))
+								unspatialized_impulse_sound_new(sound_index, scale);
 						}
 					}
 				}
@@ -6456,7 +6458,9 @@ void unit_unzoom(
 
 			if (play_sound)
 			{
-				unspatialized_impulse_sound_new(zoom_out_sound_index, 1.f);
+				/* port: at the weapon a headset's hand holds (port/linux/game/vr_sound.c) */
+				if (!vr_sound_unplaced(current_weapon_index, zoom_out_sound_index, 1.f))
+					unspatialized_impulse_sound_new(zoom_out_sound_index, 1.f);
 			}
 		}
 	}

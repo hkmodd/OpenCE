@@ -20,6 +20,7 @@ symbols in this file:
 #include "objects/object_types.h"
 #include "objects/objects.h"
 #include "sound/game_sound.h"
+#include "halo_vr.h" /* port: port/linux/game/vr_sound.c */
 
 /* ---------- constants */
 
@@ -61,7 +62,9 @@ void equipment_handle_pickup(
 	struct item_datum *equipment = equipment_get(equipment_index);
 	struct equipment_definition *equipment_definition = equipment_definition_get(equipment->definition_index);
 
-	if (equipment_definition->equipment.pickup_sound.index != NONE)
+	/* port: at a headset's player's belt (port/linux/game/vr_sound.c) */
+	if (equipment_definition->equipment.pickup_sound.index != NONE &&
+		!vr_sound_unplaced(NONE, equipment_definition->equipment.pickup_sound.index, 1.f))
 		unspatialized_impulse_sound_new(equipment_definition->equipment.pickup_sound.index, 1.f);
 
 	return;
@@ -72,7 +75,9 @@ void equipment_definition_handle_pickup(
 {
 	struct equipment_definition *equipment_definition = equipment_definition_get(equipment_definition_index);
 
-	if (equipment_definition->equipment.pickup_sound.index != NONE)
+	/* port: at a headset's player's belt (port/linux/game/vr_sound.c) */
+	if (equipment_definition->equipment.pickup_sound.index != NONE &&
+		!vr_sound_unplaced(NONE, equipment_definition->equipment.pickup_sound.index, 1.f))
 		unspatialized_impulse_sound_new(equipment_definition->equipment.pickup_sound.index, 1.f);
 
 	return;

@@ -38,6 +38,10 @@ struct vr_sound_view
 	unsigned long strikes;
 	boolean strike;
 	real_point3d strike_place;
+	/* the grenades thrown, the last by which hand, and where the hands are */
+	unsigned long throws;
+	int throw_hand;
+	real_point3d hands[2];
 };
 
 /* vr_view.c: this frame's */
@@ -46,5 +50,7 @@ void vr_view_sound(struct vr_sound_view *view);
 /* object_impulse_sound_new's node for a place on the first-person weapon's
 node: from the gun of a reload's script (vr_reload_sound.c) */
 #define VR_SOUND_FIRST_PERSON_NODE 0x4000
+/* ... and for the player's belt, a sound of the unit's (vr_sound_unplaced) */
+#define VR_SOUND_BELT_NODE (VR_SOUND_FIRST_PERSON_NODE | 1)
 
 #endif

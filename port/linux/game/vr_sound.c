@@ -16,8 +16,10 @@ one of the weapon as a whole at its receiver, just over the hand that holds
 it (the dry click, the bolt, the sling), and a step of the reload where its
 part is on the gun. Each hand's weapon has its own. The body's sounds hang
 under the head as the body does: the voice at the mouth, a blow where it
-landed, the steps under him, left and right (each as his legs' cycle has a
-foot fall: vr_gait.c); and a landing is felt in the hands by the fall.
+landed, a grenade at the hand that throws it, the steps under him, left and
+right (each as his legs' cycle has a foot fall: vr_gait.c). What the game
+plays with no place, in the middle of the head, has one where a hand does it:
+a zoom at the weapon, what is picked up at the belt. And a landing is felt in the hands by the fall.
 */
 
 #ifndef HALO_GLES
@@ -51,6 +53,12 @@ weapon's barrel in a wall is not muffled by it */
 #define VR_SOUND_ARMS_REACH 1.2f
 /* a blow's sound stays where it landed this long (seconds) */
 #define VR_SOUND_STRIKE 2.0f
+/* a throw's sound is the hand's this long after it (seconds): the game's own
+throw, on a normal server, sounds as its animation lets go */
+#define VR_SOUND_THROW 1.5f
+/* the belt from between the eyes: down and ahead (metres) */
+#define VR_SOUND_BELT_DOWN 0.65f
+#define VR_SOUND_BELT_AHEAD 0.12f
 /* a foot to its side of the head (metres) */
 #define VR_SOUND_FOOT_ASIDE 0.12f
 /* a landing in the hands: how strong and how long (seconds) the least the
@@ -75,7 +83,7 @@ static struct
 	boolean worn, was_worn;
 	real seconds;
 	unsigned long recentres;
-	real strike_seconds;
+	real strike_seconds, throw_seconds;
 } vr_sound;
 
 /* ---------- code */
@@ -119,6 +127,10 @@ void vr_sound_listener(
 		vr_sound.strike_seconds = view.strike ? VR_SOUND_STRIKE : 0.0f;
 	else
 		vr_sound.strike_seconds -= vr_sound.seconds;
+	if (vr_sound.was_worn && view.throws != vr_sound.drawn.throws)
+		vr_sound.throw_seconds = VR_SOUND_THROW;
+	else
+		vr_sound.throw_seconds -= vr_sound.seconds;
 	{
 		/* (LOCAL's axes are right, up and back; the mixer's right, up and
 		ahead) */
@@ -276,6 +288,19 @@ static boolean vr_sound_own_place(
 		struct object_marker head;
 		real_point3d there;
 
+		if (node_index == VR_SOUND_BELT_NODE)
+		{
+			*place = vr_sound.view.head.position;
+			place->z -= VR_SOUND_BELT_DOWN * vr_player_metre;
+			point_from_line3d(place, &vr_sound.view.body, VR_SOUND_BELT_AHEAD * vr_player_metre, place);
+			return TRUE;
+		}
+		/* (a throw's is of the unit's root) */
+		if (node_index == 0 && vr_sound.throw_seconds > 0.0f)
+		{
+			*place = vr_sound.view.hands[vr_sound.view.throw_hand ? 1 : 0];
+			return TRUE;
+		}
 		if (node_index == NONE)
 		{
 			/* (a blow: its sounds alone are of the unit and of no node of it) */
@@ -334,6 +359,25 @@ static boolean vr_sound_of_player(
 	long unit_index)
 {
 	return vr_sound.worn && vr_sound.view.first_person && unit_index != NONE && unit_index == vr_sound.view.unit_index;
+}
+
+int vr_sound_unplaced(
+	long weapon_index,
+	long definition_index,
+	real scale)
+{
+	real_point3d const origin = { { 0.0f, 0.0f, 0.0f } };
+	real_vector3d const forward = { { 1.0f, 0.0f, 0.0f } };
+	long object_index = weapon_index == NONE ? vr_sound.view.unit_index : weapon_index;
+
+	if (weapon_index == NONE ? !vr_sound_of_player(object_index) || !object_try_and_get(object_index) :
+		vr_sound_hand(weapon_index) == NONE)
+	{
+		return FALSE;
+	}
+	object_impulse_sound_new(object_index, definition_index, (short)(weapon_index == NONE ? VR_SOUND_BELT_NODE : NONE),
+		&origin, &forward, scale);
+	return TRUE;
 }
 
 void vr_sound_foot(

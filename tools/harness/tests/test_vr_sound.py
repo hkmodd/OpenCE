@@ -17,7 +17,7 @@ def generated(fault=None):
     return (('under_test.inc', re.sub(r'^#include [<"].*[>"]$', '', code, flags=re.M)),)
 
 
-@pytest.mark.parametrize('case', ['ears', 'hands', 'muzzle', 'reload', 'body', 'around', 'steps', 'landing'])
+@pytest.mark.parametrize('case', ['ears', 'hands', 'muzzle', 'reload', 'body', 'unplaced', 'around', 'steps', 'landing'])
 def test_case(case):
     status, output = run(build('vr_sound', generated()), case)
     assert status == 0, output
@@ -40,6 +40,14 @@ def test_case(case):
     (('VR_SOUND_MOUTH_AHEAD, -VR_SOUND_MOUTH_DOWN', 'VR_SOUND_MOUTH_AHEAD, VR_SOUND_MOUTH_DOWN'), 'body'),
     (('vr_sound.strike_seconds -= vr_sound.seconds;', ''), 'body'),
     (('\tif (early)\n', '\tif (0)\n'), 'body'),
+    (('? VR_SOUND_BELT_NODE : NONE)', '? NONE : NONE)'), 'unplaced'),
+    (('\t\tvr_sound_hand(weapon_index) == NONE)\n', '\t\t0)\n'), 'unplaced'),
+    (('!vr_sound_of_player(object_index) || !object_try_and_get(object_index)', '!object_try_and_get(object_index)'), 'unplaced'),
+    (('!vr_sound_of_player(object_index) || !object_try_and_get(object_index)', '!vr_sound_of_player(object_index)'), 'unplaced'),
+    (('&vr_sound.view.body, VR_SOUND_BELT', '&vr_sound.view.head.forward, VR_SOUND_BELT'), 'unplaced'),
+    (('vr_sound.view.throw_hand ? 1 : 0', '0'), 'unplaced'),
+    (('vr_sound.throw_seconds -= vr_sound.seconds;', ''), 'unplaced'),
+    (('vr_sound.was_worn && view.throws', 'view.throws'), 'unplaced'),
     (('matrix4x3_inverse_transform_normal(&vr_sound.matrix, &away, &away);', ''), 'around'),
     (('(foot ? -VR_SOUND_FOOT_ASIDE', '(!foot ? -VR_SOUND_FOOT_ASIDE'), 'steps'),
     (('\tobject_get_origin(unit_index, place);\n', ''), 'steps'),

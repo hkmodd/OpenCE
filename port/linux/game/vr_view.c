@@ -8084,6 +8084,7 @@ void vr_view_sound(
 	struct vr_sound_view *view)
 {
 	short local = 0, index;
+	float throw_velocity[3], throw_place[3];
 
 	view->stereo = vr_view.stereo;
 	view->unit_index = vr_view.unit_index;
@@ -8112,6 +8113,9 @@ void vr_view_sound(
 	view->strike = vr_view.strike.kind != VR_TOUCH_NONE;
 	if (view->strike)
 		vr_melee_place(&vr_view.strike, &view->strike_place);
+	view->throws = vr_input_throw(throw_velocity, throw_place, &view->throw_hand);
+	for (index = 0; index < 2; index++)
+		view->hands[index] = vr_view.grips[index].position;
 }
 
 #endif
