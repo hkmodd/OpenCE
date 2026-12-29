@@ -196,7 +196,8 @@ static unsigned long hook_ended[2];
 #define object_try_and_get_and_verify_type(index, mask) object_try_and_get(index)
 #define object_get_node_matrix(index, node) ((void)(index), (void)(node), &mover_matrix)
 #define item_get(index) ((struct item_datum *)object_get(index))
-#define item_accelerate(index, push, detonates) ((void)(push))
+static int pushed;
+#define item_accelerate(index, push, detonates) ((void)(push), pushed++)
 #define object_iterator_new(iterator, mask, flags) ((iterator)->index = NONE)
 #define object_iterator_next(iterator) ((iterator)->index >= 0)
 #define unit_can_use_weapon(unit, weapon) TRUE
@@ -614,6 +615,76 @@ int main(int argc, char **argv)
         CHECK(!holds(1) && !vr_hook.flying && !vr_hook.soft, "nothing left of it");
         play(1);
         CHECK(!input[1].out && magnitude3d(&body.velocity) < 1 * SPEED, "no pull (%f)", magnitude3d(&body.velocity) / SPEED);
+    }
+    CASE("seat")
+    {
+        /* a flight that ends in a seat: the fall after the ride is the game's own */
+        world();
+        box_add(-20, -20, 20, 20, 20, 21);
+        stand(0, 0, 5);
+        fire(1, 3, 0, 20);
+        play(3);
+        CHECK(holds(1) && vr_hook.flying && vr_hook.soft, "it flies");
+        body_object.object.parent_object_index = MOVER;
+        seated = 1;
+        play(2);
+        CHECK(!holds(1) && !vr_hook.flying && !vr_hook.soft, "in the seat it does not");
+        body_object.object.parent_object_index = NONE;
+        seated = 0;
+        grip[1] = 0;
+        play(1);
+        CHECK(!vr_hook.flying && !vr_hook.soft, "nor out of it again");
+        /* (a film, or another part of the level, in mid-flight: still no harm) */
+        for (index = 0; index < 2; index++)
+        {
+            world();
+            box_add(-20, -20, 20, 20, 20, 21);
+            stand(0, 0, 5);
+            fire(1, 3, 0, 20);
+            play(3);
+            film = !index;
+            bsp_index += index;
+            frame();
+            CHECK(!holds(1) && vr_hook.flying && vr_hook.soft, "%d: it falls unhurt", index);
+        }
+    }
+    CASE("teleported")
+    {
+        /* twelve metres aside in a tick, well within the longest rope: let go of, not drawn back */
+        world();
+        box_add(-40, -20, 20, 20, 20, 21);
+        stand(0, 0, 5);
+        fire(1, 3, 0, 20);
+        play(3);
+        CHECK(holds(1), "it holds");
+        body.position.x -= 12 * METRE;
+        memset(&body.velocity, 0, sizeof(body.velocity));
+        play(1);
+        frame();
+        CHECK(!holds(1) && !input[1].out, "let go of");
+        CHECK(magnitude3d(&body.velocity) < 1 * SPEED, "no pull (%f)", magnitude3d(&body.velocity) / SPEED);
+    }
+    CASE("item")
+    {
+        /* a weapon on its way comes, but not from past the longest rope */
+        for (index = 0; index < 2; index++)
+        {
+            world();
+            stand(0, 0, 0);
+            airborne = 0;
+            box_add(-90, -90, -1, 90, 90, 0);
+            mover_there = 1;
+            mover_object.object.type = _object_type_weapon;
+            mover_matrix.position = (real_point3d){ { 15 * METRE, 0, 1.5f * METRE } };
+            fire(1, 15, 0, 1.5f);
+            CHECK(holds(1) && vr_hook.line[1].bite.kind == _vr_hook_item, "it holds it");
+            pushed = 0;
+            play(1);
+            CHECK(holds(1) && pushed == 1, "it comes");
+            mover_matrix.position.x = (index ? 50 : 40) * METRE;
+            play(1);
+            CHECK(holds(1) == !index, "%s", index ? "too far: let go of" : "still held at 40 m");
+        }
     }
     CASE("again")
     {

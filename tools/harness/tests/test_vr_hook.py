@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, mutated, read, run, structure  # noqa: E402
 
-CASES = ["corner", "still", "over", "round", "lets-go", "checkpoint", "again", "falls", "fuzz"]
+CASES = ["corner", "still", "over", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "again", "falls", "fuzz"]
 CONTROLS = {
     "straight": ("path->count >= VR_ROPE_BENDS ||\n", "1 ||\n", "corner"),
     "stays-bent": ("vr_bend_dot(turn, bend->edge) < 0.0f && ", "0 && ", "corner"),
@@ -25,6 +25,10 @@ CONTROLS = {
     "still-soft": ("vr_hook_drop();\n\tvr_hook.flying = FALSE;\n\tvr_hook.soft = 0;", "vr_hook_drop();", "checkpoint"),
     "still-held": ("vr_hook_drop();\n\tvr_hook.flying = FALSE;\n\tvr_hook.soft = 0;",
                    "vr_hook.flying = FALSE;\n\tvr_hook.soft = 0;", "checkpoint"),
+    "soft-ride": ("if (!vr_hook_biped())\n\t\t{", "if (0)\n\t\t{", "seat"),
+    "hard-film": ("if (!vr_hook_biped())\n\t\t{", "if (1)\n\t\t{", "seat"),
+    "yanked": ("distance3d(&chest, &vr_hook.chest) > VR_HOOK_BODY_JUMP", "0", "teleported"),
+    "endless-item": ("away > VR_HOOK_LONGEST || (object", "(object", "item"),
     "shot-lost": ("fires = line->shots != input->shots && line->state == _vr_hook_none;",
                   "fires = line->shots != input->shots && line->state == _vr_hook_none; line->shots = input->shots;", "again"),
     "falls-to-death": ("physics->new_velocity.k = -VR_ROPE_FASTEST;", "", "falls"),

@@ -76,6 +76,9 @@ frame) */
 /* what it holds may go this far in a tick (world units): further, it went
 elsewhere */
 #define VR_HOOK_ANCHOR_JUMP 1.0f
+/* and so may the player: further than three ticks of the fastest rope, a
+teleporter took them */
+#define VR_HOOK_BODY_JUMP 1.0f
 /* a fall is harmless till the player has stood so many ticks */
 #define VR_HOOK_SOFT_TICKS 30
 /* a ledge: how far over and under what the claw bit it is looked for, and
@@ -194,6 +197,8 @@ static struct
 	long unit_index;
 	/* the game's last tick seen: an earlier one is a checkpoint's */
 	long time;
+	/* the chest as of the body's last tick */
+	real_point3d chest;
 	real metre;
 	short structure_bsp_index;
 	struct vr_hook_line line[VR_HAND_COUNT];
@@ -645,7 +650,7 @@ static void vr_hook_item(
 
 	vector_from_points3d(&line->bite.point, chest, &to);
 	away = normalize3d(&to) / vr_hook.metre;
-	if (away < 1.0f || (object->object.type == _object_type_weapon && away < VR_HOOK_ITEM_NEAR &&
+	if (away < 1.0f || away > VR_HOOK_LONGEST || (object->object.type == _object_type_weapon && away < VR_HOOK_ITEM_NEAR &&
 		vr_hook_brings(line->bite.object_index, hand)))
 	{
 		vr_hook_let_go(hand, TRUE);
@@ -812,6 +817,13 @@ static void vr_hook_hands_frame(
 	if (!vr_hook_biped() || !vr_hook_allowed())
 	{
 		vr_hook_drop();
+		/* (a seat, or a death, ends the flight too: what comes after a ride is no
+		fall of the hook's. A film leaves one that is in the air as it is) */
+		if (!vr_hook_biped())
+		{
+			vr_hook.flying = FALSE;
+			vr_hook.soft = 0;
+		}
 		for (hand = 0; hand < VR_HAND_COUNT; hand++)
 			vr_hook.line[hand].shots = vr_input_hook(hand)->shots;
 		return;
@@ -1029,6 +1041,11 @@ void vr_hook_biped_prepare(
 	if (vr_hook.unit_index == NONE || physics->biped_index != vr_hook.unit_index)
 		return;
 	vr_hook_reverted();
+	chest = physics->position;
+	chest.z += VR_HOOK_CHEST;
+	if (distance3d(&chest, &vr_hook.chest) > VR_HOOK_BODY_JUMP)
+		vr_hook_drop();
+	vr_hook.chest = chest;
 	pulls = vr_hook.vault > 0;
 	if (TEST_FLAG(physics->in_flags, _biped_physics_in_dead_bit))
 	{
@@ -1037,8 +1054,6 @@ void vr_hook_biped_prepare(
 		vr_hook.soft = 0;
 		return;
 	}
-	chest = physics->position;
-	chest.z += VR_HOOK_CHEST;
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
 		struct vr_hook_line *line = &vr_hook.line[hand];
