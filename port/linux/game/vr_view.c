@@ -4848,6 +4848,43 @@ for the player's own body to be posed by (network_vr_body.c: their shadow's),
 and to the host of a VR server's game (network_vr.c: it does nothing in any
 other), for the other machines to pose it by; the hands that both hold the
 weapon are where it has them, along it */
+static void vr_arms_hand_get(short hand, struct vr_arms_hand *out);
+
+/* each hand's fingers, for the others; free: it holds no weapon */
+static void vr_pose_fingers(
+	short local_player_index,
+	int both,
+	int fore,
+	struct network_vr_fingers fingers[2])
+{
+	short hand, place;
+
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		struct network_vr_fingers *told = &fingers[hand == VR_HAND_LEFT ? 0 : 1];
+		struct vr_arms_hand felt;
+
+		vr_arms_hand_get(hand, &felt);
+		if (hand == vr_view.main_hand)
+			told->free = vr_view.bare || fore || unit_get_weapon_count(vr_view.unit_index) == 0;
+		else
+		{
+			told->free = !both && !vr_view.fore && dual_wield_slot(vr_view.unit_index) == NONE &&
+				(!first_person_weapon_off_hand_busy(local_player_index) || vr_magazine_by_hand());
+		}
+		told->squeeze = felt.squeeze;
+		told->index = felt.index;
+		told->index_off = felt.index_off;
+		told->thumb = felt.thumb;
+		told->thumb_place = NONE;
+		for (place = 0; place < VR_THUMB_PLACES; place++)
+		{
+			if (felt.thumb_over[place] > 0.5f)
+				told->thumb_place = place;
+		}
+	}
+}
+
 static void vr_pose_send(
 	struct vr_frame const *frame,
 	short local_player_index)
@@ -4899,6 +4936,7 @@ static void vr_pose_send(
 		pose.hand_forwards[hand == VR_HAND_LEFT ? 0 : 1] = pointing->forward;
 		pose.hand_ups[hand == VR_HAND_LEFT ? 0 : 1] = pointing->up;
 	}
+	vr_pose_fingers(local_player_index, both, fore, pose.fingers);
 	SET_FLAG(pose.flags, _network_vr_pose_left_handed_bit, vr_view.main_hand == VR_HAND_LEFT);
 	SET_FLAG(pose.flags, _network_vr_pose_bare_bit, vr_view.bare);
 	SET_FLAG(pose.flags, _network_vr_pose_places_bit, vr_render_carries_four(vr_view.unit_index));

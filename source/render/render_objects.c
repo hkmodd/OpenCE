@@ -116,6 +116,7 @@ symbols in this file:
 #include "model_detail.h" /* port: shared visible-model detail for the flashlight */
 #include "rasterizer/rasterizer_model_types.h"
 #include "halo_vr.h" /* port: display.vr, port/linux/game/vr_view.c */
+#include "network_vr_hands.h" /* port: port/linux/game/network_vr_hands.c */
 
 /* ---------- constants */
 
@@ -906,6 +907,10 @@ static void render_object_list(
 						/* port: the flag's owner can differ from its carrier */
 						model_flag_team_flags(object->definition_index, &object->object));
 					vr_render_vehicle_end();
+					/* port: a headset's player's hands with their fingers
+					(port/linux/game/network_vr_hands.c) */
+					if (!legs && TEST_FLAG(_object_mask_unit, object->object.type))
+						network_vr_hands_render(object_index, data->lighting, &model_effect);
 
 					if (debug_objects)
 					{

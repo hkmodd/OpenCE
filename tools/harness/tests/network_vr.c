@@ -13,6 +13,7 @@ typedef word message_header;
 #define NUMBEROF(array) ((short)(sizeof(array) / sizeof((array)[0])))
 #define csmemcpy memcpy
 #define csmemset memset
+#define MIN(a,b) ((a)<(b)?(a):(b))
 #define CEILING(n,ceiling) ((n)>(ceiling)?(ceiling):(n))
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : CEILING((n),(ceiling)))
 #define DISTRIBUTED_UNIT_SCALE 32767.0f
@@ -271,7 +272,7 @@ int main(int argc,char **argv)
  CASE("wire") {
   struct network_vr_pose pose=pose_of(),back;
   struct distributed_vr_pose entry=entry_of(5,&pose);
-  CHECK(network_vr_entry_size()==66,"the entry is 66 bytes: %d",(int)network_vr_entry_size());
+  CHECK(network_vr_entry_size()==70,"the entry is 70 bytes: %d",(int)network_vr_entry_size());
   CHECK(entry.player_index==5,"its player");
   network_vr_pose_unpack(&entry,&back);
   CHECK(back.flags==pose.flags,"the flags");
@@ -310,7 +311,53 @@ int main(int argc,char **argv)
   pose.flags=FLAG(_network_vr_pose_right_hand_bit);
   vector_set(&pose.hands[0],100.0f,100.0f,100.0f);
   entry=entry_of(5,&pose);
-  CHECK(entry.hands[0].i==0 && entry.hand_forwards[0].i==0,"an untracked hand's parts not sent");
+  pose.fingers[0].free=TRUE;pose.fingers[0].squeeze=1.0f;
+  entry=entry_of(5,&pose);
+  CHECK(entry.hands[0].i==0 && entry.hand_forwards[0].i==0 && entry.fingers[0]==0,"an untracked hand's parts not sent");
+ } else CASE("fingers") {
+  struct network_vr_pose pose=pose_of(),back;
+  struct distributed_vr_pose entry;
+  short place;
+  /* a finger pointed, the thumb on each of its places; a thumb up */
+  for (place=NONE;place<NETWORK_VR_THUMB_PLACES;place++)
+  {
+   pose.fingers[0].free=TRUE;pose.fingers[0].squeeze=1.0f;pose.fingers[0].index=0.2f;
+   pose.fingers[0].index_off=1.0f;pose.fingers[0].thumb=0.4f;pose.fingers[0].thumb_place=place;
+   pose.fingers[1].free=FALSE;pose.fingers[1].squeeze=0.4f;pose.fingers[1].index=1.0f;
+   pose.fingers[1].index_off=0.0f;pose.fingers[1].thumb=0.0f;pose.fingers[1].thumb_place=NONE;
+   entry=entry_of(5,&pose);
+   CHECK(network_vr_pose_unpack(&entry,&back),"taken from the wire");
+   CHECK(back.fingers[0].free && !back.fingers[1].free,"which hand is free");
+   CHECK(back.fingers[0].squeeze==1.0f && fabsf(back.fingers[0].index-0.2f)<=0.5f/15.0f &&
+    back.fingers[0].index_off==1.0f && fabsf(back.fingers[0].thumb-0.4f)<=0.5f/3.0f &&
+    back.fingers[0].thumb_place==place,"a pointed finger: %f %f %f %f %d",back.fingers[0].squeeze,
+    back.fingers[0].index,back.fingers[0].index_off,back.fingers[0].thumb,back.fingers[0].thumb_place);
+   CHECK(fabsf(back.fingers[1].squeeze-0.4f)<=0.5f/15.0f && back.fingers[1].index==1.0f &&
+    back.fingers[1].thumb==0.0f && back.fingers[1].thumb_place==NONE,"the other hand's its own");
+  }
+  /* nothing past its bits, whatever a hand is said to do */
+  pose.fingers[1].squeeze=9.0f;pose.fingers[1].index=-3.0f;pose.fingers[1].index_off=(real)NAN;
+  pose.fingers[1].thumb_place=77;
+  entry=entry_of(5,&pose);
+  CHECK(network_vr_pose_unpack(&entry,&back) && back.fingers[1].squeeze==1.0f && back.fingers[1].index==0.0f &&
+   back.fingers[1].index_off==0.0f && back.fingers[1].thumb_place==NONE && !back.fingers[1].free,"pinned: %x",entry.fingers[1]);
+  /* a thumb where there is no place: the whole pose refused, on the host and on a client */
+  pose=pose_of();
+  for (place=5;place<8;place++)
+  {
+   entry=entry_of(5,&pose);entry.fingers[1]=(word)(place<<12);
+   CHECK(!network_vr_pose_unpack(&entry,&back),"no such place: %d",place);
+  }
+  present[5]=TRUE;owner[5]=2;connection=_game_connection_network_server;
+  SET_FLAG(game.cooperative_flags,_network_game_port_vr_rules_bit,TRUE);
+  network_vr_handle_up(2,now,&entry,1);
+  CHECK(!network_vr_pose_get(distributed_player_from_byte(5)),"the host refuses it");
+  connection=_game_connection_network_client;
+  network_vr_handle_down(now,&entry,1);
+  CHECK(!network_vr_pose_get(distributed_player_from_byte(5)),"and a client");
+  entry=entry_of(5,&pose);
+  network_vr_handle_down(now,&entry,1);
+  CHECK(network_vr_pose_get(distributed_player_from_byte(5))!=NULL,"a whole one taken");
  } else CASE("valid") {
   struct network_vr_pose pose=pose_of();
   CHECK(network_vr_pose_valid(&pose),"a pose fit to take");

@@ -74,6 +74,13 @@ void vr_arms_pose(real_matrix4x3 *matrices, short count, struct animation_graph 
 /* the hands' model's own pose, the arms ahead from the world's origin, for
 hands that hold nothing: how many matrices (0: the model has no such arms) */
 short vr_arms_neutral(real_matrix4x3 *matrices, struct model *hands);
+/* that model has such arms */
+boolean vr_arms_known(struct model *hands);
+/* one hand of it alone, the rest too small to see: its wrist there, so
+large, turned and its fingers bent as `hand` has them (network_vr_hands.c);
+FALSE with no such hand */
+boolean vr_arms_hand_alone(real_matrix4x3 *matrices, struct model *hands, boolean left,
+	struct vr_arms_hand const *hand, real_point3d const *wrist_place, real size);
 /* where the game holds the weapon: the middles of its hand's closed palm and
 of the other hand's on it, as those matrices have them before vr_arms_pose
 (and before they are mirrored); FALSE with no such arms in the graph */

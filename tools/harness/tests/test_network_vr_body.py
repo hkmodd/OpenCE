@@ -17,20 +17,22 @@ def text(path):
 def generated(fault=None):
     code = text('port/linux/game/network_vr_body.c')
     network = read('port/linux/game/network_vr.h').replace('\r\n', '\n')
-    pose = enum_with(network, '_network_vr_pose_left_hand_bit') + '\n' + structure(network, 'network_vr_pose')
+    pose = structure(read('port/linux/game/network_vr_hands.h'), 'network_vr_fingers') + '\n' + enum_with(network, '_network_vr_pose_left_hand_bit') + '\n' + structure(network, 'network_vr_pose')
     if fault:
         code = mutated(code, *fault)
     return (('vr_body.h', text('port/linux/game/vr_body.h')), ('network_vr_body.h', text('port/linux/game/network_vr_body.h')),
             ('vr_gait.h', text('port/linux/game/vr_gait.h')), ('network_vr_pose.h', pose), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['own', 'held', 'other', 'forearm', 'turn', 'steps'])
+@pytest.mark.parametrize('case', ['own', 'held', 'other', 'forearm', 'fingers', 'turn', 'steps'])
 def test_case(case):
     status, output = run(build('network_vr_body', generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize('fault,case', [
+    (('else if (unit_index != network_vr_body_own.unit_index)', 'else'), 'fingers'),
+    (('posed->nodes[bones->arms[side][_vr_body_end]].scale = NETWORK_VR_BODY_HIDDEN;', ';'), 'fingers'),
     (('-dot_product3d(&palm.up, &forward), (real_point3d *)&up)', '0.0f, (real_point3d *)&up)'), 'forearm'),
     (('if (!pose || !TEST_FLAG(pose->flags, _network_vr_pose_left_hand_bit + side))', 'if (!pose)'), 'forearm'),
     (('network_vr_body_own.unit_index != NONE || network_vr_poses_kept()', 'network_vr_poses_kept()'), 'own'),

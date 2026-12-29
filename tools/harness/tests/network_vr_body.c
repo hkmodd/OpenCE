@@ -95,6 +95,8 @@ static int origins;
 void dual_wield_origin(long index, real_matrix4x3 const *root, real_matrix4x3 *origin)
 { *origin = *root; origin->position.x -= 0.05f; origins++; }
 #include "network_vr_body.h"
+static boolean fingers_shown;
+#define network_vr_hand_shown(pose, side, place) (fingers_shown && (pose)->fingers[side].free)
 #include "under_test.inc"
 static long frame = 5;
 real_matrix4x3 *render_interpolation_object_node_matrices(long object_index)
@@ -247,6 +249,17 @@ int main(int count, char **arguments)
 		CHECK(forearm.scale == posed_by.size, "as large as the body");
 		SET_FLAG(sent.flags, _network_vr_pose_left_hand_bit, FALSE); CHECK(!network_vr_body_forearm(OTHER, 0, &forearm), "no hand, none");
 		CHECK(!network_vr_body_forearm(FLAT, 0, &forearm) && !network_vr_body_forearm(NONE, 0, &forearm), "nor a flat player's");
+	} else CASE("fingers") {
+		sent_valid = poses_kept = fingers_shown = TRUE; sent.fingers[0].free = TRUE;
+		nodes = render_interpolation_object_node_matrices(OTHER);
+		CHECK(nodes[HAND_L].scale < 0.01f && nodes[HAND_R].scale > 0.9f, "the hand drawn with its fingers is not the body's too");
+		fingers_shown = FALSE; frame++; nodes = render_interpolation_object_node_matrices(OTHER);
+		CHECK(nodes[HAND_L].scale > 0.9f, "the body's from afar");
+		{
+			struct network_vr_pose pose = sent;
+			fingers_shown = TRUE; network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f);
+			CHECK(render_interpolation_object_node_matrices(OWN)[HAND_L].scale > 0.9f, "this machine's player's own stay");
+		}
 	} else CASE("turn") {
 		struct network_vr_pose pose = sent;
 		int i;

@@ -21,7 +21,8 @@ def generated(fault=None):
                        enum_with(distributed_header, '_distributed_to_host,'),
                        enum_with(read('source/networking/network_game_manager.h'), '_network_game_port_vr_hook_bit'),
                        enum_with(read('source/physics/collisions.h'), '_collision_test_front_facing_surfaces_bit = 0'),
-                       enum_with(pose, '_network_vr_pose_left_hand_bit'), structure(pose, 'network_vr_pose')]) + '\n'
+                       enum_with(pose, '_network_vr_pose_left_hand_bit'),
+                       structure(read('port/linux/game/network_vr_hands.h'), 'network_vr_fingers'), structure(pose, 'network_vr_pose')]) + '\n'
     source = read('port/linux/game/network_vr_hook.c')
     code = '\n'.join(re.findall(r'^#define NETWORK_VR_HOOK_\w+ .*$', header, re.M) +
                      re.findall(r'^#define VR_ROPE_\w+ .*$', read('port/linux/include/vr_rope.h'), re.M) +

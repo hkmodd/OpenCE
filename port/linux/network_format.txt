@@ -405,7 +405,7 @@ struct distributed_vr_grab aaccc5331a2d
 struct distributed_vr_grab_message 132805abadbf
 struct distributed_vr_hook 1de96910fb67
 struct distributed_vr_hook_message 6e940e200e33
-struct distributed_vr_pose c7565925d474
+struct distributed_vr_pose 83c96a4d54aa
 struct distributed_vr_pose_message e3dd8f702d7e
 struct distributed_vr_throw dddee8b981b8
 struct distributed_vr_throw_message b87039f579ae

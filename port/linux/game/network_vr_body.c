@@ -367,6 +367,23 @@ static struct network_vr_body_object *network_vr_body_object_get(
 	return free_index != NONE ? &network_vr_body_objects[free_index] : NULL;
 }
 
+/* another's hands drawn with their fingers: the body's own are not */
+static void network_vr_body_hands_hidden(
+	struct unit_datum const *unit,
+	struct network_vr_pose const *pose,
+	struct network_vr_body_object *posed)
+{
+	struct vr_body_model const *bones = vr_body_model_get(
+		object_definition_get(((struct object_datum const *)unit)->definition_index)->object.model.index, posed->node_count);
+	short side;
+
+	for (side = 0; bones && side < NUMBER_OF_VR_BODY_SIDES; side++)
+	{
+		if (network_vr_hand_shown(pose, side, &unit->object.position))
+			posed->nodes[bones->arms[side][_vr_body_end]].scale = NETWORK_VR_BODY_HIDDEN;
+	}
+}
+
 boolean network_vr_bodies(void)
 {
 	return network_vr_body_own.unit_index != NONE || network_vr_poses_kept();
@@ -563,6 +580,8 @@ real_matrix4x3 *network_vr_body_node_matrices(
 	{
 		if (!network_vr_body_pose(unit_index, unit, pose, own_nodes, posed))
 			posed->node_count = 0;
+		else if (unit_index != network_vr_body_own.unit_index)
+			network_vr_body_hands_hidden(unit, pose, posed);
 	}
 	else
 	{

@@ -1,6 +1,7 @@
 #ifndef NETWORK_VR_H
 #define NETWORK_VR_H
 #include "cseries.h"
+#include "network_vr_hands.h"
 /* the headsets' players' heads and hands in a VR server's game
 (network.vr_rules, network_vr.c): each VR player's machine sends its pose
 to the host once a tick, which checks it and sends it on to the machines
@@ -43,6 +44,7 @@ struct network_vr_pose
 	real_vector3d hands[2];
 	real_vector3d hand_forwards[2];
 	real_vector3d hand_ups[2];
+	struct network_vr_fingers fingers[2];
 	short off_slot;
 	real off_trigger;
 	/* how much faster than the game the player goes, running with their arms

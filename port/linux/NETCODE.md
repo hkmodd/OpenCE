@@ -644,7 +644,11 @@ player's latest for a second, to pose the player's body by. The pose also
 carries the slot of the weapon the player's other hand holds (or none),
 that hand's trigger, and whether that weapon is to reload (a bit of the
 pose, since revision 9: the unit's own reload is its weapon in hand's
-alone), and how much faster than the game the player runs with their arms
+alone), each hand's fingers (since revision 14: 16 bits a hand, the grip's
+three fingers and the index 16 steps each from open to closed, the index off
+the trigger and the thumb 4 each, the place the thumb lies on, and whether the
+hand is free of a weapon; `network_vr_hands.c`), and how much faster than the
+game the player runs with their arms
 (since revision 13; 0 to 32%, no byte says more), which every copy of the
 player moves by (`network_vr_player_run`): every other machine's copy of the
 unit, the host's too, holds that weapon of its inventory in its other hand, and fires and reloads it so

@@ -24,7 +24,11 @@ def generated(fault=None):
                        enum_with(read('source/physics/collisions.h'),
                                  '_collision_test_front_facing_surfaces_bit = 0')]) + '\n'
     source = read('port/linux/game/network_vr.c')
-    code = '\n'.join([enum_with(header, '_network_vr_pose_left_hand_bit'), structure(header, 'network_vr_pose')] +
+    hands = read('port/linux/game/network_vr_hands.c').replace('\r\n', '\n')
+    code = '\n'.join([enum_with(header, '_network_vr_pose_left_hand_bit'),
+                      structure(read('port/linux/game/network_vr_hands.h'), 'network_vr_fingers'),
+                      '#define NETWORK_VR_THUMB_PLACES 4', structure(header, 'network_vr_pose'),
+                      hands[hands.index('/* ---------- constants */'):hands.index('#ifndef HALO_GLES')]] +
                      re.findall(r'^#define NETWORK_VR_\w+ .*$', header, re.M) +
                      [structure(distributed_header, 'distributed_vector'),
                       structure(distributed_header, 'distributed_message_header'),
@@ -43,7 +47,7 @@ def generated(fault=None):
     return (('enums.inc', enums), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['wire', 'valid', 'host', 'send', 'client', 'drop', 'four', 'run', 'waits', 'throw', 'thrown',
+@pytest.mark.parametrize('case', ['wire', 'fingers', 'valid', 'host', 'send', 'client', 'drop', 'four', 'run', 'waits', 'throw', 'thrown',
                                   'melee', 'grab'])
 def test_case(case):
     status, output = run(build('network_vr', generated()), case)
@@ -51,6 +55,13 @@ def test_case(case):
 
 
 @pytest.mark.parametrize('fault,case', [
+    (('return place <= NETWORK_VR_THUMB_PLACES;', 'return TRUE;'), 'fingers'),
+    (('(value > 0.0f ? MIN(value, 1.0f) : 0.0f)', '(value)'), 'fingers'),
+    (('fingers->thumb_place >= 0 && fingers->thumb_place < NETWORK_VR_THUMB_PLACES ?', 'TRUE ?'), 'fingers'),
+    (('(fingers->free ? FLAG(_network_vr_fingers_free_bit) : 0)', '0'), 'fingers'),
+    (('if (network_vr_pose_unpack(&entry, &pose) && network_vr_pose_take(player_index, game_time, &pose))',
+      'if ((network_vr_pose_unpack(&entry, &pose), 1) && network_vr_pose_take(player_index, game_time, &pose))'), 'fingers'),
+    (('if (network_vr_pose_unpack(&entry, &pose))\n', 'if (network_vr_pose_unpack(&entry, &pose) || 1)\n'), 'fingers'),
     (('\tif ((network_vr_poses[player_index].time != NONE &&\n\t\tnetwork_vr_poses[player_index].taken_time == '
       'game_time_get()) ||\n\t\tgame_time > game_time_get() + NETWORK_VR_AHEAD)\n\t{\n\t\treturn;\n\t}\n', ''), 'host'),
     (('\t\tgame_time > game_time_get() + NETWORK_VR_AHEAD)', '\t\tFALSE)'), 'host'),

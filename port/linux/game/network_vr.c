@@ -36,8 +36,9 @@ seconds' ticks: a client runs ahead by its latency) */
 #define NETWORK_VR_AHEAD 60
 
 /* a pose on the wire: its player, the other hand's weapon's slot (-1:
-none), flags, the head's and hands' places and axes, a strike's place and
-the other hand's trigger and the run's part (of 255) */
+none), flags, the head's and hands' places and axes, a strike's place, the
+other hand's trigger and the run's part (of 255), and each hand's fingers
+(network_vr_hands.h) */
 struct distributed_vr_pose
 {
 	byte player_index;
@@ -52,9 +53,10 @@ struct distributed_vr_pose
 	struct distributed_vector strike;
 	byte off_trigger;
 	byte run;
+	word fingers[2];
 };
 
-typedef char network_vr_pose_entry_size_assert[sizeof(struct distributed_vr_pose) == 4 + 10 * 6 + 2 ? 1 : -1];
+typedef char network_vr_pose_entry_size_assert[sizeof(struct distributed_vr_pose) == 4 + 10 * 6 + 2 + 2 * 2 ? 1 : -1];
 
 struct distributed_vr_pose_message
 {
@@ -138,13 +140,16 @@ static void network_vr_pose_pack(short player_index, struct network_vr_pose cons
 		distributed_vector_pack(&pose->hands[hand], NETWORK_VR_PLACE_SCALE, &entry->hands[hand]);
 		distributed_vector_pack(&pose->hand_forwards[hand], DISTRIBUTED_UNIT_SCALE, &entry->hand_forwards[hand]);
 		distributed_vector_pack(&pose->hand_ups[hand], DISTRIBUTED_UNIT_SCALE, &entry->hand_ups[hand]);
+		entry->fingers[hand] = network_vr_fingers_pack(&pose->fingers[hand]);
 	}
 	if (TEST_FLAG(pose->flags, _network_vr_pose_strike_bit))
 		distributed_vector_pack(&pose->strike, NETWORK_VR_PLACE_SCALE, &entry->strike);
 }
 
-static void network_vr_pose_unpack(struct distributed_vr_pose const *entry, struct network_vr_pose *pose)
+/* FALSE: with fingers no hand has */
+static boolean network_vr_pose_unpack(struct distributed_vr_pose const *entry, struct network_vr_pose *pose)
 {
+	boolean hands = TRUE;
 	short hand;
 
 	memset(pose, 0, sizeof(*pose));
@@ -160,8 +165,10 @@ static void network_vr_pose_unpack(struct distributed_vr_pose const *entry, stru
 		distributed_vector_unpack(&entry->hands[hand], NETWORK_VR_PLACE_SCALE, &pose->hands[hand]);
 		distributed_unit_vector_unpack(&entry->hand_forwards[hand], &pose->hand_forwards[hand]);
 		distributed_unit_vector_unpack(&entry->hand_ups[hand], &pose->hand_ups[hand]);
+		hands &= network_vr_fingers_unpack(entry->fingers[hand], &pose->fingers[hand]);
 	}
 	distributed_vector_unpack(&entry->strike, NETWORK_VR_PLACE_SCALE, &pose->strike);
+	return hands;
 }
 
 static real network_vr_distance_squared(real_vector3d const *a, real_vector3d const *b)
@@ -322,8 +329,7 @@ void network_vr_handle_up(long machine_index, long game_time, void const *entrie
 	{
 		return;
 	}
-	network_vr_pose_unpack(&entry, &pose);
-	if (network_vr_pose_take(player_index, game_time, &pose))
+	if (network_vr_pose_unpack(&entry, &pose) && network_vr_pose_take(player_index, game_time, &pose))
 		network_vr_relay(player_index, machine_index);
 }
 
@@ -342,8 +348,8 @@ void network_vr_handle_down(long game_time, void const *entries, short count)
 	{
 		return;
 	}
-	network_vr_pose_unpack(&entry, &pose);
-	network_vr_pose_take(player_index, game_time, &pose);
+	if (network_vr_pose_unpack(&entry, &pose))
+		network_vr_pose_take(player_index, game_time, &pose);
 }
 
 struct network_vr_pose const *network_vr_pose_get(long player)

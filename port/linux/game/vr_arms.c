@@ -241,6 +241,9 @@ struct vr_arms_side
 	real twist, taken;
 };
 
+/* a hand drawn alone: how large the rest of the model is */
+#define VR_ARMS_ALONE_HIDDEN 0.001f
+
 /* ---------- globals */
 
 static struct
@@ -1205,6 +1208,55 @@ short vr_arms_neutral(
 			&skeleton->bind[index], &matrices[index]);
 	}
 	return skeleton->count;
+}
+
+boolean vr_arms_known(
+	struct model *hands)
+{
+	return hands && vr_arms_skeleton_get(NULL, hands, (short)hands->nodes.count) != NULL;
+}
+
+boolean vr_arms_hand_alone(
+	real_matrix4x3 *matrices,
+	struct model *hands,
+	boolean left,
+	struct vr_arms_hand const *hand,
+	real_point3d const *wrist_place,
+	real size)
+{
+	struct vr_arms_skeleton const *skeleton = hands ? vr_arms_skeleton_get(NULL, hands, (short)hands->nodes.count) :
+		NULL;
+	short arm = left ? _vr_arm_off : _vr_arm_weapon, index;
+	struct vr_arms_side side;
+	real_matrix4x3 wrist = *global_identity4x3;
+	real_vector3d away;
+
+	if (!skeleton || !vr_arms_free_wrist(skeleton, arm, hand, &wrist))
+		return FALSE;
+	wrist.position = *wrist_place;
+	csmemset(&side, 0, sizeof(side));
+	side.squeeze = hand->squeeze;
+	side.index = hand->index;
+	side.thumb = hand->thumb;
+	side.index_off = hand->index_off;
+	csmemcpy(side.thumb_over, hand->thumb_over, sizeof(side.thumb_over));
+	for (index = 0; index < skeleton->count; index++)
+	{
+		matrices[index] = wrist;
+		matrices[index].scale = VR_ARMS_ALONE_HIDDEN;
+	}
+	vr_arms_free_hand(skeleton, matrices, arm, &wrist, &side, FALSE, matrices);
+	/* (larger or smaller, about the wrist) */
+	for (index = 0; index < skeleton->count; index++)
+	{
+		if (skeleton->hand_of[index] == arm)
+		{
+			vector_from_points3d(wrist_place, &matrices[index].position, &away);
+			point_from_line3d(wrist_place, &away, size, &matrices[index].position);
+			matrices[index].scale *= size;
+		}
+	}
+	return TRUE;
 }
 
 void vr_arms_pose(
