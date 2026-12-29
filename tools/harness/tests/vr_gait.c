@@ -1,5 +1,9 @@
 #include "harness.h"
 #include <math.h>
+#include <strings.h>
+#ifndef _WIN32
+#define _stricmp strcasecmp
+#endif
 /* The headsets' players' legs (port/linux/game/vr_gait.c) and the steps heard
 of them (source/units/bipeds.c): the foot that bears stays where it is on the
 ground at any pace, and each fall of a foot is heard once. A tick here goes as
