@@ -98,6 +98,9 @@ static struct
 	struct vr_shells_script shells_script;
 	struct animation *shells_animations[2];
 	boolean shells_valid, shells_active, pump_active, resting;
+	/* the hand has brought a shell, and the game loads it and the others in
+	its animation: that hand holds no fore-end meanwhile */
+	boolean shell_brought;
 	real resting_left;
 	struct vr_shells shells;
 	short shells_heard;
@@ -784,6 +787,20 @@ unsigned long vr_magazine_weapon(
 		vr_magazine.settle = vr_magazine.held ? 1.0f : 0.0f;
 	}
 	vr_magazine.held = frame->held;
+	/* (the animation turns the weapon in the hand: two hands on it would aim
+	it across) */
+	if (frame->one_round)
+	{
+		if (brought)
+		{
+			vr_magazine.shell_brought = TRUE;
+			vr_magazine.waited = 0.0f;
+		}
+		vr_magazine.waited += vr_magazine.seconds;
+		if (!frame->hand_closed || (!frame->reloading && vr_magazine.waited > VR_MAGAZINE_WAIT))
+			vr_magazine.shell_brought = FALSE;
+		vr_magazine.near = vr_magazine.held || vr_magazine.shell_brought;
+	}
 	if (vr_magazine.by_hand != NONE)
 	{
 		vr_magazine.waited += vr_magazine.seconds;

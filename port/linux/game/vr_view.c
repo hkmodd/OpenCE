@@ -7650,9 +7650,12 @@ int vr_render_reload(
 	struct vr_magazine_reload reload;
 
 	*presses = vr_view.reload_presses;
-	if (!vr_view.stereo || !vr_view.weapon_in_hand || vr_view.bare || !vr_view.reload_steps || !vr_view.reload_by_hand)
+	if (!vr_view.stereo || !vr_view.weapon_in_hand || vr_view.bare || !vr_view.reload_by_hand)
 		return 0;
 	vr_magazine_reload(&reload);
+	/* (a shell brought, which the game loads) */
+	if (!vr_view.reload_steps)
+		return reload.near ? VR_RELOAD_NEAR : 0;
 	return (reload.steps ? VR_RELOAD_HAS_STEPS : 0) | (reload.near ? VR_RELOAD_NEAR : 0) |
 		(reload.begun ? VR_RELOAD_BEGUN : 0) | (reload.fed ? VR_RELOAD_FED : 0) | (reload.dry ? VR_RELOAD_DRY : 0);
 }

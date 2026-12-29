@@ -353,6 +353,15 @@ static void magazine_frame(real_matrix4x3 *matrices, struct vr_magazine_frame *f
     vr_magazine_place(matrices, count);
 }
 
+/* the free hand is the magazine's, not the fore-end's */
+static boolean near_now(void)
+{
+    struct vr_magazine_reload reload;
+
+    vr_magazine_reload(&reload);
+    return reload.near;
+}
+
 int main(int argc, char **argv)
 {
     static struct animation carried = { _animation_base, 30 }, uncarried = { _animation_base, 30 };
@@ -585,6 +594,39 @@ int main(int argc, char **argv)
         weapon.reloads++;
         magazine_frame(matrices, &weapon, &pose, 0, FALSE);
         CHECK(!vr_magazine_by_hand(), "the shells after the first have no hand");
+        /* the hand that brought it takes hold of nothing else while the game loads, unless it opens */
+        weapon.reloading = weapon.idle = FALSE;
+        weapon.hand_closed = FALSE;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(!near_now(), "an open hand");
+        weapon.hand_closed = weapon.held = TRUE;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(near_now(), "on its way with the shell");
+        weapon.held = FALSE;
+        weapon.reloads++;
+        for (step = 0; step < 3; step++)
+            magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(near_now(), "before the game begins");
+        weapon.reloading = TRUE;
+        for (step = 0; step < 200; step++)
+            magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(near_now(), "while the game loads");
+        weapon.reloading = FALSE;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(!near_now(), "after it");
+        weapon.reloads++;
+        for (step = 0; step < 90; step++)
+            magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(!near_now(), "the game loads nothing");
+        weapon.reloads++;
+        weapon.reloading = TRUE;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(near_now(), "brought again");
+        weapon.hand_closed = FALSE;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        weapon.hand_closed = TRUE;
+        magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+        CHECK(!near_now(), "opened, and closed on the weapon");
     }
     else CASE("turn")
     {

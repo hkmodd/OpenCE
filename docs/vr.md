@@ -786,7 +786,9 @@ What sets the size the world is seen at, each measured or derived:
   in the game's animation, as always. On another machine's server the game's
   loading, once begun, is the server's, which nothing tells to stop after
   one: there a shell brought to the weapon begins it, as with `"simple"`,
-  and the pump alone is the hand's.
+  and the pump alone is the hand's. The hand that brought it takes hold of
+  the weapon only once it has opened or the loading is over: the animation
+  turns the shotgun, and two hands on it would aim it across.
 - Its pump: the second hand on it pulls it back 10.4 cm and pushes it home,
   the hand going with it, each end heard and felt. It is never needed: the
   game chambers a round just loaded at once, whatever its animation shows,
