@@ -7,7 +7,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
-CASES = ["reads", "bad", "writes", "none", "left-none", "hands", "left-hands", "buttons"]
+CASES = ["reads", "bad", "writes", "none", "left-none", "hands", "left-hands", "buttons", "changed", "gone",
+         "idle", "place", "left-place"]
 CONTROLS = {
     "any-weapon": ("vr_trim_named(name, weapon))\n\t\t\t*trim", "1)\n\t\t\t*trim", "reads"),
     "no-most": ("return value > most ? most : value < -most ? -most : value;", "return value + 0.0f * most;", "reads"),
@@ -22,7 +23,17 @@ CONTROLS = {
     "forgets-the-pitch": (" - frame->pitch) /", ") /", "hands"),
     "about-the-main-hand": ("vr_rotate(by, away, offset);", "memcpy(offset, away, sizeof(away));", "hands"),
     "held-is-pressed": ("frame->grip && hand->on && !hand->gripped", "frame->grip && !hand->gripped", "buttons"),
-    "never-lets-go": ("did = hand->on && hand->holds ? VR_TRIM_KEPT : 0;", "did = 0;", "buttons"),
+    "never-lets-go": ("\t\tif (hand->holds)\n\t\t\tdid |= VR_TRIM_KEPT;\n\t\thand->on = able;", "\t\thand->on = able;", "buttons"),
+    "any-weapon-goes-on": ("(hand->holds && strncmp(hand->name, frame->weapon, VR_TRIM_NAME - 1))", "0", "changed"),
+    "the-grip-goes-on": ("hand->gripped = frame->grip;\n\t\thand->pulled", "hand->pulled", "changed"),
+    "resets-another": ("vr_trim_about(hand, frame->weapon, trim);\n\t\thand->holds = 0;", "hand->holds = 0;", "changed"),
+    "kept-as-taken": ("\thand->has = *trim;\n\treturn did;", "\treturn did;", "gone"),
+    "forgets-what-it-took": ("vr_trim_about(hand, frame->weapon, trim);\n\t\thand->holds = 1;", "hand->holds = 1;", "gone"),
+    "waits-for-a-weapon": ("hand->idle + frame->seconds", "hand->idle + (able ? frame->seconds : 0.0f)", "idle"),
+    "any-grip-is-use": ("(able && frame->grip)", "frame->grip", "idle"),
+    "ends-in-use": ("!frame->on || (able && frame->grip)", "!frame->on", "idle"),
+    "straight-place": ("vr_rotate(lies, place, turned);", "vr_rotate(hand, place, turned);", "place"),
+    "place-the-other-way": ("vr_trim_lies(trim, left, pitch, lies);\n\tvr_trim_lies(&none", "vr_trim_lies(trim, !left, pitch, lies);\n\tvr_trim_lies(&none", "left-place"),
 }
 
 

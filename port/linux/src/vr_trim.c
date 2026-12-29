@@ -188,17 +188,50 @@ static void vr_trim_opposite(float const turn[4], float out[4])
 	out[3] = turn[3];
 }
 
+void vr_trim_place(struct vr_trim const *trim, int left, float pitch, float place[3])
+{
+	static struct vr_trim const none;
+	float lies[4], hand[4], inverse[4], turned[3];
+
+	if (trim->pitch == 0.0f && trim->yaw == 0.0f)
+		return;
+	vr_trim_lies(trim, left, pitch, lies);
+	vr_trim_lies(&none, left, pitch, hand);
+	vr_trim_opposite(hand, inverse);
+	vr_rotate(lies, place, turned);
+	vr_rotate(inverse, turned, place);
+}
+
+/* the weapon it is about from now on */
+static void vr_trim_about(struct vr_trim_hand *hand, char const *weapon, struct vr_trim const *trim)
+{
+	strncpy(hand->name, weapon, VR_TRIM_NAME - 1);
+	hand->name[VR_TRIM_NAME - 1] = 0;
+	hand->has = *trim;
+}
+
 int vr_trim_hands(struct vr_trim_hand *hand, struct vr_trim_frame const *frame, int able, struct vr_trim *trim)
 {
 	static float const forward[3] = { 0.0f, 0.0f, -1.0f };
 	float inverse[4], away[3], place[3], turn[4], was[4], by[4], lies[4], way[3], offset[3];
 	int gripped, pulled, axis, did = 0;
 
-	if (!able)
+	hand->idle = !frame->on || (able && frame->grip) ? 0.0f : hand->idle + frame->seconds;
+	if (hand->idle > VR_TRIM_IDLE)
 	{
-		/* (what it held stays as it is) */
-		did = hand->on && hand->holds ? VR_TRIM_KEPT : 0;
-		memset(hand, 0, sizeof(*hand));
+		hand->idle = 0.0f;
+		did = VR_TRIM_DONE;
+	}
+	if (!able || (hand->holds && strncmp(hand->name, frame->weapon, VR_TRIM_NAME - 1)))
+	{
+		/* (what it held stays as it is: the weapon it took, not the one in
+		hand now) */
+		if (hand->holds)
+			did |= VR_TRIM_KEPT;
+		hand->on = able;
+		hand->holds = 0;
+		hand->gripped = frame->grip;
+		hand->pulled = frame->trigger;
 		return did;
 	}
 	/* (what is held as it begins is not pressed for it) */
@@ -212,12 +245,14 @@ int vr_trim_hands(struct vr_trim_hand *hand, struct vr_trim_frame const *frame, 
 		if (!frame->grip)
 			return VR_TRIM_DONE;
 		memset(trim, 0, sizeof(*trim));
+		vr_trim_about(hand, frame->weapon, trim);
 		hand->holds = 0;
 		return VR_TRIM_RESET;
 	}
 	if (!frame->grip)
 	{
-		did = hand->holds ? VR_TRIM_KEPT : 0;
+		if (hand->holds)
+			did |= VR_TRIM_KEPT;
 		hand->holds = 0;
 		return did;
 	}
@@ -233,11 +268,12 @@ int vr_trim_hands(struct vr_trim_hand *hand, struct vr_trim_frame const *frame, 
 		vr_trim_lies(trim, frame->left, frame->pitch, hand->lies);
 		vr_trim_offset(trim, frame->left, offset);
 		vr_rotate(hand->lies, offset, hand->weapon);
+		vr_trim_about(hand, frame->weapon, trim);
 		hand->holds = 1;
 		return VR_TRIM_TAKEN;
 	}
 	if (!hand->holds)
-		return 0;
+		return did;
 	/* (the weapon goes with the free hand, all of it, as the main hand has
 	them both; its roll is not kept, which no shot is aimed by) */
 	vr_trim_opposite(hand->turn, was);
@@ -258,7 +294,8 @@ int vr_trim_hands(struct vr_trim_hand *hand, struct vr_trim_frame const *frame, 
 	trim->right = vr_trim_within((frame->left ? -away[0] : away[0]) * 100.0f, VR_TRIM_CENTIMETRES);
 	trim->up = vr_trim_within(away[1] * 100.0f, VR_TRIM_CENTIMETRES);
 	trim->ahead = vr_trim_within(-away[2] * 100.0f, VR_TRIM_CENTIMETRES);
-	return 0;
+	hand->has = *trim;
+	return did;
 }
 
 #endif

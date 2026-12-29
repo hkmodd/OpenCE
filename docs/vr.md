@@ -545,11 +545,13 @@ What sets the size the world is seen at, each measured or derived:
   itself, by its tag's name, the other way about in the left hand. It is the
   weapon's place in the hand that changes (`vr_weapon_held_grip`,
   `vr_trim_aim`), so its muzzle, its scope, its fore-end and its shot go with
-  it. `vr.trim` (TRIM WEAPON in the menu) sets it with the hands: the free
+  it, and the way each hand's weapon points as it is sent
+  (`vr_weapon_pointing`). `vr.trim` (TRIM WEAPON in the menu) sets it with the hands: the free
   hand's grip takes the weapon, which goes with that hand, turned about it, in
   the hand that holds it, and stays as it is let go of; the trigger with the
   grip held puts it back as it was made, the trigger alone ends it, as 30 s
-  unused do. That hand's grip and trigger do nothing else meanwhile
+  unused do, with a weapon it can take or not. It is the weapon taken that is
+  written, changed for another or lost while held. That hand's grip and trigger do nothing else meanwhile
   (`vr_render_trimming`). With both hands on it a weapon still lies from hand
   to hand: its turn is the one hand's.
 - A weapon on its fore-end settles against the shoulder (`vr.stock`,

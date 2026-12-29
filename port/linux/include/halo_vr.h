@@ -360,8 +360,8 @@ neither bobs, sways nor is posed */
 int vr_render_hand_holds(long unit_index);
 /* vr_input.c: the weapon's barrel from the hand's pointing (vr.aim_pitch,
 radians up); and the weapon in the hand that both may hold (0: none), and
-where the other hand holds it from the main one, along the aim (x right, y
-up, -z ahead, metres) */
+where the other hand holds it from the main one, along the main hand's
+pointing however its trim has it lie (x right, y up, -z ahead, metres) */
 float vr_render_aim_pitch(void);
 /* vr_input.c: the free hand sets how the weapon sits in the other (vr.trim):
 its grip and trigger are for that alone */

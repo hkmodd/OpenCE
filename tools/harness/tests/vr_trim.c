@@ -13,6 +13,9 @@ static float main_place[3] = {0.1f, 1.3f, -0.3f}, main_aim[4], free_place[3] = {
 static float pitch = -0.0873f;
 static struct vr_trim_hand hand;
 static struct vr_trim trim;
+static char const *named = "assault rifle";
+static float seconds;
+static int on = 1;
 
 static void turned(float yaw, float up, float out[4])
 {
@@ -33,6 +36,9 @@ static int step(int grip, int trigger, int able)
     frame.grip = grip;
     frame.trigger = trigger;
     frame.pitch = pitch;
+    frame.weapon = named;
+    frame.seconds = seconds;
+    frame.on = on;
     return vr_trim_hands(&hand, &frame, able, &trim);
 }
 
@@ -206,6 +212,98 @@ int main(int argc, char **argv)
         EXPECT(step(1, 0, 1) == VR_TRIM_TAKEN);
         EXPECT(step(1, 0, 0) == VR_TRIM_KEPT && !step(1, 0, 0) && !step(1, 0, 1));
         EXPECT(!step(0, 0, 1) && step(0, 1, 1) == VR_TRIM_DONE && !step(0, 1, 1));
+    }
+    else if (!strcmp(case_name, "changed"))
+    {
+        /* another weapon in the hand while the grip holds the rifle's: the rifle's is kept, the pistol's is its own */
+        struct vr_trim rifle, pistol = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f};
+
+        EXPECT(!step(0, 0, 1) && step(1, 0, 1) == VR_TRIM_TAKEN);
+        free_place[1] += 0.03f;
+        EXPECT(!step(1, 0, 1) && trim.up > 1.0f);
+        rifle = trim;
+        trim = pistol;
+        named = "pistol";
+        free_place[1] += 0.02f;
+        EXPECT(step(1, 0, 1) == VR_TRIM_KEPT && !strcmp(hand.name, "assault rifle"));
+        EXPECT(!memcmp(&hand.has, &rifle, sizeof(rifle)) && !memcmp(&trim, &pistol, sizeof(pistol)));
+        /* (and the grip still held takes nothing: a new one does) */
+        free_place[1] += 0.02f;
+        EXPECT(!step(1, 0, 1) && !hand.holds && !memcmp(&trim, &pistol, sizeof(pistol)));
+        EXPECT(!step(0, 0, 1) && step(1, 0, 1) == VR_TRIM_TAKEN && !strcmp(hand.name, "pistol"));
+        EXPECT(step(1, 1, 1) == VR_TRIM_RESET && !strcmp(hand.name, "pistol") && hand.has.up == 0.0f);
+        /* (let go of as it is changed: the next grip is new) */
+        EXPECT(!step(0, 0, 1) && step(1, 0, 1) == VR_TRIM_TAKEN);
+        named = "assault rifle";
+        EXPECT(step(0, 0, 1) == VR_TRIM_KEPT && !strcmp(hand.name, "pistol") && step(1, 0, 1) == VR_TRIM_TAKEN);
+    }
+    else if (!strcmp(case_name, "gone"))
+    {
+        /* the weapon lost while it is held, with no trim to look at: what it had is still there to be written */
+        struct vr_trim rifle;
+
+        EXPECT(!step(0, 0, 1) && step(1, 0, 1) == VR_TRIM_TAKEN);
+        free_place[1] += 0.03f;
+        EXPECT(!step(1, 0, 1));
+        rifle = trim;
+        memset(&trim, 0x7f, sizeof(trim));
+        named = "";
+        EXPECT(step(1, 0, 0) == VR_TRIM_KEPT && !strcmp(hand.name, "assault rifle"));
+        EXPECT(!memcmp(&hand.has, &rifle, sizeof(rifle)) && !step(1, 0, 0));
+        /* (taken, not moved yet, and lost: as it was) */
+        named = "needler";
+        memset(&trim, 0, sizeof(trim));
+        trim.yaw = 4.0f;
+        EXPECT(!step(0, 0, 1) && step(1, 0, 1) == VR_TRIM_TAKEN && step(1, 0, 0) == VR_TRIM_KEPT && hand.has.yaw == 4.0f);
+    }
+    else if (!strcmp(case_name, "idle"))
+    {
+        /* half a minute unused ends it, with a weapon it can take or none */
+        int able;
+
+        for (able = 0; able < 2; able++)
+        {
+            seconds = 1.0f;
+            for (index = 0; index < 30; index++)
+                EXPECT(!step(0, 0, able));
+            /* (paused, it waits) */
+            seconds = 0.0f;
+            for (index = 0; index < 100; index++)
+                EXPECT(!step(0, 0, able));
+            seconds = 1.0f;
+            EXPECT(step(0, 0, able) == VR_TRIM_DONE && !step(0, 0, able));
+            on = 0;
+            EXPECT(!step(0, 0, 0) && hand.idle == 0.0f);
+            on = 1;
+        }
+        /* what it cannot take is not a use of it, what it takes is */
+        for (index = 0; index < 30; index++)
+            EXPECT(!step(1, 0, 0));
+        EXPECT(step(1, 0, 0) == VR_TRIM_DONE);
+        EXPECT(!step(0, 0, 1) && step(1, 0, 1) == VR_TRIM_TAKEN);
+        for (index = 0; index < 100; index++)
+            EXPECT(!step(1, 0, 1));
+        EXPECT(step(0, 0, 1) == VR_TRIM_KEPT);
+    }
+    else if (!strcmp(case_name, "place"))
+    {
+        /* the fore-end from the hand's pointing is where the weapon as it lies has it */
+        static float const fore[3] = {0.02f, -0.03f, -0.35f};
+        float up[4] = {sinf(pitch * 0.5f), 0.0f, 0.0f, cosf(pitch * 0.5f)}, aim[4], pointing[4];
+
+        memcpy(place, fore, sizeof(place));
+        vr_trim_place(&trim, left, pitch, place);
+        EXPECT(!memcmp(place, fore, sizeof(place)));
+        trim.pitch = 15.0f;
+        trim.yaw = -12.0f;
+        vr_trim_place(&trim, left, pitch, place);
+        vr_quaternion_multiply(main_aim, up, pointing);
+        vr_rotate(pointing, place, way);
+        memcpy(aim, main_aim, sizeof(aim));
+        vr_trim_turn(&trim, left, aim);
+        vr_quaternion_multiply(aim, up, pointing);
+        vr_rotate(pointing, fore, was_place);
+        EXPECT(apart(way, was_place) < 1e-5f && apart(place, fore) > 0.09f);
     }
     return 0;
 }
