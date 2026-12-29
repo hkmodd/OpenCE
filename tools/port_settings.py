@@ -739,7 +739,8 @@ SCREENS["vr_setup/body"] = {
     ],
 }
 SCREENS["vr_setup/gestures"] = {
-    "screen": "vr_gestures_settings_screen", "header": _vr_header, "spacing": 27,
+    "screen": "vr_gestures_settings_screen", "header": _vr_header, "spacing": 25,
+    "help_top": 356, "help_height": 54,
     "rows": [
         ("GESTURES:", "vr.gestures", ON_OFF,
          "A swing strikes what it touches, a grip at the visor\nis the flashlight, at a holster draws or puts away.", "vr"),
