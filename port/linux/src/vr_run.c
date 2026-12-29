@@ -21,10 +21,11 @@ Chief's own legs take three.
 /* back by this much is a turn (metres) */
 #define VR_RUN_SLACK 0.03f
 /* a half swing: its way at least, of one hand and of both on the weapon, and
-its time (seconds) */
+its time (seconds: a player going all out swings one in 0.16, a hand that
+shakes in 0.125) */
 #define VR_RUN_WAY_ONE 0.14f
 #define VR_RUN_WAY_BOTH 0.10f
-#define VR_RUN_HALF_LEAST 0.18f
+#define VR_RUN_HALF_LEAST 0.14f
 #define VR_RUN_HALF_MOST 0.60f
 /* so many in a row begin it, and no turn for so many times their length ends
 it */

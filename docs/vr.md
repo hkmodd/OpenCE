@@ -368,7 +368,7 @@ What sets the size the world is seen at, each measured or derived:
   stick gives the way and the game's own run; the swing of the free hand (up
   and down, its way ahead counting half) or, with both hands on the weapon,
   of the weapon to the side, adds up to 32% (3.56 world units a second). Two
-  half swings of 14 cm (10 to the side) and 0.18 to 0.6 s in a row begin it;
+  half swings of 14 cm (10 to the side) and 0.14 to 0.6 s in a row begin it;
   no turn for 1.6 half swings ends it; its pace gives the speed, all of it at
   2.8 steps a second. A trigger, a grenade in the hand, a reload, a crouch or
   the zoom end it. While it lasts a hand strikes from 3.5 m/s only, the whip

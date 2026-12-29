@@ -11,6 +11,7 @@ CASES = ["arm", "pace", "both", "stick", "stop"]
 CONTROLS = {
     "one-pace": ("VR_RUN_SLOWEST + (VR_RUN_FASTEST - VR_RUN_SLOWEST) * pace", "VR_RUN_FASTEST", "pace"),
     "any-time": ("half >= VR_RUN_HALF_LEAST && half <= VR_RUN_HALF_MOST", "1", "pace"),
+    "sprint-refused": ("#define VR_RUN_HALF_LEAST 0.14f", "#define VR_RUN_HALF_LEAST 0.18f", "pace"),
     "any-way": ("(run->way == VR_RUN_BOTH ? VR_RUN_WAY_BOTH : VR_RUN_WAY_ONE)", "VR_RUN_SLACK", "both"),
     "never-ends": ("run->turned_seconds > VR_RUN_STILL *", "0 > VR_RUN_STILL *", "arm"),
     "any-stick": ("&& run->ahead && run->swings", "&& run->swings", "stick"),

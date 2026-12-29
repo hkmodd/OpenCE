@@ -68,6 +68,8 @@ int main(int argc, char **argv)
         begin();
         CHECK(swings(VR_RUN_ONE, 0.25f, 0.6f, ahead, 4, 90) == 1.0f, "a walk's none");
         begin();
+        CHECK(swings(VR_RUN_ONE, 0.18f, 3.1f, ahead, 4, 90) > 1.3f, "all out: all of it");
+        begin();
         CHECK(swings(VR_RUN_ONE, 0.25f, 4.0f, ahead, 4, 90) == 1.0f, "nor a shake's");
     }
     CASE("both")
