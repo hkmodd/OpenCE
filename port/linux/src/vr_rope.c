@@ -54,6 +54,8 @@ how near under its height they are to go across (world units) */
 #define VR_ROPE_LIP 0.08f
 #define VR_ROPE_CLEAR 0.03f
 #define VR_ROPE_THERE 0.06f
+/* the speed that a stick pushed all the way wishes (7 metres a second) */
+#define VR_ROPE_RUN (7.0f * VR_ROPE_SPEED)
 
 static float vr_rope_dot(float const a[3], float const b[3])
 {
@@ -286,19 +288,46 @@ int vr_rope_vault(float const place[3], float under, float const ledge[3], float
 	return 1;
 }
 
-void vr_rope_air(float const velocity[2], float const wished[2], float air[2])
+void vr_rope_air(float const velocity[2], float const wished[2], float most, float steer, float next[2])
 {
-	float speed = sqrtf(wished[0] * wished[0] + wished[1] * wished[1]), along, more;
+	float speed = sqrtf(wished[0] * wished[0] + wished[1] * wished[1]);
+	float going = sqrtf(velocity[0] * velocity[0] + velocity[1] * velocity[1]), way[2], along, more, side;
 	int axis;
 
-	air[0] = velocity[0];
-	air[1] = velocity[1];
+	next[0] = velocity[0];
+	next[1] = velocity[1];
 	if (!(speed > 1e-6f))
 		return;
-	along = (velocity[0] * wished[0] + velocity[1] * wished[1]) / speed;
+	way[0] = wished[0] / speed;
+	way[1] = wished[1] / speed;
+	along = velocity[0] * way[0] + velocity[1] * way[1];
+	/* (turned, not when it wishes to go back: that brakes. A stick little
+	pushed turns it little) */
+	steer *= speed < VR_ROPE_RUN ? speed / VR_ROPE_RUN : 1.0f;
+	if (steer > 0.0f && going > 1e-6f && along > -0.5f * going)
+	{
+		side = (velocity[0] * way[1] - velocity[1] * way[0]) / going;
+		/* (no further than the wish) */
+		if (along <= 0.0f || fabsf(side) * going > steer)
+		{
+			more = side < 0.0f ? -steer : steer;
+			next[0] -= velocity[1] / going * more;
+			next[1] += velocity[0] / going * more;
+			more = going / sqrtf(going * going + steer * steer);
+			next[0] *= more;
+			next[1] *= more;
+		}
+		else
+		{
+			next[0] = way[0] * going;
+			next[1] = way[1] * going;
+		}
+		along = next[0] * way[0] + next[1] * way[1];
+	}
 	more = speed > along ? speed - along : 0.0f;
+	more = more > most ? most : more;
 	for (axis = 0; axis < 2; axis++)
-		air[axis] = velocity[axis] + wished[axis] / speed * more - wished[axis];
+		next[axis] += way[axis] * more;
 }
 
 #endif

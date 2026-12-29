@@ -55,9 +55,13 @@ float vr_rope_play(float *play, float step);
 from what it is, to stand on `ledge`; 0 once it is there */
 int vr_rope_vault(float const place[3], float under, float const ledge[3], float velocity[3]);
 
-/* what the air is to move with, for the game's own steering in it (which
-brakes a body toward the speed it wishes) to take nothing from a body that is
-faster, and only turn it: along the floor */
-void vr_rope_air(float const velocity[2], float const wished[2], float air[2]);
+/* the steering of a body in the air, along the floor: the game's own brakes it
+toward the speed it wishes, this takes nothing from one that is faster. `next`
+is its velocity after a tick in which it wishes to go so and changes by `most`,
+as the game lets it; `steer`, how far it may be turned aside besides, its speed
+kept (0 on a rope) */
+void vr_rope_air(float const velocity[2], float const wished[2], float most, float steer, float next[2]);
+/* that of a body that flies free (20 metres a second a second) */
+#define VR_ROPE_STEER (20.0f * VR_ROPE_SPEED / 30.0f)
 
 #endif

@@ -321,20 +321,34 @@ int main(int argc, char **argv)
     }
     CASE("air")
     {
-        static float const fast[2] = { 0.2f, 0 }, ahead[2] = { 0.09f, 0 }, back[2] = { -0.09f, 0 }, aside[2] = { 0, 0.09f };
+        static float const fast[2] = { 0.2f, 0 }, ahead[2] = { 0.075f, 0 }, back[2] = { -0.075f, 0 }, aside[2] = { 0, 0.075f };
         static float const none[2] = { 0, 0 };
-        float air[2];
+        float next[2], turned, was;
 
-        vr_rope_air(fast, none, air);
-        CHECK(air[0] == fast[0] && air[1] == 0, "no stick, no brake");
-        vr_rope_air(fast, ahead, air);
-        CHECK(fabsf(air[0] + ahead[0] - fast[0]) < 1e-6f, "ahead: no slower, no faster");
-        vr_rope_air(fast, back, air);
-        CHECK(air[0] + back[0] < 0, "back brakes");
-        vr_rope_air(fast, aside, air);
-        CHECK(fabsf(air[0] - fast[0]) < 1e-6f && air[1] + aside[1] > 0.08f, "aside turns it");
-        vr_rope_air(none, ahead, air);
-        CHECK(fabsf(air[0]) < 1e-6f, "from rest, the game's own");
+        vr_rope_air(fast, none, 0.0025f, VR_ROPE_STEER, next);
+        CHECK(next[0] == fast[0] && next[1] == 0, "no stick, no brake");
+        vr_rope_air(fast, ahead, 0.0025f, VR_ROPE_STEER, next);
+        CHECK(fabsf(next[0] - fast[0]) < 1e-6f && next[1] == 0, "ahead: no slower, no faster");
+        vr_rope_air(fast, back, 0.0025f, VR_ROPE_STEER, next);
+        CHECK(fabsf(fast[0] - next[0] - 0.0025f) < 1e-6f && fabsf(next[1]) < 1e-6f, "back brakes, as the game lets it (%f)", next[0]);
+        vr_rope_air(fast, aside, 0.0025f, 0, next);
+        CHECK(next[0] == fast[0] && fabsf(next[1] - 0.0025f) < 1e-6f, "on a rope, the game's own aside");
+        vr_rope_air(none, ahead, 0.0025f, VR_ROPE_STEER, next);
+        CHECK(fabsf(next[0] - 0.0025f) < 1e-6f, "from rest, the game's own");
+        /* free, at 18 m/s: turned all the way aside in under two seconds, and no slower */
+        memcpy(next, fast, sizeof(next));
+        for (index = 0; index < 60; index++)
+        {
+            float now[2] = { next[0], next[1] };
+
+            was = atan2f(now[1], now[0]);
+            vr_rope_air(now, aside, 0.0025f, VR_ROPE_STEER, next);
+            turned = atan2f(next[1], next[0]) - was;
+            CHECK(turned > -1e-5f && turned < 0.06f, "no jerk, nor past it (%f)", turned);
+            CHECK(sqrtf(next[0] * next[0] + next[1] * next[1]) > 0.1999f, "no slower (%f)", next[0]);
+            CHECK(sqrtf(next[0] * next[0] + next[1] * next[1]) < 0.225f, "hardly faster (%f, %f)", next[0], next[1]);
+        }
+        CHECK(fabsf(next[0]) < 1e-4f, "there (%f %f)", next[0], next[1]);
     }
     CASE("play")
     {

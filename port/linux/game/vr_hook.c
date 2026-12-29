@@ -55,9 +55,8 @@ much further than it reaches a rope may slip */
 #define VR_HOOK_REACH 25.0f
 #define VR_HOOK_CLAW 137.0f
 #define VR_HOOK_LONGEST 45.0f
-/* the claw goes back so (seconds), and is ready again so long after */
+/* the claw goes back so (seconds), and is ready again at once */
 #define VR_HOOK_BACK 0.18f
-#define VR_HOOK_WAIT 0.3f
 /* the player's end of the rope is over the lower end of their body's pill
 (world units): the chest's */
 #define VR_HOOK_CHEST 0.35f
@@ -158,7 +157,7 @@ struct vr_hook_line
 	/* the hook's shots seen, the claw's way so far and all of it (metres),
 	and since when it goes back (seconds) */
 	unsigned long shots;
-	real out, away, back, wait;
+	real out, away, back;
 	struct vr_rope rope;
 	/* its way round the level's corners (none, before the body's first tick) */
 	boolean laid;
@@ -462,7 +461,6 @@ static void vr_hook_let_go(
 	}
 	line->state = _vr_hook_returns;
 	line->back = 0.0f;
-	line->wait = VR_HOOK_WAIT;
 	if (own)
 		vr_input_hook_end(hand);
 }
@@ -739,15 +737,19 @@ void vr_hook_frame(
 	{
 		struct vr_hook_line *line = &vr_hook.line[hand];
 		struct vr_hook_hand const *input = vr_input_hook(hand);
-		boolean aimed = line->aims && line->in_reach;
+		boolean aimed = line->aims && line->in_reach, fires;
 		struct vr_hook_bite bite;
 		real away;
 
-		line->wait = MAX(line->wait - hands->seconds, 0.0f);
 		if (!input->out)
+		{
 			vr_hook_let_go(hand, FALSE);
-		line->aims = input->ready && hands->hand[hand].valid && line->state == _vr_hook_none && !(line->wait > 0.0f);
-		if (line->aims || line->shots != input->shots)
+			line->shots = input->shots;
+		}
+		line->aims = input->ready && hands->hand[hand].valid && line->state == _vr_hook_none;
+		/* (fired again on its way back: as soon as it is there) */
+		fires = line->shots != input->shots && line->state == _vr_hook_none;
+		if (line->aims || fires)
 		{
 			line->in_reach = vr_hook_seek(hands, hand, &bite, &away);
 			point_from_line3d(&hands->hand[hand].place, &hands->hand[hand].aim, away * hands->metre, &line->mark);
@@ -757,12 +759,11 @@ void vr_hook_frame(
 			if (line->aims && line->in_reach && !aimed)
 				vr_haptic(hand, 0.15f, 0.01f);
 		}
-		if (line->shots != input->shots)
+		if (fires)
 		{
 			line->shots = input->shots;
-			if (line->state != _vr_hook_none || line->wait > 0.0f || !hands->hand[hand].valid)
+			if (!hands->hand[hand].valid)
 			{
-				/* (the last one is still on its way back) */
 				vr_input_hook_end(hand);
 			}
 			else
@@ -1006,14 +1007,20 @@ void vr_hook_biped_prepare(
 	}
 	if (vr_hook.flying && TEST_FLAG(physics->in_flags, _biped_physics_in_airborne_bit))
 	{
-		float wished[2];
+		float wished[2], next[2];
 		real scale = 1.0f - physics->movement_penalty;
 
 		wished[0] = (physics->movement_desired.i * physics->forward.i -
 			physics->movement_desired.j * physics->forward.j) * scale;
 		wished[1] = (physics->movement_desired.i * physics->forward.j +
 			physics->movement_desired.j * physics->forward.i) * scale;
-		vr_rope_air(physics->velocity.n, wished, physics->air_frame_velocity.n);
+		vr_rope_air(physics->velocity.n, wished, physics->airborne_acceleration_maximum, holds || vr_hook.vault > 0 ? 0.0f :
+			VR_ROPE_STEER, next);
+		/* (what the game then makes of its wish, that and no other: it adds the
+		air's velocity to that, and goes there by no more than so much) */
+		physics->air_frame_velocity.i = next[0] - wished[0];
+		physics->air_frame_velocity.j = next[1] - wished[1];
+		physics->airborne_acceleration_maximum = REAL_MAX;
 	}
 }
 

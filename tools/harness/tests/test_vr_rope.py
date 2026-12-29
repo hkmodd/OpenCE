@@ -29,6 +29,8 @@ CONTROLS = {
     "vault-jerks": ("speed > VR_ROPE_TURN ? change[axis] * (VR_ROPE_TURN / speed) : change[axis]", "change[axis]", "vault"),
     "vault-stays-under": ("wished[2] = wished[2] > VR_ROPE_RISE", "wished[2] = 0.0f; wished[2] = wished[2] > VR_ROPE_RISE", "vault"),
     "braked": ("speed > along ? speed - along : 0.0f", "speed - along", "air"),
+    "steers-not": ("if (steer > 0.0f && ", "if (0 && ", "air"),
+    "slows-as-it-turns": ("more = going / sqrtf(going * going + steer * steer);", "more = 0.98f;", "air"),
     "no-play": ("#define VR_ROPE_PLAY 0.03f", "#define VR_ROPE_PLAY 0.0f", "play"),
     "gives-back": ("if (*play < 0.0f)\n\t\t*play = 0.0f;", "if (*play < 0.0f)\n\t\ttaken = *play;", "play"),
     "at-once": ("hook->closed_seconds >= VR_HOOK_CLOSED", "1", "hand"),

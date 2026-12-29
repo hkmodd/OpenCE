@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, mutated, read, run, structure  # noqa: E402
 
-CASES = ["corner", "still", "over", "round", "lets-go", "falls", "fuzz"]
+CASES = ["corner", "still", "over", "round", "lets-go", "again", "falls", "fuzz"]
 CONTROLS = {
     "straight": ("path->count >= VR_ROPE_BENDS ||\n", "1 ||\n", "corner"),
     "stays-bent": ("vr_bend_dot(turn, bend->edge) < 0.0f && ", "0 && ", "corner"),
@@ -18,8 +18,10 @@ CONTROLS = {
     "whole-again": ("line->rope.length + wrapped - line->path.wrapped", "line->rope.length", "corner"),
     "held-at-it": ("if (rope->bent)", "if (0)", "round"),
     "no-ledge": ("if (!bend->ledge)", "if (1)", "over"),
-    "open-hand": ("if (!input->out)\n\t\t\tvr_hook_let_go(hand, FALSE);", "", "lets-go"),
+    "open-hand": ("if (!input->out)\n\t\t{\n\t\t\tvr_hook_let_go(hand, FALSE);", "if (!input->out)\n\t\t{", "lets-go"),
     "films": ("|| !vr_hook_allowed())\n", "|| 0)\n", "lets-go"),
+    "shot-lost": ("fires = line->shots != input->shots && line->state == _vr_hook_none;",
+                  "fires = line->shots != input->shots && line->state == _vr_hook_none; line->shots = input->shots;", "again"),
     "falls-to-death": ("physics->new_velocity.k = -VR_ROPE_FASTEST;", "", "falls"),
     "hurt": ("physics->landing_velocity = most;", "", "falls"),
     "through": ("!vr_bend_find(straight", "1 || !vr_bend_find(straight", "fuzz"),

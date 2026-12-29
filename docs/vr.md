@@ -442,8 +442,10 @@ What sets the size the world is seen at, each measured or derived:
   its weight borne by the launcher, and stops 1.5 m before the anchor; on a
   rope it never goes faster than 30 m/s. Where the anchor is under an edge
   (to 4 m over it, 2.2 m in) with room to stand, the player goes over it in
-  one curve. In the air after it, the stick adds speed up to the run's and
-  takes none away. Loose rope is taken in at 4 m/s, so that flying past the
+  one curve. In the air after it, the stick adds speed up to the run's,
+  takes none away, and turns a free flight toward itself by up to 20 m/s a
+  second, its speed kept. A shot fired while the last one's claw comes back
+  (0.18 s) goes when it is there. Loose rope is taken in at 4 m/s, so that flying past the
   anchor ends in a swing and not in a fall. A tick that would cross the level
   ends where it began, and going back to a checkpoint lets go.
   The rope bends round the level's corners (`vr_rope_bend.c`, no game in it;

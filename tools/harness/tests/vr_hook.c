@@ -334,14 +334,15 @@ static void tick(void)
     body.in_flags = (airborne ? FLAG(_biped_physics_in_airborne_bit) : 0) | (dead ? FLAG(_biped_physics_in_dead_bit) : 0);
     body.movement_desired.i = stick[0] * 0.075f;
     body.movement_desired.j = stick[1] * 0.075f;
+    body.airborne_acceleration_maximum = 0.0025f;
     vr_hook_biped_prepare(&body);
     airborne = TEST_FLAG(body.in_flags, _biped_physics_in_airborne_bit);
     body.new_velocity = body.velocity;
     change[0] = body.movement_desired.i + body.air_frame_velocity.i - body.velocity.i;
     change[1] = body.movement_desired.j + body.air_frame_velocity.j - body.velocity.j;
     far = sqrtf(change[0] * change[0] + change[1] * change[1]);
-    if (far > (airborne ? 0.0025f : 0.03f))
-        far = (airborne ? 0.0025f : 0.03f) / far;
+    if (far > (airborne ? body.airborne_acceleration_maximum : 0.03f))
+        far = (airborne ? body.airborne_acceleration_maximum : 0.03f) / far;
     else
         far = 1;
     body.new_velocity.i += change[0] * far;
@@ -564,6 +565,41 @@ int main(int argc, char **argv)
             CHECK(!input[1].out, "%d: and its hand", index);
         }
     }
+    CASE("again")
+    {
+        /* let go of and fired again while the claw comes back: no shot is lost, and it is out as soon as it is back */
+        world();
+        box_add(-20, -20, 20, 20, 20, 21);
+        stand(0, 0, 5);
+        fire(1, 3, 0, 20);
+        CHECK(holds(1), "it holds");
+        grip[1] = 0;
+        frame();
+        grip[1] = 1;
+        for (index = 0; index < 9; index++)
+            frame();
+        CHECK(input[1].ready && vr_hook.line[1].state == _vr_hook_returns, "aimed again, the claw on its way");
+        aim_at(1, -3, 0, 20);
+        trigger[1] = 1;
+        for (index = 0; index < 30 && !holds(1); index++)
+            frame();
+        CHECK(holds(1) && index < 26, "it holds again, soon (%d frames)", index);
+        CHECK(fabsf(vr_hook.line[1].bite.point.x + 3 * METRE) < 0.05f, "where it was aimed (%f)", vr_hook.line[1].bite.point.x);
+        /* and one whose hand opened before that is none */
+        grip[1] = trigger[1] = 0;
+        frame();
+        grip[1] = 1;
+        for (index = 0; index < 9; index++)
+            frame();
+        trigger[1] = 1;
+        frame();
+        grip[1] = trigger[1] = 0;
+        frame();
+        grip[1] = 1;
+        for (index = 0; index < 30; index++)
+            frame();
+        CHECK(vr_hook.line[1].state == _vr_hook_none, "none is fired");
+    }
     CASE("falls")
     {
         /* let go of at its fastest, and a fall of 55 m after it: unhurt */
@@ -690,7 +726,8 @@ int main(int argc, char **argv)
                     {
                         real slipped = MAX(whole(hand) - rope[hand], 0);
 
-                        CHECK(slipped < 0.33f, "seed %d tick %d: longer by %f", seed, index, slipped);
+                        /* (no faster than the body falls: 30 m/s) */
+                        CHECK(slipped < 0.36f, "seed %d tick %d: longer by %f", seed, index, slipped);
                     }
                     if (!moved && flying && vr_hook.vault <= 0 && !(holds(0) && holds(1)))
                     {
