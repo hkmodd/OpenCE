@@ -1084,8 +1084,9 @@ void vr_hook_biped_pull(
 
 /* the game kills who falls faster than about 31 m/s, before any ground: a
 player still flying from the hook falls no faster than a rope lets them, over
-ground this near (metres). A deeper pit is the game's */
-#define VR_HOOK_FALL_GROUND 60.0f
+any ground (looked for so far down, metres: a swing climbs higher than any
+fall the levels were made for). A pit that has none to stand on is the game's */
+#define VR_HOOK_FALL_GROUND 600.0f
 static void vr_hook_falls(
 	struct biped_physics *physics)
 {
@@ -1096,7 +1097,7 @@ static void vr_hook_falls(
 		return;
 	set_real_vector3d(&down, 0.0f, 0.0f, -VR_HOOK_FALL_GROUND * vr_hook.metre);
 	if (collision_test_vector(FLAG(_collision_test_structure_bit) | FLAG(_collision_test_front_facing_surfaces_bit),
-		&physics->new_position, &down, physics->biped_index, &collision))
+		&physics->new_position, &down, physics->biped_index, &collision) && collision.material_index != NONE)
 	{
 		physics->new_velocity.k = -VR_ROPE_FASTEST;
 	}

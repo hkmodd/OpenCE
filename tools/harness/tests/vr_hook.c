@@ -621,6 +621,24 @@ int main(int argc, char **argv)
         CHECK(!airborne, "it lands");
         CHECK(fastest > 25 * SPEED && fastest < 30.1f * SPEED, "fast, but not as fast as the game kills (%f)", fastest / SPEED);
         CHECK(landed < 0.19f, "and not hard (%f)", landed);
+        /* (nor from 250 m up; but over a pit that has no ground it falls as the game has it) */
+        for (k = 0; k < 2; k++)
+        {
+            world();
+            if (!k)
+                box_add(-90, -90, -1, 90, 90, 0);
+            box_add(-20, -20, 270, 20, 20, 271);
+            stand(-8, 0, 256);
+            fire(1, 0, 0, 270);
+            play(20);
+            grip[1] = 0;
+            for (index = 0, fastest = 0; index < 240; index++)
+            {
+                play(1);
+                fastest = MAX(fastest, -body.velocity.k);
+            }
+            CHECK((fastest < 30.1f * SPEED) == !k, "%s ground: %f m/s", k ? "no" : "far", fastest / SPEED);
+        }
     }
     CASE("fuzz")
     {

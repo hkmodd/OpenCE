@@ -23,6 +23,7 @@ CONTROLS = {
     "shot-lost": ("fires = line->shots != input->shots && line->state == _vr_hook_none;",
                   "fires = line->shots != input->shots && line->state == _vr_hook_none; line->shots = input->shots;", "again"),
     "falls-to-death": ("physics->new_velocity.k = -VR_ROPE_FASTEST;", "", "falls"),
+    "too-far": ("#define VR_HOOK_FALL_GROUND 600.0f", "#define VR_HOOK_FALL_GROUND 60.0f", "falls"),
     "hurt": ("physics->landing_velocity = most;", "", "falls"),
     "through": ("!vr_bend_find(straight", "1 || !vr_bend_find(straight", "fuzz"),
     "energy": ("held[axis] *= sqrtf(wanted) / speed;", "held[axis] *= 1.05f * sqrtf(wanted) / speed;", "fuzz"),
