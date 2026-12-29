@@ -784,7 +784,8 @@ What sets the size the world is seen at, each measured or derived:
   away and waits for none in the hand. The reload's button loads all of them
   in the game's animation, as always. On another machine's server the game's
   loading, once begun, is the server's, which nothing tells to stop after
-  one: there a shell brought to the weapon begins it, as with `"simple"`.
+  one: there a shell brought to the weapon begins it, as with `"simple"`,
+  and the pump alone is the hand's.
 - Its pump: the second hand on it pulls it back 10.4 cm and pushes it home,
   the hand going with it, each end heard and felt. It is never needed: the
   game chambers a round just loaded at once, whatever its animation shows,

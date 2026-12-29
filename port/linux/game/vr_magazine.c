@@ -25,7 +25,8 @@ time. Here:
   (vr_reload.c): the game reloads from the first of them on, and each part is
   drawn as far along the animation as the hand has it. The shotgun's shells
   and its pump are vr_shells.c's; on another machine's server, which loads
-  all of them once it began, it does so in its animation.
+  all of them once it began, it does so in its animation, and the pump alone
+  is the hand's.
 
 Nothing of the game's changes: the matrices are the drawn weapon's.
 */
@@ -96,7 +97,7 @@ static struct
 	is heard of them; it rests in the hand as the game loads them */
 	struct vr_shells_script shells_script;
 	struct animation *shells_animations[2];
-	boolean shells_valid, shells_active, resting;
+	boolean shells_valid, shells_active, pump_active, resting;
 	real resting_left;
 	struct vr_shells shells;
 	short shells_heard;
@@ -572,7 +573,8 @@ static void vr_magazine_pumped(
 	}
 }
 
-/* the shells and the pump this frame: what comes of it (vr_shells.h's bits) */
+/* the shells, where the hand sets them, and the pump this frame: what comes of
+it (vr_shells.h's bits) */
 static unsigned long vr_magazine_shells(
 	real_matrix4x3 *matrices,
 	struct vr_magazine_frame const *frame)
@@ -592,9 +594,9 @@ static unsigned long vr_magazine_shells(
 	/* (drawn in the hand in the last frame, from the weapon) */
 	hand.shell = vr_magazine.held_from_gun.position;
 	hand.shell_valid = vr_magazine.held && vr_magazine.was_drawn;
-	hand.free = frame->hand_free;
-	hand.closed = frame->hand_closed;
-	hand.taken = frame->held;
+	hand.free = frame->shells && frame->hand_free;
+	hand.closed = frame->shells && frame->hand_closed;
+	hand.taken = frame->shells && frame->held;
 	hand.room = frame->room;
 	hand.empty = frame->empty;
 	hand.loading = frame->game_reloads;
@@ -624,6 +626,11 @@ static unsigned long vr_magazine_shells(
 		/* (a shot's own pump is heard already) */
 		if (pumped != NONE && !frame->idle && !vr_magazine.resting)
 			vr_magazine.shells_heard = NONE;
+	}
+	if (!frame->shells)
+	{
+		vr_magazine_pumped(matrices);
+		return bits;
 	}
 	/* as it rests in the hand while the game loads what that set, shows its
 	own end of it, and goes over from that to the weapon at rest; not once the
@@ -687,7 +694,7 @@ void vr_magazine_none(
 	vr_magazine.settle = 0.0f;
 	vr_magazine.reloads_valid = FALSE;
 	vr_magazine.palm_valid = vr_magazine.near = FALSE;
-	vr_magazine.shells_active = vr_magazine.resting = FALSE;
+	vr_magazine.shells_active = vr_magazine.pump_active = vr_magazine.resting = FALSE;
 	vr_shells_reset(&vr_magazine.shells);
 	vr_reload_reset(&vr_magazine.reload);
 }
@@ -698,6 +705,7 @@ unsigned long vr_magazine_weapon(
 	struct vr_magazine_frame const *frame)
 {
 	boolean brought = vr_magazine.reloads_valid && frame->reloads != vr_magazine.reloads;
+	unsigned long shells = 0;
 	short index;
 
 	vr_magazine.was_drawn = vr_magazine.drawn_valid;
@@ -720,10 +728,10 @@ unsigned long vr_magazine_weapon(
 	}
 	if (vr_magazine.by_hand != NONE && vr_magazine.by_hand != frame->weapon_index)
 		vr_reload_reset(&vr_magazine.reload);
-	if (!(frame->steps && frame->shells && vr_magazine.shells_valid) ||
-		vr_magazine.shells_weapon != frame->weapon_index)
+	if (!(frame->steps && vr_magazine.shells_valid) || vr_magazine.shells_weapon != frame->weapon_index ||
+		(vr_magazine.shells_active && !frame->shells))
 	{
-		vr_magazine.shells_active = vr_magazine.resting = FALSE;
+		vr_magazine.shells_active = vr_magazine.pump_active = vr_magazine.resting = FALSE;
 		vr_magazine.shells_weapon = frame->weapon_index;
 		vr_shells_reset(&vr_magazine.shells);
 	}
@@ -747,17 +755,18 @@ unsigned long vr_magazine_weapon(
 		return bits;
 	}
 	vr_reload_reset(&vr_magazine.reload);
-	if (frame->steps && frame->shells && vr_magazine.shells_valid && vr_magazine.rest_weapon == frame->weapon_index)
+	if (frame->steps && vr_magazine.shells_valid && vr_magazine.rest_weapon == frame->weapon_index)
 	{
-		unsigned long bits;
-
-		vr_magazine.shells_active = TRUE;
-		bits = vr_magazine_shells(matrices, frame);
-		if (bits & (1UL << _vr_shells_set_bit))
+		vr_magazine.shells_active = frame->shells;
+		vr_magazine.pump_active = TRUE;
+		shells = vr_magazine_shells(matrices, frame);
+		if (shells & (1UL << _vr_shells_set_bit))
 			vr_magazine.settle = 1.0f;
 		else if (vr_magazine.held)
 			vr_magazine.settle = 0.0f;
-		return bits << VR_MAGAZINE_SHELLS;
+		shells <<= VR_MAGAZINE_SHELLS;
+		if (frame->shells)
+			return shells;
 	}
 	if (brought && !frame->one_round && vr_magazine.rest_weapon == frame->weapon_index)
 	{
@@ -781,7 +790,7 @@ unsigned long vr_magazine_weapon(
 			vr_magazine_rest(matrices, &frame->camera);
 		}
 	}
-	return 0;
+	return shells;
 }
 
 void vr_magazine_reload(
@@ -818,7 +827,7 @@ struct vr_reload_script const *vr_magazine_script(
 	struct animation const **animation,
 	short *sounded)
 {
-	if (vr_magazine.shells_active)
+	if (vr_magazine.pump_active)
 	{
 		*animation = vr_magazine.shells_animations[vr_magazine.pump_heard ? 1 : 0];
 		*sounded = vr_magazine.shells_heard;
