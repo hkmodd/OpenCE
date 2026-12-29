@@ -25,6 +25,7 @@ def test_case(case):
 
 
 @pytest.mark.parametrize('fault,case', [
+    (('wrist.scale = nodes[model->arms[side][_vr_body_lower]].scale;', ';'), 'hands'),
     (('point_from_line3d(&target->eyes, &head.up, -VR_BODY_EYES_DOWN, &posed[model->head].position);',
       'posed[model->head].position = target->eyes;'), 'stand'),
     (('matrix4x3_multiply(&to, &inverse, &posed[arm[_vr_body_end]]);', 'posed[arm[_vr_body_end]] = to;'), 'hands'),

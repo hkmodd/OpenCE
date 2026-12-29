@@ -141,7 +141,7 @@ void network_vr_hands_render(
 		struct vr_arms_hand *hand;
 		real share;
 
-		if (!network_vr_hand_shown(pose, side, &unit->object.position) ||
+		if (!network_vr_body_hand_hidden(unit_index, side) ||
 			!network_vr_body_forearm(unit_index, side, &forearm))
 		{
 			continue;

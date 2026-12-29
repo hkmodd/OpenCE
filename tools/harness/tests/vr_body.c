@@ -215,6 +215,17 @@ static void whole(struct vr_body_model const *model, char const *what, boolean r
 			apart(&palm.position, &target.grips[i]), apart(&target.grips[i], &drawn[i ? 14 : L_UPPER].position));
 		CHECK(dot_product3d(&palm.forward, &target.grip_forwards[i]) > 0.9999f && dot_product3d(&palm.up, &target.grip_ups[i]) > 0.9999f,
 			"%s: hand %d holds along the player's way", what, i);
+		{
+			/* (the hand too small to see: its fingers are drawn in its place) */
+			short node = model->arms[i][_vr_body_end];
+			real scale = drawn[node].scale;
+
+			drawn[node].scale = 0.001f;
+			vr_body_palm(model, (short)i, drawn, &palm);
+			drawn[node].scale = scale;
+			CHECK(apart(&palm.position, &target.grips[i]) < 1e-4f, "%s: hidden hand %d holds %f off", what, i,
+				apart(&palm.position, &target.grips[i]));
+		}
 	}
 }
 static void feet_kept(char const *what)

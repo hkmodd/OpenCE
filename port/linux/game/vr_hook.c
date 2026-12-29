@@ -79,6 +79,8 @@ elsewhere */
 /* and so may the player: further than three ticks of the fastest rope, a
 teleporter took them */
 #define VR_HOOK_BODY_JUMP 1.0f
+/* a claw that went less than this in a tick (world units) is still */
+#define VR_HOOK_CARRIED 0.0005f
 /* a fall is harmless till the player has stood so many ticks */
 #define VR_HOOK_SOFT_TICKS 30
 /* a ledge: how far over and under what the claw bit it is looked for, and
@@ -434,8 +436,10 @@ static void vr_hook_lay(
 	float const *pivot;
 	float wrapped = line->path.wrapped;
 	int axis, bent = line->path.count;
+	boolean carried;
 
 	vr_hook_claw_end(&line->bite, &claw);
+	carried = distance3d(&claw, (real_point3d const *)line->path.claw) > VR_HOOK_CARRIED;
 	vr_rope_path_tick(&line->path, claw.n, chest->n, vr_hook_between);
 	if (line->path.count != bent)
 	{
@@ -455,7 +459,7 @@ static void vr_hook_lay(
 	{
 		/* (a claw carried off round a corner draws no nearer to that than the
 		launcher does: the rope slips) */
-		real least = line->path.count > bent ? VR_HOOK_LEAST : MIN(line->rope.length, VR_ROPE_HOLD);
+		real least = line->path.count > bent || !carried ? VR_HOOK_LEAST : MIN(line->rope.length, VR_ROPE_HOLD);
 
 		line->rope.length = MAX(line->rope.length + wrapped - line->path.wrapped, least);
 	}

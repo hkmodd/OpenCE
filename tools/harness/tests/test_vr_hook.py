@@ -16,7 +16,7 @@ CONTROLS = {
     "trembles": ("vr_bend_dot(turn, bend->edge) < 0.0f && ", "", "still"),
     "on-the-corner": ("#define VR_ROPE_OFF 0.01f", "#define VR_ROPE_OFF 0.0f", "still"),
     "whole-again": ("line->rope.length + wrapped - line->path.wrapped", "line->rope.length", "corner"),
-    "longer": ("line->path.count > bent ? VR_HOOK_LEAST : MIN", "MIN", "fuzz"),
+    "longer": ("line->path.count > bent || !carried ? ", "0 && carried ? ", "fuzz"),
     "held-at-it": ("if (rope->bent)", "if (0)", "round"),
     "no-ledge": ("if (!bend->ledge)", "if (1)", "over"),
     "arm-stuck": ("(line->rope.bent && line->pulled > 0.0f", "(0 && line->pulled > 0.0f", "over"),

@@ -288,7 +288,7 @@ static boolean network_vr_body_pose(
 	/* (a foot that bears stays where it came down) */
 	vr_body_soles(bones, &target, posed->game, soles);
 	vr_feet_hold((short)DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index), unit_index, game_time_get(),
-		render_interpolation_fraction(), &target.origin, soles, steps.moving > 0.0f && !steps.rides, target.foot_shift);
+		render_interpolation_fraction(), &target.origin, soles, steps.moving > 0.5f && !steps.rides, target.foot_shift);
 	if (!vr_body_pose(bones, &target, posed->game, posed->nodes))
 		return FALSE;
 	if (own)
@@ -442,6 +442,21 @@ boolean network_vr_body_way(
 	*forward = unit_index == network_vr_body_own.unit_index ? network_vr_body_own.forward : unit->object.forward;
 	forward->k = 0.0f;
 	return normalize3d(forward) > 0.0f;
+}
+
+boolean network_vr_body_hand_hidden(
+	long unit_index,
+	short side)
+{
+	struct unit_datum const *unit = (struct unit_datum const *)object_try_and_get(unit_index);
+	real_matrix4x3 const *nodes = network_vr_bodies() && network_vr_body_on_foot(unit_index, unit) ?
+		render_interpolation_object_node_matrices(unit_index) : NULL;
+	long model_index = nodes ?
+		object_definition_get(((struct object_datum const *)unit)->definition_index)->object.model.index : NONE;
+	struct vr_body_model const *bones = model_index != NONE ?
+		vr_body_model_get(model_index, (short)(unit->object.node_matrices.size / sizeof(real_matrix4x3))) : NULL;
+
+	return bones && nodes[bones->arms[side][_vr_body_end]].scale == NETWORK_VR_BODY_HIDDEN;
 }
 
 boolean network_vr_body_forearm(

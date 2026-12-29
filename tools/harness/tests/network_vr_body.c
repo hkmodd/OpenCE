@@ -261,8 +261,12 @@ int main(int count, char **arguments)
 		sent_valid = poses_kept = fingers_shown = TRUE; sent.fingers[0].free = TRUE;
 		nodes = render_interpolation_object_node_matrices(OTHER);
 		CHECK(nodes[HAND_L].scale < 0.01f && nodes[HAND_R].scale > 0.9f, "the hand drawn with its fingers is not the body's too");
+		/* (another view, from afar, in the same frame) */
+		fingers_shown = FALSE;
+		CHECK(network_vr_body_hand_hidden(OTHER, 0) && !network_vr_body_hand_hidden(OTHER, 1), "as the frame's body was posed, in every view");
+		CHECK(!network_vr_body_hand_hidden(FLAT, 0) && !network_vr_body_hand_hidden(NONE, 0), "no flat player's");
 		fingers_shown = FALSE; frame++; nodes = render_interpolation_object_node_matrices(OTHER);
-		CHECK(nodes[HAND_L].scale > 0.9f, "the body's from afar");
+		CHECK(nodes[HAND_L].scale > 0.9f && !network_vr_body_hand_hidden(OTHER, 0), "the body's from afar");
 		{
 			struct network_vr_pose pose = sent;
 			fingers_shown = TRUE; network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f);
@@ -298,6 +302,7 @@ int main(int count, char **arguments)
 		CHECK(feet_of == 0 && feet_go && posed_by.foot_shift[1].i == 0.03f, "his foot held where it bears");
 		steps_of.rides = TRUE; frame++; render_interpolation_object_node_matrices(OWN); CHECK(!feet_go, "not over a deck that goes");
 		steps_of.rides = FALSE; steps_of.moving = 0.0f; frame++; render_interpolation_object_node_matrices(OWN); CHECK(!feet_go, "nor standing");
+		steps_of.moving = 0.01f; frame++; render_interpolation_object_node_matrices(OWN); CHECK(!feet_go, "nor stopped, what is left of a walk dying away");
 		steps_of.moving = 1.0f;
 		CHECK(network_vr_body_way(OWN, &way, &size) && fabsf(size - 0.9f) < 1e-3f, "as large as he was drawn: %f", size);
 		sent_valid = poses_kept = TRUE; render_interpolation_object_node_matrices(OTHER);

@@ -803,7 +803,12 @@ void vr_body_palm(
 	real_matrix4x3 const *nodes,
 	real_matrix4x3 *palm)
 {
-	matrix4x3_multiply(&nodes[model->arms[side][_vr_body_end]], &model->palms[side], palm);
+	real_matrix4x3 wrist = nodes[model->arms[side][_vr_body_end]];
+
+	/* (a hand made too small to see, its fingers drawn in its place, has its
+	palm where it was) */
+	wrist.scale = nodes[model->arms[side][_vr_body_lower]].scale;
+	matrix4x3_multiply(&wrist, &model->palms[side], palm);
 }
 
 real vr_body_stance(

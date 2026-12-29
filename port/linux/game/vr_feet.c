@@ -108,7 +108,7 @@ void vr_feet_hold(
 	boolean goes,
 	real_vector3d shift[2])
 {
-	struct vr_feet *feet = &vr_feet[player % MAXIMUM_TRACKED_PLAYERS];
+	struct vr_feet *feet = &vr_feet[(player < 0 ? 0 : player) % MAXIMUM_TRACKED_PLAYERS];
 	real ticks = (real)(tick - feet->tick) + fraction - feet->fraction;
 	real_vector3d way = { 0.0f, 0.0f, 0.0f };
 	real body;

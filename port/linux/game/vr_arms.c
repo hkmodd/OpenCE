@@ -184,8 +184,9 @@ enum
 	NUMBER_OF_VR_SIDES
 };
 
-/* the weapon in hand's, and the other hand's (dual_wield.c) */
-#define NUMBER_OF_VR_SKELETONS 2
+/* the weapon in hand's, the other hand's (dual_wield.c), and the hands alone
+(network_vr_hands.c) */
+#define NUMBER_OF_VR_SKELETONS 3
 
 /* ---------- structures */
 

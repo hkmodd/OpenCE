@@ -20,6 +20,9 @@ large it is drawn (of the model); FALSE for any other's */
 boolean network_vr_body_way(long unit_index, real_vector3d *forward, real *size);
 /* its forearm as drawn this frame: at the wrist, its forward to the hand, its
 up to the thumb's side, its scale the body's size; FALSE for none posed */
+/* the body's own hand is too small to see this frame, in every view of it: its
+fingers are drawn in its place (network_vr_hands.c) */
+boolean network_vr_body_hand_hidden(long unit_index, short side);
 boolean network_vr_body_forearm(long unit_index, short side, real_matrix4x3 *forearm);
 /* (vr_view.c, each frame before its windows are drawn) this machine's
 player's body: its unit on foot, their pose now (its places from the unit's),
