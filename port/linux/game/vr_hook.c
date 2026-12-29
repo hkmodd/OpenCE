@@ -94,6 +94,8 @@ fast (metres a second), and a weapon is the hand's from so near (metres) */
 #define VR_HOOK_ITEM_SPEED 16.0f
 #define VR_HOOK_ITEM_NEAR 4.5f
 
+/* the shortest that is left of a rope past a corner (world units) */
+#define VR_HOOK_LEAST 0.02f
 /* the rope's end at the claw is so far off what that bit (metres) */
 #define VR_HOOK_OFF 0.03f
 
@@ -446,7 +448,9 @@ static void vr_hook_lay(
 	}
 	if (line->rope.length > 0.0f && line->path.wrapped != wrapped)
 	{
-		real least = MIN(line->rope.length, VR_ROPE_HOLD);
+		/* (a claw carried off round a corner draws no nearer to that than the
+		launcher does: the rope slips) */
+		real least = line->path.count > bent ? VR_HOOK_LEAST : MIN(line->rope.length, VR_ROPE_HOLD);
 
 		line->rope.length = MAX(line->rope.length + wrapped - line->path.wrapped, least);
 	}
