@@ -177,6 +177,8 @@ struct vr_hook_line
 static struct
 {
 	long unit_index;
+	/* the game's last tick seen: an earlier one is a checkpoint's */
+	long time;
 	real metre;
 	short structure_bsp_index;
 	struct vr_hook_line line[VR_HAND_COUNT];
@@ -406,6 +408,21 @@ static void vr_hook_drop(
 	vr_hook.vault = 0;
 }
 
+/* back at a checkpoint: the player is not where the hook had them */
+static void vr_hook_reverted(
+	void)
+{
+	long time = game_time_get();
+
+	if (time < vr_hook.time)
+	{
+		vr_hook_drop();
+		vr_hook.flying = FALSE;
+		vr_hook.soft = 0;
+	}
+	vr_hook.time = time;
+}
+
 static struct biped_datum *vr_hook_biped(
 	void)
 {
@@ -618,6 +635,7 @@ void vr_hook_frame(
 {
 	int hand;
 
+	vr_hook_reverted();
 	if (vr_hook.unit_index != hands->unit_index || vr_hook.structure_bsp_index != global_structure_bsp_index)
 	{
 		vr_hook_drop();
@@ -770,12 +788,14 @@ void vr_hook_shown_get(
 void vr_hook_biped_prepare(
 	struct biped_physics *physics)
 {
-	boolean pulls = vr_hook.vault > 0, holds = FALSE;
+	boolean pulls, holds = FALSE;
 	real_point3d chest;
 	int hand, axis;
 
 	if (vr_hook.unit_index == NONE || physics->biped_index != vr_hook.unit_index)
 		return;
+	vr_hook_reverted();
+	pulls = vr_hook.vault > 0;
 	if (TEST_FLAG(physics->in_flags, _biped_physics_in_dead_bit))
 	{
 		vr_hook_drop();
