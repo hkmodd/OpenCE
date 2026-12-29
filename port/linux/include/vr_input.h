@@ -514,6 +514,8 @@ struct vr_input
 	/* each hand's grappling hook, and how often the game ended one */
 	struct vr_hook_hand hook[VR_HAND_COUNT];
 	unsigned long hook_ended[VR_HAND_COUNT];
+	/* the launchers are on the arms */
+	int hook_worn;
 	/* the menus: the hand that points, and its trigger's clicks since the
 	menus last read them */
 	int pointer_hand;
@@ -844,6 +846,8 @@ float vr_input_run(void);
 /* vr_hook.c: a hand's grappling hook, and that it holds nothing any more */
 struct vr_hook_hand const *vr_input_hook(int hand);
 void vr_input_hook_end(int hand);
+/* the launchers are on the arms (vr.hook, where it may be) */
+int vr_input_hook_worn(void);
 /* ... and whether a hand's grip got in the vehicle and is held on since */
 int vr_input_boarding(int hand);
 int vr_input_holding(void);

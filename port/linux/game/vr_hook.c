@@ -60,6 +60,8 @@ much further than it reaches a rope may slip */
 /* the player's end of the rope is over the lower end of their body's pill
 (world units): the chest's */
 #define VR_HOOK_CHEST 0.35f
+/* (and the head, standing) */
+#define VR_HOOK_HEAD 0.62f
 /* a foe is let go of this near (metres), the player then no faster (metres a
 second) */
 #define VR_HOOK_FOE 1.8f
@@ -693,6 +695,51 @@ void vr_hook_frame(
 				line->state = _vr_hook_none;
 			break;
 		}
+	}
+}
+
+real vr_hook_metre(
+	void)
+{
+	return vr_hook.metre;
+}
+
+void vr_hook_shown_get(
+	int hand,
+	struct vr_hook_shown *shown)
+{
+	struct vr_hook_line *line = &vr_hook.line[hand];
+	real_point3d chest = vr_hook.hands.head;
+
+	csmemset(shown, 0, sizeof(*shown));
+	shown->hand = vr_hook.hands.hand[hand].place;
+	shown->shots = line->shots;
+	shown->aims = line->aims;
+	shown->in_reach = line->in_reach;
+	shown->mark = line->mark;
+	shown->mark_normal = line->mark_normal;
+	if (line->state == _vr_hook_none)
+		return;
+	/* (where what it holds is in this picture) */
+	if (line->state == _vr_hook_holds)
+		vr_hook_bite_place(&line->bite);
+	shown->out = TRUE;
+	shown->holds = line->state == _vr_hook_holds;
+	shown->point = line->bite.point;
+	shown->normal = line->bite.normal;
+	shown->way = line->state == _vr_hook_flies ? line->out / MAX(line->away, 0.1f) :
+		line->state == _vr_hook_returns ? 1.0f - line->back / VR_HOOK_BACK : 1.0f;
+	shown->length = distance3d(&shown->hand, &shown->point) * shown->way;
+	if (shown->holds && line->bite.kind != _vr_hook_item && line->rope.length > 0.0f)
+	{
+		chest.z += VR_HOOK_CHEST - VR_HOOK_HEAD;
+		if (!line->rope.taut && !line->rope.reel)
+			shown->slack = MAX(line->rope.length - distance3d(&chest, &shown->point), 0.0f);
+		shown->load = PIN(line->rope.load, 0.0f, 1.0f);
+	}
+	else if (line->state == _vr_hook_returns)
+	{
+		shown->slack = shown->length * 0.02f;
 	}
 }
 

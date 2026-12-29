@@ -88,6 +88,11 @@ short vr_arms_off_hand(struct animation_graph *graph, struct model *hands, short
 /* the graph's hand that holds the weapon: its wrist (NONE: as above), and
 each node's parent (vr_melee.c) */
 short vr_arms_weapon_hand(struct animation_graph *graph, struct model *hands, short count, short *parents);
+/* a hand's forearm as vr_arms_pose left it, the weapon's arm or (`off`) the
+other: its axes ahead to the hand and up to the thumb, at the wrist; FALSE
+with no such arms (vr_hook_draw.c) */
+boolean vr_arms_forearm(real_matrix4x3 const *matrices, short count, struct animation_graph *graph,
+	struct model *hands, boolean off, real_matrix4x3 *forearm);
 /* the graph's nodes as an animation has them in a frame, from the camera
 (vr_magazine.c, vr_melee.c) */
 void vr_arms_animated(struct animation *animation, short frame, short const *parents, short count,

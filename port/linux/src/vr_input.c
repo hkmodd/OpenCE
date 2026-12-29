@@ -2990,6 +2990,7 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->jump_gesture = config_boolean("vr.jump_gesture");
 	settings->run_gesture = config_boolean("vr.run_gesture") && vr_render_can_run();
 	settings->hook = config_boolean("vr.hook") && vr_hook_allowed();
+	vr_input_state.hook_worn = settings->hook && settings->gestures;
 	settings->bare_hands = vr_render_bare_hands();
 	settings->board_reach[VR_HAND_LEFT] = vr_render_board_reach(VR_HAND_LEFT);
 	settings->board_reach[VR_HAND_RIGHT] = vr_render_board_reach(VR_HAND_RIGHT);
@@ -3187,6 +3188,11 @@ void vr_input_hook_end(int hand)
 {
 	if (hand == VR_HAND_LEFT || hand == VR_HAND_RIGHT)
 		vr_input_state.hook_ended[hand]++;
+}
+
+int vr_input_hook_worn(void)
+{
+	return vr_input_state.hook_worn;
 }
 
 int vr_input_talking(void)

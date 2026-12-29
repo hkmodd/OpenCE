@@ -111,6 +111,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_hum.h"
 #include "vr_sound.h"
 #include "vr_hook.h"
+#include "vr_hook_draw.h"
 #include "object_mesh.h"
 
 #include "models/model_definitions.h"
@@ -4884,6 +4885,7 @@ short vr_render_windows(
 			hook.hand[hand_index].aim = vr_view.pointings[hand_index].forward;
 		}
 		vr_hook_frame(&hook);
+		vr_hook_draw_frame(vr_view.period);
 	}
 	vr_throw();
 	vr_pose_send(frame, player.local_player_index);
@@ -5227,7 +5229,10 @@ void vr_render_screens(
 	}
 	vr_view.screen_marked = FALSE;
 	if (VR_RENDER_EYE())
+	{
 		vr_scope_screen_draw();
+		vr_hook_draw(vr_view.unit_index);
+	}
 }
 
 /* (the scope's window has the index 2: the lens flares' hidden parts are
@@ -5639,6 +5644,14 @@ static void vr_arms_update(
 	vr_arms_pose(matrices, count, graph, hands, &pose);
 	if (graph && !other)
 		vr_magazine_place(matrices, count);
+	{
+		real_matrix4x3 forearm;
+
+		if (vr_arms_forearm(matrices, count, graph, hands, FALSE, &forearm))
+			vr_hook_draw_forearm(main_hand, &forearm);
+		if (!other_drawn && vr_arms_forearm(matrices, count, graph, hands, TRUE, &forearm))
+			vr_hook_draw_forearm(off_hand, &forearm);
+	}
 	if (other_drawn)
 		vr_arms_hide_other(matrices, count, graph, hands);
 }

@@ -1232,6 +1232,25 @@ short vr_arms_off_hand(
 	return skeleton->bones[_vr_arm_off][_vr_arm_wrist];
 }
 
+boolean vr_arms_forearm(
+	real_matrix4x3 const *matrices,
+	short count,
+	struct animation_graph *graph,
+	struct model *hands,
+	boolean off,
+	real_matrix4x3 *forearm)
+{
+	struct vr_arms_skeleton const *skeleton = vr_arms_skeleton_get(graph, hands, count);
+	short const *chain;
+
+	if (!skeleton)
+		return FALSE;
+	chain = skeleton->bones[off ? _vr_arm_off : _vr_arm_weapon];
+	*forearm = matrices[chain[_vr_arm_lower]];
+	forearm->position = matrices[chain[_vr_arm_wrist]].position;
+	return TRUE;
+}
+
 short vr_arms_weapon_hand(
 	struct animation_graph *graph,
 	struct model *hands,

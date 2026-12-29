@@ -7,7 +7,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
-CASES = ["swing", "settle", "top", "catch", "reel", "free", "shorter", "carried", "limit", "two", "vault", "air", "play",
+CASES = ["swing", "settle", "top", "catch", "reel", "free", "shorter", "loose", "carried", "limit", "two", "vault", "air", "play",
          "hand", "toggle"]
 CONTROLS = {
     "no-energy": ("held[axis] *= sqrtf(wanted) / speed;", "held[axis] *= 1.0f;", "swing"),
@@ -19,6 +19,10 @@ CONTROLS = {
     "no-brake": ("wanted = VR_ROPE_REEL;\n\tstep", "wanted = VR_ROPE_REEL;\n\twanted = VR_ROPE_REEL;\n\tstep", "reel"),
     "sags": ("velocity[2] += VR_ROPE_GRAVITY * (1.0f - near);", "", "reel"),
     "gives-rope-back": ("if (shorter < rope->length)\n\t\t\t\trope->length = shorter;", "", "shorter"),
+    "stays-loose": ("if (rope->length > least)", "if (0)", "loose"),
+    "all-at-once": ("rope->length - VR_ROPE_LOOSE > least ? rope->length - VR_ROPE_LOOSE : least", "least", "loose"),
+    "rocked-up": ("#define VR_ROPE_LOOSE_LEFT (0.25f * VR_ROPE_METRE)", "#define VR_ROPE_LOOSE_LEFT 0.0f", "two"),
+    "on-the-ground": ("!rope->reel && !rope->taut && !grounded", "!rope->reel && !rope->taut", "loose"),
     "still-anchor": ("memcpy(frame, ropes[0].moved, sizeof(frame));", "", "carried"),
     "no-limit": ("speed > VR_ROPE_FASTEST", "0", "limit"),
     "one-pass": ("pass < (count > 1 ? 4 : 1)", "pass < 0", "two"),

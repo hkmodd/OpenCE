@@ -200,6 +200,30 @@ int main(int argc, char **argv)
         tick(1);
         CHECK(rope.length > 7 * METRE, "no faster than an arm (%f m)", rope.length / METRE);
     }
+    CASE("loose")
+    {
+        /* flying at the anchor with rope to spare: the spool takes it in,
+        4 m in a second, and none on the ground */
+        hang(10, 45);
+        rope.length = 16 * METRE;
+        velocity[2] = 12 * SPEED;
+        for (index = 0; index < 30; index++)
+            tick(1);
+        CHECK(fabsf(rope.length - 12 * METRE) < 0.05f * METRE, "12 m left of 16 (%f)", rope.length / METRE);
+        for (index = 0; index < 600; index++)
+        {
+            tick(1);
+            CHECK(rope.length > 2.99f * METRE, "never under 3 m (%f)", rope.length / METRE);
+            CHECK(rope.length > away() - 0.05f * METRE, "never shorter than its way (%f, %f)", rope.length / METRE,
+                away() / METRE);
+        }
+        hang(10, 0);
+        rope.length = 16 * METRE;
+        memset(velocity, 0, sizeof(velocity));
+        for (index = 0; index < 30; index++)
+            vr_rope_tick(&rope, 1, place, velocity, 1);
+        CHECK(rope.length == 16 * METRE, "not on the ground (%f)", rope.length / METRE);
+    }
     CASE("carried")
     {
         /* under an anchor that flies on at 12 m/s, from rest: dragged along */

@@ -443,7 +443,14 @@ What sets the size the world is seen at, each measured or derived:
   rope it never goes faster than 30 m/s. Where the anchor is under an edge
   (to 4 m over it, 2.2 m in) with room to stand, the player goes over it in
   one curve. In the air after it, the stick adds speed up to the run's and
-  takes none away.
+  takes none away. Loose rope is taken in at 4 m/s, so that flying past the
+  anchor ends in a swing and not in a fall.
+  What is seen of it (`vr_hook_draw.c`, `vr_hook_gl.c`) is made by code: a
+  launcher on each forearm, where the arm is this frame, the claw, the cable
+  and the mark. The hands are drawn before the world with a depth of their
+  own and the stencil's first bit; the launcher takes its pixels the same
+  way, and the cable is drawn against both depths, so that it goes behind the
+  arm and behind a rock.
 - The hand aims on foot (`vr.aim`): the facing is where the hand points,
   its aim pose's -z (the pointing ray each runtime gives its controllers;
   the grip pose's -z runs along the handle, 60 degrees higher on a Touch

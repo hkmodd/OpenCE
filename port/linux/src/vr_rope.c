@@ -27,6 +27,13 @@ before the anchor */
 #define VR_ROPE_GRASP (60.0f * VR_ROPE_SPEED / 30.0f)
 /* the fastest the arm draws it in */
 #define VR_ROPE_TAKE (12.0f * VR_ROPE_SPEED)
+/* in the air the spool takes loose rope in this fast, down to this length: a
+body flown past its anchor then swings under it, and does not fall all the
+rope it was let go of with. It leaves a hand's breadth or two: a body that
+rocks between two ropes would else be drawn up by its own rocking */
+#define VR_ROPE_LOOSE (4.0f * VR_ROPE_SPEED)
+#define VR_ROPE_LOOSE_LEAST (3.0f * VR_ROPE_METRE)
+#define VR_ROPE_LOOSE_LEFT (0.25f * VR_ROPE_METRE)
 /* a swing slower than this dies down, by this part a second at rest */
 #define VR_ROPE_SETTLES (2.5f * VR_ROPE_SPEED)
 #define VR_ROPE_SETTLE 0.6f
@@ -170,6 +177,15 @@ void vr_rope_tick(struct vr_rope *ropes, int count, float const place[3], float 
 				rope->length = shorter;
 			rope->take = 0.0f;
 			drawn = 1;
+		}
+		if (!rope->reel && !rope->taut && !grounded)
+		{
+			float least = away[index] + VR_ROPE_LOOSE_LEFT;
+
+			if (least < VR_ROPE_LOOSE_LEAST)
+				least = VR_ROPE_LOOSE_LEAST;
+			if (rope->length > least)
+				rope->length = rope->length - VR_ROPE_LOOSE > least ? rope->length - VR_ROPE_LOOSE : least;
 		}
 	}
 	memcpy(held, free_velocity, sizeof(held));

@@ -31,6 +31,28 @@ struct vr_hook_hands
 void vr_hook_reset(void);
 /* once a frame, the hands placed */
 void vr_hook_frame(struct vr_hook_hands const *hands);
+/* a hand's hook as it is to be seen (vr_hook_draw.c) */
+struct vr_hook_shown
+{
+	/* the hand aims, and would reach what is there */
+	boolean aims, in_reach;
+	real_point3d mark;
+	real_vector3d mark_normal;
+	/* the claw is out of the launcher, so far on its way (0 to 1) to where it
+	bites or bit, and holds there */
+	boolean out, holds;
+	real way;
+	real_point3d point;
+	real_vector3d normal;
+	/* the cable that is out, how much of it hangs loose (world units), and
+	how much it carries (0 to 1) */
+	real length, slack, load;
+	real_point3d hand;
+	unsigned long shots;
+};
+void vr_hook_shown_get(int hand, struct vr_hook_shown *shown);
+/* world units a metre as the player sees them; 0: no frame yet */
+real vr_hook_metre(void);
 /* the hook holds the player, or did till they touch the ground */
 boolean vr_hook_flying(void);
 
