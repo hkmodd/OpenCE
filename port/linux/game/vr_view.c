@@ -111,6 +111,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_reach.h"
 #include "vr_crouch.h"
 #include "vr_pass.h"
+#include "vr_stock.h"
 #include "vr_twirl.h"
 #include "vr_hum.h"
 #include "vr_sound.h"
@@ -782,6 +783,9 @@ static struct
 	unsigned long view_switches;
 	/* where the weapon points in the hand or the hands that hold it */
 	struct vr_held_aim held_aim;
+	/* (a long weapon's stock at the shoulder: vr.stock, vr_stock.c) */
+	boolean stock_on;
+	struct vr_stock stock;
 	/* ... and as it passes from one hand to the other, or is held by its
 	fore-end (vr_pass.c); `weapon_left`, the hand on its handle (or last on
 	it, whose arm the model's right one is) the left; `weapon_hand`, the
@@ -934,6 +938,7 @@ static void vr_settings_read(
 	vr_view.reload_waits = strcmp(config_string("vr.empty_reload"), "game") != 0;
 	vr_view.hip_holsters = strcmp(config_string("vr.holsters"), "hips") == 0;
 	vr_view.aim_pitch = (real)config_real("vr.aim_pitch");
+	vr_view.stock_on = config_boolean("vr.stock");
 	vr_view.aim_pitch = PIN(vr_view.aim_pitch, -45.0f, 45.0f) * (_pi / 180.0f);
 	if (!(vr_view.aim_pitch == vr_view.aim_pitch))
 		vr_view.aim_pitch = 0.0f;
@@ -1993,6 +1998,7 @@ static void vr_hand_aim(
 	float orientation[4])
 {
 	struct vr_pass_frame now;
+	struct vr_frame hands;
 	int held = vr_weapon_hands(), hand;
 
 	if (!vr_view.pass.valid || vr_view.pass.frame != frame->index)
@@ -2000,7 +2006,14 @@ static void vr_hand_aim(
 		now.weapon = vr_render_off_place(now.fore_end);
 		if (!now.weapon)
 			held = VR_HELD_ONE;
-		vr_held_aim(&vr_view.held_aim, frame, vr_view.main_hand == VR_HAND_LEFT, held, now.fore_end, vr_view.aim_pitch,
+		/* (the other hand as the stock at the shoulder steadies it) */
+		hands = *frame;
+		if (vr_stock_update(&vr_view.stock, frame, vr_view.main_hand == VR_HAND_LEFT,
+			vr_view.stock_on && held == VR_HELD_BOTH, hands.hand[!vr_view.main_hand].grip.position))
+		{
+			platform_log("vr: the weapon's stock %s the shoulder", vr_view.stock.settled ? "settles at" : "leaves");
+		}
+		vr_held_aim(&vr_view.held_aim, &hands, vr_view.main_hand == VR_HAND_LEFT, held, now.fore_end, vr_view.aim_pitch,
 			now.aim);
 		now.frame = frame->index;
 		now.seconds = frame->display_period > 0.0f ? frame->display_period : 1.0f / 90.0f;

@@ -687,6 +687,11 @@ static const struct config_setting config_settings[] =
 		"controller's aim pose, its pointing ray), in degrees up (-45 to 45):\n"
 		"raise it if shots go lower than the hand seems to point, lower it if\n"
 		"they go higher." },
+	{ "vr.stock", _config_boolean, "true", "HALO_VR_STOCK", _environment_value, _platform_desktop,
+		"With display.vr, a long weapon held in both hands and brought to the\n"
+		"shoulder settles against it, as by its stock: the hands' tremor is left\n"
+		"out of the aim, a turn meant is not. The shoulder is estimated from the\n"
+		"head. false, the weapon lies from hand to hand and no more." },
 	{ "vr.main_lower", _config_string, "\"jump\"", "HALO_VR_MAIN_LOWER", _environment_value, _platform_desktop,
 		"With display.vr, what the aiming controller's lower face button (A) does: an action of\n"
 		"vr.bindings's." },

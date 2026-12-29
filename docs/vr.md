@@ -506,6 +506,20 @@ What sets the size the world is seen at, each measured or derived:
   second the aim turns). A hand lost by the tracking leaves the weapon as
   it lay against the main hand; it takes 0.12 s to turn as a hand takes
   hold, lets go or is found.
+- A weapon on its fore-end settles against the shoulder (`vr.stock`,
+  `vr_stock.c`): it has a third point there, as a real one's stock. The
+  shoulder is estimated from the head (13 cm to the weapon's side of the neck
+  and 10 under it, across from where the weapon points), and is no more than
+  that: only how the way to the fore-end changes comes half from it, and where
+  the weapon points goes back to the hands, at 1 Hz at rest and faster by the
+  square of the turn's speed. It is all there with the stock's end (16 cm
+  behind the handle) within 16 cm of the shoulder, gone at 28, and never more
+  than 2 degrees off the hands. Measured on a player's 52 minutes in a
+  headset, the 289 s he aimed still at the shoulder: the turns
+  from one frame to the next go from 0.136 degrees to 0.062, the tremor above
+  2 Hz from 0.181 to 0.129 (the trace is in whole millimetres, which alone
+  make some of that), and his turns of 80 degrees a second and more are 0.7 ms
+  late, those of 15 to 45 6 ms, those of 4 to 15 22 ms.
 - The weapon stays as the hand holds it: `first_person_weapons.c` gives it
   no walking bob, no sway as the player moves or turns (the hand turns the
   player) and no idle posing; firing, reloading, throwing and meleeing keep

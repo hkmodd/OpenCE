@@ -732,6 +732,8 @@ SCREENS["vr_setup/body"] = {
         ("AIM ANGLE:", "vr.aim_pitch", [(f"{value}", f"{value}") for value in range(-20, 25, 5)],
          "The barrel from where the hand points, degrees\nup: raise it if shots go lower than it points.",
          "vr"),
+        ("SHOULDER STOCK:", "vr.stock", ON_OFF,
+         "A long weapon in both hands, near your shoulder,\nrests against it: your hands' tremor stays out.", "vr"),
         ("HANDS:", "vr.hands", [("PHYSICAL", "physical"), ("GAME", "game")],
          "PHYSICAL: hold the weapon by the grip, let go\nto put it back. GAME: always in the hand.", "vr"),
         ("ZOOM BY EYE:", "vr.scope_auto", [("ON", "on"), ("SNIPER", "scope"), ("OFF", "off")],
