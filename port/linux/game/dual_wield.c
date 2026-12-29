@@ -28,6 +28,7 @@ no weapon of an inventory is ever connected to the map twice. */
 #include "interface/first_person_weapons.h"
 #include "items/items.h"
 #include "items/weapons.h"
+#include "models/model_definitions.h"
 #include "objects/objects.h"
 #include "units/units.h"
 #include "dual_wield.h"
@@ -337,6 +338,30 @@ static boolean dual_wield_posed_grip(
 	return TRUE;
 }
 
+void dual_wield_origin(
+	long weapon_index,
+	real_matrix4x3 const *root,
+	real_matrix4x3 *origin)
+{
+	struct object_definition *definition = object_definition_get(object_get(weapon_index)->definition_index);
+	struct model *model = definition->object.model.index == NONE ? NULL :
+		model_definition_get(definition->object.model.index);
+	struct model_node const *node;
+	real_orientation orientation;
+	real_matrix4x3 rest, inverse;
+
+	*origin = *root;
+	if (!model || model->nodes.count <= 0)
+		return;
+	node = TAG_BLOCK_GET_ELEMENT(&model->nodes, 0, struct model_node);
+	orientation.rotation = node->default_rotation;
+	orientation.translation = node->default_translation;
+	orientation.scale = 1.0f;
+	matrix4x3_from_orientation(&rest, &orientation);
+	matrix4x3_inverse(&rest, &inverse);
+	matrix4x3_multiply(root, &inverse, origin);
+}
+
 boolean dual_wield_projectile_ray(
 	long weapon_index,
 	real_point3d *origin,
@@ -355,7 +380,7 @@ boolean dual_wield_projectile_ray(
 		return FALSE;
 	/* (its muzzle where it is on the weapon held at the hand: from its
 	origin's frame, which the hand holds, as the game holds it) */
-	object_get_world_matrix(weapon_index, &world);
+	dual_wield_origin(weapon_index, object_get_node_matrix(weapon_index, 0), &world);
 	if (object_get_marker_by_name(weapon_index, "primary trigger", &marker, 1) <= 0)
 		marker.matrix.position = world.position;
 	matrix4x3_inverse(&world, &inverse);
@@ -390,7 +415,7 @@ real_matrix4x3 *dual_wield_node_matrices(
 {
 	long unit_index = dual_wield_holder(object_index);
 	struct object_datum *object;
-	real_matrix4x3 grip, inverse, moved;
+	real_matrix4x3 grip, origin, inverse, moved;
 	short index, free_index = NONE, node_index;
 	long count;
 
@@ -413,20 +438,10 @@ real_matrix4x3 *dual_wield_node_matrices(
 	dual_wield_drawn[free_index].frame = frame;
 	dual_wield_drawn[free_index].node_count = (short)count;
 	/* (the whole weapon moved so that its origin, which a unit's hand marker
-	holds, is at the hand's grip, turned as the hand points: its root where
-	it is from its origin) */
-	{
-		real_matrix4x3 world, root, held;
-		real_matrix4x3 const *ticked = (real_matrix4x3 const *)object_header_block_get(object_index,
-			&object->object.node_matrices);
-
-		object_get_world_matrix(object_index, &world);
-		matrix4x3_inverse(&world, &inverse);
-		matrix4x3_multiply(&inverse, &ticked[0], &root);
-		matrix4x3_multiply(&grip, &root, &held);
-		matrix4x3_inverse(&nodes[0], &inverse);
-		matrix4x3_multiply(&held, &inverse, &moved);
-	}
+	holds, is at the hand's grip, turned as the hand points) */
+	dual_wield_origin(object_index, &nodes[0], &origin);
+	matrix4x3_inverse(&origin, &inverse);
+	matrix4x3_multiply(&grip, &inverse, &moved);
 	for (node_index = 0; node_index < count; node_index++)
 		matrix4x3_multiply(&moved, &nodes[node_index], &dual_wield_drawn[free_index].nodes[node_index]);
 	return dual_wield_drawn[free_index].nodes;

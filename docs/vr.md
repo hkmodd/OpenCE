@@ -159,7 +159,9 @@ What sets the size the world is seen at, each measured or derived:
   which a weapon is held at, is at the controller's grip and along where it
   points (0.0 mm and 0 degrees off within the arm's reach; a hand further is
   reached for, the shoulder 9 cm after it), so the weapon is in the hand
-  that holds it, along its barrel, and the other hand's weapon in its own.
+  that holds it, along its barrel, and the other hand's weapon in its own
+  (from its own root, not from the game's left hand, which goes to the
+  weapon in hand once the other has followed it: `dual_wield_origin`).
   Hands bare hold nothing: the weapon the game still has in them is not
   drawn, nor its glow (a plasma pistol's hung in the air), and the unit
   stands, walks and crouches with the game's own unarmed animations (the

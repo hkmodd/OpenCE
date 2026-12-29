@@ -31,6 +31,7 @@ poses it. */
 #include "network_distributed.h"
 #include "network_vr.h"
 #include "network_vr_body.h"
+#include "dual_wield.h"
 #include "vr_body.h"
 #include "vr_gait.h"
 #include <math.h>
@@ -306,15 +307,21 @@ static boolean network_vr_body_held(
 		object_definition_get(((struct object_datum const *)unit)->definition_index);
 	struct vr_body_model const *bones = vr_body_model_get(definition->object.model.index, body->node_count);
 	real_matrix4x3 from, to, inverse, moved;
-	short index;
+	short index, side;
 
 	if (!bones || node_index < 0 || node_index >= body->node_count)
 		return FALSE;
-	if (node_index == bones->arms[_vr_body_right][_vr_body_end])
+	/* (the weapon in hand, and the one in the other: dual_wield.c) */
+	side = node_index == bones->arms[_vr_body_right][_vr_body_end] ? _vr_body_right :
+		node_index == bones->arms[_vr_body_left][_vr_body_end] ? _vr_body_left : NONE;
+	if (side != NONE)
 	{
-		vr_body_palm(bones, _vr_body_right, body->game, &from);
-		vr_body_palm(bones, TEST_FLAG(pose->flags, _network_vr_pose_left_handed_bit) ? _vr_body_left : _vr_body_right,
-			body->nodes, &to);
+		if (side == _vr_body_left)
+			dual_wield_origin(posed->object_index, &posed->game[0], &from);
+		else
+			vr_body_palm(bones, side, body->game, &from);
+		vr_body_palm(bones, (short)(TEST_FLAG(pose->flags, _network_vr_pose_left_handed_bit) ?
+			_vr_body_left + _vr_body_right - side : side), body->nodes, &to);
 	}
 	else
 	{

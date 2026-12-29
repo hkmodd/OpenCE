@@ -87,6 +87,10 @@ real_matrix4x3 *render_interpolation_object_node_matrices(long object_index);
 #include "vr_gait.h"
 static struct vr_gait_steps steps_of;
 void vr_gait_drawn(long unit_index, struct vr_gait_steps *steps) { *steps = steps_of; }
+/* (a weapon's origin on its root) */
+static int origins;
+void dual_wield_origin(long index, real_matrix4x3 const *root, real_matrix4x3 *origin)
+{ *origin = *root; origin->position.x -= 0.05f; origins++; }
 #include "network_vr_body.h"
 #include "under_test.inc"
 static long frame = 5;
@@ -170,6 +174,15 @@ int main(int count, char **arguments)
 		nodes = render_interpolation_object_node_matrices(OWN_WEAPON);
 		CHECK(is(&nodes[0].position, 0.25f, 0.1f, 0.5f), "a left-handed player's weapon in the left hand: %f", nodes[0].position.y);
 		CHECK(!network_vr_body_bare(OWN) && !network_vr_body_hides(OWN_WEAPON), "a weapon in the hand");
+		CHECK(!origins, "from the hand that has it");
+		/* (the one in the other hand: the hand came away from it in the game's pose, and it lies 0.05 ahead of its origin) */
+		objects[OWN_WEAPON].object.parent_node_index = HAND_L; network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f);
+		nodes = render_interpolation_object_node_matrices(OWN_WEAPON);
+		CHECK(is(&nodes[0].position, 0.25f, -0.1f, 0.5f), "their other hand's weapon in the right: %f", nodes[0].position.y);
+		SET_FLAG(pose.flags, _network_vr_pose_left_handed_bit, FALSE); network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f);
+		nodes = render_interpolation_object_node_matrices(OWN_WEAPON);
+		CHECK(is(&nodes[0].position, 0.25f, 0.1f, 0.5f), "a right-handed player's in the left: %f", nodes[0].position.y);
+		SET_FLAG(pose.flags, _network_vr_pose_left_handed_bit, TRUE); objects[OWN_WEAPON].object.parent_node_index = HAND_R;
 		SET_FLAG(pose.flags, _network_vr_pose_bare_bit, TRUE);
 		CHECK(!network_vr_body_bare(OWN), "until this frame's pose says so");
 		network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f);

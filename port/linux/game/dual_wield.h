@@ -34,6 +34,12 @@ void dual_wield_unit_releasing(long unit_index, short slot);
 weapon along where it points (FALSE: not such a weapon's) */
 boolean dual_wield_projectile_ray(long weapon_index, real_point3d *origin, real_vector3d *forward);
 
+/* where the weapon's origin, which a hand's marker holds, is with its root node
+at `root`. Not from the hand it is attached to: the unit's left hand is put on
+its weapon in hand only after the other hand's weapon has followed it, and a
+body drawn has its player's hands (network_vr_body.c) */
+void dual_wield_origin(long weapon_index, real_matrix4x3 const *root, real_matrix4x3 *origin);
+
 /* the drawing (render_interpolation.c, render_objects.c): any weapon is in
 an other hand; the one the first-person unit holds there, drawn though the
 unit is not (NONE: none); its node matrices as drawn, at the hand */
