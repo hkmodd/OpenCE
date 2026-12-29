@@ -692,6 +692,18 @@ static const struct config_setting config_settings[] =
 		"shoulder settles against it, as by its stock: the hands' tremor is left\n"
 		"out of the aim, a turn meant is not. The shoulder is estimated from the\n"
 		"head. false, the weapon lies from hand to hand and no more." },
+	{ "vr.weapon_trim", _config_string, "\"\"", "HALO_VR_WEAPON_TRIM", _environment_value, _platform_desktop,
+		"How each weapon sits in the hand, for who finds one off: its name, a\n"
+		"colon, then degrees up and to the right (15 at most) and centimetres\n"
+		"ahead, up and to the right (10 at most), and a semicolon:\n"
+		"\"pistol:-3,0,1.5,0,0;assault_rifle:0,1,0,-1,0\". In the left hand, right\n"
+		"is left. The shots leave from the weapon as it then lies. vr.trim sets\n"
+		"it with the hands." },
+	{ "vr.trim", _config_boolean, "false", "HALO_VR_TRIM", _environment_value, _platform_desktop,
+		"Sets vr.weapon_trim with the hands: true, and the free hand's grip takes\n"
+		"the weapon and shifts it in the hand that holds it, until it is let go;\n"
+		"with the grip held its trigger puts the weapon back, alone it ends this,\n"
+		"as half a minute unused does." },
 	{ "vr.main_lower", _config_string, "\"jump\"", "HALO_VR_MAIN_LOWER", _environment_value, _platform_desktop,
 		"With display.vr, what the aiming controller's lower face button (A) does: an action of\n"
 		"vr.bindings's." },

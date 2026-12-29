@@ -3068,6 +3068,17 @@ int vr_input_gamepad(struct vr_pad *pad, int menus)
 	frame = vr_frame_get();
 	if (!frame->controllers)
 		return 0;
+	if (vr_render_trimming())
+	{
+		/* (the free hand is at the weapon's trim: vr_view.c) */
+		static struct vr_frame other;
+		struct vr_hand *hand = &other.hand[vr_input_state.left_handed ? VR_HAND_RIGHT : VR_HAND_LEFT];
+
+		other = *frame;
+		hand->buttons &= ~(unsigned long)(VR_BUTTON_GRIP | VR_BUTTON_TRIGGER);
+		hand->trigger = hand->squeeze = 0.0f;
+		frame = &other;
+	}
 	vr_input_settings_read(&settings);
 	/* (the time since the last frame shown, not the display's period: at half
 	its rate a hand's speed would seem twice what it is; a long stall is no

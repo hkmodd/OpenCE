@@ -113,6 +113,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_crouch.h"
 #include "vr_pass.h"
 #include "vr_stock.h"
+#include "vr_trim.h"
 #include "vr_twirl.h"
 #include "vr_hum.h"
 #include "vr_sound.h"
@@ -318,6 +319,8 @@ learnt, or without one */
 that hand (metres) */
 #define VR_RELOAD_LONG 0.15f
 #define VR_WEAPON_OFF_AHEAD 0.35f
+/* the setting of a trim ends by itself after this long unused (seconds) */
+#define VR_TRIM_IDLE 30.0f
 
 struct vr_weapon_fit
 {
@@ -332,6 +335,9 @@ struct vr_weapon_fit
 	its right's; vr_render_off_place) */
 	boolean off_valid;
 	float off[3];
+	/* (how its player has it in the hand: vr.weapon_trim, as last read) */
+	unsigned long trim_read;
+	struct vr_trim trim;
 };
 
 int vr_render_pass;
@@ -787,6 +793,11 @@ static struct
 	/* (a long weapon's stock at the shoulder: vr.stock, vr_stock.c) */
 	boolean stock_on;
 	struct vr_stock stock;
+	/* (a weapon's trim set with the hands: vr.trim; the free hand's grip and
+	trigger are then for that, and till they are let go of; seconds unused) */
+	boolean trim_on, trimming;
+	real trim_idle;
+	struct vr_trim_hand trim_hand;
 	/* ... and as it passes from one hand to the other, or is held by its
 	fore-end (vr_pass.c); `weapon_left`, the hand on its handle (or last on
 	it, whose arm the model's right one is) the left; `weapon_hand`, the
@@ -940,6 +951,7 @@ static void vr_settings_read(
 	vr_view.hip_holsters = strcmp(config_string("vr.holsters"), "hips") == 0;
 	vr_view.aim_pitch = (real)config_real("vr.aim_pitch");
 	vr_view.stock_on = config_boolean("vr.stock");
+	vr_view.trim_on = config_boolean("vr.trim");
 	vr_view.aim_pitch = PIN(vr_view.aim_pitch, -45.0f, 45.0f) * (_pi / 180.0f);
 	if (!(vr_view.aim_pitch == vr_view.aim_pitch))
 		vr_view.aim_pitch = 0.0f;
@@ -1990,6 +2002,7 @@ static int vr_weapon_hands(
 static long vr_held_weapon(void);
 static void vr_weapon_in_hand(long weapon_index, boolean left, float const aim[4], float model[4], float muzzle[3]);
 static void vr_weapon_grip_turned(long weapon_index, boolean left, float const model[4], float grip[3]);
+static void vr_trim_aim(long weapon_index, boolean left, float aim[4]);
 
 /* the aim's orientation: the hand's, or both hands' on the weapon
 (vr_held_aim), or the weapon's own way while the other hand keeps it by its
@@ -2014,6 +2027,7 @@ static void vr_hand_aim(
 		{
 			platform_log("vr: the weapon's stock %s the shoulder", vr_view.stock.settled ? "settles at" : "leaves");
 		}
+		vr_trim_aim(vr_held_weapon(), vr_view.main_hand == VR_HAND_LEFT, hands.hand[vr_view.main_hand].aim.orientation);
 		vr_held_aim(&vr_view.held_aim, &hands, vr_view.main_hand == VR_HAND_LEFT, held, now.fore_end, vr_view.aim_pitch,
 			now.aim);
 		now.frame = frame->index;
@@ -2023,7 +2037,7 @@ static void vr_hand_aim(
 		for (hand = 0; hand < VR_HAND_COUNT; hand++)
 		{
 			memcpy(now.places[hand], frame->hand[hand].grip.position, sizeof(now.places[hand]));
-			vr_hand_pointing(&frame->hand[hand], vr_view.aim_pitch, now.pointings[hand]);
+			vr_hand_pointing(&hands.hand[hand], vr_view.aim_pitch, now.pointings[hand]);
 		}
 		now.moved[0] = now.moved[1] = now.moved[2] = 0.0f;
 		/* (its handle is another place of its model in a left hand's palm,
@@ -3258,7 +3272,17 @@ static long vr_aimed_weapon(
 	return unit_inventory_get_weapon(unit->object.parent_object_index, parent->unit.current_weapon_index);
 }
 
-/* what is learnt of a weapon's type's model, or NULL */
+/* a weapon's type's name in vr.weapon_trim: its tag's own */
+static char const *vr_trim_weapon(
+	long definition_index)
+{
+	char const *name = tag_get_name(definition_index), *last = strrchr(name, '\\');
+
+	return last ? last + 1 : name;
+}
+
+/* what is learnt of a weapon's type's model, and how its player has it in the
+hand, or NULL */
 static struct vr_weapon_fit *vr_weapon_fit(
 	long weapon_index)
 {
@@ -3270,23 +3294,52 @@ static struct vr_weapon_fit *vr_weapon_fit(
 	definition_index = object_get(weapon_index)->definition_index;
 	for (index = 0; index < VR_WEAPON_FITS; index++)
 	{
-		if (vr_view.fits[index].valid && vr_view.fits[index].definition_index == definition_index)
-			return &vr_view.fits[index];
+		struct vr_weapon_fit *fit = &vr_view.fits[index];
+
+		if (!fit->valid || fit->definition_index != definition_index)
+			continue;
+		if (fit->trim_read != config_changes() + 1)
+		{
+			int bad = vr_trim_read(config_string("vr.weapon_trim"), vr_trim_weapon(definition_index), &fit->trim);
+
+			if (bad)
+				platform_log("vr: %d of vr.weapon_trim's weapons not understood, left out", bad);
+			fit->trim_read = config_changes() + 1;
+		}
+		return fit;
 	}
 	return NULL;
 }
 
 /* the weapon's grip from its camera in the hand that holds it: the palm of
 the model's right hand, or of that hand mirrored across the barrel's upright
-plane (vr_arms_mirror) */
+plane (vr_arms_mirror); from where the player has the weapon in it (vr_trim.c) */
 static void vr_weapon_held_grip(
 	struct vr_weapon_fit const *fit,
 	boolean left,
 	float grip[3])
 {
+	float moved[3];
+	int axis;
+
 	memcpy(grip, fit->grip, sizeof(fit->grip));
 	if (left)
 		grip[0] = 2.0f * fit->muzzle[0] - grip[0];
+	vr_trim_offset(&fit->trim, left, moved);
+	for (axis = 0; axis < 3; axis++)
+		grip[axis] -= moved[axis];
+}
+
+/* a hand's aim as the weapon in it has it */
+static void vr_trim_aim(
+	long weapon_index,
+	boolean left,
+	float aim[4])
+{
+	struct vr_weapon_fit const *fit = vr_weapon_fit(weapon_index);
+
+	if (fit)
+		vr_trim_turn(&fit->trim, left, aim);
 }
 
 /* a length of the weapon's model in the player's metres: the model is as
@@ -3349,6 +3402,63 @@ static void vr_weapon_grip_turned(
 		vr_weapon_held_grip(fit, left, held);
 	vr_rotate(model, fit ? held : vr_weapon_grip, grip);
 	vr_weapon_scaled(grip);
+}
+
+/* the weapon in hand's trim set with the hands (vr.trim, vr_trim.c), written to
+vr.weapon_trim as it is let go of. Not with the other hand on the weapon or
+with one of its own; it ends by that hand's trigger, or unused */
+static void vr_trim_update(
+	struct vr_frame const *frame)
+{
+	struct vr_hand const *main_hand = &frame->hand[vr_view.main_hand], *free_hand = &frame->hand[!vr_view.main_hand];
+	long weapon_index = vr_view.weapon_in_hand && !vr_view.bare && dual_wield_weapon(vr_view.unit_index) == NONE ?
+		vr_held_weapon() : NONE;
+	struct vr_weapon_fit *fit = vr_view.trim_on || vr_view.trim_hand.on ? vr_weapon_fit(weapon_index) : NULL;
+	boolean able = fit && vr_view.trim_on && frame->controllers && main_hand->tracked && free_hand->tracked &&
+		(vr_view.trim_hand.on || (!vr_weapon_hands() && !vr_view.fore)) && !game_time_get_paused();
+	struct vr_trim_frame hands;
+	struct vr_trim none;
+	int did;
+
+	hands.main_place = main_hand->grip.position;
+	hands.main_aim = main_hand->aim.orientation;
+	hands.free_place = free_hand->grip.position;
+	hands.free_turn = free_hand->grip.orientation;
+	hands.left = vr_view.main_hand == VR_HAND_LEFT;
+	hands.grip = (free_hand->buttons & VR_BUTTON_GRIP) != 0;
+	hands.trigger = (free_hand->buttons & VR_BUTTON_TRIGGER) != 0;
+	hands.pitch = vr_view.aim_pitch;
+	did = vr_trim_hands(&vr_view.trim_hand, &hands, able, fit ? &fit->trim : &none);
+	vr_view.trim_idle = able && !hands.grip ? vr_view.trim_idle + frame->display_period : 0.0f;
+	if (able && vr_view.trim_idle > VR_TRIM_IDLE)
+		did |= VR_TRIM_DONE;
+	/* (its grip and trigger are the game's again once it has let go of them) */
+	vr_view.trimming = able || (vr_view.trimming && (hands.grip || hands.trigger));
+	if (did & VR_TRIM_TAKEN)
+		vr_haptic(!vr_view.main_hand, 0.3f, 0.03f);
+	if (fit && (did & (VR_TRIM_KEPT | VR_TRIM_RESET)))
+	{
+		char const *weapon = vr_trim_weapon(fit->definition_index);
+		struct vr_trim trim = fit->trim;
+		char text[VR_TRIM_TEXT];
+
+		if (!vr_trim_write(config_string("vr.weapon_trim"), weapon, &trim, text, sizeof(text)) ||
+			!config_write("vr.weapon_trim", text))
+		{
+			platform_log("vr: vr.weapon_trim not written to config.toml");
+		}
+		vr_haptic(vr_view.main_hand, 0.3f, 0.03f);
+		platform_log("vr: the %s in the hand: %.1f degrees up, %.1f to the right, %.1f cm ahead, %.1f up, %.1f to the right",
+			weapon, (double)trim.pitch, (double)trim.yaw, (double)trim.ahead, (double)trim.up, (double)trim.right);
+	}
+	if (did & VR_TRIM_DONE)
+	{
+		config_write("vr.trim", "false");
+		vr_view.trim_idle = 0.0f;
+		vr_haptic(VR_HAND_LEFT, 0.4f, 0.06f);
+		vr_haptic(VR_HAND_RIGHT, 0.4f, 0.06f);
+		platform_log("vr: the weapons' trim is set");
+	}
 }
 
 /* ---------- the eyes */
@@ -4954,6 +5064,7 @@ short vr_render_windows(
 	barrel lies along it (vr_weapon_in_hand) */
 	vr_seat_hands_update();
 	vr_view.weapon_in_hand = vr_view.hand_aiming && !vr_view.cinematic;
+	vr_trim_update(frame);
 	/* (the rules the headset plays by, logged as they change) */
 	{
 		int rules = vr_rules_active();
@@ -5060,11 +5171,13 @@ short vr_render_windows(
 	{
 		struct vr_hand const *hand = &frame->hand[vr_view.main_hand == VR_HAND_LEFT ? VR_HAND_RIGHT : VR_HAND_LEFT];
 		struct vr_pose aim = hand->aim, model;
+		struct vr_hand trimmed = *hand;
 		float grip[3], along[3];
 		struct render_camera muzzle = player.rasterizer_camera;
 		int axis;
 
-		vr_hand_pointing(hand, vr_view.aim_pitch, aim.orientation);
+		vr_trim_aim(dual_wield_weapon(vr_view.unit_index), vr_view.main_hand != VR_HAND_LEFT, trimmed.aim.orientation);
+		vr_hand_pointing(&trimmed, vr_view.aim_pitch, aim.orientation);
 		model = aim;
 		vr_weapon_in_hand(dual_wield_weapon(vr_view.unit_index), vr_view.main_hand != VR_HAND_LEFT, aim.orientation,
 			model.orientation, along);
@@ -5622,6 +5735,8 @@ static void vr_weapon_learn(
 		vr_view.next_fit = (short)((vr_view.next_fit + 1) % VR_WEAPON_FITS);
 		fit->valid = TRUE;
 		fit->off_valid = FALSE;
+		fit->trim_read = 0;
+		csmemset(&fit->trim, 0, sizeof(fit->trim));
 		fit->definition_index = object_get(weapon_index)->definition_index;
 		memcpy(fit->muzzle, muzzle, sizeof(muzzle));
 		memcpy(fit->forward, forward, sizeof(forward));
@@ -7256,6 +7371,12 @@ int vr_render_legs(
 	return TRUE;
 }
 
+int vr_render_trimming(
+	void)
+{
+	return vr_view.stereo && vr_view.trimming;
+}
+
 float vr_render_aim_pitch(
 	void)
 {
@@ -7283,6 +7404,16 @@ int vr_render_off_place(
 		vr_rotate(turn, fit->off, place);
 		if (vr_view.weapon_left)
 			place[0] = -place[0];
+	}
+	if (fit)
+	{
+		/* (the weapon moved in the main hand: its fore-end with it) */
+		float moved[3];
+		int axis;
+
+		vr_trim_offset(&fit->trim, vr_view.weapon_left, moved);
+		for (axis = 0; axis < 3; axis++)
+			place[axis] += moved[axis];
 	}
 	vr_weapon_scaled(place);
 	return weapon_index == NONE ? 0 : (int)weapon_index;

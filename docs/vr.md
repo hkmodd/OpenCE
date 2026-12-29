@@ -506,6 +506,18 @@ What sets the size the world is seen at, each measured or derived:
   second the aim turns). A hand lost by the tracking leaves the weapon as
   it lay against the main hand; it takes 0.12 s to turn as a hand takes
   hold, lets go or is found.
+- Each weapon may be trimmed in the hand (`vr.weapon_trim`, `vr_trim.c`):
+  turned up to 15 degrees up and to the side and moved up to 10 cm along
+  itself, by its tag's name, the other way about in the left hand. It is the
+  weapon's place in the hand that changes (`vr_weapon_held_grip`,
+  `vr_trim_aim`), so its muzzle, its scope, its fore-end and its shot go with
+  it. `vr.trim` (TRIM WEAPON in the menu) sets it with the hands: the free
+  hand's grip takes the weapon, which goes with that hand, turned about it, in
+  the hand that holds it, and stays as it is let go of; the trigger with the
+  grip held puts it back as it was made, the trigger alone ends it, as 30 s
+  unused do. That hand's grip and trigger do nothing else meanwhile
+  (`vr_render_trimming`). With both hands on it a weapon still lies from hand
+  to hand: its turn is the one hand's.
 - A weapon on its fore-end settles against the shoulder (`vr.stock`,
   `vr_stock.c`): it has a third point there, as a real one's stock. The
   shoulder is estimated from the head (13 cm to the weapon's side of the neck
