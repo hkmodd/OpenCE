@@ -501,11 +501,7 @@ static void vr_hook_reverted(
 
 	/* (a network game's client may set its clock back a little) */
 	if (time < vr_hook.time - (vr_render_alone() ? 0 : VR_HOOK_CLOCK_BACK))
-	{
-		vr_hook_drop();
-		vr_hook.flying = FALSE;
-		vr_hook.soft = 0;
-	}
+		vr_hook_checkpoint();
 	vr_hook.time = time;
 }
 
@@ -707,6 +703,14 @@ boolean vr_hook_flying(
 	void)
 {
 	return vr_hook.flying;
+}
+
+void vr_hook_checkpoint(
+	void)
+{
+	vr_hook_drop();
+	vr_hook.flying = FALSE;
+	vr_hook.soft = 0;
 }
 
 void vr_hook_reset(

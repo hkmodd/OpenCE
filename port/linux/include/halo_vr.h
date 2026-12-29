@@ -460,6 +460,8 @@ void vr_hook_biped_land(struct biped_physics *physics);
 /* network_vr_hook.c: the host did not take what the hand's hook bit, in the
 shot of that count (a byte's worth): it lets go */
 void vr_hook_refused(int hand, int shots);
+/* back at a checkpoint, whatever the game's clock says: the hooks let go */
+void vr_hook_checkpoint(void);
 /* the player's body is in the world and in no seat, whatever aims */
 int vr_render_walking(void);
 /* vr_input.c: the player sits in a vehicle's seat (seen from it or not) */
@@ -689,6 +691,7 @@ void network_vr_hook_biped_land(struct biped_physics *physics);
 #define vr_hook_biped_pull(physics) ((void)0)
 #define vr_hook_biped_land(physics) network_vr_hook_biped_land(physics)
 #define vr_hook_refused(hand, shots) ((void)(hand), (void)(shots))
+#define vr_hook_checkpoint() ((void)0)
 #define vr_render_walking() 0
 #define vr_render_seated() 0
 #define vr_rules_active() 0

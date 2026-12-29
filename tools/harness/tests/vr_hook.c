@@ -598,6 +598,23 @@ int main(int argc, char **argv)
             CHECK(!input[1].out, "%d: and its hand", index);
         }
     }
+    CASE("checkpoint")
+    {
+        /* back at a checkpoint, the clock as it was: not drawn to where it hung, and the next fall is the game's own */
+        world();
+        box_add(-20, -20, 20, 20, 20, 21);
+        stand(0, 0, 5);
+        fire(1, 3, 0, 20);
+        CHECK(holds(1), "it holds");
+        play(3);
+        CHECK(vr_hook.flying && vr_hook.soft, "it flies");
+        body.position.x -= 12 * METRE;
+        memset(&body.velocity, 0, sizeof(body.velocity));
+        vr_hook_checkpoint();
+        CHECK(!holds(1) && !vr_hook.flying && !vr_hook.soft, "nothing left of it");
+        play(1);
+        CHECK(!input[1].out && magnitude3d(&body.velocity) < 1 * SPEED, "no pull (%f)", magnitude3d(&body.velocity) / SPEED);
+    }
     CASE("again")
     {
         /* let go of and fired again while the claw comes back: no shot is lost, and it is out as soon as it is back */

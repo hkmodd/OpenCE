@@ -29,6 +29,9 @@ struct vr_hook_hands
 
 /* a new map, or a game's state loaded */
 void vr_hook_reset(void);
+/* the players are back at a checkpoint: nothing holds, no fall is the hook's any
+more (one that the game's clock does not show: a network game's) */
+void vr_hook_checkpoint(void);
 /* once a frame, the hands placed */
 void vr_hook_frame(struct vr_hook_hands const *hands);
 /* a hand's hook as it is to be seen (vr_hook_draw.c) */
