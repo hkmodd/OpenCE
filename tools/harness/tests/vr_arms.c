@@ -46,6 +46,24 @@ static void matrix4x3_from_orientation(real_matrix4x3 *matrix, real_orientation 
     matrix->position = orientation->translation;
 }
 
+#define csmemset memset
+#define csmemcpy memcpy
+static real_vector3d *vector_from_points3d(real_point3d const *from, real_point3d const *to, real_vector3d *vector)
+{
+    vector->i = to->x - from->x;
+    vector->j = to->y - from->y;
+    vector->k = to->z - from->z;
+    return vector;
+}
+static real_point3d *point_from_line3d(real_point3d const *point, real_vector3d const *vector, real distance,
+    real_point3d *result)
+{
+    result->x = point->x + distance * vector->i;
+    result->y = point->y + distance * vector->j;
+    result->z = point->z + distance * vector->k;
+    return result;
+}
+
 static void animation_get_node_orientations(struct model const *of, struct animation const *animation, short frame,
     real_orientation *orientations);
 
