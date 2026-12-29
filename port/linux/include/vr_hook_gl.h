@@ -32,6 +32,8 @@ claw's middle while it rests there */
 
 #define VR_HOOK_PARTS 16
 #define VR_HOOK_LINES 2
+/* a cable in straight pieces, between its bends */
+#define VR_HOOK_STRANDS (VR_HOOK_LINES * 6)
 
 struct vr_hook_part
 {
@@ -69,9 +71,9 @@ struct vr_hook_scene
 	float metre, pixel;
 	/* the light on the player: around, and two from afar with their ways */
 	float ambient[3], light[2][4], way[2][4];
-	int part_count, cable_count, mark_count;
+	int part_count, strand_count, mark_count;
 	struct vr_hook_part parts[VR_HOOK_PARTS];
-	struct vr_hook_strand cables[VR_HOOK_LINES];
+	struct vr_hook_strand strands[VR_HOOK_STRANDS];
 	struct vr_hook_mark marks[VR_HOOK_LINES];
 };
 

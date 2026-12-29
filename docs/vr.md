@@ -446,6 +446,16 @@ What sets the size the world is seen at, each measured or derived:
   takes none away. Loose rope is taken in at 4 m/s, so that flying past the
   anchor ends in a swing and not in a fall. A tick that would cross the level
   ends where it began, and going back to a checkpoint lets go.
+  The rope bends round the level's corners (`vr_rope_bend.c`, no game in it;
+  not round objects): when a tick's movement puts the level between the body
+  and what it hangs from, the corner is found between the last clear way and
+  this one, and the rope lies 3 cm off it, up to five corners. The swing is
+  about the last, with the rope that is left. It comes off a corner once it
+  would bend the other way, 3 cm further than where it met it, so that it
+  never does both by turns. Drawn in, the body goes round the corner outside
+  it, or over it where it is a ledge's, and on to the claw. A corner holds the
+  rope where it was met: it does not slide along the edge. `vr_hook_cable`
+  gives a hand's cable with its bends to whoever draws it.
   What is seen of it (`vr_hook_draw.c`, `vr_hook_gl.c`) is made by code: a
   launcher on each forearm, where the arm is this frame, the claw, the cable
   and the mark. The hands are drawn before the world with a depth of their

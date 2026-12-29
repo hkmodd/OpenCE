@@ -26,6 +26,7 @@ told of it.
 #include "cseries.h"
 #include "vr_hook.h"
 #include "vr_rope.h"
+#include "vr_rope_bend.h"
 #include "vr_input.h"
 #include "cutscene/cinematics.h"
 #include "game/game.h"
@@ -92,6 +93,9 @@ fast (metres a second), and a weapon is the hand's from so near (metres) */
 #define VR_HOOK_ITEM_SPEED 16.0f
 #define VR_HOOK_ITEM_NEAR 4.5f
 
+/* the rope's end at the claw is so far off what that bit (metres) */
+#define VR_HOOK_OFF 0.03f
+
 #define VR_HOOK_TICK (1.0f / 30.0f)
 
 enum
@@ -156,6 +160,11 @@ struct vr_hook_line
 	unsigned long shots;
 	real out, away, back, wait;
 	struct vr_rope rope;
+	/* its way round the level's corners (none, before the body's first tick) */
+	boolean laid;
+	/* (and where what it holds was the tick before) */
+	real_point3d held;
+	struct vr_rope_path path;
 	/* the arm's pull: the hand from the head the frame before (world
 	units), its play, and what the next tick draws in (world units) */
 	real_vector3d from_head;
@@ -189,6 +198,8 @@ static struct
 	/* over a ledge */
 	short vault;
 	real_point3d ledge;
+	/* that the rope lies on, and goes on from */
+	boolean vault_on;
 } vr_hook = { NONE };
 
 /* the game's own sounds, those that every campaign map has */
@@ -371,6 +382,69 @@ static boolean vr_hook_seek(
 	return found;
 }
 
+/* what a rope lies on: what stops a shot in the level */
+static int vr_hook_between(
+	float const from[3],
+	float const to[3],
+	float point[3],
+	float normal[3])
+{
+	struct collision_result collision;
+	real_vector3d way;
+
+	vector_from_points3d((real_point3d const *)from, (real_point3d const *)to, &way);
+	if (!collision_test_vector(FLAG(_collision_test_structure_bit) | FLAG(_collision_test_front_facing_surfaces_bit) |
+		FLAG(_collision_test_ignore_invisible_surfaces_bit), (real_point3d const *)from, &way, vr_hook.unit_index,
+		&collision) || collision.material_index == NONE)
+	{
+		return FALSE;
+	}
+	*(real_point3d *)point = collision.point;
+	*(real_vector3d *)normal = collision.plane.n;
+	return TRUE;
+}
+
+/* the claw's end of the rope: just off what it bit */
+static void vr_hook_claw_end(
+	struct vr_hook_bite const *bite,
+	real_point3d *end)
+{
+	point_from_line3d(&bite->point, &bite->normal, VR_HOOK_OFF * vr_hook.metre, end);
+}
+
+/* the rope laid round the corners it met since the last tick, and hung from the
+last of them; its whole length stays what it was */
+static void vr_hook_lay(
+	struct vr_hook_line *line,
+	real_point3d const *chest)
+{
+	real_point3d claw;
+	float const *pivot;
+	float wrapped = line->path.wrapped;
+	int axis, bent = line->path.count;
+
+	vr_hook_claw_end(&line->bite, &claw);
+	vr_rope_path_tick(&line->path, claw.n, chest->n, vr_hook_between);
+	if (line->path.count != bent)
+	{
+		platform_log("vr hook: the rope bends round %d corners at %.2f %.2f %.2f", line->path.count, chest->x, chest->y,
+			chest->z);
+	}
+	pivot = line->path.count ? vr_rope_path_pivot(&line->path) : line->bite.point.n;
+	for (axis = 0; axis < 3; axis++)
+	{
+		line->rope.moved[axis] = line->path.count || bent ? 0.0f : pivot[axis] - line->rope.anchor[axis];
+		line->rope.anchor[axis] = pivot[axis];
+	}
+	if (line->rope.length > 0.0f && line->path.wrapped != wrapped)
+	{
+		real least = MIN(line->rope.length, VR_ROPE_HOLD);
+
+		line->rope.length = MAX(line->rope.length + wrapped - line->path.wrapped, least);
+	}
+	line->rope.bent = vr_rope_path_round(&line->path, line->rope.round);
+}
+
 /* the hook lets go: the claw comes back; `own`, by itself, the hand still
 closed */
 static void vr_hook_let_go(
@@ -446,6 +520,7 @@ static void vr_hook_bites(
 		line->rope.anchor[axis] = line->bite.point.n[axis];
 	/* (its length, from the body's next tick on) */
 	line->rope.length = 0.0f;
+	line->laid = FALSE;
 	line->from_head_valid = FALSE;
 	line->play = line->pulled = 0.0f;
 	line->stuck = 0;
@@ -479,7 +554,8 @@ static void vr_hook_arm(
 	step.k = from_head.k - line->from_head.k;
 	if (line->from_head_valid && magnitude3d(&step) < VR_HOOK_JUMP * hands->metre)
 	{
-		vector_from_points3d(&line->bite.point, &hands->hand[hand].place, &along);
+		vector_from_points3d(line->path.count ? (real_point3d const *)vr_rope_path_pivot(&line->path) : &line->bite.point,
+			&hands->hand[hand].place, &along);
 		normalize3d(&along);
 		metres = vr_rope_play(&line->play, dot_product3d(&step, &along) / hands->metre);
 		line->pulled += metres * VR_HOOK_ARM * hands->metre;
@@ -755,6 +831,8 @@ void vr_hook_shown_get(
 {
 	struct vr_hook_line *line = &vr_hook.line[hand];
 	real_point3d chest = vr_hook.hands.head;
+	struct vr_hook_cable cable;
+	short index;
 
 	csmemset(shown, 0, sizeof(*shown));
 	shown->hand = vr_hook.hands.hand[hand].place;
@@ -774,12 +852,20 @@ void vr_hook_shown_get(
 	shown->normal = line->bite.normal;
 	shown->way = line->state == _vr_hook_flies ? line->out / MAX(line->away, 0.1f) :
 		line->state == _vr_hook_returns ? 1.0f - line->back / VR_HOOK_BACK : 1.0f;
-	shown->length = distance3d(&shown->hand, &shown->point) * shown->way;
+	shown->length = 0.0f;
+	if (vr_hook_cable_from(hand, &shown->hand, &cable))
+	{
+		for (index = 0; index < cable.point_count; index++)
+			shown->length += distance3d(index ? &cable.points[index - 1] : &shown->hand, &cable.points[index]);
+	}
 	if (shown->holds && line->bite.kind != _vr_hook_item && line->rope.length > 0.0f)
 	{
 		chest.z += VR_HOOK_CHEST - VR_HOOK_HEAD;
 		if (!line->rope.taut && !line->rope.reel)
-			shown->slack = MAX(line->rope.length - distance3d(&chest, &shown->point), 0.0f);
+		{
+			shown->slack = MAX(line->rope.length - distance3d(&chest, line->path.count ?
+				(real_point3d const *)vr_rope_path_pivot(&line->path) : &shown->point), 0.0f);
+		}
 		shown->load = PIN(line->rope.load, 0.0f, 1.0f);
 	}
 	else if (line->state == _vr_hook_returns)
@@ -792,18 +878,52 @@ boolean vr_hook_cable(
 	short hand,
 	struct vr_hook_cable *cable)
 {
-	struct vr_hook_shown shown;
+	return hand >= 0 && hand < VR_HAND_COUNT && vr_hook_cable_from(hand, &vr_hook.hands.hand[hand].place, cable);
+}
+
+boolean vr_hook_cable_from(
+	int hand,
+	real_point3d const *from,
+	struct vr_hook_cable *cable)
+{
+	struct vr_hook_line *line = &vr_hook.line[hand];
+	real_point3d last = *from;
+	real left = 0.0f;
+	short index;
 
 	csmemset(cable, 0, sizeof(*cable));
-	if (hand < 0 || hand >= VR_HAND_COUNT)
+	if (line->state == _vr_hook_none)
 		return FALSE;
-	vr_hook_shown_get(hand, &shown);
-	if (!shown.out)
-		return FALSE;
-	cable->state = vr_hook.line[hand].state;
-	/* (on its way there or back, where it is on that way) */
-	points_interpolate(&shown.hand, &shown.point, shown.way, &cable->points[0]);
-	cable->point_count = 1;
+	cable->state = line->state;
+	if (line->state == _vr_hook_holds)
+		vr_hook_bite_place(&line->bite);
+	for (index = line->state == _vr_hook_flies || !line->laid ? 0 : (short)line->path.count; index > 0; index--)
+		cable->points[cable->point_count++] = *(real_point3d const *)line->path.bends[index - 1].place;
+	cable->points[cable->point_count++] = line->bite.point;
+	if (line->state == _vr_hook_holds)
+		return TRUE;
+	/* (on its way there or back: so much of that) */
+	for (index = 0; index < cable->point_count; index++)
+	{
+		left += distance3d(&last, &cable->points[index]);
+		last = cable->points[index];
+	}
+	left *= line->state == _vr_hook_flies ? PIN(line->out / MAX(line->away, 0.1f), 0.0f, 1.0f) :
+		1.0f - PIN(line->back / VR_HOOK_BACK, 0.0f, 1.0f);
+	last = *from;
+	for (index = 0; index < cable->point_count; index++)
+	{
+		real part = distance3d(&last, &cable->points[index]);
+
+		if (part >= left)
+		{
+			points_interpolate(&last, &cable->points[index], part > 0.0f ? left / part : 1.0f, &cable->points[index]);
+			cable->point_count = index + 1;
+			break;
+		}
+		left -= part;
+		last = cable->points[index];
+	}
 	return TRUE;
 }
 
@@ -812,7 +932,7 @@ void vr_hook_biped_prepare(
 {
 	boolean pulls, holds = FALSE;
 	real_point3d chest;
-	int hand, axis;
+	int hand;
 
 	if (vr_hook.unit_index == NONE || physics->biped_index != vr_hook.unit_index)
 		return;
@@ -830,11 +950,13 @@ void vr_hook_biped_prepare(
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
 		struct vr_hook_line *line = &vr_hook.line[hand];
-		float went = 0.0f;
+		real_point3d was = line->bite.point, claw;
 		real away;
 
 		if (line->state != _vr_hook_holds)
 			continue;
+		if (line->laid)
+			was = line->held;
 		if (!vr_hook_bite_place(&line->bite))
 		{
 			vr_hook_let_go(hand, TRUE);
@@ -845,19 +967,24 @@ void vr_hook_biped_prepare(
 			vr_hook_item(hand, &chest);
 			continue;
 		}
-		away = distance3d(&chest, &line->bite.point);
-		for (axis = 0; axis < 3; axis++)
+		/* (from the hand that fired it, past what may stand before the chest) */
+		if (!line->laid)
 		{
-			line->rope.moved[axis] = line->bite.point.n[axis] - line->rope.anchor[axis];
-			line->rope.anchor[axis] = line->bite.point.n[axis];
-			went += line->rope.moved[axis] * line->rope.moved[axis];
+			vr_hook_claw_end(&line->bite, &claw);
+			vr_rope_path_begin(&line->path, claw.n, vr_hook.hands.hand[hand].place.n);
+			line->laid = TRUE;
 		}
-		if (went > VR_HOOK_ANCHOR_JUMP * VR_HOOK_ANCHOR_JUMP || away > VR_HOOK_LONGEST * vr_hook.metre)
+		line->held = line->bite.point;
+		vr_hook_lay(line, &chest);
+		away = distance3d(&chest, (real_point3d const *)line->rope.anchor);
+		if (distance3d(&was, &line->bite.point) > VR_HOOK_ANCHOR_JUMP ||
+			away + line->path.wrapped > VR_HOOK_LONGEST * vr_hook.metre)
 		{
 			vr_hook_let_go(hand, TRUE);
 			continue;
 		}
-		if (!(line->rope.length > 0.0f))
+		/* (on its way over a ledge the body goes where that is: the rope gives) */
+		if (!(line->rope.length > 0.0f) || (vr_hook.vault > 0 && line->rope.length < away))
 			line->rope.length = away;
 		holds = TRUE;
 		line->rope.reel = vr_input_hook(hand)->reel || line->bite.kind == _vr_hook_foe;
@@ -905,7 +1032,10 @@ void vr_hook_biped_pull(
 		/* (the claw lets go as the body passes it) */
 		for (hand = 0; hand < VR_HAND_COUNT; hand++)
 		{
-			if (vr_hook.line[hand].bite.point.z < physics->position.z + VR_HOOK_CHEST || !vr_hook.vault)
+			struct vr_hook_line *line = &vr_hook.line[hand];
+
+			/* (not one that goes on from there, round the ledge) */
+			if (!vr_hook.vault || (!vr_hook.vault_on && line->bite.point.z < physics->position.z + VR_HOOK_CHEST))
 				vr_hook_let_go(hand, TRUE);
 		}
 		physics->new_velocity = physics->velocity;
@@ -972,7 +1102,7 @@ void vr_hook_biped_land(
 	real_point3d chest;
 	int hand;
 
-	if (vr_hook.unit_index == NONE || physics->biped_index != vr_hook.unit_index || !vr_hook.flying && !vr_hook.soft)
+	if (vr_hook.unit_index == NONE || physics->biped_index != vr_hook.unit_index || (!vr_hook.flying && !vr_hook.soft))
 		return;
 	/* (no harm, nor the second on one's knees) */
 	if (physics->landing_velocity > 0.0f && vr_hook.soft > 0 && (biped = vr_hook_biped()) != NULL)
@@ -1006,8 +1136,8 @@ void vr_hook_biped_land(
 
 		if (line->state != _vr_hook_holds || line->bite.kind == _vr_hook_item)
 			continue;
-		away = distance3d(&chest, &line->bite.point);
-		if (line->bite.kind == _vr_hook_foe)
+		away = distance3d(&chest, (real_point3d const *)line->rope.anchor);
+		if (line->bite.kind == _vr_hook_foe && !line->path.count)
 		{
 			real speed;
 
@@ -1024,13 +1154,13 @@ void vr_hook_biped_land(
 		if (!line->rope.reel)
 		{
 			line->stuck = 0;
-			line->nearest = away;
+			line->nearest = away + line->path.wrapped;
 			continue;
 		}
 		/* (there, or something in the way: over the edge, if there is one) */
-		if (away < line->nearest - 0.01f)
+		if (away + line->path.wrapped < line->nearest - 0.01f)
 		{
-			line->nearest = away;
+			line->nearest = away + line->path.wrapped;
 			line->stuck = 0;
 		}
 		else
@@ -1039,9 +1169,22 @@ void vr_hook_biped_land(
 		}
 		if (line->stuck >= VR_HOOK_STUCK_TICKS || away < VR_HOOK_LEDGE_NEAR * vr_hook.metre)
 		{
+			struct vr_hook_bite corner = line->bite;
+
 			line->stuck = 0;
-			if (vr_hook_ledge(physics, &line->bite, &vr_hook.ledge))
+			if (line->path.count)
 			{
+				struct vr_rope_bend const *bend = &line->path.bends[line->path.count - 1];
+
+				/* (round any other corner the rope takes it) */
+				if (!bend->ledge)
+					continue;
+				corner.point = *(real_point3d const *)bend->place;
+				corner.normal = *(real_vector3d const *)bend->wall;
+			}
+			if (vr_hook_ledge(physics, &corner, &vr_hook.ledge))
+			{
+				vr_hook.vault_on = line->path.count > 0;
 				platform_log("vr hook: over the ledge, %.1f m up",
 					(vr_hook.ledge.z - (physics->new_position.z - physics->width)) / vr_hook.metre);
 				vr_hook.vault = VR_HOOK_VAULT_TICKS;

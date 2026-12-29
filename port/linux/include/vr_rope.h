@@ -29,6 +29,10 @@ struct vr_rope
 	float anchor[3], moved[3];
 	/* how much of it is out */
 	float length;
+	/* the anchor is a corner that it bends round: drawn in, the body goes to
+	`round`, past the corner, and is not slowed there */
+	int bent;
+	float round[3];
 	/* it is being drawn in, and how much the arm draws in this tick */
 	int reel;
 	float take;

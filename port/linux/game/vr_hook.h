@@ -72,6 +72,8 @@ struct vr_hook_cable
 };
 /* FALSE: none is out */
 boolean vr_hook_cable(short hand, struct vr_hook_cable *cable);
+/* and from another place than the hand's own: the launcher's muzzle */
+boolean vr_hook_cable_from(int hand, real_point3d const *from, struct vr_hook_cable *cable);
 /* world units a metre as the player sees them; 0: no frame yet */
 real vr_hook_metre(void);
 /* the hook holds the player, or did till they touch the ground */

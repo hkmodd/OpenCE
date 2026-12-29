@@ -749,9 +749,9 @@ void vr_hook_gl_draw(const struct vr_hook_scene *scene)
 		width[1] = 0.75f * scene->pixel / (float)viewport[2];
 		width[2] = scene->metre;
 		vr_hook_vector(hook_gl.cable.size, width, 0.0f);
-		for (index = 0; index < scene->cable_count; index++)
+		for (index = 0; index < scene->strand_count; index++)
 		{
-			const struct vr_hook_strand *cable = &scene->cables[index];
+			const struct vr_hook_strand *cable = &scene->strands[index];
 
 			vr_hook_vector(hook_gl.cable.from, cable->from, 0.0f);
 			vr_hook_vector(hook_gl.cable.to, cable->to, 0.0f);

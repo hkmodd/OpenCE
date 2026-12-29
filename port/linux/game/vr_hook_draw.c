@@ -357,11 +357,27 @@ void vr_hook_draw(
 		}
 		if (shown.out)
 		{
-			struct vr_hook_strand *cable = &scene.cables[scene.cable_count++];
+			struct vr_hook_cable cable;
+			struct vr_hook_strand *strand;
 			real_vector3d way, bitten;
+			real_point3d from = muzzle;
 			real length, larger, hang;
+			short bend;
 
-			vector_from_points3d(&muzzle, &shown.point, &way);
+			/* (round its corners: a tight strand to each, and the claw's from the
+			last) */
+			vr_hook_cable_from(hand, &muzzle, &cable);
+			for (bend = 0; bend < cable.point_count - 1; bend++)
+			{
+				if (scene.strand_count >= VR_HOOK_STRANDS - 1)
+					break;
+				strand = &scene.strands[scene.strand_count++];
+				csmemcpy(strand->from, from.n, sizeof(strand->from));
+				from = cable.points[bend];
+				csmemcpy(strand->to, from.n, sizeof(strand->to));
+			}
+			strand = &scene.strands[scene.strand_count++];
+			vector_from_points3d(&from, &cable.points[cable.point_count - 1], &way);
 			length = magnitude3d(&way);
 			if (length > 0.0f)
 				scale_vector3d(&way, 1.0f / length, &way);
@@ -376,26 +392,31 @@ void vr_hook_draw(
 			perpendicular3d(&matrix.forward, &matrix.up);
 			normalize3d(&matrix.up);
 			cross_product3d(&matrix.up, &matrix.forward, &matrix.left);
-			larger = PIN((length * shown.way / metre - VR_HOOK_CLAW_NEAR) / (VR_HOOK_CLAW_FAR - VR_HOOK_CLAW_NEAR),
+			larger = PIN((distance3d(&muzzle, &cable.points[cable.point_count - 1]) / metre - VR_HOOK_CLAW_NEAR) / (VR_HOOK_CLAW_FAR - VR_HOOK_CLAW_NEAR),
 				0.0f, 1.0f);
 			matrix.scale = metre * 0.01f * (1.0f + (VR_HOOK_CLAW_LARGER - 1.0f) * larger);
 			for (k = 0; k < 3; k++)
 			{
-				matrix.position.n[k] = muzzle.n[k] + way.n[k] * length * shown.way -
+				matrix.position.n[k] = from.n[k] + way.n[k] * length -
 					bitten.n[k] * VR_HOOK_TIP * matrix.scale;
 			}
 			vr_hook_claw_add(&scene, FALSE, &matrix, vr_hook_look.hand[hand].open * VR_HOOK_OPEN);
 			hang = vr_hook_look.hand[hand].hang;
 			for (k = 0; k < 3; k++)
 			{
-				cable->from[k] = muzzle.n[k];
-				cable->to[k] = matrix.position.n[k] - matrix.forward.n[k] * 2.1f * matrix.scale;
+				strand->from[k] = from.n[k];
+				strand->to[k] = matrix.position.n[k] - matrix.forward.n[k] * 2.1f * matrix.scale;
 			}
-			/* (a cable longer than its way by so much hangs so far) */
-			length *= shown.way;
-			cable->hang[0] = MIN((real)sqrt(0.375f * length * MAX(hang, 0.0f)), VR_HOOK_HANG_MOST * length);
-			cable->hang[1] = VR_HOOK_WAVE * metre * 0.01f * vr_hook_look.hand[hand].wave * MIN(length / metre / 4.0f, 1.0f);
-			cable->hang[2] = vr_hook_look.hand[hand].turn;
+			/* (a cable longer than its way by so much hangs so far: the hand's
+			strand) */
+			if (cable.point_count > 1)
+			{
+				strand = &scene.strands[scene.strand_count - cable.point_count];
+				length = distance3d(&muzzle, &cable.points[0]);
+			}
+			strand->hang[0] = MIN((real)sqrt(0.375f * length * MAX(hang, 0.0f)), VR_HOOK_HANG_MOST * length);
+			strand->hang[1] = VR_HOOK_WAVE * metre * 0.01f * vr_hook_look.hand[hand].wave * MIN(length / metre / 4.0f, 1.0f);
+			strand->hang[2] = vr_hook_look.hand[hand].turn;
 		}
 		if (shown.aims)
 		{
