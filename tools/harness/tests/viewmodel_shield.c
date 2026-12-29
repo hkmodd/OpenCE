@@ -235,6 +235,15 @@ int main(int argc, char **argv)
 		CHECK(plasma_offset(effect.modifier_animation.values, 0.5f, 1.f, 0) == 0.f,
 			"an absent offset source keeps the stock zero displacement");
 	}
+	CASE("own-body") {
+		real body[4] = {1.f, 0.f, 0.f, 0.f};
+		CHECK(plasma_offset(body, 0.05f, 1.f, 1) == 0.05f, "a body seen from outside keeps its shield's distance");
+		plasma_geometry_flags = FLAG(_rasterizer_geometry_first_person_legs_bit);
+		CHECK(plasma_offset(body, 0.05f, 1.f, 1) == PLASMA_ENERGY_OWN_BODY_OFFSET,
+			"the player's own body has its shield on its skin");
+		CHECK(plasma_offset(body, 0.0005f, 1.f, 1) == 0.0005f, "and one nearer than that stays");
+		plasma_geometry_flags = 0;
+	}
 	CASE("rasterizer-stock") {
 		real body[4] = {2.f, 0.f, 0.f, 0.f};
 		setting = 1;

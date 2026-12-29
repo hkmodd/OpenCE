@@ -44,6 +44,10 @@ symbols in this file:
 
 /* ---------- constants */
 
+/* port: how far a shield stands off the player's own body, seen from its
+eyes (world units: 2 mm) */
+#define PLASMA_ENERGY_OWN_BODY_OFFSET 0.0006f
+
 /* ---------- macros */
 
 /* ---------- structures */
@@ -56,7 +60,8 @@ struct plasma_runtime_parameters
 
 struct rasterizer_transparent_geometry_group_plasma
 {
-	byte reserved00[0xC];
+	unsigned long geometry_flags; /* port: named, for the player's own body */
+	byte reserved04[0x8];
 	struct shader *shader;
 	short bitmap_sequence_index;
 	byte reserved12[0x5A];
@@ -202,6 +207,16 @@ void rasterizer_plasma_energy_draw(
 				/* port: cap the final displacement after the authored function
 				and exponent; only the arms' copied values identify this draw. */
 				offset = viewmodel_shield_offset_amount(runtime->exponents, offset);
+				/* port: the player's own body, seen from its eyes
+				(port/linux/game/first_person_legs.c), has the parts not shown
+				folded to a point, and the displacement does not shrink with
+				them: each was a ball of light, and the chest's skin stood
+				behind the eyes */
+				if (TEST_FLAG(group->geometry_flags, _rasterizer_geometry_first_person_legs_bit) &&
+					offset > PLASMA_ENERGY_OWN_BODY_OFFSET)
+				{
+					offset = PLASMA_ENERGY_OWN_BODY_OFFSET;
+				}
 			}
 		}
 

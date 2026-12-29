@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure
 
 CASES = ["off", "on", "others", "limit", "distance", "split", "overshield",
-         "rasterizer-limit", "rasterizer-stock", "toggle", "replace-player", "color"]
+         "rasterizer-limit", "own-body", "rasterizer-stock", "toggle", "replace-player", "color"]
 CONTROLS = {
     # the setting ignored: the hands always get the shield
     "always-on": (("if (!viewmodel_shield_enabled() || local_player_index", "if (local_player_index"), "off"),
@@ -30,6 +30,10 @@ CONTROLS = {
     # the renderer no longer calls the arm-only cap after calculating displacement
     "missing-rasterizer-hook": (("offset = viewmodel_shield_offset_amount(runtime->exponents, offset);", ""),
                                 "rasterizer-limit"),
+    # the player's own body, its hidden parts folded, with the whole displacement
+    "own-body-stands-off": (("offset = PLASMA_ENERGY_OWN_BODY_OFFSET;", ";"), "own-body"),
+    # ... and every other body without it
+    "every-body-flat": (("TEST_FLAG(packet.geometry_flags, _rasterizer_geometry_first_person_legs_bit) &&", ""), "own-body"),
 }
 
 
@@ -42,12 +46,16 @@ def plasma_calculation():
     return "\n".join([
         structure(source, "plasma_runtime_parameters"),
         structure(source, "shader_transparent_plasma_definition"),
-        """static real plasma_offset(real const *values, real amount, real exponent, short offset_source)
+        define(source, "PLASMA_ENERGY_OWN_BODY_OFFSET"),
+        enum_with(read("source/rasterizer/rasterizer.h"), "_rasterizer_geometry_first_person_legs_bit"),
+        """static unsigned long plasma_geometry_flags;
+static real plasma_offset(real const *values, real amount, real exponent, short offset_source)
 {
     struct shader_transparent_plasma_definition definition = {0};
     struct shader_transparent_plasma_definition const *plasma = &definition;
     struct plasma_runtime_parameters parameters = {NULL, values};
-    struct { struct plasma_runtime_parameters const *runtime_parameters; } packet = {&parameters};
+    struct { unsigned long geometry_flags; struct plasma_runtime_parameters const *runtime_parameters; } packet =
+        {plasma_geometry_flags, &parameters};
     struct plasma_runtime_parameters const *runtime;
     real_rgb_color const *global_real_rgb_white = NULL;
     real_rgb_color const *tint;
@@ -56,7 +64,7 @@ def plasma_calculation():
     """,
         "    definition.offset_amount = amount; definition.offset_exponent = exponent;",
         "    definition.offset_exponent_source = offset_source;",
-        draw[start:end].replace("group->runtime_parameters", "packet.runtime_parameters"),
+        draw[start:end].replace("group->", "packet."),
         "    (void)tint; (void)intensity; return offset;\n}",
     ])
 
