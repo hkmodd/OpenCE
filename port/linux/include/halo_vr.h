@@ -527,6 +527,8 @@ void vr_hook_biped_land(struct biped_physics *physics);
 /* (bipeds.c, before that) the energy sword's lunge carries its player
 (port/linux/game/vr_sword.c) */
 void vr_sword_biped_prepare(struct biped_physics *physics);
+/* (network_distributed.c) back at a checkpoint: no lunge goes on */
+void vr_sword_checkpoint(void);
 /* (units.c) the unit's blow with an energy sword is turned by the player's own
 held across it, and hurts nobody */
 int vr_sword_turns(long unit_index);
@@ -812,6 +814,7 @@ void network_vr_hook_biped_land(struct biped_physics *physics);
 #define vr_hook_biped_pull(physics) ((void)0)
 #define vr_sword_biped_prepare(physics) ((void)0)
 #define vr_sword_turns(unit_index) 0
+#define vr_sword_checkpoint() ((void)0)
 #define vr_hook_biped_land(physics) network_vr_hook_biped_land(physics)
 #define vr_hook_refused(hand, shots) ((void)(hand), (void)(shots))
 #define vr_board_tick() ((void)0)

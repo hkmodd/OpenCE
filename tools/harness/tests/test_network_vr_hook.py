@@ -56,6 +56,7 @@ def test_case(case):
     (('\tnetwork_vr_hook_reset();\n\tvr_hook_checkpoint();', '\tvr_hook_checkpoint();'), 'checkpoint'),
     (('\tnetwork_vr_hook_reset();\n\tvr_hook_checkpoint();', '\tnetwork_vr_hook_reset();'), 'checkpoint'),
     (('\tvr_board_checkpoint();\n', ''), 'checkpoint'),
+    (('\tvr_sword_checkpoint();\n', ''), 'checkpoint'),
     (('\t\tline->hook.claw = line->bite.claw;\n', ''), 'bite'),
     (('\t\tline->hook.normal = line->bite.normal;\n', ''), 'bite'),
     (('if (!(magnitude_squared3d(&to) <= NETWORK_VR_HOOK_LONGEST * NETWORK_VR_HOOK_LONGEST))', 'if (FALSE)'), 'item'),

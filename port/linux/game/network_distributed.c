@@ -5040,10 +5040,11 @@ static void distributed_restore_checkpoint(void)
 	network_actors_new_game();
 	network_coop_reset_recovery();
 	/* (the checkpoint's clock comes back in the same tick: no hook finds out
-	by it, nor a ride on a foe's vehicle) */
+	by it, nor a ride on a foe's vehicle, nor a sword's lunge) */
 	network_vr_hook_reset();
 	vr_hook_checkpoint();
 	vr_board_checkpoint();
+	vr_sword_checkpoint();
 }
 
 void network_distributed_reverted(void)

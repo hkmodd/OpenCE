@@ -720,9 +720,10 @@ static void vr_sword_lunge_frame(
 			platform_log("vr: the lunge stopped, the arm drawn back");
 		}
 	}
+	/* (who holds on to a rope or a foe's vehicle goes where that does) */
 	asked = vr_lunge_asked(&sword->asks, is->place, is->trigger, vr_blade_cut(&sword->blade, 1.0f), magnitude3d(&going),
 		view->seconds);
-	if (!vr_swords.lunges || lunge->going.on || (!asked && !held))
+	if (!vr_swords.lunges || lunge->going.on || (!asked && !held) || vr_hook_flying() || vr_board_riding())
 	{
 		sword->ready = 0.0f;
 		return;
@@ -900,6 +901,19 @@ void vr_sword_reset(
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 		vr_swords.hands[hand].weapon_index = NONE;
 	vr_sword_heard(TRUE);
+	/* (a level with a sword in it: its sounds, as it loads) */
+	if (vr_active() && config_boolean("vr.energy_sword") &&
+		tag_loaded('weap', "weapons\\energy sword\\energy sword") != NONE)
+	{
+		vr_sword_sounds_new();
+	}
+}
+
+void vr_sword_checkpoint(
+	void)
+{
+	vr_swords.lunge.going.on = FALSE;
+	vr_swords.cut_count = 0;
 }
 
 void vr_sword_frame(
@@ -932,9 +946,9 @@ void vr_sword_biped_prepare(
 
 	if (!lunge->going.on || physics->biped_index != lunge->unit_index)
 		return;
-	/* (the hand opened, a death, the hook's rope) */
+	/* (the hand opened, a death, the hook's rope, a foe's vehicle ridden) */
 	if (vr_swords.hands[lunge->hand].weapon_index != lunge->weapon_index ||
-		TEST_FLAG(physics->in_flags, _biped_physics_in_dead_bit) || vr_hook_flying())
+		TEST_FLAG(physics->in_flags, _biped_physics_in_dead_bit) || vr_hook_flying() || vr_board_riding())
 	{
 		platform_log("vr: the lunge stopped");
 		lunge->going.on = FALSE;
