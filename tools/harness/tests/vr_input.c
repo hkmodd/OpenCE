@@ -271,7 +271,7 @@ int main(int argc, char **argv)
     CASE("hand-lost")
     {
         /* the weapon's hand not seen for a moment (and on_foot so not known): the hands hold what they held */
-        int left, toggled, opens;
+        int left, toggled, opens, at;
 
         for (left = 0; left < 2; left++)
         for (toggled = 0; toggled < 2; toggled++)
@@ -297,7 +297,9 @@ int main(int argc, char **argv)
                 frame.hand[0].buttons = frame.hand[1].buttons = 0;
             vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
             vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
+            /* (seen again, on_foot is known a frame later) */
             frame.hand[main_index].tracked = 1;
+            vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
             settings.on_foot = 1;
             vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
             vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
@@ -310,6 +312,13 @@ int main(int argc, char **argv)
             settings.on_foot = 0;
             vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
             CHECK(!input.holding && !input.off_holding, "a weapon out of nothing");
+            /* seen for good and still not on foot (a film): the game's */
+            frame.hand[main_index].tracked = 1;
+            for (at = 0; at < 6; at++)
+                vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
+            CHECK(input.holding, "not the game's though seen");
+            input.holding = 0;
+            frame.hand[main_index].tracked = 0;
             /* dead or in a seat, as before: the game's */
             settings.walking = 0;
             input.off_holding = 1;

@@ -2018,7 +2018,8 @@ static const struct config_setting config_settings[] =
 		"items (frames from 1; HAND left or right; CONTROL trigger, grip,\n"
 		"stick=X,Y, click, lower, upper, menu, aim=YAW,PITCH,ROLL degrees,\n"
 		"at=X,Y,Z metres, index=TOUCH, thumb=TOUCH, 0 or 1), separated by\n"
-		"spaces or semicolons; head.away is the headset taken off." },
+		"spaces or semicolons; head.away is the headset taken off, HAND.away\n"
+		"a controller not seen." },
 #endif
 	{ "debug.texture_dump_directory", _config_string, "\"\"", "HALO_TEXTURE_DUMP", _environment_value, _platform_all,
 		"A folder to write every texture to as it is uploaded; empty none." },

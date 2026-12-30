@@ -285,6 +285,9 @@ fist clenched all at once, not a grenade held */
 neither hand's swing is a punch: a throw's arm moves as fast as a punch. So
 too after a weapon is let go, put, drawn or pulled, and out of a seat */
 #define VR_PUNCH_CALM 0.5f
+/* the weapon's hand, seen again, is known to be on foot from the next frame
+drawn: until then it holds as while it was not seen */
+#define VR_UNSEEN_UPDATES 3
 /* a hand's velocity, for the weapon it lets fall (a VR server's rules):
 its frames' over this long (seconds) */
 #define VR_DROP_SMOOTH 0.05f
@@ -2222,7 +2225,8 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		hand = input->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT;
 		/* (the weapon's hand not seen for a moment, on_foot is not known: what
 		the hands hold they hold still, by a grip that opens meanwhile no more) */
-		if (settings->physical && settings->gestures && settings->walking && !settings->handles && !frame->hand[hand].tracked)
+		input->main_unseen = !frame->hand[hand].tracked ? VR_UNSEEN_UPDATES : input->main_unseen > 0 ? input->main_unseen - 1 : 0;
+		if (settings->physical && settings->gestures && settings->walking && !settings->handles && input->main_unseen)
 		{
 			input->gripped = input->gripped && (settings->grip_toggle || (frame->hand[hand].buttons & VR_BUTTON_GRIP));
 			input->off_gripped = input->off_gripped &&
@@ -2236,6 +2240,10 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		}
 		input->supporting = input->off_at_weapon = 0;
 		input->off_on_weapon = 0;
+	}
+	else
+	{
+		input->main_unseen = 0;
 	}
 	input->stick_moving = 0;
 	/* (recentred: the hands' places before are in another space, no motion) */

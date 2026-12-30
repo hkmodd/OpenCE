@@ -437,6 +437,9 @@ struct vr_input
 	their places, the times it let go of its weapon at a shoulder that
 	keeps another, exchanged for it, and the last time's shoulder */
 	int off_gripped;
+	/* updates left to take the weapon's hand, seen again, as one not seen
+	(settings->on_foot follows with the next frame drawn) */
+	int main_unseen;
 	unsigned long off_exchanges;
 	int off_exchange_side;
 	/* each hand's grip took a weapon within its reach: the action held

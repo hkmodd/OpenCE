@@ -2464,7 +2464,12 @@ static void vr_simulate_hands(void)
 		else if (length == 4 && !strncmp(control, "menu", 4))
 			state->buttons |= VR_BUTTON_MENU;
 		else if (length == 4 && !strncmp(control, "away", 4))
-			vr.frame.focused = 0;
+		{
+			if (state == &head)
+				vr.frame.focused = 0;
+			else
+				state->tracked = 0;
+		}
 		else if (length == 5 && !strncmp(control, "index", 5) && state != &head)
 		{
 			struct vr_fingers_felt *finger = &felt[state == &vr.frame.hand[VR_HAND_LEFT] ? VR_HAND_LEFT : VR_HAND_RIGHT];
