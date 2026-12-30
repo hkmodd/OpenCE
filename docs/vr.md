@@ -604,7 +604,8 @@ What sets the size the world is seen at, each measured or derived:
   rope once it has brought the player within 3.4 m of their place, in flight
   too, and they ride: on a Banshee's flank beside its canopy, a leg over it, or
   astride a Ghost's tail behind the driver. Both hands are free. A Banshee's
-  canopy opens after two blows, or torn up by its rim (25 cm at 1 m/s). The
+  canopy opens after two blows of the game's strength (a closed fist's count
+  0.7 to 3 by its speed: a hard one opens it alone), or torn up by its rim (25 cm at 1 m/s). The
   driver goes off as his shield fails under a blow, dead by one, by the fourth
   whatever he has left, or taken hold of and pulled 25 cm: thrown at 6 to 10
   m/s, the way of the blow or the pull. The blows' harm is the game's melee,

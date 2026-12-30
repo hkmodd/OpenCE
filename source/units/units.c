@@ -9527,8 +9527,8 @@ void unit_cause_player_melee_damage(
 		}
 
 		/* port: (what it does to a foe's vehicle that the headset's player is
-		on, or to its driver: vr_board.c) */
-		vr_board_struck(unit_index, best_object_index, 1.f);
+		on, or to its driver, a fist's by its strength: vr_board.c, vr_punch.c) */
+		vr_board_struck(unit_index, best_object_index, vr_player_punch_damage(unit_index));
 
 		if (hit_material_type!=NONE)
 		{
