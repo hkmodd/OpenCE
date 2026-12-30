@@ -64,6 +64,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_scope.h"
 #include "vr_scope_gl.h"
 #include "vr_scope_kick.h"
+#include "vr_shot.h"
 #include "vr_melee.h"
 #include "vr_input.h"
 #include "camera/director.h"
@@ -220,9 +221,6 @@ it stops (world units) */
 just within network_damage.c's FIRE_ORIGIN_REACH) */
 #define VR_FIRE_ORIGIN_MOST 0.39f
 
-/* how far short of what is between the eyes and the muzzle a shot starts
-(world units) */
-#define VR_SHOT_SHORT 0.01f
 /* room scale (vr_room_follow): how far the head may be from the body on
 foot (when the unit is held back, or walked by the stick), and anywhere
 else (the menus, a cinematic, dead: the room); a move of the game's camera
@@ -502,7 +500,8 @@ static struct
 	real seat_hold[VR_HAND_COUNT];
 	real_vector3d seat_shift[VR_HAND_COUNT];
 	real_point3d muzzle;
-	/* where the shot starts: the muzzle, short of a wall (vr_shot_origin) */
+	/* where the shot starts: the muzzle, or the last of the barrel short of
+	what that is in (vr_shot.c) */
 	real_point3d shot_origin;
 	real_point3d other_shot_origin;
 	long unit_index;
@@ -4041,7 +4040,7 @@ static void vr_hud_bounds(
 	bounds->y1 = tangent * 0.75f;
 }
 
-static void vr_shot_origin(real_point3d const *muzzle, real_point3d *origin);
+static void vr_shot_origin(struct render_camera const *muzzle, real_point3d const *hand, real_point3d *origin);
 
 /* whether a hand `distance` metres from where the game seats it lies there:
 taken near, kept a little further */
@@ -5506,7 +5505,7 @@ short vr_render_windows(
 		struct vr_hand const *hand = vr_weapon_hand(frame);
 		struct vr_pose aim = hand->aim, model;
 		float grip[3], along[3];
-		struct render_camera muzzle = player.rasterizer_camera;
+		struct render_camera muzzle = player.rasterizer_camera, held = muzzle;
 		int axis;
 
 		vr_hand_aim(frame, aim.orientation);
@@ -5525,7 +5524,10 @@ short vr_render_windows(
 		vr_camera_from_pose(&muzzle, &aim, offset, &anchor, heading);
 		vr_view.muzzle = muzzle.position;
 		vr_view.barrel = muzzle.forward;
-		vr_shot_origin(&vr_view.muzzle, &vr_view.shot_origin);
+		for (axis = 0; axis < 3; axis++)
+			offset[axis] -= along[axis];
+		vr_camera_from_pose(&held, &aim, offset, &anchor, heading);
+		vr_shot_origin(&muzzle, &held.position, &vr_view.shot_origin);
 	}
 	/* (the other hand's weapon, behind that hand as the weapon in hand is
 	behind its own, along where that hand points) */
@@ -5556,7 +5558,7 @@ short vr_render_windows(
 		vr_camera_from_pose(&muzzle, &aim, offset, &anchor, heading);
 		vr_view.other_muzzle = muzzle.position;
 		vr_view.other_barrel = muzzle.forward;
-		vr_shot_origin(&vr_view.other_muzzle, &vr_view.other_shot_origin);
+		vr_shot_origin(&muzzle, &vr_view.off_grip.position, &vr_view.other_shot_origin);
 		vr_view.other_valid = TRUE;
 	}
 	vr_melee_update(player.local_player_index);
@@ -6001,28 +6003,34 @@ void vr_render_weapon_camera(
 	camera->up = pose->up;
 }
 
-/* where a shot from `muzzle` starts: there, or with something between the
-eyes and it (a weapon held through a wall or into a body) just short of that,
-so that a hand reaches no further than the shot it fires, and what the barrel
-is in is what is hit */
+/* vr_shot_start: what a shot meets of the world, the player's own body left
+out (`world`: the unit) */
+static int vr_shot_way_meets(
+	void const *world,
+	float const from[3],
+	float const step[3],
+	float *part)
+{
+	struct collision_result collision;
+
+	if (!collision_test_vector(_collision_test_for_projectiles_flags, (real_point3d const *)from,
+		(real_vector3d const *)step, *(long const *)world, &collision))
+	{
+		return FALSE;
+	}
+	*part = collision.t;
+	return TRUE;
+}
+
+/* where a shot starts of the weapon whose muzzle's place and barrel's way
+`muzzle` has, held at `hand` (vr_shot.c) */
 static void vr_shot_origin(
-	real_point3d const *muzzle,
+	struct render_camera const *muzzle,
+	real_point3d const *hand,
 	real_point3d *origin)
 {
-	real_vector3d vector;
-	struct collision_result collision;
-	real length;
-
-	*origin = *muzzle;
-	vector_from_points3d(&vr_view.head_camera.position, muzzle, &vector);
-	length = magnitude3d(&vector);
-	if (length > VR_SHOT_SHORT && collision_test_vector(_collision_test_for_projectiles_flags,
-		&vr_view.head_camera.position, &vector, vr_view.unit_index, &collision))
-	{
-		real t = collision.t - VR_SHOT_SHORT / length;
-
-		point_from_line3d(&vr_view.head_camera.position, &vector, t > 0.0f ? t : 0.0f, origin);
-	}
+	vr_shot_start(vr_shot_way_meets, &vr_view.unit_index, vr_view.head_camera.position.n, hand->n,
+		muzzle->position.n, muzzle->forward.n, origin->n);
 }
 
 /* where the model's barrel is, from its pose (before the arms are

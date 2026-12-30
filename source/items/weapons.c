@@ -2692,8 +2692,13 @@ static void trigger_create_projectiles(
 						real_point3d camera_position;
 
 						unit_get_camera_position(owner_object_index, &camera_position);
-						/* port: MCC already checks cover before attachments emit their first point. */
-						if (!mcc_ray) object_force_inside_bsp(projectile_object_index, &camera_position);
+						/* port: MCC already checks cover before attachments emit their first point.
+						A shot from a headset's hand starts where nothing is between the eyes and
+						it already (port/linux/game/vr_shot.c): the line from the camera went
+						through the player's own body, and moved the shot onto that, up to 40 cm
+						off the barrel's line. */
+						if (!mcc_ray && !vr_render_shot_from_hand(owner_object_index))
+							object_force_inside_bsp(projectile_object_index, &camera_position);
 					}
 					if (target_object_index!=NONE)
 					{

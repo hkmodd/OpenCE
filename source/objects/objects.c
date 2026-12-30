@@ -4027,6 +4027,16 @@ boolean object_force_inside_bsp(
 	long object_index,
 	real_point3d const *known_good_point)
 {
+	return object_force_inside_bsp_ignoring(object_index, known_good_point, NONE);
+}
+
+/* port: ... `ignore_object_index` not in the way (a headset's player's own
+body, between the camera and what leaves the hand) */
+boolean object_force_inside_bsp_ignoring(
+	long object_index,
+	real_point3d const *known_good_point,
+	long ignore_object_index)
+{
 	struct collision_result collision;
 
 	struct object_datum *object = object_get(object_index);
@@ -4035,7 +4045,7 @@ boolean object_force_inside_bsp(
 	match_assert("c:\\halo\\SOURCE\\objects\\objects.c", 2365, global_current_collision_user_depth < MAXIMUM_COLLISION_USER_STACK_DEPTH);
 	global_current_collision_users[global_current_collision_user_depth++] = 19;
 	
-	if (collision_test_line(_collision_test_for_projectiles_flags, known_good_point, &object->object.position, NONE, &collision) ||
+	if (collision_test_line(_collision_test_for_projectiles_flags, known_good_point, &object->object.position, ignore_object_index, &collision) ||
 		object->object.location.cluster_index==NONE)
 	{
 		if (collision.location.cluster_index!=NONE)

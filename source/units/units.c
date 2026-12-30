@@ -12254,7 +12254,9 @@ static void unit_throw_grenade_release(
 
 				unit_get_camera_position(unit_index, &new_grenade_origin);
 
-				if (!object_force_inside_bsp(grenade_index, &new_grenade_origin))
+				/* port: a hand's throw leaves the hand, the thrower's own body
+				between it and the camera or not */
+				if (!object_force_inside_bsp_ignoring(grenade_index, &new_grenade_origin, thrown_by_hand ? unit_index : NONE))
 				{
 					object_delete(grenade_index);
 				}

@@ -478,6 +478,8 @@ void object_translate(long object_index, real_point3d const *new_position, struc
 long object_new(struct object_placement_data *data);
 void object_attach_to_node(long parent_object_index, long child_object_index, short parent_node_index);
 boolean object_force_inside_bsp(long object_index, real_point3d const *known_good_point);
+/* port: with an object that is not in the way */
+boolean object_force_inside_bsp_ignoring(long object_index, real_point3d const *known_good_point, long ignore_object_index);
 void object_compute_node_matrices_recursive(long object_index);
 /* port: scenery_index identifies an automatic placement across BSP switches. */
 long object_new_from_scenario(struct scenario_object_datum *scenario_object, struct tag_block *palette, short scenery_index);
