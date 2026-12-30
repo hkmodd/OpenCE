@@ -24,13 +24,16 @@ def generated(fault=None):
             ('vr_feet.h', text('port/linux/game/vr_feet.h')), ('vr_gait.h', text('port/linux/game/vr_gait.h')), ('network_vr_pose.h', pose), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['own', 'held', 'other', 'forearm', 'fingers', 'turn', 'steps'])
+@pytest.mark.parametrize('case', ['own', 'held', 'other', 'forearm', 'fingers', 'turn', 'astride', 'steps'])
 def test_case(case):
     status, output = run(build('network_vr_body', generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize('fault,case', [
+    (('if (own && vr_board_legs(', 'if (vr_board_legs('), 'astride'),
+    (('target.legs_forward.k = 0.0f;\n\t\tnormalize3d(&target.legs_forward);', ';'), 'astride'),
+    (('target.step_less = 0.0f;\n\t}\n\tif (!vr_body_pose', ';\n\t}\n\tif (!vr_body_pose'), 'astride'),
     (('else if (unit_index != network_vr_body_own.unit_index)', 'else'), 'fingers'),
     (('posed->nodes[bones->arms[side][_vr_body_end]].scale = NETWORK_VR_BODY_HIDDEN;', ';'), 'fingers'),
     (('-dot_product3d(&palm.up, &forward), (real_point3d *)&up)', '0.0f, (real_point3d *)&up)'), 'forearm'),

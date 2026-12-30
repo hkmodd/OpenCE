@@ -17,7 +17,7 @@ def generated(fault=None):
     return (('under_test.inc', re.sub(r'^#include ["<].*[">]$', '', code, flags=re.M)),)
 
 
-@pytest.mark.parametrize('case', ['fist', 'weapon', 'reach', 'short', 'asleep', 'wall', 'blow', 'what', 'foe-first', 'moved', 'way'])
+@pytest.mark.parametrize('case', ['fist', 'weapon', 'boarded', 'reach', 'short', 'asleep', 'wall', 'blow', 'what', 'foe-first', 'moved', 'way'])
 def test_case(case):
     status, output = run(build('vr_melee', generated()), case)
     assert status == 0, output
@@ -33,6 +33,8 @@ def test_case(case):
     (('#define VR_MELEE_UNDER 0.75f', '#define VR_MELEE_UNDER 0.30f'), 'asleep'),
     (('PIN(under, 0.0f, 1.0f)', '1.0f'), 'asleep'),
     (('if (!(distance > 0.05f * metre))', 'if (0)'), 'fist'),
+    (('!vr_board_target(unit_index, *object_index)', '1'), 'boarded'),
+    (('if (vr_board_meets(unit_index, from, ray, &collision))', 'if (0)'), 'boarded'),
     (('steps = (short)MIN(', 'steps = 0 * (short)MIN('), 'weapon'),
     (('length > VR_MELEE_LONG ? -VR_MELEE_BUTT : 0.0f', '0.0f'), 'weapon'),
     (('length > VR_MELEE_LONG ? -VR_MELEE_BUTT : 0.0f', '-VR_MELEE_BUTT'), 'weapon'),

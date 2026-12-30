@@ -5669,6 +5669,8 @@ boolean unit_update(
 					unit->unit.control_flags |= driver_unit->unit.control_flags&UNIT_CONTROL_DRIVER_MASK;
 					unit->unit.desired_facing_vector = driver_unit->unit.desired_facing_vector;
 					unit->unit.throttle = driver_unit->unit.throttle;
+					/* port: (gently, the headset's player on it: vr_board.c) */
+					vr_board_steers(unit_index);
 				}
 			}
 
@@ -9289,6 +9291,9 @@ void unit_cause_player_melee_damage(
 					unit_index,
 					&collision))
 				{
+					/* port: (into the opened vehicle that the headset's
+					player rides: vr_board.c) */
+					(void)vr_board_meets(unit_index, &ray_origin, &ray, &collision);
 					switch (collision.type)
 					{
 					case _collision_result_structure:
@@ -9323,7 +9328,10 @@ void unit_cause_player_melee_damage(
 						seat itself: infection.c) */
 						if (hit_object->object.type!=_object_type_weapon &&
 							hit_object->object.parent_object_index!=NONE &&
-							!infection_melee_rider_target(unit_index, hit_object_index))
+							!infection_melee_rider_target(unit_index, hit_object_index) &&
+							/* port: (nor is a foe in a seat, for the headset's
+							player, his vehicle: vr_board.c) */
+							!vr_board_target(unit_index, hit_object_index))
 						{
 							hit_object_index = hit_object->object.parent_object_index;
 							hit_object = object_get(hit_object_index);
@@ -9517,6 +9525,10 @@ void unit_cause_player_melee_damage(
 				}
 			}
 		}
+
+		/* port: (what it does to a foe's vehicle that the headset's player is
+		on, or to its driver: vr_board.c) */
+		vr_board_struck(unit_index, best_object_index, 1.f);
 
 		if (hit_material_type!=NONE)
 		{

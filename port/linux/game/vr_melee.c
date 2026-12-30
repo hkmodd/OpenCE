@@ -109,6 +109,9 @@ static short vr_melee_met(
 	{
 		return VR_TOUCH_NONE;
 	}
+	/* (into the opened vehicle that the player rides) */
+	if (vr_board_meets(unit_index, from, ray, &collision))
+		return VR_TOUCH_NONE;
 	*point = collision.point;
 	if (collision.type == _collision_result_structure)
 		return TEST_FLAG(collision.flags, _collision_result_breakable_surface_bit) ? VR_TOUCH_ANY : VR_TOUCH_NONE;
@@ -118,7 +121,8 @@ static short vr_melee_met(
 	object = object_get(*object_index);
 	/* (what is carried or ridden: who carries it, the vehicle, as the
 	game's melee has it) */
-	if (object->object.parent_object_index != NONE && !infection_melee_rider_target(unit_index, *object_index))
+	if (object->object.parent_object_index != NONE && !infection_melee_rider_target(unit_index, *object_index) &&
+		!vr_board_target(unit_index, *object_index))
 	{
 		*object_index = object->object.parent_object_index;
 		object = object_get(*object_index);

@@ -5238,6 +5238,9 @@ void players_update_before_game(
 		system_exit(-1);
 	}
 
+	/* port: a headset's player on a foe's vehicle (port/linux/game/vr_board.c) */
+	vr_board_tick();
+
 	profile_exit(PLAYERS_UPDATE_BEFORE_GAME_PROFILE);
 
 	return;

@@ -2574,6 +2574,8 @@ static void biped_update_physics(
 
 	/* port: a headset's player on the grappling hook's rope (vr_hook.c) */
 	vr_hook_biped_pull(physics);
+	/* port: or on a foe's vehicle, held to it (vr_board.c) */
+	collision_flags = vr_board_biped_pull(physics, collision_flags);
 	position = physics->position;
 	velocity = physics->new_velocity;
 	velocity.k += physics->crouch_velocity;
@@ -4000,9 +4002,11 @@ static void biped_update_moving(
 	}
 	physics.in_flags = in_flags;
 
-	/* port: (vr_hook.c) */
+	/* port: (vr_hook.c, vr_board.c) */
 	vr_hook_biped_prepare(&physics);
+	vr_board_biped_prepare(&physics);
 	biped_update_physics(&physics);
+	vr_board_biped_land(&physics);
 	vr_hook_biped_land(&physics);
 
 	if (physics.elevator_object_index == NONE)

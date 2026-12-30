@@ -290,6 +290,18 @@ static boolean network_vr_body_pose(
 	vr_body_soles(bones, &target, posed->game, soles);
 	vr_feet_hold((short)DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index), unit_index, game_time_get(),
 		render_interpolation_fraction(), &target.origin, soles, steps.moving > 0.5f && !steps.rides, target.foot_shift);
+	/* (on a foe's vehicle: vr_board.c) */
+	if (own && vr_board_legs(unit_index, &target.hips.x, (float (*)[3])target.feet, (float (*)[3])target.knees,
+		&target.legs_forward.i))
+	{
+		target.astride = TRUE;
+		target.legs_forward.k = 0.0f;
+		normalize3d(&target.legs_forward);
+		target.legs_turn = (real)atan2(target.legs_forward.j, target.legs_forward.i) -
+			(real)atan2(unit->object.forward.j, unit->object.forward.i) +
+			vr_body_stance(bones, posed->game, &unit->object.forward);
+		target.step_less = 0.0f;
+	}
 	if (!vr_body_pose(bones, &target, posed->game, posed->nodes))
 		return FALSE;
 	if (own)

@@ -24,6 +24,7 @@ The engine-facing riding hooks, kept separate from the decompiled biped physics.
 #include "network_distributed.h"
 #include "vehicle_riding_bipeds.h"
 #include "saved games/game_state.h"
+#include "halo_vr.h"
 
 /* port/linux/game/network_objects.c's (a vehicle a client puts where
 the host has it, with no physics of its own; an object moved with its
@@ -927,7 +928,7 @@ boolean biped_riding_deferred(
 	struct biped_datum *biped = biped_get(biped_index);
 
 	/* (vehicle_riding_deferred's terms, read off the fields: no copy of the state) */
-	return biped->biped.riding_ticks > 0 && biped_riding_applies(biped);
+	return (biped->biped.riding_ticks > 0 && biped_riding_applies(biped)) || vr_board_rides(biped_index, NONE);
 }
 
 /* (vehicle_riding.c) */
@@ -1010,6 +1011,9 @@ short biped_riding_collision(
 	short decision;
 	short deferred;
 
+	/* (a headset's player on it, or who has just come off it: vr_board.c) */
+	if (vr_board_apart(biped_index, vehicle_index))
+		return _vehicle_riding_collision_ignore;
 	/* (vehicle_riding_collision_window's first test, read off the fields: no copy of the state) */
 	if (biped->biped.riding_ticks <= 0 || !biped_riding_applies(biped))
 		return _vehicle_riding_collision_original;
@@ -1851,7 +1855,7 @@ void objects_update_passes(
 	long rider_index;
 	short i;
 	/* (nothing rides while it is off: whether it is on cannot change inside the loop) */
-	boolean riding = vehicle_riding_enabled();
+	boolean riding = vehicle_riding_enabled() || vr_board_riding();
 
 	object_header = (struct object_header_datum *)object_header_data->data;
 	for (i = 0; i<object_header_data->count; ++object_header)

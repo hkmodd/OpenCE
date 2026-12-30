@@ -513,12 +513,37 @@ float vr_player_run(long unit_index, int airborne);
 /* the player's biped's tick on the grappling hook's rope (vr_hook.c): before
 its movement, on the velocity that has made, and as it lands */
 struct biped_physics;
+struct collision_result;
 void vr_hook_biped_prepare(struct biped_physics *physics);
 void vr_hook_biped_pull(struct biped_physics *physics);
 void vr_hook_biped_land(struct biped_physics *physics);
 /* network_vr_hook.c: the host did not take what the hand's hook bit, in the
 shot of that count (a byte's worth): it lets go */
 void vr_hook_refused(int hand, int shots);
+/* the headset's player on a vehicle that a foe drives (vr.board_foes;
+vr_board.c): whether they may be here now; once a tick, the players' actions
+taken; that unit rides such a vehicle, or this one; a foe in a seat, whom that
+unit's blow hits rather than his vehicle; a blow of it landed, of a strength (1:
+the game's own); the vehicle ridden is steered; and the ride in the biped's
+movement, as the hook's: what of the collision's flags holds for it */
+int vr_board_allowed(void);
+void vr_board_tick(void);
+int vr_board_rides(long unit_index, long vehicle_index);
+int vr_board_apart(long biped_index, long vehicle_index);
+int vr_board_riding(void);
+int vr_board_target(long unit_index, long object_index);
+int vr_board_meets(long unit_index, union real_point3d const *point, union real_vector3d const *vector,
+	struct collision_result *collision);
+void vr_board_struck(long unit_index, long object_index, float strength);
+void vr_board_steers(long vehicle_index);
+void vr_board_biped_prepare(struct biped_physics *physics);
+unsigned long vr_board_biped_pull(struct biped_physics *physics, unsigned long flags);
+void vr_board_biped_land(struct biped_physics *physics);
+/* network_vr_body.c: where the rider's hips and feet are and which way the
+knees and the vehicle go, in the world, as drawn; FALSE: they ride none */
+int vr_board_legs(long unit_index, float hips[3], float feet[2][3], float knees[2][3], float forward[3]);
+/* vr_input.c: an empty hand is on such a vehicle: its grip is that's */
+int vr_render_board_hold(int hand);
 /* back at a checkpoint, whatever the game's clock says: the hooks let go */
 void vr_hook_checkpoint(void);
 /* the player's body is in the world and in no seat, whatever aims */
@@ -770,6 +795,19 @@ void network_vr_hook_biped_land(struct biped_physics *physics);
 #define vr_hook_biped_pull(physics) ((void)0)
 #define vr_hook_biped_land(physics) network_vr_hook_biped_land(physics)
 #define vr_hook_refused(hand, shots) ((void)(hand), (void)(shots))
+#define vr_board_tick() ((void)0)
+#define vr_board_rides(unit_index, vehicle_index) ((void)(unit_index), (void)(vehicle_index), 0)
+#define vr_board_apart(biped_index, vehicle_index) ((void)(biped_index), (void)(vehicle_index), 0)
+#define vr_board_riding() 0
+#define vr_board_target(unit_index, object_index) ((void)(unit_index), (void)(object_index), 0)
+#define vr_board_meets(unit_index, point, vector, collision) 0
+#define vr_board_struck(unit_index, object_index, strength) ((void)0)
+#define vr_board_steers(vehicle_index) ((void)(vehicle_index))
+#define vr_board_biped_prepare(physics) ((void)0)
+#define vr_board_biped_pull(physics, flags) (flags)
+#define vr_board_biped_land(physics) ((void)0)
+#define vr_board_legs(unit_index, hips, feet, knees, forward) \
+	((void)(unit_index), (void)(hips), (void)(feet), (void)(knees), (void)(forward), 0)
 #define vr_hook_checkpoint() ((void)0)
 #define vr_render_walking() 0
 #define vr_render_seated() 0

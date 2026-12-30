@@ -712,6 +712,15 @@ static const struct config_setting config_settings[] =
 	{ "vr.shield_felt", _config_boolean, "true", "HALO_VR_SHIELD_FELT", _environment_value, _platform_desktop,
 		"With display.vr, feel your shield in both hands: a low blow as it breaks, a\n"
 		"faint beat while it is down, a shiver as it comes back, a tick when whole." },
+	{ "vr.board_foes", _config_boolean, "true", "HALO_VR_BOARD_FOES", _environment_value, _platform_desktop,
+		"With display.vr and vr.gestures, a Ghost or a Banshee is taken from the\n"
+		"foe who drives it. A bare hand closed on it, or the grappling hook\n"
+		"(vr.hook), brings you on, your legs clamped to it: beat a Banshee's\n"
+		"canopy open or tear it up by its rim, then beat the driver off, or take\n"
+		"hold of him and throw him, and the seat is yours. A jump leaps off, and\n"
+		"so do both hands that hold on, opened together. In a game of this\n"
+		"machine alone, and for the host's own player on a VR server; for no\n"
+		"player who joined one." },
 	{ "vr.hook", _config_boolean, "false", "HALO_VR_HOOK", _environment_value, _platform_desktop,
 		"With display.vr and vr.gestures, a grappling hook: close an empty hand on\n"
 		"nothing and point, a green mark shows what it reaches (50 m); its trigger\n"

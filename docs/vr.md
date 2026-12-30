@@ -599,6 +599,56 @@ What sets the size the world is seen at, each measured or derived:
   forearms of the headsets' players, and their claws and cables round their
   corners (`vr_hook_draw_others`; not on Android or the web). The claw flies on
   between its machine's words, and moves with what it bit as that is drawn.
+- **A foe's vehicle taken** (`vr.board_foes`; `vr_board.c`). A Ghost or a
+  Banshee with a foe at its controls: a bare hand closed on it, or the hook's
+  rope once it has brought the player within 3.4 m of their place, in flight
+  too, and they ride: on a Banshee's flank beside its canopy, a leg over it, or
+  astride a Ghost's tail behind the driver. Both hands are free. A Banshee's
+  canopy opens after two blows, or torn up by its rim (25 cm at 1 m/s). The
+  driver goes off as his shield fails under a blow, dead by one, by the fourth
+  whatever he has left, or taken hold of and pulled 25 cm: thrown at 6 to 10
+  m/s, the way of the blow or the pull. The blows' harm is the game's melee,
+  one from behind kills included; `vr_board_struck` only counts them, each by a
+  strength that is 1 for now. In the tick the seat empties the player is in it
+  (`unit_enter_seat`): there is no fall between.
+  A jump leaps off, and so do both hands that hold on and open within 0.12 s of
+  each other; the player keeps the vehicle's speed, falls softly, as after a
+  hook, and is not run over by it until they are down and clear of it (it is
+  around them as they leave: the game's own collision killed them there).
+  The biped sits in no seat and is attached to nothing. It is put at its place
+  after the vehicle's tick, and meets only the level: so whatever ends a ride,
+  the vehicle's death, its turning over, a checkpoint, a film, a wall, a driver
+  who gets out, leaves a player in the air, or in the empty seat.
+  The driver steers on, but gently: 15 degrees a second, 10 up or down, half the
+  throttle. Unboarded, a Banshee of b30 turned at up to 225 degrees a second,
+  pitched 66 and rolled 46; boarded, it went as fast (20 m/s) and rolled 18 at
+  most.
+  Why it should not make one sick: the view has the vehicle's place and its
+  heading, nothing else of its motion. It is level whatever the vehicle does,
+  so a roll or a pitch is seen on the vehicle, under the eyes, and never as the
+  horizon's; the heading turns with it as in a seat, at 45 degrees a second at
+  most, what a knock turns it more coming after; jolts up and down are taken by
+  the legs, as standing on something that shakes. What is near, the hull, the
+  driver and one's own legs, stays where it is before the eyes, in the lower
+  part of the view, as a cockpit does. Getting on is one straight glide
+  of 0.20 to 0.45 s, with no turn; the seat's own view comes by its blink. No
+  field of view changes and nothing darkens. What remains is the turn at speed
+  itself, the same as a passenger's.
+  A Wraith is not taken: its driver is not to be seen, and the game has no
+  seat in it for the Chief (its driver's seat has no animation of his): one
+  could only wreck it, which grenades do. A foe on a gun that stands is hit
+  there by any blow that reaches him, past the gun, and is off when he is dead;
+  getting on the gun is the seats' own way. No foe drives a Warthog.
+  In a game of this machine alone, and for the host's own player on a VR server.
+  A client's player rides nothing yet. It would take: a message to the host,
+  that a hand or the hook is on this vehicle, on this side, checked by the
+  posed hand and the distance as `network_vr_hook.c` checks a bite; in the
+  player's state the vehicle ridden and the side, so that every machine puts
+  the biped at its place itself (positions sent would lag 20 m/s by metres)
+  and draws its legs; the canopy's opening; the blow on the driver, which the
+  melee's message carries already; the pull, with its speed, bounded; and the
+  host's word on who is off and who is seated, which the seats' messages
+  carry. That is a new network version.
 - **The others' fingers.** On a VR server a hand that holds no weapon is seen
   by everyone as its player holds it, within 25 m: open, a fist, a finger
   pointed, a thumb up (`network_vr_hands.c`). The body's own hands are fists with no

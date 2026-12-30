@@ -2650,6 +2650,18 @@ int main(int argc, char **argv)
             frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
             vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
             CHECK(!input.boarding[VR_HAND_LEFT], "at the helmet it is the lamp's");
+            /* a vehicle that a foe drives: the grip is vr_board.c's, no action and nothing else's; at the helmet the lamp's */
+            memset(&input, 0, sizeof(input));
+            settings = settings_of(0, 0.5f, 1);
+            settings.physical = settings.places = physical;
+            frame_of(&frame);
+            frame.hand[VR_HAND_LEFT].grip.position[0] = -0.6f;
+            settings.board_hold[VR_HAND_LEFT] = settings.shoulder_full[VR_HAND_LEFT] = 1;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            frame.hand[VR_HAND_LEFT].buttons = VR_BUTTON_GRIP;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(pad.analog[VR_PAD_X] == 0 && !input.boarding[VR_HAND_LEFT] && !input.magazine && !input.shoulder_grabs,
+                  "a foe's vehicle is held, not got in (%d)", physical);
         }
         /* an empty hand that reaches for a seat, or a weapon to take, strikes a foe alone; one with a weapon all */
         {

@@ -812,6 +812,8 @@ SCREENS["vr_setup/vehicles"] = {
          "vr"),
         ("VEHICLE SCREENS:", "vr.vehicle_screen", ON_OFF,
          "A Ghost's hood shows what is ahead. In a tank,\nduck to shut the hatch: its walls are glass.", "vr"),
+        ("BOARD FOES:", "vr.board_foes", ON_OFF,
+         "Grip or hook a foe's Ghost or Banshee: you ride it.\nBeat or throw the driver off, and it is yours.", "vr"),
     ],
 }
 SCREENS["vr_setup/display"] = {

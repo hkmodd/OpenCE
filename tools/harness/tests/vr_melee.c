@@ -40,6 +40,11 @@ static struct machine_datum *machine_get(long index){return &balls[index].machin
 static void object_get_origin(long index, real_point3d *origin){*origin = balls[index].at;}
 static boolean game_team_is_enemy(short a, short b){return a != b;}
 static boolean infection_melee_rider_target(long attacker, long target){(void)attacker;(void)target;return FALSE;}
+/* (on ball 0, a foe's vehicle, or none; that opened: vr_board.c) */
+static boolean boarded, opened;
+static boolean vr_board_target(long unit_index, long index){return boarded && unit_index == PLAYER && index == 1;}
+static boolean vr_board_meets(long unit_index, real_point3d const *from, real_vector3d const *ray, struct collision_result *collision)
+{(void)from;(void)ray;return opened && unit_index == PLAYER && collision->object_index == 0;}
 static real dot_product3d(real_vector3d const *a, real_vector3d const *b){return a->i * b->i + a->j * b->j + a->k * b->k;}
 static void vector_from_points3d(real_point3d const *a, real_point3d const *b, real_vector3d *vector)
 { vector->i = b->x - a->x; vector->j = b->y - a->y; vector->k = b->z - a->z; }
@@ -188,6 +193,21 @@ int main(int argc, char **argv)
 		rifle.muzzle = at(0.45f, 0.0f, -0.2f);
 		balls[0].at = at(0.7f, -0.75f, -0.3f);
 		CHECK(touched(&rifle).kind == VR_TOUCH_NONE, "a short weapon has no butt");
+	}
+	else CASE("boarded") {
+		/* a foe at a vehicle's controls: the vehicle is touched, but by who rides it, the foe */
+		ball(0, _object_type_vehicle, 2, 3.0f, 0.0f, 0.0f, 0.2f);
+		ball(1, _object_type_biped, 2, 0.9f, -0.35f, -0.35f, 0.25f);
+		balls[1].object.object.parent_object_index = 0;
+		CHECK(touched(&fist).object_index == 0, "from the ground, his vehicle");
+		boarded = TRUE;
+		touch = touched(&fist);
+		CHECK(touch.kind == VR_TOUCH_FOE && touch.object_index == 1, "on it, the foe himself (%d, %ld)", touch.kind, touch.object_index);
+		/* its hull, before him: it takes the blow till it is open, and then none */
+		balls[1].here = FALSE; balls[0].at = at(0.9f, -0.35f, -0.35f); balls[0].radius = 0.25f * METRE;
+		CHECK(touched(&fist).object_index == 0, "its shut hull");
+		opened = TRUE;
+		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "the opened one takes no blow");
 	}
 	else CASE("reach") {
 		/* 2.6 metres of arm (a tracking gone wrong, a giant): no farther than the game's melee */

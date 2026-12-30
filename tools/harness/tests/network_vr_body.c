@@ -107,6 +107,15 @@ static int origins;
 void dual_wield_origin(long index, real_matrix4x3 const *root, real_matrix4x3 *origin)
 { *origin = *root; origin->position.x -= 0.05f; origins++; }
 #include "network_vr_body.h"
+/* (astride a vehicle that goes to the left: vr_board.c) */
+static boolean rides;
+static int vr_board_legs(long unit_index, float hips[3], float feet[2][3], float knees[2][3], float forward[3])
+{
+	if (!rides) return 0;
+	CHECK(unit_index == OWN, "whose legs");
+	hips[0] = 1; hips[1] = 2; hips[2] = 3; feet[1][0] = 4; feet[1][2] = 5; knees[0][1] = 6; forward[0] = 0; forward[1] = 2; forward[2] = 7;
+	return 1;
+}
 static boolean fingers_shown;
 #define network_vr_hand_shown(pose, side, place) (fingers_shown && (pose)->fingers[side].free)
 #include "under_test.inc"
@@ -296,6 +305,19 @@ int main(int count, char **arguments)
 		CHECK(fabsf(posed_by.legs_turn - (1.2f - 1.4f + 0.51f)) < 1e-3f, "a sway of the hips: %f", posed_by.legs_turn);
 		for (i = 0; i < 300; i++) { network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f); render_interpolation_object_node_matrices(OWN); }
 		CHECK(fabsf(posed_by.legs_turn - (1.2f - 1.4f + 0.9f)) < 1e-2f, "a stance is: %f", posed_by.legs_turn);
+	} else CASE("astride") {
+		/* on a foe's vehicle: the hips, the feet and the knees where it has them, the rest of the legs its way, no step; nobody else's */
+		struct network_vr_pose pose = sent;
+		rides = TRUE; steps_of.less = 0.3f; stance_of = 0.5f;
+		network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f); render_interpolation_object_node_matrices(OWN);
+		CHECK(posed_by.astride && is(&posed_by.hips, 1, 2, 3) && is(&posed_by.feet[1], 4, 0, 5) && posed_by.knees[0].j == 6.0f, "on it");
+		CHECK(posed_by.legs_forward.j == 1.0f && posed_by.legs_forward.k == 0.0f && fabsf(posed_by.legs_turn - 2.0708f) < 1e-3f,
+			"its way, level: %f %f", posed_by.legs_forward.j, posed_by.legs_turn);
+		CHECK(posed_by.step_less == 0.0f, "no step");
+		sent_valid = poses_kept = TRUE; render_interpolation_object_node_matrices(OTHER);
+		CHECK(!posed_by.astride, "another's body stands");
+		rides = FALSE; frame++; network_vr_body_own_set(OWN, &pose, &ahead, 0.62f, 0.01f); render_interpolation_object_node_matrices(OWN);
+		CHECK(!posed_by.astride, "off it");
 	} else CASE("steps") {
 		/* walking to the left of the way he faces: the legs turned there, no stance taken off, the steps shorter */
 		struct network_vr_pose pose = sent;

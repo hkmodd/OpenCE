@@ -279,6 +279,8 @@ struct vr_input_settings
 	/* a vehicle's wheel, handles or seat, which the player may take, lies
 	within each hand's reach (vr_view.c): the hand's grip there gets in */
 	int board_reach[VR_HAND_COUNT];
+	/* and on a vehicle that a foe drives (vr_board.c): its grip is that's alone */
+	int board_hold[VR_HAND_COUNT];
 	/* ... or, the weapons in their places, each empty hand points at one
 	further off (vr_view.c): its grip pressed then the hand flicked takes
 	it, pulled (vr_input_grab_request) */

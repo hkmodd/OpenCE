@@ -130,6 +130,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_solid_world.h"
 #include "vr_hum.h"
 #include "vr_sound.h"
+#include "vr_board.h"
 #include "vr_hook.h"
 #include "vr_hook_draw.h"
 #include "vr_wrist_view.h"
@@ -4228,6 +4229,37 @@ static void vr_eye_height(
 	anchor->z += (frame->floor_height - (lowered > ducked ? lowered - ducked : 0.0f)) * vr_player_metre - height;
 }
 
+/* on a vehicle that a foe drives (vr_board.c), once the eyes' height is known:
+the eyes' place there, the heading turned as the vehicle has turned, and as the
+room's the one that the player got on at, so that the head leans over a place
+that stays. TRUE: so */
+static boolean vr_board_eyes(
+	real_point3d *camera,
+	real_point3d *anchor,
+	real *heading)
+{
+	struct biped_datum const *biped = biped_try_and_get(vr_view.unit_index);
+	struct biped_definition const *definition;
+	real_point3d base = *camera, eyes;
+	real turned;
+
+	if (!biped)
+		return FALSE;
+	/* (where one who stands has them) */
+	definition = biped_definition_get(biped->definition_index);
+	base.z += (definition->biped.standing_camera_height - definition->biped.crouching_camera_height) *
+		(vr_view.eye_crouch[0] + (vr_view.eye_crouch[1] - vr_view.eye_crouch[0]) * render_interpolation_fraction());
+	if (!vr_board_view(&base, vr_view.period, &eyes, &turned))
+		return FALSE;
+	anchor->x += eyes.x - base.x;
+	anchor->y += eyes.y - base.y;
+	anchor->z += eyes.z - base.z;
+	*camera = eyes;
+	*heading = vr_wrap_angle(*heading + turned);
+	vr_view.heading = vr_wrap_angle(vr_view.heading + turned);
+	return TRUE;
+}
+
 /* a view from `pose` (its offset taken as `offset` from the anchor) */
 static void vr_camera_from_pose(
 	struct render_camera *camera,
@@ -5556,7 +5588,7 @@ static void vr_solid_hands(
 		held->both = main && both;
 		/* (the rope is pulled on, a seat's handle and a ledge are held, by
 		the hand itself) */
-		held->through = vr_input_hook(hand)->out || vr_input_boarding(hand);
+		held->through = vr_input_hook(hand)->out || vr_input_boarding(hand) || vr_board_riding();
 		if (main && main_weapon != NONE)
 		{
 			vr_hand_aim(frame, held->turn);
@@ -5660,7 +5692,14 @@ short vr_render_windows(
 	}
 	aspect = (real)(player.render_camera.viewport_bounds.x1 - player.render_camera.viewport_bounds.x0) /
 		(real)(player.render_camera.viewport_bounds.y1 - player.render_camera.viewport_bounds.y0);
-	vr_head_offset(frame, &camera_at, &anchor, heading, vr_room_follow(frame, player.local_player_index, &anchor, heading), head);
+	{
+		real_point3d room = vr_view.room_anchor;
+
+		if (cinematic_in_progress() || vr_view.seat_view || !vr_board_eyes(&camera_at, &anchor, &heading))
+			room = anchor;
+		vr_head_offset(frame, &camera_at, &anchor, heading,
+			vr_room_follow(frame, player.local_player_index, &room, heading), head);
+	}
 	/* (none in a cinematic: its shots are the head's to look around) */
 	if (cinematic_in_progress())
 	{
@@ -5804,6 +5843,21 @@ short vr_render_windows(
 			press.hand[hand_index].height = frame->hand[hand_index].grip.position[1];
 		}
 		vr_press_frame(&press);
+	}
+	{
+		struct vr_board_hands board;
+
+		board.unit_index = vr_view.hand_aiming && !vr_view.cinematic && vr_view.gestures ? vr_view.unit_index : NONE;
+		board.metre = vr_player_metre;
+		board.seconds = vr_view.period;
+		board.eyes = vr_view.head_camera.position;
+		for (hand_index = 0; hand_index < VR_HAND_COUNT; hand_index++)
+		{
+			board.hand[hand_index].empty = vr_view.grip_valid[hand_index] && vr_board_hand_empty((short)hand_index);
+			board.hand[hand_index].closed = (frame->hand[hand_index].buttons & VR_BUTTON_GRIP) != 0;
+			board.hand[hand_index].palm = vr_view.grips[hand_index].position;
+		}
+		vr_board_frame(&board);
 	}
 	vr_throw(VR_HAND_LEFT);
 	vr_throw(VR_HAND_RIGHT);
@@ -9107,6 +9161,7 @@ void vr_view_reset(
 	vr_shield_felt_reset(&vr_view.shield_felt);
 	vr_twirl_reset();
 	vr_hook_reset();
+	vr_board_reset();
 	vr_solid_world_reset(vr_view.solid);
 	vr_view.room = FALSE;
 	vr_view.room_valid = FALSE;

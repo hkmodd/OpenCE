@@ -1,0 +1,82 @@
+"""A foe's vehicle boarded by a headset's player: on by the hand and the hook, the canopy, the driver beaten or thrown, the seat, every
+way off, and a view with nothing in it to be sick of (port/linux/game/vr_board.c)."""
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from harness import CHECK_FAILED, build, enum_with, mutated, read, run, structure  # noqa: E402
+
+CASES = ["hand", "where", "hook", "canopy", "beaten", "killed", "tough", "grabbed", "steady", "leap", "opened", "ends", "apart", "leaves",
+         "swept", "view", "steers", "legs", "fuzz"]
+CONTROLS = {
+    "friends-too": ("\t\t!game_team_is_enemy(biped->object.owner_team_index, object_get(driver_index)->object.owner_team_index))\n",
+                    "\t\t0)\n", "hand"),
+    "closed-hand": ("hands->hand[index].closed && !vr_board.hand[index].closed &&", "hands->hand[index].closed &&", "hand"),
+    "unset": ('config_boolean("vr.board_foes")', '(config_boolean("vr.board_foes") || 1)', "where"),
+    "anothers-game": ("!network_game_distributed_client()", "1", "where"),
+    "any-server": ("(vr_render_alone() || vr_rules_active())", "(vr_render_alone() || vr_rules_active() || 1)", "where"),
+    "from-afar": ("distance3d(chest, &hips) > VR_BOARD_FROM * vr_board.metre", "0", "hook"),
+    "left-behind": ("add_vectors3d(&to, &vehicle->object.translational_velocity, &physics->new_velocity);",
+                    "physics->new_velocity = to;", "hook"),
+    "open-at-once": ("vr_board.canopy_blows >= VR_BOARD_CANOPY_BLOWS", "1", "canopy"),
+    "shut-shell": ("collision->object_index = vr_board.driver_index;", ";", "canopy"),
+    "hull-eats-blows": ("\t\treturn FALSE;\n\t}\n\treturn TRUE;\n}\n\nvoid vr_board_struck", "\t\treturn FALSE;\n\t}\n\treturn FALSE;\n}\n\nvoid vr_board_struck", "canopy"),
+    "opens-by-itself": ("if (vr_board.hand[index].fastest < VR_BOARD_PULL_SPEED)", "if (0)", "canopy"),
+    "shield-or-not": ("off = driver->object.shield_vitality <= 0.0f || ", "off = TRUE || ", "beaten"),
+    "falls-between": ("if (vr_board.driver_index == NONE && !vr_board_sits())", "if (0)", "beaten"),
+    "untold": ("ai_handle_exit_vehicle(driver_index, vr_board.vehicle_index);", ";", "beaten"),
+    "dropped-dead": ("if (vr_board.struck)\n\t\t\tvr_board_off(vr_board.driver_index, FALSE);", "", "killed"),
+    "for-ever": ("|| vr_board.driver_blows >= VR_BOARD_DRIVER_BLOWS", "", "tough"),
+    "thrown-anyhow": ("vr_board.throw_way = way;", ";", "grabbed"),
+    "world-hand": ("matrix4x3_inverse_transform_point(root, palm, &local);\n\tif (!hands", "local = *palm;\n\tif (!hands", "steady"),
+    "hard-fall": ("vr_hook_soften(vr_board.unit_index);", "", "leap"),
+    "again-at-once": ("vr_board.again = VR_BOARD_AGAIN_TICKS;", "", "leap"),
+    "one-hand": ("if (!vr_board.both || least < VR_BOARD_OPEN)", "if (least < VR_BOARD_OPEN)", "opened"),
+    "at-any-opening": ("vr_board.both = FALSE;\n\t\t}\n\t\treturn FALSE;", "}\n\t\treturn FALSE;", "opened"),
+    "wreck": ("return vehicle && !TEST_FLAG(vehicle->object.damage_flags, _object_dead_bit) ? vehicle : NULL;", "return vehicle;",
+              "ends"),
+    "upside-down": ("else if (vehicle->object.up.k < VR_BOARD_OVER)", "else if (0)", "ends"),
+    "checkpoint": ("if (time < vr_board.time)", "if (0)", "ends"),
+    "film": ("&& !cinematic_in_progress()", "", "ends"),
+    "run-over": ("\tvr_board_part(0, vr_board.unit_index, vr_board.vehicle_index);\n", "", "apart"),
+    "pilot-run-over": ("\tvr_board_part(1, driver_index, vr_board.vehicle_index);\n", "", "apart"),
+    "in-the-air": ("(!TEST_FLAG(((struct biped_datum const *)biped)->biped.flags, _biped_airborne_bit) &&", "(1 &&", "apart"),
+    "stops-dead": ("vr_board.leaves_at = vr_board.carried;", "vr_board.leaves_at = *global_zero_vector3d;", "apart"),
+    "forgotten-in-a-film": ("hands->unit_index != NONE && vr_board.unit_index != hands->unit_index",
+                            "vr_board.unit_index != hands->unit_index", "ends"),
+    "thrown-who-left": ("if (vr_board.struck)\n\t\t\tvr_board_off", "if (1)\n\t\t\tvr_board_off", "leaves"),
+    "stuck-to-it": ('\tif (vr_board.driver_index == NONE && !vr_board_sits())\n\t\tvr_board_let_go("no seat to take", FALSE);',
+                    "\tif (vr_board.driver_index == NONE)\n\t\tvr_board_sits();", "leaves"),
+    "through-walls": ("++vr_board.swept >= VR_BOARD_SWEPT_TICKS", "0", "swept"),
+    "jumps": ("if (vr_board.glide > 0.0f)\n", "if (0)\n", "view"),
+    "whirls": ("PIN(vr_board.owed, -VR_BOARD_VIEW_TURN * seconds, VR_BOARD_VIEW_TURN * seconds)", "vr_board.owed", "view"),
+    "stiff": ("eyes->z += vr_board.give;", "", "view"),
+    "wild": ("PIN(turn, -VR_BOARD_TURN, VR_BOARD_TURN)", "turn", "steers"),
+    "crossed": ("vr_board.side > 0.0f ? foot : 1 - foot", "foot", "legs"),
+}
+
+
+def generated(fault=None):
+    riding = read("port/linux/game/vehicle_riding_bipeds.h")
+    code = "\n".join((
+        enum_with(riding, "_biped_physics_in_airborne_bit"), enum_with(riding, "_biped_physics_out_airborne_bit"),
+        structure(riding, "biped_physics"),
+        *(re.sub(r'#include "(?!harness)[^"]+"', "", read(path)) for path in (
+            "port/linux/game/vr_board.h", "port/linux/game/vr_board.c"))))
+    return (("under_test.inc", mutated(code, *fault) if fault else code),)
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_case(case):
+    status, output = run(build("vr_board_foes", generated()), case)
+    assert status == 0, output
+
+
+@pytest.mark.parametrize("control", CONTROLS)
+def test_negative_control(control):
+    old, new, case = CONTROLS[control]
+    status, output = run(build("vr_board_foes", generated((old, new))), case)
+    assert status == CHECK_FAILED, output
