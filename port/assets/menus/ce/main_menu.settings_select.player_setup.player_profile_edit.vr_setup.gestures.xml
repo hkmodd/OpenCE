@@ -172,7 +172,7 @@
 		<string text="SHOULDERS: weapons over them, magazines at the hip.\nHIPS: weapons there, magazines over the shoulders."/>
 		<string text="BY HAND: bring a magazine to the weapon; the needler, or\none in each hand: whip it down. The button works too."/>
 		<string text="AS THE CHIEF: pull, magazine out, a new one in, push,\nslap. SIMPLE: a magazine brought to the weapon does it."/>
-		<string text="BY HAND: after each shot pull the fore-end back and\npush it home; or one whip, or the reload button."/>
+		<string text="BY HAND: after each shot pull the fore-end back, then\nforward again; or one whip, or the reload button."/>
 		<string text="WAITS: an empty weapon waits for your magazine or\nbutton. RELOADS: the game reloads it by itself."/>
 		<string text="FOR REAL: hop, or bend and straighten your knees\nquickly, and the Chief jumps. The button works too."/>
 		<string text="BY ARMS: swing your arms as you go, and run faster.\nIn a campaign alone and on VR servers."/>

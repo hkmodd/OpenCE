@@ -222,6 +222,9 @@ static int effect_cleanups;
 static void effects_discard_gameplay(void) {effect_cleanups++;}
 static int network_game_distributed_client(void) {return client;}
 static int network_coop_active(void) {return coop;}
+/* (nobody rides a foe's vehicle here: port/linux/game/vr_board.c) */
+static int vr_board_settles(long unit_index) {(void)unit_index;return FALSE;}
+static void distributed_own_positions_forget(short local_player_index) {(void)local_player_index;}
 static long game_time_get(void) {return now;}
 static int game_engine_running(void) {return 0;}
 static int game_engine_has_teams(void) {return 0;}

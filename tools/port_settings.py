@@ -765,7 +765,7 @@ SCREENS["vr_setup/gestures"] = {
         ("RELOAD BY HAND:", "vr.reload_steps", [("AS THE CHIEF", "chief"), ("SIMPLE", "simple")],
          "AS THE CHIEF: pull, magazine out, a new one in, push,\nslap. SIMPLE: a magazine brought to the weapon does it.", "vr"),
         ("SHOTGUN PUMP:", "vr.pump", [("BY HAND", "hand"), ("BY ITSELF", "auto")],
-         "BY HAND: after each shot pull the fore-end back and\npush it home; or one whip, or the reload button.", "vr"),
+         "BY HAND: after each shot pull the fore-end back, then\nforward again; or one whip, or the reload button.", "vr"),
         ("EMPTY WEAPON:", "vr.empty_reload", [("WAITS", "hand"), ("RELOADS", "game")],
          "WAITS: an empty weapon waits for your magazine or\nbutton. RELOADS: the game reloads it by itself.", "vr"),
         ("JUMP:", "vr.jump_gesture", [("FOR REAL", "true"), ("BUTTON", "false")],
