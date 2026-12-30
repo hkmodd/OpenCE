@@ -43,6 +43,10 @@ struct vr_rope
 	hard as it ever does) */
 	int taut;
 	float load;
+	/* kept for the next tick: the velocity it left the body with (as its
+	anchor sees it), and how much of it the launcher gave toward the anchor. A
+	body that has lost that again stands against something */
+	float went[3], gave;
 };
 
 /* a tick of a body at `place` that has `velocity` by its own means, the

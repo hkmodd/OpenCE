@@ -1457,6 +1457,7 @@ static void vr_hook_slung(
 	line->rope.length = MAX(away, VR_ROPE_HOLD);
 	line->rope.taut = FALSE;
 	line->rope.take = 0.0f;
+	line->rope.gave = 0.0f;
 }
 
 void vr_hook_biped_pull(

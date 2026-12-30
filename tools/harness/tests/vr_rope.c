@@ -159,6 +159,68 @@ int main(int argc, char **argv)
         CHECK(fabsf(away() - VR_ROPE_HOLD) < 0.1f * METRE, "held before it (%f m)", away() / METRE);
         CHECK(length3(velocity) < 2.5f * SPEED, "still (%f m/s)", length3(velocity) / SPEED);
     }
+    CASE("wall")
+    {
+        float went = 0, before[3];
+
+        /* a corner 0.6 m behind a wall that the body, 1.3 m along it, is drawn
+        against, and past which the rope goes on: it comes along the wall and
+        stays (it rocked to and fro there, 3 m and more in all) */
+        memset(&rope, 0, sizeof(rope));
+        memset(velocity, 0, sizeof(velocity));
+        place[0] = -0.6f * METRE;
+        place[1] = 1.3f * METRE;
+        place[2] = 0;
+        rope.length = away();
+        rope.reel = rope.bent = 1;
+        rope.round[0] = 0.3f * METRE;
+        for (index = 0; index < 90; index++)
+        {
+            memcpy(before, place, sizeof(before));
+            tick(1);
+            if (place[0] > -0.6f * METRE)
+            {
+                place[0] = -0.6f * METRE;
+                velocity[0] = 0;
+            }
+            if (place[2] < 0)
+                place[2] = velocity[2] = 0;
+            went += sqrtf((place[0] - before[0]) * (place[0] - before[0]) + (place[1] - before[1]) * (place[1] - before[1]));
+        }
+        CHECK(fabsf(place[1]) < 0.15f * METRE, "beside the corner (%f m)", place[1] / METRE);
+        CHECK(went < 1.6f * METRE, "without rocking (%f m)", went / METRE);
+
+        /* up a wall it goes as fast as ever */
+        memset(&rope, 0, sizeof(rope));
+        memset(velocity, 0, sizeof(velocity));
+        place[0] = -0.6f * METRE;
+        place[1] = 0;
+        place[2] = -25 * METRE;
+        rope.length = away();
+        rope.reel = 1;
+        for (index = 0; index < 30; index++)
+        {
+            tick(1);
+            if (place[0] > -0.6f * METRE)
+            {
+                place[0] = -0.6f * METRE;
+                velocity[0] = 0;
+            }
+        }
+        CHECK(velocity[2] > 18 * SPEED, "up a wall (%f m/s)", velocity[2] / SPEED);
+
+        /* and nothing in its way, it is not slowed as it goes round a corner */
+        memset(&rope, 0, sizeof(rope));
+        memset(velocity, 0, sizeof(velocity));
+        place[0] = -10 * METRE;
+        place[1] = place[2] = 0;
+        velocity[1] = 10 * SPEED;
+        rope.length = away();
+        rope.reel = rope.bent = 1;
+        for (index = 0; index < 4; index++)
+            tick(1);
+        CHECK(velocity[1] > 9.4f * SPEED, "it flies on (%f m/s)", velocity[1] / SPEED);
+    }
     CASE("free")
     {
         float before[3], after[3];
