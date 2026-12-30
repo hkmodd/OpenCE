@@ -702,6 +702,83 @@ static void case_yields(void)
     EXPECT(!results[0].moved);
 }
 
+/* a bare hand flat on a wall and the weapon brought square onto it: the weapon goes where its hand has it all the same,
+and the bare one is not put into the wall */
+static void case_pressed(void)
+{
+    int i;
+
+    start();
+    frame.each_other = 1;
+    wall(0.6f);
+    tall_gun(1, 0.4f);
+    fist(0);
+    frame.hands[1].yields = 0.0f;
+    at(0, 0.0f, 0.0f, -0.55f);
+    at(1, 0.0f, 0.0f, 0.1f);
+    aim(1, 1.57f, 0.0f);
+    step();
+    for (i = 0; i < 200; i++)
+    {
+        at(1, 0.2f, 0.0f, 0.1f - (i < 120 ? i : 120) * 0.005f);
+        step();
+        EXPECT(!results[1].moved);
+        EXPECT(deep(0) < 0.002f);
+    }
+}
+
+/* taken out in a slot narrower than what is taken out: in both its sides, and it still goes along it and out */
+static void case_slot(void)
+{
+    float first;
+    int i;
+
+    start();
+    fist(0);
+    box(-0.5f, -0.5f, -1.0f, -0.03f, 0.5f, -0.4f);
+    box(0.03f, -0.5f, -1.0f, 0.5f, 0.5f, -0.4f);
+    at(0, 0.0f, 0.0f, -0.7f);
+    step();
+    first = deep(0);
+    EXPECT(first > 0.01f && first < 0.02f);
+    for (i = 0; i < 300; i++)
+    {
+        at(0, 0.01f * sinf(i * 0.3f), 0.2f * sinf(i * 0.05f), -0.7f);
+        step();
+        EXPECT(deep(0) < first + 0.012f);
+        EXPECT(fabsf(drawn(0)[1] - frame.hands[0].real.place[1]) < 0.01f);
+    }
+    for (i = 0; i < 100; i++)
+    {
+        at(0, 0.0f, 0.2f * sinf(300 * 0.05f), -0.7f + i * 0.005f);
+        step();
+    }
+    EXPECT(off(0) < 0.001f);
+}
+
+/* caught behind a post, its player going on along a wall their real hand is against: it is back with them there, beside
+the wall */
+static void case_along(void)
+{
+    int i, back = 0;
+
+    start();
+    fist(0);
+    wall(0.6f);
+    box(0.2f, -0.5f, -0.6f, 0.3f, 0.5f, -0.3f);
+    at(0, 0.0f, 0.0f, -0.4f);
+    step();
+    for (i = 0; i < 160; i++)
+    {
+        at(0, i * 0.005f, 0.0f, -0.58f);
+        step();
+        EXPECT(solid.hands[0].ease > 0.0f || deep(0) < 0.002f);
+        back |= results[0].rejoined;
+    }
+    EXPECT(back);
+    EXPECT(off(0) < 0.05f);
+}
+
 /* turned at once by the stick, or begun with the hand in a wall: the real hand at once, held only from the open */
 static void case_begins(void)
 {
@@ -977,6 +1054,7 @@ static struct
     { "free", case_free }, { "stops", case_stops }, { "slides", case_slides }, { "tunnels", case_tunnels },
     { "barrel", case_barrel }, { "still", case_still }, { "corner", case_corner }, { "rejoins", case_rejoins },
     { "walks", case_walks }, { "crossed", case_crossed }, { "changed", case_changed }, { "yields", case_yields },
+    { "pressed", case_pressed }, { "slot", case_slot }, { "along", case_along },
     { "begins", case_begins }, { "draws", case_draws }, { "waved", case_waved }, { "fits", case_fits }, { "play", case_play },
 };
 

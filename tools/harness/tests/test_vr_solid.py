@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
 CASES = ["free", "stops", "slides", "tunnels", "barrel", "still", "corner", "rejoins", "walks", "crossed", "changed",
-         "yields", "begins", "draws", "waved", "fits"]
+         "yields", "pressed", "slot", "along", "begins", "draws", "waved", "fits"]
 CONTROLS = {
     # the step no shorter than what it may jump over
     "leaps": ("if (whole > most)\n\t\t\t\tsteps[hand] = most / whole;", "", "waved"),
@@ -24,11 +24,19 @@ CONTROLS = {
     # ... or at once, not seen to go
     "jumps": ("solid->hands[hand].ease = VR_SOLID_EASE;", "", "rejoins"),
     # ... or let go into the wall it is at
-    "blind": ("if (rejoins[hand] && vr_solid_fits(frame, hand, &in->real))", "if (rejoins[hand])", "rejoins"),
+    "blind": ("rejoins[hand] = vr_solid_back(solid, frame, hand, &backs[hand]);",
+        "backs[hand] = frame->hands[hand].real, rejoins[hand] = 1;", "rejoins"),
     # ... or where its middle has room, its sides none
     "sides": ("if (bounds[index].apart < -VR_SOLID_DEEP)", "if (0)", "waved"),
     # what the bounds ask is done, though there is no room for it
-    "jams": ("on[hand] && now[hand] < -VR_SOLID_DEEP && now[hand] < depth[hand]", "0", "waved"),
+    "jams": ("on[hand] && now[hand] < -VR_SOLID_DEEP && now[hand] < vr_solid_least(depth[hand])", "0", "waved"),
+    # ... or it waits until they have none against anything
+    "waits": ("if (vr_solid_fits(frame, hand, to))\n\t\treturn 1;", "return vr_solid_fits(frame, hand, to);", "along"),
+    # the weapon waits for the bare hand
+    "halts": ("if (bound->yields[0] > 0.0f && bound->yields[1] > 0.0f && bound->apart < pair)", "if (bound->apart < pair)",
+        "pressed"),
+    # what has no room is asked for again
+    "stuck": ("bound->apart = bound->apart > 0.0f ? bound->apart : 0.0f;", "bound->apart += deep;", "slot"),
     # held from the first in what it began in
     "begun": ("if (!vr_solid_open(frame, hand, &raised))\n\t\treturn 0;", "", "begins"),
     # a weapon taken out before a wall is through it

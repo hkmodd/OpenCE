@@ -1477,6 +1477,8 @@ void vr_hook_biped_pull(
 		{
 			struct vr_hook_line *line = &vr_hook.line[hand];
 
+			/* (what the launcher gave before it is no wall rubbed on after) */
+			line->rope.gave = 0.0f;
 			/* (not one that goes on from there, round the ledge) */
 			if (!vr_hook.vault || (!vr_hook.vault_on && line->bite.point.z < physics->position.z + VR_HOOK_CHEST))
 				vr_hook_let_go(hand, TRUE);

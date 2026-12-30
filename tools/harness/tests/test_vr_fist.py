@@ -68,9 +68,16 @@ def test_whose_game_it_is():
 def test_a_fist_is_a_fist():
     """whatever the other hand carries, but a zombie's (the host's own: units.c; a guest's: network_vr_blow.c)"""
     melee = function(read("source/units/units.c").replace("\r\n", "\n"), "unit_cause_player_melee_damage")
-    at = melee.index("if (vr_player_punch_lands(unit_index) && infection_melee_multiplier(unit_index)==1.0f")
+    at = melee.index("if (vr_player_punch_lands(unit_index) && !infection_unit_is_zombie(unit_index)")
     assert melee.index("melee_damage_effect_index = unit_definition->unit.melee_damage.index") < at
     assert at < melee.index("damage_data_new(&damage_data, melee_damage_effect_index)")
+
+
+def test_a_fist_in_the_campaign():
+    """whose maps' globals list no weapon: the rifle's all the same, not the cyborg's own blow, which kills"""
+    fist = function(read("source/units/units.c").replace("\r\n", "\n"), "unit_fist_melee_damage")
+    listed, named = fist.index("unarmed_melee_weapon_definition_index()"), fist.index("tag_loaded(WEAPON_DEFINITION_TAG")
+    assert listed < named and '"weapons\\\\assault rifle\\\\assault rifle"' in fist
 
 
 @pytest.mark.parametrize("fault", [None, ("&& !vr_input_fist(hand)", ""), ("player_melee_ticks && !vr_input_fist(hand)", "player_melee_ticks && 0")])

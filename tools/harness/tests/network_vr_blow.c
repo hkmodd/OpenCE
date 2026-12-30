@@ -26,7 +26,8 @@ static short game_connection(void){return connection;}
 static boolean network_vr_server(void){return vr_rules;}
 #define distributed_object_index_valid(index) ((index) != NONE && (index) >> 16)
 static real infection_melee_multiplier(long unit_index){(void)unit_index;return infected;}
-static boolean infection_unit_is_zombie(long unit_index){(void)unit_index;return infected != 1.0f;}
+static boolean zombie;
+static boolean infection_unit_is_zombie(long unit_index){(void)unit_index;return zombie || infected != 1.0f;}
 static boolean hull;
 static boolean infection_melee_rider_visible(long unit_index,long object_index,real_vector3d const *way){(void)unit_index;(void)object_index;(void)way;return !hull;}
 static boolean game_team_is_enemy(short a, short b){return a!=b;}
@@ -175,7 +176,7 @@ static void world(void)
    poses[i].flags=FLAG(_network_vr_pose_left_hand_bit)|FLAG(_network_vr_pose_right_hand_bit);things[i].object.forward.i=1.0f;
   }
  }
- connection=_game_connection_network_server;now=100;vr_rules=TRUE;infected=1.0f;hull=FALSE;sword=second=FALSE;
+ connection=_game_connection_network_server;now=100;vr_rules=TRUE;infected=1.0f;zombie=FALSE;hull=FALSE;sword=second=FALSE;
  blows=shoves=doors=throws=sends=sent=dies_at=panes=traces=0;glass=unseen=grate=FALSE;hurt=0.0f;said[0]=0;
  network_vr_blow_reset();
 }
@@ -241,6 +242,7 @@ int main(int argc,char **argv)
   world();ridden_blows=0.0f;things[3].unit.player_index=(0x1234L<<16)|2;tell(fist(3,7.0f));CHECK(blows==1 && hurt==1.5f && ridden_blows==1.5f,"a player: %f",hurt);
   world();things[3].unit.player_index=(0x1234L<<16)|2;tell(fist(3,2.5f));CHECK(blows==1 && hurt<1.0f && hurt>0.7f,"by its speed: %f",hurt);
   world();things[3].unit.player_index=(0x1234L<<16)|2;infected=20.0f;tell(fist(3,7.0f));CHECK(hurt==30.0f && last.definition==77,"a zombie's, its skull's: %f",hurt);
+  world();things[3].unit.player_index=(0x1234L<<16)|2;zombie=TRUE;tell(fist(3,7.0f));CHECK(last.definition==77,"... at the skull's own damage too");
   world();things[3].object.parent_object_index=OBJECT(4);infected=20.0f;hull=TRUE;tell(fist(3,7.0f));REFUSED("a rider behind the hull");
   world();things[3].object.parent_object_index=OBJECT(4);hull=TRUE;tell(fist(3,7.0f));CHECK(blows==1,"(who is none is not asked)");
   things[3].object.parent_object_index=NONE;

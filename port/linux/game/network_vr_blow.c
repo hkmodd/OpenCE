@@ -195,7 +195,7 @@ static long network_vr_blow_damage(
 	struct unit_datum *unit = unit_get(unit_index);
 	long weapon_index = blade ? network_vr_blow_sword(unit_index) :
 		unit_inventory_get_weapon(unit_index, unit->unit.current_weapon_index);
-	long damage_index = blade || infection_melee_multiplier(unit_index) != 1.0f ? NONE : unit_fist_melee_damage();
+	long damage_index = blade || infection_unit_is_zombie(unit_index) ? NONE : unit_fist_melee_damage();
 
 	if (damage_index == NONE && weapon_index != NONE)
 		damage_index = weapon_definition_get(weapon_get(weapon_index)->definition_index)->weapon.melee_attack_damage.index;
