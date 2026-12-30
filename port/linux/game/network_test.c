@@ -86,6 +86,7 @@ Called from the main loop every frame (main.c).
 #include "mcc_cache.h"
 #include "network_voice.h"
 #include "halo_keyboard.h"
+#include "halo_vr.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -1204,6 +1205,8 @@ void network_test_update(
 	}
 	if (game_in_progress() && !main_menu_loaded)
 		network_test_run_cues();
+	if (network_test.local && game_in_progress() && !main_menu_loaded)
+		vr_survey_update();
 	if (game_in_progress() && !main_menu_loaded && game_time_get() - network_test.logged_time >= TICKS_PER_SECOND)
 	{
 		network_test.logged_time = game_time_get();

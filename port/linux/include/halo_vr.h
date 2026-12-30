@@ -558,6 +558,9 @@ int vr_render_off_hand_grip(long unit_index, struct real_matrix4x3 *grip);
 other hand has its muzzle this frame, and the way its barrel points (the
 world's); 0 for none (that weapon not drawn in first person) */
 int vr_render_other_hand_muzzle(long unit_index, union real_point3d *origin, union real_vector3d *forward);
+/* debug.vr_survey: once a frame of a test's local game (network_test.c), its
+map's weapons taken through the hands one after another (vr_survey.c) */
+void vr_survey_update(void);
 /* vr_input.c: the other hand may hold a weapon of its own (by a VR
 server's rules: dual_wield.c) */
 int vr_render_dual_wield(void);
@@ -783,6 +786,7 @@ void network_vr_hook_biped_land(struct biped_physics *physics);
 #define vr_render_shot_from_gun(unit_index) 0
 #define vr_render_off_hand_grip(unit_index, grip) 0
 #define vr_render_other_hand_muzzle(unit_index, origin, forward) 0
+#define vr_survey_update() ((void)0)
 #define vr_render_dual_wield() 0
 #define vr_render_carries_four(unit_index) 0
 #define vr_render_reload_waits(unit_index) 0

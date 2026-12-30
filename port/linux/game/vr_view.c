@@ -112,6 +112,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_hints.h"
 #include "vr_screen.h"
 #include "vr_screen_gl.h"
+#include "vr_survey.h"
 #include "vr_tank.h"
 #include "vr_tank_gl.h"
 #include "vr_hatch.h"
@@ -7245,6 +7246,59 @@ int vr_render_other_hand_camera(
 	camera->position = vr_view.other_camera.position;
 	camera->forward = vr_view.other_camera.forward;
 	camera->up = vr_view.other_camera.up;
+	return TRUE;
+}
+
+/* (vr_survey.c: what a hand's weapon is taken for) */
+boolean vr_view_survey_hand(
+	boolean other,
+	struct vr_survey_hand *hand)
+{
+	long weapon_index = other ? dual_wield_weapon(vr_view.unit_index) : vr_held_weapon();
+	struct render_camera const *camera = other ? &vr_view.other_camera : &vr_view.weapon_camera;
+	struct vr_weapon_fit const *fit = vr_weapon_fit(weapon_index);
+
+	memset(hand, 0, sizeof(*hand));
+	if (weapon_index == NONE || !(other ? vr_view.other_valid : vr_view.weapon_in_hand && !vr_view.bare))
+		return FALSE;
+	if (fit)
+	{
+		hand->by = fit->by;
+		hand->off_learnt = fit->off_valid;
+		memcpy(hand->muzzle, fit->muzzle, sizeof(hand->muzzle));
+		memcpy(hand->forward, fit->forward, sizeof(hand->forward));
+		memcpy(hand->grip, fit->grip, sizeof(hand->grip));
+		memcpy(hand->off, fit->off, sizeof(hand->off));
+	}
+	hand->camera = camera->position;
+	hand->camera_forward = camera->forward;
+	hand->camera_up = camera->up;
+	hand->barrel = other ? vr_view.other_barrel : vr_view.barrel;
+	hand->shot = other ? vr_view.other_shot_origin : vr_view.shot_origin;
+	return TRUE;
+}
+
+/* (vr_survey.c: what a seat is taken for) */
+boolean vr_view_survey_seat(
+	struct vr_survey_seat *seat)
+{
+	long vehicle_index;
+	struct unit_seat const *of;
+
+	memset(seat, 0, sizeof(*seat));
+	if (!vr_seat_of(vr_view.unit_index, &vehicle_index, &of))
+		return FALSE;
+	seat->seen = vr_view.seat_view && vr_view.seat_vehicle_index == vehicle_index;
+	seat->eye_known = vr_view.seat_eye_valid;
+	seat->wheel = vr_view.wheel_valid && !vr_view.wheel_sticks;
+	seat->sticks = vr_view.wheel_valid && vr_view.wheel_sticks;
+	seat->turret = vr_gunner_seat(vr_view.unit_index) && vr_view.turret_found;
+	seat->faced = vr_view.seat_aiming;
+	seat->held = seat->turret ? vr_view.turret_held : vr_view.wheel_valid ? vr_view.wheel_result.held : 0;
+	seat->type = ((struct vr_vehicle_definition const *)tag_get(VEHICLE_DEFINITION_TAG,
+		vehicle_datum_get(vehicle_index)->definition_index))->type;
+	seat->eye = vr_view.frame_anchor;
+	seat->hand = vr_view.pointings[vr_view.main_hand].forward;
 	return TRUE;
 }
 

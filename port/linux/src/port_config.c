@@ -1961,6 +1961,12 @@ static const struct config_setting config_settings[] =
 		_platform_desktop,
 		"The simulated headset's frames 90 a second, as a runtime's, so that the\n"
 		"game's clock keeps time (a network game's client); else at once." },
+	{ "debug.vr_survey", _config_string, "\"\"", "HALO_VR_SURVEY", _environment_value, _platform_desktop,
+		"With network_test's local game and vr_simulate: \"all\", every weapon of\n"
+		"the map is put in both of the player's hands, one kind after another,\n"
+		"then the player in every seat of every vehicle, and what the headset\n"
+		"makes of each is written to the log (tools/vr_survey.py); or only those\n"
+		"whose tags' names have one of these, separated by commas, in them." },
 	{ "debug.vr_trace", _config_boolean, "false", "HALO_VR_TRACE", _environment_set_is_true, _platform_desktop,
 		"Where the headset and the hands are, each frame, and the log's lines, in\n"
 		"a file beside the game (vr_trace-<date>.bin, 20 MB an hour): what a\n"
