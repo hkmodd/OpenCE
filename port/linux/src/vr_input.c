@@ -143,6 +143,15 @@ second before the next */
 /* a hand points a way to go while its forward is this much level (17
 degrees from straight up or down) */
 #define VR_MOVE_LEVEL 0.3f
+/* the walk along its own way (vr.move_toward's "path"): the head this near it
+(radians: 15 degrees) steers it, by so much of what is between them a second;
+further off it looks aside, and the way stays; after so long (seconds) it was
+a turn, and the way comes along at this speed (radians a second: 90 degrees).
+From a player's evening: three looks aside in four were over in 2.2 s */
+#define VR_PATH_NEAR 0.2618f
+#define VR_PATH_STEER 3.0f
+#define VR_PATH_LOOK 2.0f
+#define VR_PATH_TURN 1.5708f
 /* the smooth turn's dead zone */
 #define VR_TURN_DEAD_ZONE 0.15f
 /* a strike: how fast the hand, or the place on its weapon that touches
@@ -617,20 +626,66 @@ static int vr_room_walk(struct vr_input const *input, struct vr_frame const *fra
 	return 1;
 }
 
+/* the way the walk goes on, for a head that faces `yaw` (LOCAL's, to the left;
+`level`: it faces one, not straight up or down). The turns of the game's own
+(the snap turn) turn the world under it, and so the way with them */
+static float vr_move_path(struct vr_input *input, float yaw, int level, float seconds)
+{
+	float apart, most;
+
+	if (!input->path_valid)
+	{
+		input->path_yaw = yaw;
+		input->path_away = 0.0f;
+		input->path_valid = 1;
+	}
+	if (level)
+	{
+		/* (the short way round) */
+		apart = yaw - input->path_yaw;
+		apart -= 6.2831853f * floorf(apart / 6.2831853f + 0.5f);
+		if (fabsf(apart) <= VR_PATH_NEAR)
+		{
+			input->path_away = 0.0f;
+			most = VR_PATH_STEER * seconds;
+			input->path_yaw += apart * (most < 1.0f ? most : 1.0f);
+		}
+		else if ((input->path_away += seconds) > VR_PATH_LOOK)
+		{
+			most = VR_PATH_TURN * seconds;
+			input->path_yaw += apart > most ? most : apart < -most ? -most : apart;
+		}
+	}
+	return input->path_yaw;
+}
+
 /* how far to the left of the game's facing the stick's push goes: ahead of
 the head, or on foot of what vr.move_toward says. A walk after the head is
 the head's always */
 static float vr_move_turn(struct vr_input *input, struct vr_frame const *frame, struct vr_input_settings const *settings,
-	int hand)
+	int hand, float seconds)
 {
 	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f };
 	float head[3], pointing[3];
+
+	/* (a new push is a new way) */
+	if (settings->move_toward != VR_MOVE_PATH || !settings->walking || !input->stick_moving)
+		input->path_valid = 0;
 
 	if (input->room_walking || !settings->walking || settings->move_toward == VR_MOVE_HEAD)
 		return settings->move_turn;
 	if (settings->move_toward == VR_MOVE_WEAPON)
 		return 0.0f;
 	vr_rotate(frame->head.orientation, local_forward, head);
+	if (settings->move_toward == VR_MOVE_PATH)
+	{
+		float yaw = atan2f(-head[0], -head[2]);
+
+		if (!input->stick_moving)
+			return settings->move_turn;
+		return settings->move_turn + vr_move_path(input, yaw,
+			head[0] * head[0] + head[2] * head[2] > VR_MOVE_LEVEL * VR_MOVE_LEVEL, seconds) - yaw;
+	}
 	vr_rotate(frame->hand[hand].aim.orientation, local_forward, pointing);
 	/* (LOCAL's yaw, to the left: a hand near straight up or down has none) */
 	if (frame->hand[hand].tracked && pointing[0] * pointing[0] + pointing[2] * pointing[2] > VR_MOVE_LEVEL * VR_MOVE_LEVEL)
@@ -2163,6 +2218,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		vr_whip_lost(&input->whip[VR_HAND_LEFT]);
 		vr_whip_lost(&input->whip[VR_HAND_RIGHT]);
 		input->move_yaw_valid = 0;
+		input->path_valid = 0;
 		input->places_recentres = frame->recentres;
 	}
 	vr_hand_velocities(input, frame, menus ? 0.0f : seconds);
@@ -2570,7 +2626,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			input->stick_moving = move[0] * move[0] + move[1] * move[1] >= VR_ROOM_STILL * VR_ROOM_STILL;
 			input->room_walking = settings->room && !input->stick_moving &&
 				vr_room_walk(input, frame, settings->room_offset, move);
-			toward = vr_move_turn(input, frame, settings, move_index);
+			toward = vr_move_turn(input, frame, settings, move_index, seconds);
 			input->moved_turn = settings->move_turn;
 			input->moved_turn_valid = settings->walking &&
 				(input->room_walking || settings->move_toward != VR_MOVE_WEAPON);
@@ -3211,7 +3267,8 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->talk_gesture = settings->gestures && !strcmp(config_string("audio.voice_chat"), "push_to_talk");
 	settings->move_turn = vr_input_move_turn;
 	settings->move_toward = !strcmp(config_string("vr.move_toward"), "hand") ? VR_MOVE_HAND :
-		!strcmp(config_string("vr.move_toward"), "weapon") ? VR_MOVE_WEAPON : VR_MOVE_HEAD;
+		!strcmp(config_string("vr.move_toward"), "weapon") ? VR_MOVE_WEAPON :
+		!strcmp(config_string("vr.move_toward"), "path") ? VR_MOVE_PATH : VR_MOVE_HEAD;
 	settings->walking = vr_render_walking();
 	settings->crouch_toggle = config_boolean("vr.crouch_toggle");
 	settings->punch_speed = !strcmp(config_string("vr.punch"), "light") ? VR_PUNCH_LIGHT :

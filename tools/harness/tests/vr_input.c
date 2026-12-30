@@ -268,6 +268,73 @@ int main(int argc, char **argv)
             pad.thumb[1]);
         return 0;
     }
+    CASE("move-path") {
+        float turned = 0.0f;
+        int frames;
+
+#define WALKED(DEGREES, TOLERANCE, ...) \
+        CHECK(close_to(-atan2f(game_reads(pad.thumb[0]), game_reads(pad.thumb[1])) * 57.29578f, DEGREES, TOLERANCE), __VA_ARGS__)
+#define LOOK(DEGREES, LONG) \
+        for (frames = 0; frames < (int)((LONG) * 90.0f); frames++) \
+        { \
+            yawed((DEGREES) * 0.01745329f, frame.head.orientation); \
+            settings.move_turn = turned + (DEGREES) * 0.01745329f; \
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad); \
+        }
+        memset(&input, 0, sizeof(input));
+        settings = settings_of(0, 0.5f, 1);
+        settings.move_toward = VR_MOVE_PATH;
+        frame_of(&frame);
+        frame.hand[VR_HAND_LEFT].stick[1] = 1.0f;
+        LOOK(30.0f, 0.1f);
+        WALKED(30.0f, 0.5f, "pushed, it goes where the head faces");
+        LOOK(-40.0f, 1.9f);
+        WALKED(30.0f, 0.5f, "a look aside leaves the way (%d, %d)", pad.thumb[0], pad.thumb[1]);
+        LOOK(30.0f, 0.1f);
+        LOOK(100.0f, 1.9f);
+        WALKED(30.0f, 0.5f, "and another, its time begun anew (%d, %d)", pad.thumb[0], pad.thumb[1]);
+        /* the thumb still turns it, from the way and not from the look */
+        frame.hand[VR_HAND_LEFT].stick[0] = -1.0f;
+        frame.hand[VR_HAND_LEFT].stick[1] = 0.0f;
+        LOOK(100.0f, 0.02f);
+        WALKED(120.0f, 0.5f, "the thumb to the left, left of the way (%d, %d)", pad.thumb[0], pad.thumb[1]);
+        frame.hand[VR_HAND_LEFT].stick[0] = 0.0f;
+        frame.hand[VR_HAND_LEFT].stick[1] = 1.0f;
+        /* the head stays there: a turn, and the way comes along, not at once */
+        LOOK(100.0f, 0.3f);
+        CHECK(-atan2f(game_reads(pad.thumb[0]), game_reads(pad.thumb[1])) * 57.29578f < 60.0f, "it comes along by degrees");
+        LOOK(100.0f, 2.5f);
+        WALKED(100.0f, 1.0f, "the head stays, the way comes along (%d, %d)", pad.thumb[0], pad.thumb[1]);
+        /* a little turn steers */
+        LOOK(110.0f, 1.5f);
+        WALKED(110.0f, 0.5f, "a little turn steers it (%d, %d)", pad.thumb[0], pad.thumb[1]);
+        /* a snap turn: the world, and the way with it, whatever the head looks at */
+        LOOK(150.0f, 0.5f);
+        turned += 0.7853982f;
+        LOOK(150.0f, 0.02f);
+        WALKED(155.0f, 0.5f, "a snap turn turns the way (%d, %d)", pad.thumb[0], pad.thumb[1]);
+        turned = 0.0f;
+        /* let go and pushed again: where the head faces, at once */
+        frame.hand[VR_HAND_LEFT].stick[1] = 0.0f;
+        LOOK(150.0f, 0.02f);
+        frame.hand[VR_HAND_LEFT].stick[1] = 1.0f;
+        LOOK(150.0f, 0.02f);
+        WALKED(150.0f, 0.5f, "pushed anew, where the head faces (%d, %d)", pad.thumb[0], pad.thumb[1]);
+        /* the head past the back, the short way round */
+        LOOK(-175.0f, 3.5f);
+        WALKED(-175.0f, 1.0f, "past the back by the short way (%d, %d)", pad.thumb[0], pad.thumb[1]);
+        /* a recentre is another space: the head's way */
+        LOOK(-120.0f, 0.1f);
+        frame.recentres++;
+        LOOK(-120.0f, 0.02f);
+        WALKED(-120.0f, 0.5f, "recentred, where the head faces (%d, %d)", pad.thumb[0], pad.thumb[1]);
+        /* in a seat the head's, as ever */
+        LOOK(-60.0f, 0.1f);
+        settings.walking = 0;
+        LOOK(-60.0f, 0.02f);
+        CHECK(abs(pad.thumb[0] - vr_thumb(-sinf(settings.move_turn))) < 20, "a seat's is the head's (%d)", pad.thumb[0]);
+        return 0;
+    }
     CASE("run") {
         /* what stops it, and the way of it: 0 one hand, 1 both on the weapon, 2 looking aside alone, 3 firing,
            4 a grenade, 5 a reload, 6 the setting off, 7 not on foot, 8 crouched */

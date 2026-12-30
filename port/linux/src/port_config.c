@@ -535,8 +535,10 @@ static const struct config_setting config_settings[] =
 		"turns. Each takes what its click does along; the face buttons stay." },
 	{ "vr.move_toward", _config_string, "\"head\"", "HALO_VR_MOVE_TOWARD", _environment_value, _platform_desktop,
 		"With display.vr, on foot, where the moving stick pushed ahead goes: \"head\",\n"
-		"where the player looks; \"hand\", where the hand on that stick points; or\n"
-		"\"weapon\", where the weapon aims, as with a gamepad." },
+		"where the player looks; \"path\", the way it was pushed, which the head\n"
+		"steers but a look aside (of up to 2 seconds) does not; \"hand\", where the\n"
+		"hand on that stick points; or \"weapon\", where the weapon aims, as with a\n"
+		"gamepad." },
 	{ "vr.crouch_toggle", _config_boolean, "false", "HALO_VR_CROUCH_TOGGLE", _environment_value, _platform_desktop,
 		"With display.vr, a press of the crouch's button crouches and another\n"
 		"stands up; false, it crouches while it is held. The player's own crouch\n"

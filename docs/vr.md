@@ -309,7 +309,11 @@ What sets the size the world is seen at, each measured or derived:
   face buttons are each
   controller's, by `vr.left_handed`'s layout (the sticks and their clicks by
   `vr.move_stick`). On foot the push goes where `vr.move_toward` says
-  (`vr_move_turn`): the head's way, the way the hand on the stick points
+  (`vr_move_turn`): the head's way, the walk's own way (`"path"`,
+  `vr_move_path`: the head within 15 degrees steers it, turned further it
+  looks aside and the way stays, for 2 seconds; then the way comes along, at
+  90 degrees a second; a new push goes where the head faces, and a snap turn
+  turns the way with the world), the way the hand on the stick points
   (as it last pointed while it hangs or stands within 17 degrees of the
   upright), or the weapon's, which is the game's own; the walk after the
   head, below, is always the head's. The trigger and the grip are

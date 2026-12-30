@@ -782,8 +782,8 @@ SCREENS["vr_setup/buttons"] = {
     "rows": [
         ("MOVE WITH:", "vr.move_stick", [("OFF HAND", "off"), ("LEFT STICK", "left"), ("RIGHT STICK", "right")],
          "The stick that moves, the other turns. OFF HAND:\nthe hand's that does not hold the weapon.", "vr"),
-        ("MOVE TOWARD:", "vr.move_toward", [("HEAD", "head"), ("STICK HAND", "hand"), ("WEAPON", "weapon")],
-         "Where the stick pushed ahead goes: where you look,\nwhere that hand points, or where the weapon aims.", "vr"),
+        ("MOVE TOWARD:", "vr.move_toward", [("HEAD", "head"), ("PATH", "path"), ("STICK HAND", "hand"), ("WEAPON", "weapon")],
+         "Where the stick pushed ahead goes: where you look,\nPATH: the way it was going while you look aside.", "vr"),
         ("AIM HAND LOWER:", "vr.main_lower", _vr_actions,
          "The lower face button of the weapon hand's\ncontroller: A, for the right-handed.", "vr"),
         ("AIM HAND UPPER:", "vr.main_upper", _vr_actions,

@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "hold", "held-aim", "feel", "haptic-mix", "ray",
-         "bindings", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "scope-trigger", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch", "fists", "each", "pass", "hook", "hatch"]
+         "bindings", "move-path", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "scope-trigger", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch", "fists", "each", "pass", "hook", "hatch"]
 CONTROLS = {
     "hook-grenade-too": (("bindings[VR_CONTROL_TRIGGER] = gestures[VR_CONTROL_TRIGGER] = VR_BIND_NONE;\n}", ";\n}"), "hook"),
     "hook-off-the-weapon": (("input->hold != VR_HELD_ONE ||\n\t\t\tinput->supporting || input->magazine", "input->magazine"), "hook"),
@@ -155,6 +155,14 @@ CONTROLS = {
                              "move_index = off_index;"), "layout"),
     "turn-follows-weapon": (("vr_stick_turn(input, settings, frame->hand[turn_index].stick[0], seconds)",
                              "vr_stick_turn(input, settings, frame->hand[main_index].stick[0], seconds)"), "layout"),
+    "path-of-the-head": (("\tif (settings->move_toward == VR_MOVE_PATH)\n", "\tif (0)\n"), "move-path"),
+    "path-never-comes-along": (("(input->path_away += seconds) > VR_PATH_LOOK", "0"), "move-path"),
+    "path-comes-at-once": (("(input->path_away += seconds) > VR_PATH_LOOK", "1"), "move-path"),
+    "path-looks-add-up": (("\t\t\tinput->path_away = 0.0f;\n\t\t\tmost", "\t\t\tmost"), "move-path"),
+    "path-not-steered": (("input->path_yaw += apart * (most < 1.0f ? most : 1.0f);", ""), "move-path"),
+    "path-of-the-last-push": (("|| !settings->walking || !input->stick_moving)", "|| !settings->walking)"), "move-path"),
+    "path-the-long-way": (("\t\tapart -= 6.2831853f * floorf(apart / 6.2831853f + 0.5f);\n", ""), "move-path"),
+    "path-of-the-old-space": (("\t\tinput->path_valid = 0;\n\t", "\t"), "move-path"),
     "toward-ignored": (("|| settings->move_toward == VR_MOVE_HEAD)", "|| 1)"), "move-toward"),
     "toward-weapon-is-the-hand": (("\tif (settings->move_toward == VR_MOVE_WEAPON)\n\t\treturn 0.0f;\n", ""), "move-toward"),
     "toward-hand-by-the-head": ((" - atan2f(-head[0], -head[2]);", ";"), "move-toward"),

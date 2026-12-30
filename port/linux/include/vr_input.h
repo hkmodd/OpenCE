@@ -100,7 +100,8 @@ enum
 {
 	VR_MOVE_HEAD,
 	VR_MOVE_HAND,
-	VR_MOVE_WEAPON
+	VR_MOVE_WEAPON,
+	VR_MOVE_PATH
 };
 
 /* the buttons bound, of each hand: the trigger, the grip, the lower and
@@ -184,8 +185,9 @@ struct vr_input_settings
 	stick moves where the head faces, the game's facing being the hand's */
 	float move_turn;
 	/* which way the moving stick's push goes (vr.move_toward): where the
-	head faces, where the hand on that stick points, or where the weapon
-	does, the game's own facing */
+	head faces, where the hand on that stick points, where the weapon does,
+	the game's own facing, or along the way it began, which a look aside
+	leaves and the head turned for longer takes along */
 	int move_toward;
 	/* the player's own body stands in the world, in no seat (vr_view.c), and
 	a press of the crouch's button crouches till another (vr.crouch_toggle) */
@@ -351,6 +353,11 @@ struct vr_input
 	float moved_turn;
 	int moved_turn_valid;
 	int move_yaw_valid;
+	/* the way the walk goes (LOCAL's yaw, to the left), as the stick was pushed
+	and as the head took it along since, and for how long the head has looked
+	away from it (seconds: vr.move_toward's "path") */
+	float path_yaw, path_away;
+	int path_valid;
 	/* the frame's recentres as last seen: the hands' places before another
 	are in another space */
 	unsigned long places_recentres;
