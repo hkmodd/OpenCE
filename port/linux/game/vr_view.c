@@ -369,6 +369,15 @@ struct vr_weapon_fit
 	struct vr_trim trim;
 };
 
+/* a head as it sits down (vr_seat_settles): where it was last seen to stay,
+since which tick, and since which it has sat */
+struct vr_seat_settling
+{
+	boolean begun;
+	real_point3d from;
+	long still, sat;
+};
+
 int vr_render_pass;
 
 /* what the player is doing, for room scale */
@@ -858,6 +867,9 @@ static struct
 	whether it is taken */
 	real_point3d seat_eye;
 	boolean seat_eye_valid;
+	struct vr_seat_settling seat_settling;
+	/* the seat's own turn from the vehicle's forward, as last seen */
+	real seat_turn;
 	/* a driver's seat closer to its controls (vr_seat_closer): the eyes as
 	the game seats them in the vehicle's root node's frame, how far they are
 	moved from there, whether that is known, and moved since the hands on
@@ -1153,6 +1165,37 @@ static real vr_seat_heading(
 	return vr_wrap_angle(yaw + vr_view.seat_yaw);
 }
 
+/* a head that sits down is where it will sit once it has kept still for this
+long, or in any case after this (ticks; within, metres) */
+#define VR_SEAT_EYE_STILL 6
+#define VR_SEAT_EYE_MOST 30
+#define VR_SEAT_EYE_MOVED 0.01f
+
+/* the head at `place` in its seat at the game's `tick`: whether it sits as it
+will. Not as soon as nothing seats it any more: a seat with no animation of
+getting in, a map's own often, has the unit as it stood outside, metres away,
+till the game next poses it, and one posed on is blended there for a while */
+static boolean vr_seat_settles(
+	struct vr_seat_settling *settling,
+	real_point3d const *place,
+	boolean entering,
+	long tick)
+{
+	if (entering || !settling->begun)
+	{
+		settling->begun = TRUE;
+		settling->from = *place;
+		settling->still = settling->sat = tick;
+		return FALSE;
+	}
+	if (distance3d(place, &settling->from) > VR_SEAT_EYE_MOVED * VR_UNITS_PER_METRE)
+	{
+		settling->from = *place;
+		settling->still = tick;
+	}
+	return tick - settling->still >= VR_SEAT_EYE_STILL || tick - settling->sat >= VR_SEAT_EYE_MOST;
+}
+
 /* where the eyes are in a seat seen from it: the seated unit's head as it
 sat down (its entry animation over), held there in the frame of its seat's
 node turned about the vehicle's up alone. Not the head as drawn, whose
@@ -1200,9 +1243,12 @@ static boolean vr_seat_eye(
 		vr_view.seat_eye.x = place.x * cosine + place.y * sine;
 		vr_view.seat_eye.y = place.y * cosine - place.x * sine;
 		vr_view.seat_eye.z = place.z - origin.z;
-		vr_view.seat_eye_valid = unit->unit.animation.state != _unit_state_entering_seat;
+		vr_view.seat_eye_valid = vr_seat_settles(&vr_view.seat_settling, &vr_view.seat_eye,
+			unit->unit.animation.state == _unit_state_entering_seat, game_time_get());
 	}
-	if (vr_gunner_seat(vr_view.unit_index))
+	/* (not one whose seat is the vehicle's own node, a map's dropship's: no gun
+	turns it, and the eyes went metres round the vehicle's middle) */
+	if (node_index && vr_gunner_seat(vr_view.unit_index))
 	{
 		real_vector3d ahead;
 
@@ -1313,6 +1359,8 @@ static boolean vr_seat_view_update(
 	long vehicle_index;
 	struct unit_seat const *seat;
 	struct unit_datum *unit;
+	real_vector3d seat_forward, vehicle_forward;
+	real seat_turn;
 	boolean sat;
 
 	if (!vr_render_seat_view(local_player_index) ||
@@ -1330,16 +1378,15 @@ static boolean vr_seat_view_update(
 		return FALSE;
 	}
 	unit = unit_get(unit_index);
+	/* (the seated unit's forward is its seat's node's: the world's taken) */
+	object_get_orientation(unit_index, &seat_forward, NULL);
+	object_get_orientation(vehicle_index, &vehicle_forward, NULL);
+	seat_turn = vr_wrap_angle(vr_yaw_of(seat_forward.n, 0.0f) - vr_yaw_of(vehicle_forward.n, 0.0f));
 	sat = !vr_view.seat_view || vehicle_index != vr_view.seat_vehicle_index ||
 		unit->unit.parent_seat_index != vr_view.seat_index;
 	/* (recentred in the seat, the player faces ahead in it again) */
 	if (sat || vr_view.seat_recentres != vr_frame_get()->recentres)
 	{
-		real_vector3d seat_forward, vehicle_forward;
-
-		/* (the seated unit's forward is its seat's node's: the world's taken) */
-		object_get_orientation(unit_index, &seat_forward, NULL);
-		object_get_orientation(vehicle_index, &vehicle_forward, NULL);
 		vr_view.seat_vehicle_index = vehicle_index;
 		vr_view.seat_index = unit->unit.parent_seat_index;
 		vr_view.seat_recentres = vr_frame_get()->recentres;
@@ -1353,6 +1400,7 @@ static boolean vr_seat_view_update(
 			vr_view.turret_still = 0.0f;
 			vr_view.turret_distance[VR_HAND_LEFT] = vr_view.turret_distance[VR_HAND_RIGHT] = VR_TURRET_AWAY;
 			vr_view.seat_eye_valid = FALSE;
+			memset(&vr_view.seat_settling, 0, sizeof(vr_view.seat_settling));
 			vr_view.seat_closer.i = vr_view.seat_closer.j = 0.0f;
 			vr_view.seat_closer_valid = FALSE;
 			vr_view.tank_index = NONE;
@@ -1361,13 +1409,18 @@ static boolean vr_seat_view_update(
 		}
 		vr_view.seat_world = FALSE;
 		vr_view.seat_ahead = vr_yaw_of(head_forward, 0.0f);
-		vr_view.seat_yaw = vr_wrap_angle(vr_yaw_of(seat_forward.n, 0.0f) - vr_yaw_of(vehicle_forward.n, 0.0f) -
-			vr_view.seat_ahead);
+		vr_view.seat_yaw = vr_wrap_angle(seat_turn - vr_view.seat_ahead);
 		vr_blink(VR_SEAT_BLINK);
 		platform_log("vr: seated in vehicle %lx's seat %d, seen from it: the seat %.0f degrees from the vehicle's "
-			"forward", vehicle_index, (int)vr_view.seat_index,
-			(double)(vr_wrap_angle(vr_yaw_of(seat_forward.n, 0.0f) - vr_yaw_of(vehicle_forward.n, 0.0f)) * 57.2958f));
+			"forward", vehicle_index, (int)vr_view.seat_index, (double)(seat_turn * 57.2958f));
 	}
+	else if (!vr_view.seat_eye_valid)
+	{
+		/* (till it sits as it will, vr_seat_settles, it may face as it stood
+		outside: the view goes round with it as it is seated) */
+		vr_view.seat_yaw = vr_wrap_angle(vr_view.seat_yaw + seat_turn - vr_view.seat_turn);
+	}
+	vr_view.seat_turn = seat_turn;
 	/* (a tank whose gun the arm is: carried round by the hull, which turns
 	toward the gun, the arm would never point where it did, and the tank
 	turn for ever) */
@@ -1859,8 +1912,13 @@ static boolean vr_seat_wheel_update(
 	definition = (struct vr_vehicle_definition const *)tag_get(VEHICLE_DEFINITION_TAG,
 		vehicle_datum_get(vehicle_index)->definition_index);
 	memset(&controls, 0, sizeof(controls));
-	if (definition->type == _vr_vehicle_human_jeep && vr_view.wheel_node != NONE)
+	/* (a map's own may have one on what glides as a Ghost: its wheel, not
+	sticks sought where the driver's hands lie) */
+	if ((definition->type == _vr_vehicle_human_jeep || definition->type == _vr_vehicle_alien_scout) &&
+		vr_view.wheel_node != NONE)
+	{
 		controls.turned = vr_wheel_place(vehicle_index);
+	}
 	else if (definition->type != _vr_vehicle_alien_scout)
 		return FALSE;
 	else if (!vr_sticks_place(vehicle_index, &controls))
@@ -2040,6 +2098,23 @@ static void vr_ghost_facing(
 	vr_view.seat_stick = vr_view.ghost_looks;
 }
 
+/* the off stick is pushed to a side to steer */
+#define VR_DRIVE_STICK 0.25f
+
+/* the driver of a vehicle that steers as a Warthog, `armed` with a gun that is
+the driver's (a map's own: a tank or a walker built on one), aims it as a
+flier does, where the hand or the head points, and the vehicle turns after it
+as the game has it; not while the off stick steers to a side, nor with the
+hands on its wheel. Steered as a Warthog it shot only ahead of itself */
+static boolean vr_driver_aims(
+	unsigned long seat_flags,
+	boolean armed,
+	real stick,
+	boolean hands_steer)
+{
+	return armed && TEST_FLAG(seat_flags, _unit_seat_gunner_bit) && !hands_steer && fabs(stick) < VR_DRIVE_STICK;
+}
+
 /* a driver steered by the off stick (vr.vehicle_steering "drive"), in a
 Warthog or a Ghost: the facing the vehicle's forward turned by the stick
 (vr_drive_steer), level with it, pitched as the head looks (the Ghost's guns
@@ -2068,9 +2143,17 @@ static boolean vr_drive_facing(
 	definition = (struct vr_vehicle_definition const *)tag_get(VEHICLE_DEFINITION_TAG, vehicle->definition_index);
 	if (definition->type != _vr_vehicle_human_jeep && definition->type != _vr_vehicle_alien_scout)
 		return FALSE;
+	if (definition->type == _vr_vehicle_human_jeep && vr_driver_aims(seat->flags,
+		unit_inventory_get_weapon(vehicle_index, vehicle->unit.current_weapon_index) != NONE, stick[0],
+		vr_view.hands_steer))
+	{
+		return FALSE;
+	}
 	level = (real)sqrt(head_forward[0] * head_forward[0] + head_forward[1] * head_forward[1]);
 	pitch = (real)atan2(head_forward[2], level);
-	if (definition->type == _vr_vehicle_alien_scout && vr_view.steer_by_hands && vr_view.seat_hands)
+	/* (not one that a map gave a wheel: its hands turn that) */
+	if (definition->type == _vr_vehicle_alien_scout && vr_view.steer_by_hands && vr_view.seat_hands &&
+		vr_view.wheel_node == NONE)
 	{
 		vr_ghost_facing(vehicle, vehicle_index, before, pitch, facing);
 		return TRUE;

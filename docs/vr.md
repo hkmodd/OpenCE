@@ -1291,7 +1291,10 @@ What sets the size the world is seen at, each measured or derived:
   the frame of its seat's node turned about the vehicle's up alone
   (`vr_seat_eye`): the head as drawn sank as a gunner's gun aimed up (its
   breech rising into the eyes) and bowed with a Ghost's driver's facing;
-  a turret's gunner is still carried round as the gun turns. The game
+  a turret's gunner is still carried round as the gun turns. They and the
+  seat's own turn are taken once the head has kept still for a fifth of a
+  second (`vr_seat_settles`): a seat with no animation of getting in, many a
+  map's own, has the unit as it stood outside at first. The game
   seats its driver too far back for a player's arms: once the controls are
   found the eyes are moved, by a blink, to where the shoulders are 45 cm
   from them and the middle of the controls is ahead (`vr_seat_closer`, 40 cm
@@ -1372,7 +1375,12 @@ What sets the size the world is seen at, each measured or derived:
   wheel is the model's own node (a name with "steering"), its axis that
   node's and its rim measured from the vertices it carries
   (`vr_wheel_learn`), read as the vehicle is drawn; everything is worked
-  out in its frame. The view stays level while the vehicle pitches and
+  out in its frame. A map's own vehicle of either kind that has such a node is
+  driven by it; one without is driven by the thumbstick. One that steers as a
+  Warthog but whose driver has a gun of its own (a tank or a walker built on
+  one) is aimed as a flier is, where `vr.vehicle_aim` points, and turns after
+  that as the game has it; pushed to a side the off stick steers it
+  (`vr_driver_aims`). The view stays level while the vehicle pitches and
   rolls, so the wheel seen moves under still hands: what turns it is the
   hands as the vehicle would carry them (`vr_carried_by`), and a bump never
   steers. A grip
