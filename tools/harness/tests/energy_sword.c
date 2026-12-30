@@ -2,8 +2,6 @@
 #include "harness.h"
 #include <string.h>
 
-typedef float real;
-typedef int boolean;
 #define TRUE 1
 #define FALSE 0
 #define NONE (-1)

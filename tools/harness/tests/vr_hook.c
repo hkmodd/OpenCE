@@ -5,6 +5,7 @@ moved by the engine's own biped_update_physics and biped_jump
 #define real_point3d harness_point3d
 #define real_vector3d harness_vector3d
 #include "harness.h"
+#include <limits.h>
 #undef real_point3d
 #undef real_vector3d
 #include <math.h>

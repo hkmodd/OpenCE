@@ -24,7 +24,11 @@ CONTROLS = {
     # ... or at once, not seen to go
     "jumps": ("solid->hands[hand].ease = VR_SOLID_EASE;", "", "rejoins"),
     # ... or let go into the wall it is at
-    "blind": ("if (rejoins[hand] && vr_solid_open(frame, hand, &in->real))", "if (rejoins[hand])", "rejoins"),
+    "blind": ("if (rejoins[hand] && vr_solid_fits(frame, hand, &in->real))", "if (rejoins[hand])", "rejoins"),
+    # ... or where its middle has room, its sides none
+    "sides": ("if (bounds[index].apart < -VR_SOLID_DEEP)", "if (0)", "waved"),
+    # what the bounds ask is done, though there is no room for it
+    "jams": ("on[hand] && now[hand] < -VR_SOLID_DEEP && now[hand] < depth[hand]", "0", "waved"),
     # held from the first in what it began in
     "begun": ("if (!vr_solid_open(frame, hand, &raised))\n\t\treturn 0;", "", "begins"),
     # a weapon taken out before a wall is through it

@@ -828,7 +828,10 @@ static void case_waved(void)
         {
             float x = any(-0.7f, 0.5f), y = any(-0.8f, 0.2f), z = any(-1.2f, -0.6f);
 
-            box(x, y, z, x + any(0.06f, 0.5f), y + any(0.06f, 0.5f), z + any(0.06f, 0.3f));
+            /* (one after another: a call's arguments have no order) */
+            float wide = any(0.06f, 0.5f), high = any(0.06f, 0.5f), thick = any(0.06f, 0.3f);
+
+            box(x, y, z, x + wide, y + high, z + thick);
         }
         for (h = 0; h < 2; h++)
             for (k = 0; k < 6; k++)
@@ -866,9 +869,9 @@ static void case_waved(void)
     }
     printf("%d touches, %.4f deep, %.4f apart, %.2f m/s\n", touched, deepest, nearest, quick);
     EXPECT(touched > 10000);
-    /* (jammed between two boxes, both, a frame now and then) */
-    EXPECT(deepest < 0.008f);
-    EXPECT(nearest > -0.006f);
+    /* (in gaps too narrow for them too, which they may only be turned into) */
+    EXPECT(deepest < 0.002f);
+    EXPECT(nearest > -0.002f);
     EXPECT(quick < 18.0f);
 }
 

@@ -1,6 +1,7 @@
 /* A place found for a biped beside what it gets out of (source/units/bipeds.c, biped_fix_position): the object it leaves
 may have no collision model, and is then nothing to be inside of. */
 #include "harness.h"
+#include <limits.h>
 
 enum { BIPED = 3, SEAT = 5, _collision_user_bipeds = 1, MAXIMUM_COLLISION_USER_STACK_DEPTH = 32,
     _biped_passes_through_bipeds_bit = 0, _biped_pill_centered_at_origin_bit, _collision_test_skip_player_bipeds_bit = 9,

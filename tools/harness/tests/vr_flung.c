@@ -3,7 +3,6 @@
 #include "harness.h"
 #include <math.h>
 #include <stdarg.h>
-typedef float real;
 typedef union { struct { real x, y, z; }; real n[3]; } flung_point;
 typedef union { struct { real i, j, k; }; real n[3]; } flung_vector;
 #define real_point3d flung_point

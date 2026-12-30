@@ -48,6 +48,12 @@ turns by no more than this (radians); so many steps a frame at the most */
 /* so many bounds at once, and so many times over them */
 #define VR_SOLID_BOUNDS 48
 #define VR_SOLID_SWEEPS 24
+/* a step may leave a hand this deep in something (metres: a turn's curve), and
+no deeper than it was: else it is taken back, and tried again by so much of it,
+its bounds gone over so many times */
+#define VR_SOLID_DEEP 0.001f
+#define VR_SOLID_LESS 0.4f
+#define VR_SOLID_SWEEPS_AGAIN 120
 /* settled: no point moves more in a step (metres) */
 #define VR_SOLID_STILL 0.00005f
 /* a shape is another when a rod's end is further than this from where it was
@@ -384,7 +390,7 @@ static float vr_solid_hands_bounds(struct vr_solid_hand const hands[2], struct v
 /* the moves (a shift, then a turn) nearest to `moves` that all the bounds
 allow: each pushed by as much as it is crossed, over and over, and what one
 pushed too much given back */
-static void vr_solid_settle(struct vr_solid_bound *bounds, int count, float moves[2][6])
+static void vr_solid_settle(struct vr_solid_bound *bounds, int count, int sweeps, float moves[2][6])
 {
 	float const turn = 1.0f / (VR_SOLID_TURN * VR_SOLID_TURN);
 	int sweep, index, axis;
@@ -397,7 +403,7 @@ static void vr_solid_settle(struct vr_solid_bound *bounds, int count, float move
 		if (bound->other >= 0)
 			bound->whole += bound->yields[1] * (1.0f + vr_solid_dot(bound->lever[1], bound->lever[1]) * turn);
 	}
-	for (sweep = 0; sweep < VR_SOLID_SWEEPS; sweep++)
+	for (sweep = 0; sweep < sweeps; sweep++)
 	{
 		float most = 0.0f;
 
@@ -455,8 +461,10 @@ static int vr_solid_go(struct vr_solid *solid, struct vr_solid_frame const *fram
 	struct vr_solid_pose at[2], struct vr_solid_bound *bounds)
 {
 	int each_other = frame->each_other && on[0] && on[1], count = 0, round, hand, axis, index;
-	float reach[2], thin[2];
+	float reach[2], thin[2], depth[2] = { -1e9f, -1e9f }, less[2] = { 1.0f, 1.0f };
+	struct vr_solid_pose kept[2];
 
+	memcpy(kept, at, sizeof(kept));
 	for (hand = 0; hand < 2; hand++)
 	{
 		struct vr_solid_shape const *shape = &frame->hands[hand].shape;
@@ -466,8 +474,10 @@ static int vr_solid_go(struct vr_solid *solid, struct vr_solid_frame const *fram
 		for (index = 0; index < shape->count; index++)
 			thin[hand] = shape->rods[index].radius < thin[hand] ? shape->rods[index].radius : thin[hand];
 	}
-	for (round = 0; round < VR_SOLID_ROUNDS; round++)
+	for (round = 0; ; round++)
 	{
+		float now[2] = { 1e9f, 1e9f };
+		int back[2];
 		float moves[2][6], far_[2] = { 0.0f, 0.0f }, steps[2] = { 1.0f, 1.0f }, moved = 0.0f, apart = 1e9f;
 		float nearest[2] = { 1e9f, 1e9f };
 		int held[2] = { 0, 0 }, together = 0, there = 1;
@@ -499,17 +509,43 @@ static int vr_solid_go(struct vr_solid *solid, struct vr_solid_frame const *fram
 
 			bound->yields[0] = bound->other >= 0 ? frame->hands[bound->hand].yields : 1.0f;
 			bound->yields[1] = bound->other >= 0 ? frame->hands[bound->other].yields : 0.0f;
+			now[bound->hand] = bound->apart < now[bound->hand] ? bound->apart : now[bound->hand];
+			if (bound->other >= 0)
+			{
+				together = 1;
+				now[bound->other] = bound->apart < now[bound->other] ? bound->apart : now[bound->other];
+			}
 		}
-		vr_solid_settle(bounds, count, moves);
+		/* (what the bounds ask may be more than there is room for, as in a
+		gap that takes a weapon on its side alone: it stays where it was) */
+		for (hand = 0; hand < 2; hand++)
+			back[hand] = on[hand] && now[hand] < -VR_SOLID_DEEP && now[hand] < depth[hand];
+		if (together)
+			back[0] = back[1] = back[0] || back[1];
+		for (hand = 0; hand < 2; hand++)
+		{
+			if (back[hand])
+			{
+				at[hand] = kept[hand];
+				less[hand] *= VR_SOLID_LESS;
+			}
+			else
+			{
+				kept[hand] = at[hand];
+				depth[hand] = now[hand];
+			}
+		}
+		if ((back[0] || back[1]) && round < VR_SOLID_ROUNDS)
+			continue;
+		vr_solid_settle(bounds, count, less[0] < 1.0f || less[1] < 1.0f ? VR_SOLID_SWEEPS_AGAIN : VR_SOLID_SWEEPS, moves);
 		for (index = 0; index < count; index++)
 		{
 			held[bounds[index].hand] |= bounds[index].pushed > 0.0f;
 			if (bounds[index].other >= 0)
-			{
-				together = 1;
 				held[bounds[index].other] |= bounds[index].pushed > 0.0f;
-			}
 		}
+		if (round == VR_SOLID_ROUNDS)
+			break;
 		/* (no further than what is not yet a bound may be met) */
 		for (hand = 0; hand < 2; hand++)
 		{
@@ -524,6 +560,7 @@ static int vr_solid_go(struct vr_solid *solid, struct vr_solid_frame const *fram
 				steps[hand] = most / whole;
 			if (count && turn * steps[hand] > VR_SOLID_STEP_TURN)
 				steps[hand] = VR_SOLID_STEP_TURN / turn;
+			steps[hand] *= less[hand];
 		}
 		/* (what bounds the two bounds how they go together) */
 		if (together)
@@ -577,6 +614,24 @@ static int vr_solid_open(struct vr_solid_frame const *frame, int hand, struct vr
 		{
 			return 0;
 		}
+	}
+	return 1;
+}
+
+/* ... and there is room there for all of it, not its middle alone */
+static int vr_solid_fits(struct vr_solid_frame const *frame, int hand, struct vr_solid_pose const *pose)
+{
+	struct vr_solid_bound bounds[VR_SOLID_BOUNDS];
+	float nearest = 1e9f;
+	int count = 0, index;
+
+	if (!vr_solid_open(frame, hand, pose))
+		return 0;
+	vr_solid_world_bounds(&frame->world, hand, &frame->hands[hand].shape, pose, 0.0f, bounds, &count, &nearest);
+	for (index = 0; index < count; index++)
+	{
+		if (bounds[index].apart < -VR_SOLID_DEEP)
+			return 0;
 	}
 	return 1;
 }
@@ -701,7 +756,7 @@ void vr_solid_update(struct vr_solid *solid, struct vr_solid_frame const *frame,
 			goes[0] = frame->hands[0].real;
 			goes[1] = frame->hands[1].real;
 			rejoins[0] = rejoins[1] = vr_solid_hands_bounds(frame->hands, goes, 0.0f, NULL, NULL) >= 0.0f &&
-				vr_solid_open(frame, 0, &goes[0]) && vr_solid_open(frame, 1, &goes[1]);
+				vr_solid_fits(frame, 0, &goes[0]) && vr_solid_fits(frame, 1, &goes[1]);
 		}
 	}
 	for (hand = 0; hand < 2; hand++)
@@ -712,7 +767,7 @@ void vr_solid_update(struct vr_solid *solid, struct vr_solid_frame const *frame,
 
 		if (!in->on)
 			continue;
-		if (rejoins[hand] && vr_solid_open(frame, hand, &in->real))
+		if (rejoins[hand] && vr_solid_fits(frame, hand, &in->real))
 		{
 			at[hand] = in->real;
 			out->rejoined = 1;
