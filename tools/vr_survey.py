@@ -18,8 +18,9 @@ import re
 import sys
 from pathlib import Path
 
-# (metres, degrees) the game's own weapons: a palm within 0.06 of the weapon, a muzzle within 0.09 of its surface
-PALM = 0.12
+# (metres, degrees) the game's own weapons: a palm within 0.06 of the weapon, a muzzle within 0.09 of its surface. (A map's koto
+# is played with the hands 0.18 over its strings.)
+PALM = 0.2
 MUZZLE = 0.15
 SHOT_AWAY = 0.05
 SHOT_OFF = 1.0
@@ -77,9 +78,10 @@ def judge_seat(seat):
         wrong.append("not seen from it")
     if not 0 <= seat["numbers"][0] <= EYES_FROM_HEAD:
         wrong.append(f"the eyes {seat['numbers'][0]:.1f} m from the head")
-    if int(seat["shut"]) >= EYES_SHUT:
-        wrong.append(f"the view shut, {seat['shut']} of 9")
     kind = int(seat["type"])
+    # (a hull closed for a shot is often open to the eyes, its faces seen from behind not drawn: a picture tells)
+    if int(seat["shut"]) >= EYES_SHUT:
+        less.append(f"its own body before the eyes, {seat['shut']} of 9")
     if flags & DRIVER and kind in (1, 4) and seat["wheel"] == seat["sticks"] == "0":
         less.append("driven by the thumbstick")
     if flags & GUNNER and not flags & DRIVER and seat["turret"] == "0":

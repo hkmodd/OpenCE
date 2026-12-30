@@ -45,11 +45,12 @@ def test_fallback():
     assert seat(wheel=0)[2:] == ("fallback", ["driven by the thumbstick"])
     # (a flier's driver has none to take, and a gun's handles are its gunner's)
     assert seat(wheel=0, type=3)[2] == "right"
+    assert seat(shut=6)[2] == "fallback"
     assert seat(flags="8")[2] == "fallback"
     assert seat(flags="8", turret=1)[2] == "right"
 
 
-@pytest.mark.parametrize("values", [dict(seen=0), dict(eye=0), dict(head=3.0), dict(shut=6)])
+@pytest.mark.parametrize("values", [dict(seen=0), dict(eye=0), dict(head=3.0)])
 def test_wrong_seat(values):
     assert seat(**values)[2] == "wrong"
 
