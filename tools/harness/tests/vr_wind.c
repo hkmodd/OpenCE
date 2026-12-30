@@ -85,6 +85,8 @@ int main(int argc, char **argv)
         for (index = 0; index < 90; index++)
             vr_wind_update(8.0f, 1.0f / 90);
         CHECK(!made && !set, "who only walks has none made");
+        vr_wind_make();
+        CHECK(made == 2 && !set, "made as a level loads, and silent");
         vr_wind_update(28.0f, 1.0f / 90);
         for (index = 0; index < 4; index++)
             vr_wind_update(28.0f, 1.0f / 90);

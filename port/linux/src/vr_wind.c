@@ -130,11 +130,14 @@ float vr_wind_pitch(float speed)
 	return 0.85f + 0.45f * (part > 0.0f ? part < 1.0f ? part : 1.0f : 0.0f);
 }
 
-static void vr_wind_make(void)
+void vr_wind_make(void)
 {
-	short *samples = malloc(sizeof(*samples) * 2 * VR_WIND_FRAMES);
+	short *samples;
 	int layer;
 
+	if (vr_wind.made)
+		return;
+	samples = malloc(sizeof(*samples) * 2 * VR_WIND_FRAMES);
 	vr_wind.made = 1;
 	for (layer = 0; samples && layer < VR_WIND_LAYERS; layer++)
 	{
@@ -152,8 +155,7 @@ void vr_wind_update(float speed, float seconds)
 	heard = vr_wind_loudness(VR_WIND_RUMBLE, vr_wind.speed) > VR_WIND_SILENT;
 	if (!heard && !vr_wind.playing)
 		return;
-	if (!vr_wind.made)
-		vr_wind_make();
+	vr_wind_make();
 	for (layer = 0; layer < VR_WIND_LAYERS; layer++)
 	{
 		if (vr_wind.sound[layer])

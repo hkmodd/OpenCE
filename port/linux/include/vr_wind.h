@@ -25,8 +25,10 @@ void vr_wind_fill(int layer, short *samples, int frames);
 higher it sounds (times its rate) */
 float vr_wind_loudness(int layer, float speed);
 float vr_wind_pitch(float speed);
+/* its sounds made, once: 5 ms, which as a level loads no one sees */
+void vr_wind_make(void);
 /* once a frame: the wind at this speed (0: none), eased; silent and made of
-nothing till it is first heard */
+nothing till it is first heard, if it was not made before */
 void vr_wind_update(float speed, float seconds);
 void vr_wind_reset(void);
 

@@ -9158,6 +9158,8 @@ void vr_view_reset(
 	vr_melee_reset();
 	vr_punch_reset();
 	vr_wind_reset();
+	if (vr_active() && config_boolean("vr.wind"))
+		vr_wind_make();
 	vr_shield_felt_reset(&vr_view.shield_felt);
 	vr_twirl_reset();
 	vr_hook_reset();
