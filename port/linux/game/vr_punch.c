@@ -2,8 +2,8 @@
 VR_PUNCH.C
 
 What a headset's player's closed fist does to what it hits (vr.fists), where
-the game is the player's own or their friends'. In a friend's, the host does it
-to its own world, told of the blow (network_vr_blow.c). It is
+the game is the player's own or by a VR server's rules. In another's, the host
+does it to its own world, told of the blow (network_vr_blow.c). It is
 the game's melee blow, from the body's head to where the fist touched
 (units.c), as many times as hard as the fist was fast (vr_fist.c), with no wait
 between one and the next and no animation of a weapon that is at the back. And
@@ -113,9 +113,16 @@ int vr_player_punch_point(
 }
 
 float vr_player_punch_damage(
-	long unit_index)
+	long unit_index,
+	long object_index)
 {
-	return !vr_punch.lands || !vr_render_punching_unit(unit_index) ? 1.0f : vr_fist_damage(vr_punch.strength);
+	struct unit_datum const *struck = unit_try_and_get(object_index);
+	real blows;
+
+	if (!vr_punch.lands || !vr_render_punching_unit(unit_index))
+		return 1.0f;
+	blows = vr_fist_damage(vr_punch.strength);
+	return struck && struck->unit.player_index != NONE ? vr_fist_on_player(blows) : blows;
 }
 
 float vr_player_punch_shove(

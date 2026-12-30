@@ -9475,7 +9475,7 @@ void unit_cause_player_melee_damage(
 			works out again: network_damage.c) */
 			damage_data.multiplier = infection_melee_multiplier(unit_index);
 			/* port: a headset's player's fist, as hard as it is fast (vr_punch.c) */
-			damage_data.multiplier *= vr_player_punch_damage(unit_index);
+			damage_data.multiplier *= vr_player_punch_damage(unit_index, best_object_index);
 			SET_FLAG(damage_data.flags, _damage_area_of_effect_bit, TRUE);
 			damage_data.location = unit->object.location;
 			damage_data.owner_object_index = unit_index;
@@ -9551,7 +9551,8 @@ void unit_cause_player_melee_damage(
 
 		/* port: (what it does to a foe's vehicle that the headset's player is
 		on, or to its driver, a fist's by its strength: vr_board.c, vr_punch.c) */
-		vr_board_struck(unit_index, best_object_index, vr_player_punch_damage(unit_index));
+		vr_board_struck(unit_index, best_object_index,
+			vr_player_punch_damage(unit_index, best_object_index));
 
 		if (hit_material_type!=NONE)
 		{

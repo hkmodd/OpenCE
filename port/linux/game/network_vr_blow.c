@@ -1,8 +1,8 @@
 /*
 NETWORK_VR_BLOW.C
 
-A headset's player's closed fist and energy sword in another's co-op game by a
-VR server's rules. The netcode's report of a hit (network_damage.c) says what
+A headset's player's closed fist and energy sword in another's game by a VR
+server's rules. The netcode's report of a hit (network_damage.c) says what
 struck and where, not how hard: a client's fist was the game's melee, with its
 wait, and its blade dealt whole blows alone. So that machine tells its host of
 the blow (reliably; what it does beside the harm, the sound, the glass, it does
@@ -13,9 +13,8 @@ What a client says is not taken on trust. The player is that machine's, alive,
 on foot, and posed by a headset; the hand and the head are near what is struck,
 by the pose, with nothing of the level between; a blade is the sword that they
 hold; the harm is counted against what two arms can do; and how hard a fist is
-follows from its speed by the host's own reckoning, no faster than an arm goes.
-
-Not against other players: there all strike as the game has it.
+follows from its speed by the host's own reckoning, no faster than an arm goes,
+and at another player no more than takes a part of what they have.
 */
 
 #include "cseries.h"
@@ -33,6 +32,7 @@ Not against other players: there all strike as the game has it.
 #include "vr_fist.h"
 #include "vr_flung.h"
 #include "energy_sword.h"
+#include "infection.h"
 #include "dual_wield.h"
 #include "devices/device_machines.h"
 #include "items/weapon_definitions.h"
@@ -125,12 +125,11 @@ static struct
 
 /* ---------- private code */
 
-/* (a VR server's game that is not one against other players; the host may have
-no headset, nor its build any) */
+/* (a VR server's game; the host may have no headset, nor its build any) */
 static boolean network_vr_blow_rules(
 	void)
 {
-	return network_vr_server() && !game_engine_running();
+	return network_vr_server();
 }
 
 /* (before anything is looked at: a flood costs the host nothing) */
@@ -373,7 +372,13 @@ static void network_vr_blow_deals(
 		return;
 	}
 	if (!blow->blade)
+	{
 		damage.scale = network_vr_blow_scale(unit_index);
+		if (object->object.type == _object_type_biped && ((struct unit_datum *)object)->unit.player_index != NONE)
+			blows = vr_fist_on_player(blows);
+		/* (an Infection zombie's skull's, as units.c's) */
+		blows *= infection_melee_multiplier(unit_index);
+	}
 	/* (what it is struck on: a little past the point, which is its surface) */
 	scale_vector3d(&ray, 1.25f, &ray);
 	if (collision_test_vector(FLAG(_collision_test_front_facing_surfaces_bit) | _collision_test_objects_all_types_flags,

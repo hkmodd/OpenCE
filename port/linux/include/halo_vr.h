@@ -510,7 +510,7 @@ unit_cause_player_melee_damage; units.c: where the one that lands now goes
 shoves a vehicle, and it has hit the object, with that damage effect */
 void vr_player_punches(long unit_index);
 int vr_player_punch_point(long unit_index, union real_point3d *point, long *object_index);
-float vr_player_punch_damage(long unit_index);
+float vr_player_punch_damage(long unit_index, long object_index);
 float vr_player_punch_shove(long unit_index);
 void vr_player_punched(long unit_index, long object_index, long damage_index);
 /* (units.c) the fist's blow is another machine's to deal, which is told of it:
@@ -865,7 +865,7 @@ void network_vr_hook_biped_land(struct biped_physics *physics);
 #define vr_render_shot_unaided(unit_index) 0
 #define vr_player_punches(unit_index) ((void)(unit_index))
 #define vr_player_punch_point(unit_index, point, object_index) ((void)(unit_index), 0)
-#define vr_player_punch_damage(unit_index) ((void)(unit_index), 1.0f)
+#define vr_player_punch_damage(unit_index, object_index) ((void)(unit_index), (void)(object_index), 1.0f)
 #define vr_player_punch_shove(unit_index) ((void)(unit_index), 1.0f)
 #define vr_player_punched(unit_index, object_index, damage_index) ((void)0)
 #define vr_player_punch_told(unit_index, object_index) ((void)(unit_index), (void)(object_index), 0)

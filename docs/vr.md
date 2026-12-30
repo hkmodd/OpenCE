@@ -1216,8 +1216,8 @@ What sets the size the world is seen at, each measured or derived:
   A VR server's other machines are told the place with the pose
   (`network_vr_melee_point`).
   A closed fist is its own blow (`vr.fists`, `port/linux/src/vr_fist.c`,
-  `port/linux/game/vr_punch.c`), where the players are on one side: a game
-  with no network, and a co-op by the VR rules. An empty hand with the grip closed, the trigger too or not, strikes
+  `port/linux/game/vr_punch.c`), in a game
+  with no network and on a VR server. An empty hand with the grip closed, the trigger too or not, strikes
   as it slows or after 0.05 s of touching, so that it is as hard as it was at
   its fastest (2 m/s the softest at a foe, 6.5 the hardest; a player's own
   thrusts are 3 to 4.5 in the middle and 9 at most), with no wait but its
@@ -1229,12 +1229,13 @@ What sets the size the world is seen at, each measured or derived:
   body in the air so bowls over the foes it runs into and takes a wall, or
   the ground, as hard as it meets it, whatever becomes of who sent it
   (`port/linux/game/vr_flung.c`). A closed hand with a foe in reach
-  shoots no hook and pulls no weapon. In another's co-op by the VR rules a
-  fist is as hard: its machine tells the host of the blow and deals none
+  shoots no hook and pulls no weapon. At another player who lives it is
+  one and a half of the game's blows at the most, and does not throw them: no
+  single one takes a whole shield and body, and no view is thrown about. On
+  another's VR server a fist is as hard: its machine tells the host of the blow and deals none
   itself, and the host deals it to its own world, so that the grunt flies on
   every screen (`network_vr_blow.c`; `port/linux/NETCODE.md` has what it
-  checks). Against other players, and on a normal server, a punch is the
-  melee above.
+  checks). On a normal server a punch is the melee above.
   `tools/harness/tests/test_vr_fist.py`, `test_vr_flung.py`,
   `test_network_vr_blow.py`.
   `tools/harness/tests/test_vr_melee.py`, `test_vr_input.py` ("touch",

@@ -19,12 +19,13 @@ typedef word message_header;
 enum { VR_HAND_LEFT, VR_HAND_RIGHT };
 static short connection = _game_connection_network_server;
 static long now = 100;
-static boolean vr_rules = TRUE, versus;
+static boolean vr_rules = TRUE;
+static real infected = 1.0f;
 static long game_time_get(void){return now;}
 static short game_connection(void){return connection;}
 static boolean network_vr_server(void){return vr_rules;}
 #define distributed_object_index_valid(index) ((index) != NONE && (index) >> 16)
-static boolean game_engine_running(void){return versus;}
+static real infection_melee_multiplier(long unit_index){(void)unit_index;return infected;}
 static boolean game_team_is_enemy(short a, short b){return a!=b;}
 static char said[256];
 #include <stdarg.h>
@@ -170,7 +171,7 @@ static void world(void)
    poses[i].flags=FLAG(_network_vr_pose_left_hand_bit)|FLAG(_network_vr_pose_right_hand_bit);things[i].object.forward.i=1.0f;
   }
  }
- connection=_game_connection_network_server;now=100;vr_rules=TRUE;versus=sword=second=FALSE;
+ connection=_game_connection_network_server;now=100;vr_rules=TRUE;infected=1.0f;sword=second=FALSE;
  blows=shoves=doors=throws=sends=sent=dies_at=panes=traces=0;glass=unseen=grate=FALSE;hurt=0.0f;said[0]=0;
  network_vr_blow_reset();
 }
@@ -222,8 +223,7 @@ int main(int argc,char **argv)
   world();network_vr_blow_send(OBJECT(1),&blow);CHECK(!sent,"a host tells no one");
   connection=_game_connection_network_client;
   CHECK(network_vr_blow_asks(),"a client asks");
-  versus=TRUE;CHECK(!network_vr_blow_asks(),"not against other players");network_vr_blow_send(OBJECT(1),&blow);
-  versus=FALSE;vr_rules=FALSE;CHECK(!network_vr_blow_asks(),"nor on a normal server");network_vr_blow_send(OBJECT(1),&blow);
+  vr_rules=FALSE;CHECK(!network_vr_blow_asks(),"nor on a normal server");network_vr_blow_send(OBJECT(1),&blow);
   CHECK(!sent,"and tells nothing there");
  }
  CASE("fist") {
@@ -233,6 +233,10 @@ int main(int argc,char **argv)
   CHECK(ridden==1 && fabsf(ridden_blows-hurt)<0.001f,"and told to their ride: %d",ridden);
   CHECK(last.definition==77 && last.scale==0.0f && last.owner_object_index==OBJECT(1) && last.owner_player_index==((0x1234L<<16)|1) &&
    last.material_type==30 && last.direction.i>0.0f,"its player's, by what they hold, where it met the foe");
+  /* at another player who lives: a part of what they have; at a zombie's hand: by its skull */
+  world();ridden_blows=0.0f;things[3].unit.player_index=(0x1234L<<16)|2;tell(fist(3,7.0f));CHECK(blows==1 && hurt==1.5f && ridden_blows==1.5f,"a player: %f",hurt);
+  world();things[3].unit.player_index=(0x1234L<<16)|2;tell(fist(3,2.5f));CHECK(blows==1 && hurt<1.0f && hurt>0.7f,"by its speed: %f",hurt);
+  world();things[3].unit.player_index=(0x1234L<<16)|2;infected=20.0f;tell(fist(3,7.0f));CHECK(hurt==30.0f,"a zombie's: %f",hurt);
   world();tell(fist(3,3.0f));CHECK(blows==1 && hurt<vr_fist_damage(1.0f),"a soft one hurts less: %f",hurt);
   /* by its player's own speed ahead, as the host's own fist is */
   world();things[1].object.translational_velocity.i=2.25f/60.0f;tell(fist(3,7.0f));CHECK(fabsf(last.scale-0.5f)<0.001f,"half the run: %f",last.scale);
@@ -332,7 +336,6 @@ int main(int argc,char **argv)
   bad=entry;bad.flags=4;network_vr_blow_handle(2,&bad,1,TRUE);CHECK(!blows,"a flag that is none");
   bad=entry;bad.object_index=3;network_vr_blow_handle(2,&bad,1,TRUE);CHECK(!blows,"an index with no salt");
   bad=entry;bad.object_index=0x7fff7fff;network_vr_blow_handle(2,&bad,1,TRUE);CHECK(!blows,"no object");
-  versus=TRUE;network_vr_blow_handle(2,&entry,1,TRUE);CHECK(!blows,"against other players");versus=FALSE;
   vr_rules=FALSE;network_vr_blow_handle(2,&entry,1,TRUE);CHECK(!blows,"on a normal server");vr_rules=TRUE;
   bad=entry;bad.way.i=bad.way.j=bad.way.k=32767;network_vr_blow_handle(2,&bad,1,TRUE);
   CHECK(blows==1 && magnitude3d(&thrown)<=VR_FIST_MOST*1.001f,"no faster than an arm: %f",magnitude3d(&thrown));

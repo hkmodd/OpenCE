@@ -1,4 +1,4 @@
-"""A client's fist and energy sword in a VR server's co-op: the wire, what the host deals of them, how hard, and what it
+"""A client's fist and energy sword in a VR server's game: the wire, what the host deals of them, how hard, and what it
 refuses (port/linux/game/network_vr_blow.c)."""
 import re
 import sys
@@ -47,8 +47,10 @@ def test_case(case):
 
 @pytest.mark.parametrize('fault,case', [
     (('if (speed > NETWORK_VR_BLOW_FASTEST && !blow->blade)', 'if (0)'), 'wire'),
-    (('network_vr_server() && !game_engine_running()', '!game_engine_running()'), 'wire'),
-    (('network_vr_server() && !game_engine_running()', 'network_vr_server()'), 'wire'),
+    (('return network_vr_server();', 'return TRUE;'), 'wire'),
+    (('			blows = vr_fist_on_player(blows);', '			;'), 'fist'),
+    (('unit.player_index != NONE)\n			blows =', 'unit.player_index != 12345)\n			blows ='), 'fist'),
+    (('		blows *= infection_melee_multiplier(unit_index);\n', ''), 'fist'),
     (('game_connection() == _game_connection_network_client &&', ''), 'wire'),
     (('\tif (!object_try_and_get(blow->object_index))\n\t\treturn;\n', ''), 'fist'),
     (('\n\t{\n\t\tdamage.material_type = collision.material_type;\n', '\n\t{\n'), 'fist'),
@@ -73,7 +75,7 @@ def test_case(case):
     (('object_try_and_get(object->object.parent_object_index) : object;', 'object : object;'), 'refused'),
     ((' | FLAG(_collision_test_ignore_invisible_surfaces_bit) |', ' | FLAG(_collision_test_ignore_invisible_surfaces_bit) | FLAG(_collision_test_ignore_two_sided_surfaces_bit) |'), 'glass'),
     (('!(blow->blade && blow->share > 1.0f) &&', ''), 'blade'),
-    (('if (!blow->blade)\n\t\tdamage.scale', 'if (0)\n\t\tdamage.scale'), 'fist'),
+    (('		damage.scale = network_vr_blow_scale(unit_index);\n', ''), 'fist'),
     (('biped.airborne_ticks > 15', 'biped.airborne_ticks > 99'), 'fist'),
     (('PIN(scale, 0.0f, 1.0f)', 'scale'), 'fist'),
     (('return "no glass";', ';'), 'glass'),
@@ -109,7 +111,7 @@ def test_negative_control(fault, case):
 def test_a_host_with_no_headset_deals_them():
     """An Android or web host of a VR server: its rules are the game's own bit, and the bodies fly there too."""
     source = read('port/linux/game/network_vr_blow.c')
-    assert 'network_vr_server() &&' in source and 'vr_rules_active' not in source
+    assert 'return network_vr_server();' in source and 'vr_rules_active' not in source
     headset = read('port/linux/include/halo_vr.h')
     for name in ('network_vr_server', 'vr_flung_by_fist', 'vr_flung_by_blade', 'vr_flung_tick'):
         assert name not in headset, name

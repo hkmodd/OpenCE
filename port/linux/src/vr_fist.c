@@ -45,6 +45,8 @@ second, a second) */
 /* the times the game's blow that they hurt */
 #define VR_FIST_HURTS 0.7f
 #define VR_FIST_HURTS_HARD 3.0f
+/* ... and at most, another player */
+#define VR_FIST_ON_PLAYER 1.5f
 /* a vehicle is shoved this many times harder by the hardest */
 #define VR_FIST_SHOVES 6.0f
 /* the speeds they give a body of weight 1 (metres a second), and how far over
@@ -125,6 +127,11 @@ float vr_fist_shove(float strength)
 float vr_fist_damage(float strength)
 {
 	return VR_FIST_HURTS + (VR_FIST_HURTS_HARD - VR_FIST_HURTS) * strength;
+}
+
+float vr_fist_on_player(float blows)
+{
+	return blows < VR_FIST_ON_PLAYER ? blows : VR_FIST_ON_PLAYER;
 }
 
 void vr_fist_throw(float const punch[3], float strength, float weight, float thrown[3])

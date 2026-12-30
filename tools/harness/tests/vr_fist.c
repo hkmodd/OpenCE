@@ -108,6 +108,7 @@ int main(int argc, char **argv)
 
         CHECK(vr_fist_strength(1.0f) == 0 && vr_fist_strength(9.0f) == 1 && vr_fist_strength(4.0f) > 0.3f, "by its speed");
         CHECK(vr_fist_damage(0) < 1 && vr_fist_damage(1) > 2, "it hurts so");
+        CHECK(vr_fist_on_player(0.8f) == 0.8f && vr_fist_on_player(vr_fist_damage(1)) == 1.5f, "and a player no more than so");
         vr_fist_throw(ahead, 1, 0.9f, a);
         vr_fist_throw(ahead, 1, 0.6f, b);
         vr_fist_throw(ahead, 1, 0, c);

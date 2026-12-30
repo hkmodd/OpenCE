@@ -122,7 +122,7 @@
 	</strings>
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/senses/help_strings">
 		<string text=""/>
-		<string text="BY STRENGTH: close an empty hand and punch, faster\nhits harder. In a campaign or a co-op you host."/>
+		<string text="BY STRENGTH: close an empty hand and punch, faster\nhits harder. In a campaign or on a VR server."/>
 		<string text="TO TAKE: an Elite's stays where it falls, for your\nhand. AS THE GAME: it is gone."/>
 		<string text="Hold the trigger as you strike at a foe a few steps\naway: you go there. Your view does not turn."/>
 		<string text="Close an empty hand on a live grenade to hold it,\nopen it to throw it back. In a game played alone."/>

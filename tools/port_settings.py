@@ -782,7 +782,7 @@ SCREENS["vr_setup/senses"] = {
     "screen": "vr_senses_settings_screen", "header": _vr_header, "spacing": 27,
     "rows": [
         ("FISTS:", "vr.fists", [("BY STRENGTH", "true"), ("MELEE", "false")],
-         "BY STRENGTH: close an empty hand and punch, faster\nhits harder. In a campaign or a co-op you host.", "vr"),
+         "BY STRENGTH: close an empty hand and punch, faster\nhits harder. In a campaign or on a VR server.", "vr"),
         ("ENERGY SWORD:", "vr.energy_sword", [("TO TAKE", "true"), ("AS THE GAME", "false")],
          "TO TAKE: an Elite's stays where it falls, for your\nhand. AS THE GAME: it is gone.", "vr"),
         ("SWORD LUNGE:", "vr.sword_lunge", [("BY TRIGGER", "true"), ("NEVER", "false")],

@@ -33,6 +33,9 @@ int vr_fist_update(struct vr_fist *fist, int closed, float const moving[3], int 
 float vr_fist_strength(float speed);
 /* ... the times the game's own melee blow that it hurts */
 float vr_fist_damage(float strength);
+/* so many times the game's blow, dealt to a player who lives: no single one takes all
+that a player has */
+float vr_fist_on_player(float blows);
 /* ... the times harder that it shoves a vehicle */
 float vr_fist_shove(float strength);
 /* ... and the velocity it gives a body (metres a second, `up` the third) that

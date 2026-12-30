@@ -725,8 +725,8 @@ draws to the player, whose hand takes it as one pulled (message 119). A claw
 not heard of for 10 ticks holds nothing. A flat player on such a server has no hook.
 
 A headset's player's closed fist and energy sword (since revision 16,
-`network_vr_blow.c`), in a VR server's game that is not one against other
-players: a client's report of a hit says what struck and where, not how hard, so
+`network_vr_blow.c`; since 17 in games against other players too), in a VR
+server's game: a client's report of a hit says what struck and where, not how hard, so
 its machine tells the host of the blow (distributed message 123, over its stream,
 20 bytes: the player; which hand, and whether a blade; a blade's share of its
 whole blow, in 64ths; the object, or none for a pane of glass; the place struck,
@@ -742,7 +742,8 @@ the level between it and the head (a door aside; no pane counts, as the host's
 may be whole yet), and for a blade only of one who holds the
 sword, and at no friend (a guest's own blade cuts none): a guest who opens the
 hand tells of the last cuts first. How hard a fist is follows from its speed by the host's own reckoning
-(`vr_fist.c`, 14 m/s at most), and a blade is at most the lunge's two blows; a
+(`vr_fist.c`, 14 m/s at most), at a living player no more than one and a half of
+the game's blows, and a blade is at most the lunge's two blows; a
 player has 8 of the game's blows at once and 11 more a second, and 40 messages a
 second are looked at. The host deals it as
 the game deals a melee (a fist by its player's own speed ahead too), throws the
@@ -769,9 +770,7 @@ machine; a throw needs an open canopy and the player come to their place on it, 
 a hand's speed at most; a rider whose vehicle a friend has taken comes off; off, the
 player has the vehicle's velocity and 12 m/s more at most, and lands without
 harm, as off the hook. The blows on the driver are the fist's own message (123),
-and the host counts them (in the campaign's game: in one of teams or for all
-against all, where that message is not taken, a client's player throws the
-driver by hand). It throws the driver off and seats the player in the
+and the host counts them. It throws the driver off and seats the player in the
 same tick, and tells every client of each change (message 125, the same entry):
 who is on what and on which side, again every three seconds for who joined
 since; who is off; and who has the seat. A client corrects no rider by the
