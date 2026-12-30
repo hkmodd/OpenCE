@@ -62,8 +62,8 @@ units: 1.5 m and 1.2 m) */
 2.4, and what was touched may move off before the blow) */
 #define NETWORK_VR_STRIKE_REACH 1.0f
 /* the fastest a player runs with their arms, over the game's run (vr_run.h's
-VR_RUN_MOST less one): what a pose can say, whatever sent it */
-#define NETWORK_VR_RUN 0.32f
+VR_RUN_SPRINT less one): what a pose can say, whatever sent it */
+#define NETWORK_VR_RUN 0.86f
 /* a pose's life: the ticks after it was taken */
 #define NETWORK_VR_POSE_TICKS 30
 /* a weapon let fall: the fastest it is thrown (world units a tick: 27

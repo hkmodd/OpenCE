@@ -689,11 +689,14 @@ static const struct config_setting config_settings[] =
 		"straightened quickly (the feet need not leave the floor). Standing up\n"
 		"from a crouch is none. The button jumps too. false, only the button." },
 	{ "vr.run_gesture", _config_boolean, "false", "HALO_VR_RUN_GESTURE", _environment_value, _platform_desktop,
-		"With display.vr, run with your arms and the Chief runs faster, up to a\n"
-		"third: with the stick pushed ahead, swing the hand that holds no weapon\n"
+		"With display.vr, run with your arms and the Chief runs faster, by a\n"
+		"third, and up to 55 km/h as you go on: with the stick pushed ahead, swing the hand that holds no weapon\n"
 		"up and down, or the weapon from side to side with both hands on it, at a\n"
 		"run's pace. A shot, a grenade, a reload or a crouch ends it. In a\n"
 		"campaign alone and on a VR server; on another, the game's own speed." },
+	{ "vr.wind", _config_boolean, "true", "HALO_VR_WIND", _environment_value, _platform_desktop,
+		"With display.vr, hear the wind as you go faster than the game's own run\n"
+		"on foot: the run by the arms, the grappling hook, a long fall." },
 	{ "vr.hook", _config_boolean, "false", "HALO_VR_HOOK", _environment_value, _platform_desktop,
 		"With display.vr and vr.gestures, a grappling hook: close an empty hand on\n"
 		"nothing and point, a green mark shows what it reaches (50 m); its trigger\n"

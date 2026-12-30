@@ -613,7 +613,7 @@ int main(int argc,char **argv)
   pose.run=1.0f;
   entry=entry_of(1,&pose);
   network_vr_handle_up(2,now,&entry,1);
-  CHECK(fabsf(network_vr_player_run(1,TRUE)-1.32f)<1e-5f,"all of the run, on the host's copy: %f",network_vr_player_run(1,TRUE));
+  CHECK(fabsf(network_vr_player_run(1,TRUE)-1.86f)<1e-5f,"all of the run, on the host's copy: %f",network_vr_player_run(1,TRUE));
   game.cooperative_flags=0;
   CHECK(network_vr_player_run(1,FALSE)==1.0f,"an ordinary server's: the game's speed");
   game.cooperative_flags=FLAG(_network_game_port_vr_rules_bit);

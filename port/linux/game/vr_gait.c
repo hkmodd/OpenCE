@@ -62,7 +62,7 @@ real render_interpolation_fraction(void);
 /* slower than this the unit stands (world units a tick: 0.2 metres a second) */
 #define VR_GAIT_STANDS 0.002f
 /* the most a cycle goes, of the animation's own pace */
-#define VR_GAIT_MOST 1.6f
+#define VR_GAIT_MOST 2.0f
 /* a stride less than this (world units a cycle) is none: an animation that
 does not say how far it goes */
 #define VR_GAIT_STRIDE_LEAST 0.1f

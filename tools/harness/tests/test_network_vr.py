@@ -226,5 +226,5 @@ def test_negative_control(fault, case):
 def test_run_is_the_headsets():
     """what a pose can say is as fast as the arms can go"""
     most = float(re.search(r'#define NETWORK_VR_RUN ([\d.]+)f', read('port/linux/game/network_vr.h')).group(1))
-    fastest = float(re.search(r'#define VR_RUN_FASTEST ([\d.]+)f', read('port/linux/include/vr_run.h')).group(1))
+    fastest = float(re.search(r'#define VR_RUN_SPRINT ([\d.]+)f', read('port/linux/include/vr_run.h')).group(1))
     assert abs(fastest - 1.0 - most) < 1e-6

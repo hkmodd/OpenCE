@@ -67,6 +67,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_shot.h"
 #include "vr_melee.h"
 #include "vr_punch.h"
+#include "vr_wind.h"
 #include "vr_input.h"
 #include "camera/director.h"
 #include "cutscene/cinematics.h"
@@ -817,6 +818,7 @@ static struct
 	/* (the game's aim aid turns the hand's shot: vr.aim_aid) */
 	boolean aim_aid;
 	boolean fists;
+	boolean wind;
 	/* (hands and weapons that stop at what is solid: vr.solid_hands,
 	vr_solid_world.c: how each is drawn away from where the player has it) */
 	boolean solid_on;
@@ -980,6 +982,7 @@ static void vr_settings_read(
 	vr_view.stock_on = config_boolean("vr.stock");
 	vr_view.aim_aid = config_boolean("vr.aim_aid");
 	vr_view.fists = config_boolean("vr.fists");
+	vr_view.wind = config_boolean("vr.wind");
 	vr_view.solid_on = config_boolean("vr.solid_hands");
 	vr_view.trim_on = config_boolean("vr.trim");
 	vr_view.aim_pitch = PIN(vr_view.aim_pitch, -45.0f, 45.0f) * (_pi / 180.0f);
@@ -3278,6 +3281,21 @@ static void vr_struck_hands(
 	strength[aside < 0.0f ? VR_HAND_LEFT : VR_HAND_RIGHT] = MIN(0.5f + (real)fabs(aside) * 0.6f, 1.0f);
 }
 
+/* how fast the player goes on foot, for the wind they hear (metres a second;
+0 in a seat, a film or a pause) */
+static real vr_wind_speed(
+	void)
+{
+	struct unit_datum *unit = unit_try_and_get(vr_view.unit_index);
+
+	if (!vr_view.wind || !vr_view.stereo || vr_view.cinematic || !unit || unit->object.parent_object_index != NONE ||
+		TEST_FLAG(unit->object.damage_flags, _object_dead_bit) || !game_in_progress() || game_time_get_paused())
+	{
+		return 0.0f;
+	}
+	return magnitude3d(&unit->object.translational_velocity) * TICKS_PER_SECOND * 3.048f;
+}
+
 static boolean vr_faces_player(short local_player_index);
 
 void vr_player_struck(
@@ -5542,6 +5560,7 @@ short vr_render_windows(
 		vr_view.period = vr_frame_seconds(&elapsed) ? (real)elapsed :
 			frame->display_period > 0.0f ? frame->display_period : 1.0f / 90.0f;
 	}
+	vr_wind_update(vr_wind_speed(), vr_view.period);
 	vr_grab_reach();
 	vr_board_reach();
 	vr_pull_targets(frame, &anchor, heading, head);
@@ -8813,6 +8832,7 @@ void vr_view_reset(
 	vr_rest_reset();
 	vr_melee_reset();
 	vr_punch_reset();
+	vr_wind_reset();
 	vr_twirl_reset();
 	vr_hook_reset();
 	vr_solid_world_reset(vr_view.solid);

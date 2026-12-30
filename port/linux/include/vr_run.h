@@ -10,8 +10,10 @@ pace.
 #ifndef __VR_RUN_H
 #define __VR_RUN_H
 
-/* the most a run adds: the game's 2.7 world units a second become 3.56 */
+/* what a run adds at once: the game's 2.7 world units a second (30 km/h)
+become 3.56 (39); and as it goes on, the most: 5.0 (55) */
 #define VR_RUN_FASTEST 1.32f
+#define VR_RUN_SPRINT 1.86f
 
 /* how the arms swing */
 enum
@@ -38,7 +40,10 @@ struct vr_run
 	float half;
 	/* the stick is pushed ahead; the arms run */
 	int ahead, running;
-	/* the speed's part, eased: 1 to VR_RUN_FASTEST */
+	/* for how long they have (seconds), and how much of the sprint that is
+	(0 to 1) */
+	float going, sprint;
+	/* the speed's part, eased: 1 to VR_RUN_SPRINT */
 	float scale;
 };
 

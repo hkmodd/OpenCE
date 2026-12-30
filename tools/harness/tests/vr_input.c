@@ -382,6 +382,41 @@ int main(int argc, char **argv)
         }
         return 0;
     }
+    CASE("fists") {
+        /* the free hand, closed, goes out at 5 m/s: `fists`, whether that is its own blow; what it touches; whether its
+        grip would take that; the blows of its own and the melees that come of it */
+        static struct { int fists, closed, touching, reach, punches, melees; } const tried[] = {
+            { 1, 1, VR_TOUCH_FOE, 0, 1, 0 }, { 0, 1, VR_TOUCH_FOE, 0, 0, 1 }, { 1, 0, VR_TOUCH_FOE, 0, 0, 1 },
+            { 1, 1, VR_TOUCH_NONE, 0, 0, 0 }, { 1, 1, VR_TOUCH_ANY, 0, 1, 0 }, { 1, 1, VR_TOUCH_ANY, 1, 0, 0 },
+            { 1, 1, VR_TOUCH_FOE, 1, 1, 0 } };
+        int which;
+        float punch[3];
+
+        for (which = 0; which < (int)(sizeof(tried) / sizeof(tried[0])); which++)
+        {
+            memset(&input, 0, sizeof(input));
+            settings = settings_of(0, 0.5f, 1);
+            settings.physical = settings.on_foot = 1;
+            settings.fists = tried[which].fists;
+            frame_of(&frame);
+            frame.hand[VR_HAND_LEFT].grip.position[2] = -0.2f;
+            if (tried[which].closed)
+                frame.hand[VR_HAND_LEFT].buttons |= VR_BUTTON_GRIP;
+            for (index = 0; index < 60; index++)
+            {
+                settings.touching[VR_HAND_LEFT] = index > 32 ? tried[which].touching : VR_TOUCH_NONE;
+                settings.board_reach[VR_HAND_LEFT] = index > 32 && tried[which].reach;
+                if (index >= 30 && index < 38)
+                    frame.hand[VR_HAND_LEFT].grip.position[2] -= 5.0f * SECONDS;
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            }
+            memcpy(punch, input.punch[VR_HAND_LEFT], sizeof(punch));
+            CHECK((int)input.punches[VR_HAND_LEFT] == tried[which].punches && (int)input.strikes == tried[which].melees,
+                "%d: %d punches, %d melees", which, (int)input.punches[VR_HAND_LEFT], (int)input.strikes);
+            CHECK(!tried[which].punches || (punch[2] < -4.0f && punch[2] > -5.1f), "%d: as fast as the hand (%f)", which, punch[2]);
+        }
+        return 0;
+    }
     CASE("touch") {
         /* a strike by what the hand touches, whichever way it goes: across, down, up, not back; none in the air */
         static float const ways[5][3] =

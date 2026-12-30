@@ -52,18 +52,40 @@ int main(int argc, char **argv)
     {
         begin();
         fast = swings(VR_RUN_ONE, 0.25f, 1.5f, ahead, 3, rates[index]);
-        CHECK(fabsf(fast - VR_RUN_FASTEST) < 1e-3f, "a run's pace gives all of it (%f)", fast);
+        CHECK(fast > VR_RUN_FASTEST, "a run's pace gives all of it (%f)", fast);
         CHECK(run.scale > 1.31f, "and goes on (%f)", run.scale);
         CHECK(began > 0.3f && began < 0.85f, "soon (%f s)", began);
         last = 1.0f;
         began = 0;
-        swings(VR_RUN_ONE, 0, 1, ahead, 1.1f, rates[index]);
+        swings(VR_RUN_ONE, 0, 1, ahead, 2.2f, rates[index]);
         CHECK(run.scale == 1.0f, "the arms still, it is over (%f)", run.scale);
+    }
+    CASE("sprint") for (index = 0; index < 3; index++)
+    {
+        float step = 0, was, start;
+
+        begin();
+        fast = swings(VR_RUN_ONE, 0.25f, 1.5f, ahead, 1.3333f, rates[index]);
+        CHECK(fast < VR_RUN_FASTEST + 0.01f, "at first the run's (%f)", fast);
+        for (start = now, was = run.scale; now < start + 5; was = run.scale)
+        {
+            swings(VR_RUN_ONE, 0.25f, 1.5f, ahead, 0.6666f, rates[index]);
+            CHECK(run.scale >= was - 1e-4f, "it only gathers (%f after %f)", run.scale, was);
+            step = run.scale - was > step ? run.scale - was : step;
+        }
+        CHECK(fabsf(run.scale - VR_RUN_SPRINT) < 1e-3f, "going on, all of the sprint (%f)", run.scale);
+        CHECK(step < 0.30f, "with no leap (%f in 0.67 s)", step);
+        swings(VR_RUN_ONE, 0.25f, 1.5f, none, 0.3f, rates[index]);
+        CHECK(run.scale > 1.2f, "let go, it fades (%f)", run.scale);
+        swings(VR_RUN_ONE, 0.25f, 1.5f, none, 1.5f, rates[index]);
+        CHECK(run.scale == 1.0f, "to nothing (%f)", run.scale);
+        swings(VR_RUN_ONE, 0.25f, 1.5f, ahead, 1.0f, rates[index]);
+        CHECK(run.scale < VR_RUN_FASTEST + 0.01f, "and gathers anew (%f)", run.scale);
     }
     CASE("pace")
     {
         begin();
-        slow = swings(VR_RUN_ONE, 0.25f, 1.05f, ahead, 4, 90);
+        slow = swings(VR_RUN_ONE, 0.25f, 1.05f, ahead, 6, 90);
         CHECK(slow > 1.10f && slow < 1.22f, "a slow swing, some of it (%f)", slow);
         begin();
         CHECK(swings(VR_RUN_ONE, 0.25f, 0.6f, ahead, 4, 90) == 1.0f, "a walk's none");
@@ -108,7 +130,7 @@ int main(int argc, char **argv)
         vr_run_stop(&run);
         vr_run_update(&run, VR_RUN_ONE, 0, ahead, 1.0f / 90);
         CHECK(!run.running && run.scale < last && run.scale > 1.25f, "a shot ends it, and it eases (%f)", run.scale);
-        swings(VR_RUN_NONE, 0.25f, 1.5f, ahead, 1, 90);
+        swings(VR_RUN_NONE, 0.25f, 1.5f, ahead, 1.6f, 90);
         CHECK(run.scale == 1.0f, "no hand for it, none (%f)", run.scale);
     }
     return 0;

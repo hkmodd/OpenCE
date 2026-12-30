@@ -441,7 +441,9 @@ What sets the size the world is seen at, each measured or derived:
 - The run by the arms (`vr.run_gesture`, `vr_run.c`; off by default). The
   stick gives the way and the game's own run; the swing of the free hand (up
   and down, its way ahead counting half) or, with both hands on the weapon,
-  of the weapon to the side, adds up to 32% (3.56 world units a second). Two
+  of the weapon to the side, adds up to 32% at once (3.56 world units a
+  second, 39 km/h) and, after 0.8 s of it, up to 86% in 2.5 s more (55 km/h),
+  evenly; let go, that goes in 1.2 s. Two
   half swings of 14 cm (10 to the side) and 0.14 to 0.6 s in a row begin it;
   no turn for 1.6 half swings ends it; its pace gives the speed, all of it at
   2.8 steps a second. A trigger, a grenade in the hand, a reload, a crouch or
@@ -451,8 +453,14 @@ What sets the size the world is seen at, each measured or derived:
   `biped_update_moving`). In a game with no network, and by a VR server's
   rules: the pose says how much of the run there is (VR revision 13), the
   host's and the others' copies of the player go as fast, and none faster
-  than the 32%, whatever the pose says. On another server the player goes at
+  than the 86% (revision 15; 32% before), whatever the pose says. On another server the player goes at
   the game's speed.
+- The wind of the player's own speed (`vr.wind`, `port/linux/src/vr_wind.c`):
+  a rumble and, over it, a hiss, made here and played beside the game's
+  channels (`vr_wind_sound.c`), from 9 m/s, over the game's own run, to 28:
+  the run's sprint, the hook, a long fall. None in a seat, a film or a pause.
+  It tells of speed to the ears; more going by at the eyes' edges would too,
+  and makes a seated head sick.
 - The grappling hook (`vr.hook`; off by default). A hand that holds nothing,
   closed for 0.08 s, aims it; its trigger then is the hook's
   (`vr_hook_hand.c`), and the open hand's is the grenade's as before. What

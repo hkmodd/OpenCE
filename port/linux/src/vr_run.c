@@ -9,7 +9,11 @@ and in time counts. Two in a row are a run; no turn for a while is its end. No
 speed is asked of the hands: a tired player's small swings count as a sprinter's.
 
 The pace gives the speed: two steps a second a little, 2.8 all of it. The
-Chief's own legs take three.
+Chief's own legs take three. That is a sprinter's 39 km/h, and it looks slower
+from the Chief's height; who goes on swinging gathers more, as a heavy body
+does, up to a Spartan's 55 (they are said to run at 55 to 65). It comes slowly
+and evenly, since what makes a seated head sick is not speed but its change,
+and goes as evenly, over more than a second.
 */
 
 #include "vr_run.h"
@@ -45,6 +49,11 @@ what it adds first */
 /* the whole of what it adds comes in this long, and goes (seconds) */
 #define VR_RUN_COMES 0.25f
 #define VR_RUN_GOES 0.40f
+/* the sprint begins after this much of a run, and comes and goes in this long
+(seconds) */
+#define VR_RUN_WARMS 0.8f
+#define VR_RUN_SPRINT_COMES 2.5f
+#define VR_RUN_SPRINT_GOES 1.2f
 
 void vr_run_stop(struct vr_run *run)
 {
@@ -124,12 +133,24 @@ float vr_run_update(struct vr_run *run, int way, float swing, float const stick[
 	if (way != VR_RUN_NONE)
 		vr_run_swing(run, swing, seconds);
 	run->running = way != VR_RUN_NONE && run->ahead && run->swings >= VR_RUN_SWINGS;
+	pace = 0.0f;
 	if (run->running)
 	{
 		pace = (1.0f / run->half - VR_RUN_PACE_LEAST) / (VR_RUN_PACE_MOST - VR_RUN_PACE_LEAST);
 		pace = pace < 0.0f ? 0.0f : pace > 1.0f ? 1.0f : pace;
 		wanted = VR_RUN_SLOWEST + (VR_RUN_FASTEST - VR_RUN_SLOWEST) * pace;
 	}
+	/* (toward as much of the sprint as the pace is worth: tired arms lose some) */
+	run->going = run->running ? run->going + seconds : 0.0f;
+	if (run->going < VR_RUN_WARMS)
+		pace = 0.0f;
+	step = seconds / (pace > run->sprint ? VR_RUN_SPRINT_COMES : VR_RUN_SPRINT_GOES);
+	if (fabsf(pace - run->sprint) <= step)
+		run->sprint = pace;
+	else
+		run->sprint += pace > run->sprint ? step : -step;
+	/* (evenly at both ends) */
+	wanted += (VR_RUN_SPRINT - VR_RUN_FASTEST) * run->sprint * run->sprint * (3.0f - 2.0f * run->sprint);
 	step = (VR_RUN_FASTEST - 1.0f) * seconds / (wanted > run->scale ? VR_RUN_COMES : VR_RUN_GOES);
 	if (fabsf(wanted - run->scale) <= step)
 		run->scale = wanted;
