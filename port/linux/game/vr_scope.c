@@ -5,9 +5,11 @@ A weapon held to the eye (display.vr, vr.scope_auto). The sniper rifle's
 scope has a screen at its back, 28 cm from the eye in the game's own idle
 pose; a weapon at rest in the hands has it at 45 cm and more, and a raised one
 points 12 degrees and more off the eye. Close and in line at once is an eye
-at the scope: either eye, since a player closes neither. A weapon with no
-screen has its sight at arm's length whenever it is aimed, so it is in line
-alone that tells, more closely, and held still.
+at the scope: either eye, since a player closes neither. With the screen 6 to
+18 cm from the eye, 20 degrees are 2 to 6 cm: he moved that much as he fired and
+turned, and the scope closed and came back within a second, nine times in an
+hour. So near, it is the centimetres that tell. A weapon with no screen has a
+sight instead (vr_sight.c).
 
 The picture on the scope's own screen (vr_scope_gl.c) opens as the eye comes
 to it, from the glass of the plate to a pane half as high again and more: seen
@@ -41,14 +43,14 @@ let go past these, each kept for this long */
 #define VR_SCOPE_LINE_OUT 0.9397f   /* 20, */
 #define VR_SCOPE_GAZE_IN 0.9397f    /* 20 */
 #define VR_SCOPE_GAZE_OUT 0.8480f   /* and 32 degrees */
+/* ... or, that near, the eye no further off the axis than these (metres) */
+#define VR_SCOPE_OFF_IN 0.032f
+#define VR_SCOPE_OFF_OUT 0.070f
 #define VR_SCOPE_WAIT_IN 0.10f
 #define VR_SCOPE_WAIT_OUT 0.15f
 /* a sight */
-#define VR_SIGHT_FAR 0.80f
-#define VR_SIGHT_LINE_IN 0.99619f   /* 5 degrees, */
-#define VR_SIGHT_LINE_OUT 0.98769f  /* and 9 */
-#define VR_SIGHT_STILL 0.35f
-#define VR_SIGHT_WAIT_IN 0.25f
+#define VR_SIGHT_WAIT_IN 0.12f
+#define VR_SIGHT_WAIT_OUT 0.20f
 /* a hit puts the scope out for this long */
 #define VR_SCOPE_DARK 0.5f
 /* the housing's back about the screen, from the camera (right, up, back), and
@@ -79,24 +81,27 @@ static float vr_scope_dot(
 }
 
 /* an eye sees along it: no further from it than `far_`, no more off the
-barrel's line and the head's than these cosines */
+barrel's line than this cosine or `most` metres, nor off the head's than that
+(the screen, or where the barrel points) */
 static int vr_scope_seen(
 	struct vr_scope_look const *look,
 	float far_,
 	float line,
+	float most,
 	float gaze)
 {
-	int eye, axis;
+	int eye, axis, faces = vr_scope_dot(look->along, look->gaze) >= gaze;
 
 	for (eye = 0; eye < 2; eye++)
 	{
-		float way[3], away;
+		float way[3], away, ahead, off;
 
+		vr_sight_from_eye(look, eye, &ahead, &off);
 		for (axis = 0; axis < 3; axis++)
 			way[axis] = look->middle[axis] - look->eyes[eye][axis];
 		away = (float)sqrt(vr_scope_dot(way, way));
-		if (away > 0.01f && away <= far_ && vr_scope_dot(way, look->along) >= line * away &&
-			vr_scope_dot(way, look->gaze) >= gaze * away)
+		if (ahead > 0.0f && away <= far_ && (ahead >= line * away || off <= most) &&
+			(faces || vr_scope_dot(way, look->gaze) >= gaze * away))
 		{
 			return 1;
 		}
@@ -113,23 +118,26 @@ int vr_scope_look_update(
 	int seen;
 	float wait;
 
+	if (!look->screen)
+		vr_sight_away(&scope->sight, look, seconds);
 	if (barred)
 	{
 		scope->in = 0;
 		scope->waited = 0.0f;
+		vr_sight_rest(&scope->sight, seconds);
 		return 0;
 	}
 	if (look->screen)
 	{
 		seen = vr_scope_seen(look, scope->in ? VR_SCOPE_FAR : VR_SCOPE_NEAR,
-			scope->in ? VR_SCOPE_LINE_OUT : VR_SCOPE_LINE_IN, scope->in ? VR_SCOPE_GAZE_OUT : VR_SCOPE_GAZE_IN);
+			scope->in ? VR_SCOPE_LINE_OUT : VR_SCOPE_LINE_IN, scope->in ? VR_SCOPE_OFF_OUT : VR_SCOPE_OFF_IN,
+			scope->in ? VR_SCOPE_GAZE_OUT : VR_SCOPE_GAZE_IN);
 		wait = scope->in ? VR_SCOPE_WAIT_OUT : VR_SCOPE_WAIT_IN;
 	}
 	else
 	{
-		seen = vr_scope_seen(look, VR_SIGHT_FAR, scope->in ? VR_SIGHT_LINE_OUT : VR_SIGHT_LINE_IN,
-			scope->in ? VR_SCOPE_GAZE_OUT : VR_SCOPE_GAZE_IN) && (scope->in || look->turning < VR_SIGHT_STILL);
-		wait = scope->in ? VR_SCOPE_WAIT_OUT : VR_SIGHT_WAIT_IN;
+		seen = vr_sight_seen(&scope->sight, look, scope->in, seconds);
+		wait = scope->in ? VR_SIGHT_WAIT_OUT : VR_SIGHT_WAIT_IN;
 	}
 	if (seen == scope->in)
 	{

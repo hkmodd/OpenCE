@@ -10,7 +10,8 @@ from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E
 
 
 def generated(fault=None):
-    code = '\n'.join(read(f'port/linux/game/{name}').replace('\r\n', '\n') for name in ('vr_scope.h', 'vr_scope.c'))
+    code = '\n'.join(read(f'port/linux/game/{name}').replace('\r\n', '\n') for name in ('vr_sight.h', 'vr_scope.h', 'vr_sight.c', 'vr_scope.c'))
+    code = read('port/linux/include/vr_math.h') + read('port/linux/game/vr_math.c') + code
     if fault:
         code = mutated(code, *fault)
     view = read('port/linux/game/vr_view.c')
@@ -18,22 +19,24 @@ def generated(fault=None):
     return (('order.inc', order), ('under_test.inc', re.sub(r'^#include ".*"$', '', code, flags=re.M)),)
 
 
-@pytest.mark.parametrize('case', ['poses', 'barred', 'sight', 'level', 'hit', 'tap', 'trigger', 'night', 'picture', 'order'])
+@pytest.mark.parametrize('case', ['poses', 'close', 'barred', 'sight', 'level', 'hit', 'tap', 'trigger', 'night', 'picture', 'order'])
 def test_case(case):
     status, output = run(build('vr_scope', generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize('fault,case', [
-    (('>= line * away', '>= -1.0f'), 'poses'),
+    (('ahead >= line * away', 'ahead >= -1.0f'), 'poses'),
     (('away <= far_ &&', '1 &&'), 'poses'),
-    (('eye < 2', 'eye < 1'), 'poses'),
+    (('eye < 2; eye++)\n\t{\n\t\tfloat way[3]', 'eye < 1; eye++)\n\t{\n\t\tfloat way[3]'), 'poses'),
     (('>= gaze * away', '>= -1.0f'), 'poses'),
+    (('|| off <= most', ''), 'close'),
+    (('#define VR_SCOPE_OFF_OUT 0.070f', '#define VR_SCOPE_OFF_OUT 0.150f'), 'close'),
     (('scope->in ? VR_SCOPE_FAR : VR_SCOPE_NEAR', 'VR_SCOPE_NEAR'), 'poses'),
     (('scope->waited += seconds;', 'scope->waited = 1.0f;'), 'poses'),
     (('if (barred)', 'if (0)'), 'barred'),
-    (('look->turning < VR_SIGHT_STILL', '1'), 'sight'),
-    (('scope->in ? VR_SIGHT_LINE_OUT : VR_SIGHT_LINE_IN', 'VR_SIGHT_LINE_OUT'), 'sight'),
+    (('sight->turning < VR_SIGHT_STILL', '1'), 'sight'),
+    (('#define VR_SIGHT_OFF_IN 0.04f', '#define VR_SIGHT_OFF_IN 0.07f'), 'sight'),
     (('scope->ours = 0;\n\t\t\tscope->dark = 0.0f;\n\t\t\treturn -1;', 'scope->ours = 0;'), 'level'),
     (('if (level < 0)\n\t\t\tlevel = 0;', ''), 'level'),
     (('scope->kept = level;', ''), 'level'),

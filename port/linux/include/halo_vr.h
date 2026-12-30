@@ -203,6 +203,8 @@ int vr_resolve_visor(unsigned int texture);
 /* where the scope's image is held this frame (LOCAL space, facing +z) and
 its width in metres */
 void vr_scope_place(const struct vr_pose *pose, float width);
+/* ... and the light of its ring, 0 to 1: shown there without a picture too */
+void vr_scope_light(float glow);
 /* ... or it goes on the weapon's own screen (vr_scope_gl.c), and the texture
 of the picture there (rows from the bottom) */
 void vr_scope_on_screen(int on);

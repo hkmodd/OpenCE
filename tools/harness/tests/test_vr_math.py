@@ -73,8 +73,10 @@ def generated(control=None):
     code += "\n" + function(read("source/render/render_cameras.c"), "render_camera_build_frustum")
     code += "\n" + read("port/linux/include/vr_math.h")
     code += "\n" + read("port/linux/game/vr_math.c").replace('#include "vr_math.h"', "")
-    code += "\n" + read("port/linux/game/vr_scope.h")
-    code += "\n" + read("port/linux/game/vr_scope.c").replace('#include "vr_scope.h"', "")
+    for name in ("vr_sight.h", "vr_scope.h", "vr_sight.c", "vr_scope.c"):
+        code += "\n" + read(f"port/linux/game/{name}")
+    for name in ("vr_sight.h", "vr_scope.h", "vr_math.h"):
+        code = code.replace(f'#include "{name}"', "")
     if control:
         code = mutated(code, *CONTROLS[control][0])
     return (("under_test.inc", code),)

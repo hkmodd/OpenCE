@@ -84,6 +84,16 @@ int main(int argc, char **argv)
 		look.gaze[2] = -0.866f;
 		CHECK(!after(1.0f), "it is not looked at");
 	}
+	CASE("close") {
+		/* a screen 12 cm from the eye, which moves 5 cm off its axis as the
+		weapon kicks: 25 degrees, and it is still at it */
+		held(0.12f, 0.0f);
+		CHECK(after(0.2f), "aimed");
+		look.middle[0] += 0.05f;
+		CHECK(after(1.0f), "a few centimetres are nothing, so near");
+		look.middle[0] += 0.04f;
+		CHECK(!after(0.3f), "nine are");
+	}
 	CASE("barred") {
 		held(0.2f, 0.0f);
 		CHECK(after(0.2f), "aimed");
@@ -97,8 +107,8 @@ int main(int argc, char **argv)
 		look.turning = 1.0f;
 		CHECK(!after(1.0f), "a hand that turns is no aim");
 		look.turning = 0.1f;
-		CHECK(!after(0.2f), "not at once");
-		CHECK(after(0.1f), "still and in line");
+		CHECK(!after(0.1f), "not at once");
+		CHECK(after(0.2f), "still and in line");
 		look.turning = 1.0f;
 		CHECK(after(1.0f), "it may turn then");
 		held(0.55f, 7.0f);
@@ -106,7 +116,7 @@ int main(int argc, char **argv)
 		CHECK(after(1.0f), "a little off");
 		held(0.55f, 11.0f);
 		look.screen = 0;
-		CHECK(!after(0.2f), "off");
+		CHECK(!after(0.3f), "off");
 		held(0.55f, 7.0f);
 		look.screen = 0;
 		CHECK(!after(1.0f), "not near enough in line");

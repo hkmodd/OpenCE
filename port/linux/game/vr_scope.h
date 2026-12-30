@@ -9,6 +9,8 @@ hands at its night vision.
 #ifndef VR_SCOPE_H
 #define VR_SCOPE_H
 
+#include "vr_sight.h"
+
 /* the weapon and the eyes, in metres in any one space */
 struct vr_scope_look
 {
@@ -27,6 +29,7 @@ struct vr_scope
 	int ours;     /* the zoom is the eye's, not the button's */
 	short kept;   /* the level it had */
 	float dark;   /* put out by a hit, for this much longer */
+	struct vr_sight sight; /* a weapon's with no screen */
 };
 
 /* a hand and the scope, places from the camera the weapon rests before

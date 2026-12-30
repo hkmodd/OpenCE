@@ -333,6 +333,7 @@ static struct
 	GLuint scope_screen;
 	struct vr_pose scope_pose;
 	float scope_width;
+	float scope_light; /* (vr_scope_light) */
 	/* the panel shown last, in LOCAL space, and its size (vr_panel_pose) */
 	int panel_shown;
 	/* the menus' panel over the game [1], and the flat screen [2]: placed as
@@ -874,7 +875,8 @@ static GLuint vr_lens_program(void)
 {
 	static const char *const fragment_text =
 		"#version 330 core\n"
-		"uniform bool shape;\n"
+		"uniform int shape;\n"
+		"uniform float light;\n"
 		"in vec2 position;\n"
 		"out vec4 colour;\n"
 		"void main()\n"
@@ -883,7 +885,10 @@ static GLuint vr_lens_program(void)
 		"	float whole = 1.0 - smoothstep(1.0 - 2.0 * pixel, 1.0, away);\n"
 		"	float clear = 1.0 - smoothstep(0.94 - pixel, 0.94 + pixel, away);\n"
 		"	float edge = smoothstep(0.90, 0.94, away);\n"
-		"	colour = shape ? vec4(whole) : vec4(vec3(0.05) * (1.0 - clear) * whole, clear * (1.0 - 0.45 * edge));\n"
+		"	float ring = exp(-pow((away - 0.955) / 0.022, 2.0)) * light * whole;\n"
+		"	vec3 lit = vec3(0.22, 0.62, 0.85) * ring;\n"
+		"	colour = shape == 1 ? vec4(whole) : shape == 2 ? vec4(lit, 0.6 * ring + 0.08 * light * whole) :\n"
+		"		vec4(vec3(0.05) * (1.0 - clear) * whole + lit * 0.5, clear * (1.0 - 0.45 * edge));\n"
 		"}\n";
 
 	return vr_image_program(fragment_text, "the lens's");
@@ -3841,8 +3846,9 @@ void vr_resolve_scope(unsigned int texture, int width, int height, int x0, int y
 	vr.scope_drawn = 1;
 }
 
-/* the lens cut out of the picture in its image */
-static void vr_draw_lens(GLuint image)
+/* the lens cut out of the picture in its image; or, with no `picture`, its
+light alone over a clear ground */
+static void vr_draw_lens(GLuint image, int picture)
 {
 	if (!vr.lens_program)
 		return;
@@ -3855,16 +3861,27 @@ static void vr_draw_lens(GLuint image)
 	glDisable(GL_CULL_FACE);
 	glUseProgram(vr.lens_program);
 	glBindVertexArray(vr.vertex_array);
-	glEnable(GL_BLEND);
-	glBlendEquation(GL_FUNC_ADD);
-	glBlendFunc(GL_ONE, GL_SRC_ALPHA);
-	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
-	glUniform1i(glGetUniformLocation(vr.lens_program, "shape"), 0);
-	glDrawArrays(GL_TRIANGLES, 0, 3);
-	glDisable(GL_BLEND);
-	glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
-	glUniform1i(glGetUniformLocation(vr.lens_program, "shape"), 1);
-	glDrawArrays(GL_TRIANGLES, 0, 3);
+	glUniform1f(glGetUniformLocation(vr.lens_program, "light"), vr.scope_light);
+	if (picture)
+	{
+		glEnable(GL_BLEND);
+		glBlendEquation(GL_FUNC_ADD);
+		glBlendFunc(GL_ONE, GL_SRC_ALPHA);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+		glUniform1i(glGetUniformLocation(vr.lens_program, "shape"), 0);
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+		glDisable(GL_BLEND);
+		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+		glUniform1i(glGetUniformLocation(vr.lens_program, "shape"), 1);
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+	}
+	else
+	{
+		glDisable(GL_BLEND);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		glUniform1i(glGetUniformLocation(vr.lens_program, "shape"), 2);
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+	}
 	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -3873,9 +3890,12 @@ static void vr_draw_lens(GLuint image)
 /* the scope's image is finished: given to the runtime */
 static void vr_scope_finish(void)
 {
-	if (!vr.scope_held)
+	int light = !vr.scope_drawn && vr.scope_light > 0.0f && vr.lens_program && vr.frame_begun && vr.frame.stereo &&
+		vr_acquire(&vr.scope);
+
+	if (!vr.scope_held && !light)
 		return;
-	vr_draw_lens(vr.scope.images[vr.scope.index]);
+	vr_draw_lens(vr.scope.images[vr.scope.index], !light);
 	if (vr.dumping)
 	{
 		vr_dump_texture(vr.scope.images[vr.scope.index], VR_SCOPE_SIZE, VR_SCOPE_SIZE, "scope", 0, 0);
@@ -3886,6 +3906,7 @@ static void vr_scope_finish(void)
 	}
 	vr_release(&vr.scope);
 	vr.scope_held = 0;
+	vr.scope_drawn = 1;
 }
 
 void vr_blink(float seconds)
@@ -4150,6 +4171,11 @@ void vr_scope_on_screen(int on)
 unsigned int vr_scope_picture_drawn(void)
 {
 	return vr.scope_screen;
+}
+
+void vr_scope_light(float glow)
+{
+	vr.scope_light = glow;
 }
 
 void vr_scope_place(const struct vr_pose *pose, float width)

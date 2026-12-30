@@ -679,10 +679,14 @@ What sets the size the world is seen at, each measured or derived:
   the right arm that holds it is a left arm; while the hands' model is
   drawn its triangles' winding is turned over (`halo_vr_mirror_winding`).
   The empty hands are mirrored the same way.
-- A shot has one ray, and the reticle is held on it: `vr_shot_origin` takes
-  the muzzle as the hand holds it this frame, or with anything a shot would
-  meet between the eyes and it (the barrel through a wall, or in a body) just
-  short of that, and `unit_adjust_projectile_ray` starts the shot there,
+- A shot has one ray, and the reticle is held on it: `vr_shot_start`
+  (`vr_shot.c`) takes the muzzle as the hand holds it this frame, or with that
+  in something (the barrel through a wall, or in a body) the last of the
+  barrel that is out of it and that the eyes see, so that the ray is the
+  barrel's own line always. The game would then move the projectile onto the
+  player's own body, between the camera and a hand at the hip (20 cm high and
+  10 aside, at any distance): a hand's is left where it is
+  (`trigger_create_projectiles`). `unit_adjust_projectile_ray` starts the shot there,
   along the barrel, not the facing the last tick left. `aim_assist.c` aims it
   from there along the aim, not turned to where the eye's ray meets the world
   (as a weapon away from the eye is on a screen). A reticle (a quad layer) is
@@ -804,8 +808,18 @@ What sets the size the world is seen at, each measured or derived:
 - Held to the eye, a weapon zooms (`vr.scope_auto`, `vr_scope.c`): the
   sniper rifle's plate within 30 cm of either eye, 12 degrees of its axis and
   20 of where the head looks, for a tenth of a second; let go past 36 cm, 20
-  or 32 degrees. A weapon with no such screen has its sight in line within 5
-  degrees and is held still for a quarter of a second. It is the unit's own
+  or 32 degrees, or, so near that those are less, 3.2 and 7 cm off its axis
+  (it was angles alone, and closed for a moment at 6 to 18 cm nine times in an
+  hour). A weapon with no such screen has a sight (`vr_sight.c`): the eye 4 cm
+  off its line and 3 more for each metre, the head within 30 degrees of the
+  barrel, which turns slower than 0.6 radians a second; let go past 7 cm and 4
+  a metre. A ring of light comes up as the eye nears it. The lens there covers
+  16 degrees of the view at any distance, so that its field does not change as
+  the arm does, and is never nearer than 24 cm. While a scope of either kind
+  is looked through and zooms, the aim is steadied (`vr_sight_steady`): of a
+  still hand's tremor 0.7 is left, a turn of 3, 10 and 40 degrees a second is
+  62, 26 and 7 ms late (0.2 to 0.3 degrees); the shot goes with it. It is the
+  unit's own
   zoom, which the button's sets too (`player_control.c`): the shots of a
   rifle that is not zoomed go astray by half a degree. The button then goes
   round the levels. A swing, a reload or a grenade ends it at once, for the

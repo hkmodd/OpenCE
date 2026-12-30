@@ -645,7 +645,7 @@ static const struct config_setting config_settings[] =
 		"A weapon held to the eye zooms by itself, and stops when it is lowered;\n"
 		"the zoom's button then goes round its levels. \"on\": the sniper rifle by\n"
 		"its scope's screen, close to the eye, any other that zooms by its sight,\n"
-		"in line with the eye and still. \"scope\": the sniper rifle alone. \"off\":\n"
+		"where a ring of light comes up. \"scope\": the sniper rifle alone. \"off\":\n"
 		"the button alone." },
 	{ "vr.empty_reload", _config_string, "\"hand\"", "HALO_VR_EMPTY_RELOAD", _environment_value, _platform_desktop,
 		"An empty weapon, with vr.reload_gesture. \"hand\": it waits for the\n"
