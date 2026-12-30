@@ -154,6 +154,8 @@ static int own_boardings;
 static void vr_board_checkpoint(void){own_boardings++;}
 static int own_lunges;
 static void vr_sword_checkpoint(void){own_lunges++;}
+static int own_flung;
+static void vr_flung_reset(void){own_flung++;}
 static void distributed_reset_checkpoint_state(boolean all){(void)all;}
 static void network_objects_discard_client_effects(void){}
 static void network_objects_reverted(void){}
@@ -396,7 +398,7 @@ int main(int argc,char **argv)
   world();memset(&physics,0,sizeof(physics));physics.biped_index=OBJECT(1);
   hook=on_wall(1.0f);tell(&hook,0);CHECK(network_vr_hook_flying(1,OBJECT(1),&hangs),"it flies");
   distributed_restore_checkpoint();
-  CHECK(!holds(0) && !network_vr_hook_flying(1,OBJECT(1),&hangs) && own_checkpoints==1 && own_boardings==1 && own_lunges==1,"the hook let go, the player's own too");
+  CHECK(!holds(0) && !network_vr_hook_flying(1,OBJECT(1),&hangs) && own_checkpoints==1 && own_boardings==1 && own_lunges==1 && own_flung==1,"the hook let go, the player's own too");
   physics.landing_velocity=1.0f;network_vr_hook_biped_land(&physics);CHECK(physics.landing_velocity==1.0f,"and a fall is one");
   tell(&hook,0);CHECK(holds(0),"a bite after it is taken");
  } else CASE("send") {
