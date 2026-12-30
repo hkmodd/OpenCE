@@ -665,7 +665,7 @@ _vr_actions = [("JUMP", "jump"), ("ACTION", "action"), ("MELEE", "melee"), ("NEX
                ("ZOOM", "zoom"), ("SCORES", "scoreboard"), ("TALK", "talk"), ("RECENTRE", "recentre"),
                ("NOTHING", "none")]
 SCREENS["vr_setup"] = {
-    "screen": "vr_settings_screen", "header": _vr_header, "spacing": 27,
+    "screen": "vr_settings_screen", "header": _vr_header, "spacing": 25,
     # (every row above the help, its two lines above the panel's edge)
     "help_top": 354, "help_height": 54,
     "rows": [
@@ -689,6 +689,8 @@ SCREENS["vr_setup"] = {
          "Turning by snaps or smoothly, motion sickness\nand cinematics.", "vr"),
         ("HANDS AND BODY:", "vr_setup/body",
          "The height, the arms, the aim's angle, gestures,\ngrenades and the controllers' buttons.", "vr"),
+        ("FISTS AND SENSES:", "vr_setup/senses",
+         "Punches, grenades caught, and what you hear and\nfeel of the armour.", "vr"),
         ("VEHICLES:", "vr_setup/vehicles", "The view from the seat, the aim and the steering.", "vr"),
         ("HUD AND DISPLAY:", "vr_setup/display",
          "The size and distance of the HUD and the menus,\nand the headset's refresh rate.", "vr"),
@@ -776,6 +778,23 @@ SCREENS["vr_setup/gestures"] = {
          "THROWN: take one at your chest by the grip, or by the\ntrigger. BUTTON: the trigger throws at once.", "vr"),
     ],
 }
+SCREENS["vr_setup/senses"] = {
+    "screen": "vr_senses_settings_screen", "header": _vr_header, "spacing": 30,
+    "rows": [
+        ("FISTS:", "vr.fists", [("BY STRENGTH", "true"), ("MELEE", "false")],
+         "BY STRENGTH: close an empty hand and punch, faster\nhits harder. In a campaign or a co-op you host.", "vr"),
+        ("CATCH GRENADES:", "vr.catch", ON_OFF,
+         "Close an empty hand on a live grenade to hold it,\nopen it to throw it back. In a game played alone.", "vr"),
+        ("WIND:", "vr.wind", ON_OFF,
+         "Hear the wind as you go faster than a run: by your\narms, on the hook, in a long fall.", "vr"),
+        ("FEEL THE SHIELD:", "vr.shield_felt", ON_OFF,
+         "In both hands: a blow as it breaks, a faint beat\nwhile it is down, a shiver as it comes back.", "vr"),
+        ("WRIST DISPLAY:", "vr.wrist", [("OFF", "off"), ("HELMET OFF", "helmet"), ("ALWAYS", "always")],
+         "Turn your left wrist to your eyes: shield, health,\nrounds, the time. HELMET OFF: while it is off.", "vr"),
+        ("AIM ASSIST:", "vr.aim_aid", [("NONE", "false"), ("AS THE GAME", "true")],
+         "NONE: a shot goes where the barrel points. AS THE\nGAME: it is turned a little toward a foe.", "vr"),
+    ],
+}
 SCREENS["vr_setup/buttons"] = {
     "screen": "vr_buttons_settings_screen", "header": _vr_header, "spacing": 27,
     "help_top": 354, "help_height": 54,
@@ -839,6 +858,8 @@ SCREENS["vr_setup/display"] = {
          "The nearest the headset has, if its runtime can\nchange it. Applied at once.", "vr"),
         ("STEADY WINDOW:", "vr.window_steady", ON_OFF,
          "The computer's window follows your head smoothly,\nfor a video. Your own view is the same.", "vr"),
+        ("LOADING:", "vr.loading", [("RING", "ring"), ("SCREEN", "screen")],
+         "While a level loads: a Halo built round in space,\nor the game's own picture on the panel.", "vr"),
         ("HINTS:", "vr.hints", ON_OFF,
          "A gesture you have not found is told in a message\nwhen you need it, once each.", "vr"),
     ],
