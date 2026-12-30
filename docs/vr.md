@@ -1042,6 +1042,22 @@ What sets the size the world is seen at, each measured or derived:
   is. The melee's button strikes as it always has, where the weapon aims.
   A VR server's other machines are told the place with the pose
   (`network_vr_melee_point`).
+  A closed fist is its own blow (`vr.fists`, `port/linux/src/vr_fist.c`,
+  `port/linux/game/vr_punch.c`), where this machine decides and the players
+  are on one side: a game with no network, and a co-op hosted by the VR
+  rules. An empty hand with the grip closed, the trigger too or not, strikes
+  as it slows or after 0.05 s of touching, so that it is as hard as it was at
+  its fastest (2 m/s the softest at a foe, 6.5 the hardest; a player's own
+  thrusts are 3 to 4.5 in the middle and 9 at most), with no wait but its
+  drawing back: two fists strike as fast as the arms go. It hurts 0.7 to 3
+  times the game's blow, and the body goes the way the arm went, a little
+  over it, as a blast sends it (`biped_accelerate`), by the weight of its tag:
+  at 6 m/s a grunt goes 14 m and 2 m high, an elite 4 m, its shield gone. A
+  body in the air so bowls over the foes it runs into and takes a wall, or
+  the ground, as hard as it meets it. A closed hand with a foe in reach
+  shoots no hook and pulls no weapon. As another's client, and against other
+  players, a punch is the melee above.
+  `tools/harness/tests/test_vr_fist.py`.
   `tools/harness/tests/test_vr_melee.py`, `test_vr_input.py` ("touch",
   "board"), `test_network_vr.py` ("melee").
   What the hand only seems to do strikes nothing: a hand has gone 8 cm since

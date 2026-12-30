@@ -466,6 +466,21 @@ int vr_render_on_foot(void);
 /* the arms' run may go faster than the game's here (vr.run_gesture): by a VR
 server's rules, or in a game with no network */
 int vr_render_can_run(void);
+/* vr_input.c: a closed fist's punch is its own blow (vr.fists, vr_punch.c):
+the game is this machine's to decide, the player's own or a co-op's by the VR
+rules */
+int vr_render_fists(void);
+/* vr_punch.c: the unit is the headset's player's */
+int vr_render_punching_unit(long unit_index);
+/* bipeds.c: once a tick, the punches that land in it, each through
+unit_cause_player_melee_damage; units.c: where the one that lands now goes
+(FALSE: the blow is no punch), the times the game's that it hurts and that it
+shoves a vehicle, and it has hit the object, with that damage effect */
+void vr_player_punches(long unit_index);
+int vr_player_punch_point(long unit_index, union real_point3d *point, long *object_index);
+float vr_player_punch_damage(long unit_index);
+float vr_player_punch_shove(long unit_index);
+void vr_player_punched(long unit_index, long object_index, long damage_index);
 /* a game of this machine alone */
 int vr_render_alone(void);
 /* the grappling hook may be fired here now (vr_hook.c; vr_render_alone, or a
@@ -732,6 +747,11 @@ void network_vr_hook_biped_land(struct biped_physics *physics);
 #define vr_render_shot_ray(unit_index, origin, forward) 0
 #define vr_render_shot_from_hand(unit_index) 0
 #define vr_render_shot_unaided(unit_index) 0
+#define vr_player_punches(unit_index) ((void)(unit_index))
+#define vr_player_punch_point(unit_index, point, object_index) ((void)(unit_index), 0)
+#define vr_player_punch_damage(unit_index) ((void)(unit_index), 1.0f)
+#define vr_player_punch_shove(unit_index) ((void)(unit_index), 1.0f)
+#define vr_player_punched(unit_index, object_index, damage_index) ((void)0)
 #define vr_render_shot_from_gun(unit_index) 0
 #define vr_render_off_hand_grip(unit_index, grip) 0
 #define vr_render_other_hand_muzzle(unit_index, origin, forward) 0

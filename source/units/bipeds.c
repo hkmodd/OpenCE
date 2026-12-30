@@ -4376,6 +4376,10 @@ boolean biped_update(
 
 		biped_verify_object_vectors(biped_index, "post-dead/air/land/slip");
 
+		/* port: a headset's player's closed fist strikes with no wait of the
+		game's melee (port/linux/game/vr_punch.c) */
+		if (biped->unit.player_index != NONE)
+			vr_player_punches(biped_index);
 		if (!biped->biped.player_melee_ticks)
 		{
 			if (biped->unit.player_index!=NONE &&

@@ -18,6 +18,7 @@ frame and of its own state alone, for the harness.
 #include "vr_crouch.h"
 #include "vr_jump.h"
 #include "vr_run.h"
+#include "vr_fist.h"
 #include "vr_whip.h"
 #include "vr_hook_hand.h"
 
@@ -195,6 +196,9 @@ struct vr_input_settings
 	int touching[VR_HAND_COUNT];
 	float touch_along[VR_HAND_COUNT];
 	float strike_way[VR_HAND_COUNT][3];
+	/* a closed fist's punch is its own blow, as hard as it is fast, and not
+	the game's melee (vr_punch.c: this machine decides what it does) */
+	int fists;
 	/* in a seat (vr.vehicle_aim "stick"): the main hand's stick is the
 	pad's right stick, not a turn */
 	int seat_stick;
@@ -359,6 +363,11 @@ struct vr_input
 	frame's (metres), and how long the hand has not been seen (seconds) */
 	float swing_path[VR_HAND_COUNT], swing_step[VR_HAND_COUNT], unseen[VR_HAND_COUNT];
 	int struck[VR_HAND_COUNT];
+	/* each closed fist (vr_fist.c), its punches so far, and the last's
+	velocity at its fastest (LOCAL's axes, metres a second) */
+	struct vr_fist fist[VR_HAND_COUNT];
+	unsigned long punches[VR_HAND_COUNT];
+	float punch[VR_HAND_COUNT][3];
 	/* the main grip was pressed at a shoulder: weapons, not a melee; how
 	many times, and the last's shoulder (VR_HAND_LEFT or VR_HAND_RIGHT, the
 	head's sides) */
@@ -800,6 +809,9 @@ int vr_input_reload(int role);
 /* the action held that reloads nothing in the main hand (xinput_sdl.c gives
 it the game as the keyboard's action key) */
 int vr_input_acting(void);
+/* vr_view.c: a hand's punches with the fist so far, and the last's velocity
+(LOCAL's axes, metres a second) */
+unsigned long vr_input_punches(int hand, float velocity[3]);
 /* how many times a hand has whipped its weapon, with one in each */
 unsigned long vr_input_whipped(int hand);
 /* ... and the presses of the action so far, which reloads */

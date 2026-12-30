@@ -185,6 +185,10 @@ of the speed, or touching nothing */
 (a place that jumps as the tracking finds the hand again is no punch) */
 #define VR_PUNCH_SMOOTHED 0.6f
 #define VR_PUNCH_WAIT 0.5f
+/* a closed fist's punch (vr_fist.c): the softest that a foe feels, and that
+anything else does, or a foe as the player runs (metres a second) */
+#define VR_FIST_LEAST 2.0f
+#define VR_FIST_LEAST_ELSE 3.5f
 /* a grip within this of the head (metres), before the face and not at a
 shoulder, is the flashlight (the visor touched) */
 #define VR_HEAD_REACH 0.25f
@@ -1652,6 +1656,9 @@ static void vr_pulls(struct vr_input *input, struct vr_frame const *frame, struc
 		struct vr_hand const *state = &frame->hand[hand];
 		float distance, pitch;
 
+		/* (a closed hand with a foe at arm's length is a fist) */
+		if (settings->touching[hand] == VR_TOUCH_FOE)
+			input->pull_armed[hand] = input->pull_closed[hand] = 0;
 		if (!input->pull_armed[hand])
 			continue;
 		input->punch_calm = VR_PUNCH_CALM;
@@ -1791,6 +1798,57 @@ static void vr_jumping(struct vr_input *input, struct vr_frame const *frame, str
 	}
 }
 
+/* the hand holds nothing and is at nothing that a grip takes: closed, it is
+a fist, or the hook's */
+static int vr_hand_free(struct vr_input const *input, struct vr_frame const *frame, struct vr_input_settings const *settings,
+	int hand)
+{
+	int weapon = (hand == VR_HAND_LEFT) == (input->left_handed != 0);
+
+	return settings->on_foot && frame->hand[hand].tracked && !input->grenade_held[hand] && !input->pull_closed[hand] &&
+		!input->grabbing[hand] &&
+		!(weapon ? input->holding || !input->physical : input->off_holding || input->hold != VR_HELD_ONE ||
+			input->supporting || input->magazine || input->handover || input->talk_at_helmet ||
+			(settings->reload & VR_RELOAD_NEAR)) &&
+		!vr_at_head(frame, &frame->hand[hand]);
+}
+
+/* once a frame: a closed fist's punches (settings->fists), in the stead of
+the slap that the game's melee is. A foe within its reach takes a softer one
+than what else it may hit: arms that swing as the player walks hit no friend,
+nor, as they run, a foe at less than a blow. A hand at a seat or a weapon that
+its grip takes hits a foe alone */
+static void vr_fists(struct vr_input *input, struct vr_frame const *frame, struct vr_input_settings const *settings,
+	float seconds)
+{
+	static float const still[3] = { 0.0f, 0.0f, 0.0f };
+	int hand;
+
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		struct vr_fist *fist = &input->fist[hand];
+		float const *moving = input->hand_moving[hand];
+		int foe = settings->touching[hand] == VR_TOUCH_FOE;
+
+		if (!vr_fist_update(fist, settings->fists && (frame->hand[hand].buttons & VR_BUTTON_GRIP) != 0 &&
+			vr_hand_free(input, frame, settings, hand), moving,
+			vr_drawn_back(input, frame, hand, 0.0f, moving, vr_distance(moving, still)),
+			foe || (settings->touching[hand] && !input->run.running && !settings->board_reach[hand] &&
+				!settings->grab_reach[hand]),
+			!foe || input->run.running ? VR_FIST_LEAST_ELSE : VR_FIST_LEAST, seconds))
+		{
+			if (fist->closed > 0.0f)
+				input->swing[hand] = input->swing_own[hand] = 0.0f;
+			continue;
+		}
+		input->swing[hand] = input->swing_own[hand] = 0.0f;
+		memcpy(input->punch[hand], fist->peak, sizeof(input->punch[hand]));
+		input->punches[hand]++;
+		/* (a claw that the clenching hand shot is not what it meant) */
+		input->hook[hand].out = 0;
+	}
+}
+
 /* once a frame: a hand closed on nothing, its trigger the grappling hook's
 (vr_hook_hand.c). All else that a grip takes comes first: the weapon, by any
 part of it, one on the ground or in its place, a vehicle, a magazine, the
@@ -1801,7 +1859,7 @@ static void vr_hooking(struct vr_input *input, struct vr_frame const *frame, str
 	struct vr_hand const *state = &frame->hand[hand];
 	struct vr_hook_hand *hook = &input->hook[hand];
 	unsigned long was = input->held[hand], shots = hook->shots;
-	int weapon = (hand == VR_HAND_LEFT) == (input->left_handed != 0), free;
+	int free, trigger = (state->buttons & VR_BUTTON_TRIGGER) != 0;
 
 	/* (how often it was fired stays: the game has seen so many, and would
 	take another count for a shot) */
@@ -1814,13 +1872,11 @@ static void vr_hooking(struct vr_input *input, struct vr_frame const *frame, str
 	}
 	/* (the weapon's hand not seen for a moment, on_foot is not known: no new
 	hook, and the one that is out stays) */
-	free = settings->on_foot && state->tracked && !input->grenade_held[hand] && !input->pull_closed[hand] && !input->grabbing[hand] &&
-		!(weapon ? input->holding || !input->physical : input->off_holding || input->hold != VR_HELD_ONE ||
-			input->supporting || input->magazine || input->handover || input->talk_at_helmet ||
-			(settings->reload & VR_RELOAD_NEAR)) &&
-		!vr_at_head(frame, state);
+	free = vr_hand_free(input, frame, settings, hand);
 	vr_hook_hand_update(hook, (state->buttons & VR_BUTTON_GRIP) != 0, (was & VR_BUTTON_GRIP) != 0,
-		(state->buttons & VR_BUTTON_TRIGGER) != 0, (was & VR_BUTTON_TRIGGER) != 0, free, settings->grip_toggle,
+		/* (a foe at arm's length is punched, not hooked) */
+		trigger, (was & VR_BUTTON_TRIGGER) != 0 || (settings->fists && settings->touching[hand] == VR_TOUCH_FOE), free,
+		settings->grip_toggle,
 		input->hook_ended[hand], seconds);
 	/* (nor is the pull that drew it in the shot of the weapon it brought, or
 	a grenade's, until it is let go) */
@@ -2395,6 +2451,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		how both swung it) */
 		if (input->supporting)
 			input->swing[off_index] = input->swing_own[off_index] = 0.0f;
+		vr_fists(input, frame, settings, settings->gestures ? seconds : 0.0f);
 		/* (nor from the pull on a hook's rope; the other hand strikes) */
 		for (hand = 0; hand < VR_HAND_COUNT; hand++)
 		{
@@ -2984,6 +3041,7 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 		settings->strike_way[VR_HAND_LEFT]);
 	settings->touching[VR_HAND_RIGHT] = vr_render_touching(VR_HAND_RIGHT, &settings->touch_along[VR_HAND_RIGHT],
 		settings->strike_way[VR_HAND_RIGHT]);
+	settings->fists = vr_render_fists();
 	settings->seat_stick = vr_render_seat_stick();
 	settings->drive = vr_render_drive();
 	settings->handles = vr_render_handles();
@@ -3288,6 +3346,12 @@ int vr_input_shoulder_hand(void)
 int vr_input_melee_hand(void)
 {
 	return vr_input_state.melee_wait > 0.0f ? vr_input_state.melee_hand : -1;
+}
+
+unsigned long vr_input_punches(int hand, float velocity[3])
+{
+	memcpy(velocity, vr_input_state.punch[hand], sizeof(vr_input_state.punch[hand]));
+	return vr_input_state.punches[hand];
 }
 
 unsigned long vr_input_strikes(void)

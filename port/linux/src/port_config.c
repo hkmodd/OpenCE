@@ -625,6 +625,11 @@ static const struct config_setting config_settings[] =
 		"With display.vr and vr.gestures, how fast a swing must be to strike what\n"
 		"it touches: \"light\" (1.7 m/s), \"normal\" (2.5) or \"hard\" (3.5); a foe\n"
 		"struck the way the weapon's own melee goes, 0.7 of it." },
+	{ "vr.fists", _config_boolean, "true", "HALO_VR_FISTS", _environment_value, _platform_desktop,
+		"With display.vr, vr.gestures and vr.hands \"physical\": a closed empty\n"
+		"hand punches as hard as it is fast, with no wait, and throws what it\n"
+		"hits; in a game of the player's own, or a co-op they host by the VR\n"
+		"rules. Elsewhere, and false: a punch is the game's melee." },
 	{ "vr.hands", _config_string, "\"physical\"", "HALO_VR_HANDS", _environment_value, _platform_desktop,
 		"With display.vr and vr.gestures, how the hands hold the weapon:\n"
 		"\"physical\", by its grip (let go at a shoulder, it is kept there; let\n"

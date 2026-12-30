@@ -66,6 +66,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_scope_kick.h"
 #include "vr_shot.h"
 #include "vr_melee.h"
+#include "vr_punch.h"
 #include "vr_input.h"
 #include "camera/director.h"
 #include "cutscene/cinematics.h"
@@ -611,6 +612,8 @@ static struct
 	struct vr_melee_touch touch[VR_HAND_COUNT];
 	float strike_way[VR_HAND_COUNT][3];
 	struct vr_melee_touch strike;
+	/* the punches with each fist seen (vr_punch.c) */
+	unsigned long punches[VR_HAND_COUNT];
 	unsigned long strikes;
 	/* the weapon on the ground each hand is over, to pull or, holding one, to
 	exchange it for (vr_pull_targets; NONE: none), the seconds its trigger has
@@ -813,6 +816,7 @@ static struct
 	boolean stock_on;
 	/* (the game's aim aid turns the hand's shot: vr.aim_aid) */
 	boolean aim_aid;
+	boolean fists;
 	/* (hands and weapons that stop at what is solid: vr.solid_hands,
 	vr_solid_world.c: how each is drawn away from where the player has it) */
 	boolean solid_on;
@@ -975,6 +979,7 @@ static void vr_settings_read(
 	vr_view.aim_pitch = (real)config_real("vr.aim_pitch");
 	vr_view.stock_on = config_boolean("vr.stock");
 	vr_view.aim_aid = config_boolean("vr.aim_aid");
+	vr_view.fists = config_boolean("vr.fists");
 	vr_view.solid_on = config_boolean("vr.solid_hands");
 	vr_view.trim_on = config_boolean("vr.trim");
 	vr_view.aim_pitch = PIN(vr_view.aim_pitch, -45.0f, 45.0f) * (_pi / 180.0f);
@@ -3317,8 +3322,26 @@ static void vr_melee_latch(
 	void)
 {
 	unsigned long strikes = vr_input_strikes();
-	int hand = vr_input_melee_hand();
+	int hand = vr_input_melee_hand(), fist;
 
+	for (fist = 0; fist < VR_HAND_COUNT; fist++)
+	{
+		float local[3];
+		unsigned long punches = vr_input_punches(fist, local);
+		real_vector3d velocity;
+		real strength;
+
+		if (punches == vr_view.punches[fist])
+			continue;
+		vr_view.punches[fist] = punches;
+		vr_local_to_world(local, vr_view.frame_heading, velocity.n);
+		strength = vr_fist_strength(magnitude3d(&velocity));
+		vr_punch_strikes(fist, &vr_view.touch[fist], &velocity);
+		vr_haptic(fist, 0.5f + 0.5f * strength, 0.05f + 0.09f * strength);
+		platform_log("vr: the %s fist strikes %s %08lx at %.1f m/s", fist == VR_HAND_LEFT ? "left" : "right",
+			vr_view.touch[fist].kind == VR_TOUCH_FOE ? "a foe," : "", vr_view.touch[fist].object_index,
+			(double)magnitude3d(&velocity));
+	}
 	if (strikes == vr_view.strikes)
 		return;
 	vr_view.strikes = strikes;
@@ -8520,6 +8543,21 @@ int vr_render_alone(
 	return game_connection() == _game_connection_local || network_game_is_splitscreen_local();
 }
 
+int vr_render_fists(
+	void)
+{
+	/* (a client's blows are its host's to deal, which knows no fist's speed:
+	the game's melee; and against other players, all have that) */
+	return vr_view.fists && vr_active() && (vr_render_alone() ||
+		(vr_rules_active() && !network_game_distributed_client() && !game_engine_running()));
+}
+
+int vr_render_punching_unit(
+	long unit_index)
+{
+	return vr_view.stereo && unit_index != NONE && unit_index == vr_view.unit_index;
+}
+
 int vr_render_can_run(
 	void)
 {
@@ -8774,6 +8812,7 @@ void vr_view_reset(
 	vr_dropped_reset();
 	vr_rest_reset();
 	vr_melee_reset();
+	vr_punch_reset();
 	vr_twirl_reset();
 	vr_hook_reset();
 	vr_solid_world_reset(vr_view.solid);

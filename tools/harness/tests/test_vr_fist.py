@@ -1,0 +1,61 @@
+"""A closed fist's punch (port/linux/src/vr_fist.c), and where it takes the game's melee's stead."""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
+
+CASES = ["lands", "late", "open", "again", "leap", "throw"]
+CONTROLS = {
+    "at-once": ("fist->touched < VR_FIST_TOUCHES)", "0)", "lands"),
+    "never-struck": ("fist->struck = 1;", "", "lands"),
+    "any-speed": ("|| fist->fastest < least", "", "lands"),
+    "forgets": ("#define VR_FIST_FORGETS 15.0f", "#define VR_FIST_FORGETS 500.0f", "late"),
+    "open-hand": ("if (!closed)", "if (0)", "open"),
+    "no-draw-back": ("if (speed < VR_FIST_REST)", "if (0)", "again"),
+    "waits": ("#define VR_FIST_WAIT 0.12f", "#define VR_FIST_WAIT 0.6f", "again"),
+    "any-leap": ("if (speed > VR_FIST_MOST)", "if (0)", "leap"),
+    "no-weight": ("* weight * weight / length", "* weight / length", "throw"),
+    "flat": ("#define VR_FIST_LIFTS_HARD 0.60f", "#define VR_FIST_LIFTS_HARD 0.25f", "throw"),
+    "into-the-ground": ("(up > 0.0f ? up : 0.0f)", "up", "throw"),
+}
+
+
+def generated(fault=None):
+    code = read("port/linux/include/vr_fist.h") + "\n" + \
+        read("port/linux/src/vr_fist.c").replace("\r\n", "\n").replace('#include "vr_fist.h"', "")
+    return (("under_test.inc", mutated(code, *fault) if fault else code),)
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_case(case):
+    status, output = run(build("vr_fist", generated()), case)
+    assert status == 0, output
+
+
+@pytest.mark.parametrize("control", CONTROLS)
+def test_negative_control(control):
+    old, new, case = CONTROLS[control]
+    status, output = run(build("vr_fist", generated((old, new))), case)
+    assert status == CHECK_FAILED, output
+
+
+def test_what_a_thrown_body_does():
+    code = read("port/linux/game/vr_punch.c").replace("\r\n", "\n")
+    inc = function(code, "vr_punch_bowls") + "\n" + function(code, "vr_punch_crashes")
+    status, output = run(build("vr_punch_bodies", (("under_test.inc", inc),)), "all")
+    assert status == 0, output
+
+
+def test_a_hand_that_takes_hits_no_vehicle():
+    body = function(read("port/linux/src/vr_input.c").replace("\r\n", "\n"), "vr_fists")
+    assert "!settings->board_reach[hand] &&" in body and "!settings->grab_reach[hand])" in body
+
+
+def test_whose_game_it_is():
+    """A client's punch, and one against other players, stays the game's melee."""
+    body = function(read("port/linux/game/vr_view.c").replace("\r\n", "\n"), "vr_render_fists")
+    assert "vr_render_alone()" in body
+    assert "vr_rules_active() && !network_game_distributed_client() && !game_engine_running()" in body

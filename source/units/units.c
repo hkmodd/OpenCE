@@ -9228,7 +9228,8 @@ void unit_cause_player_melee_damage(
 	/* port: a headset's player strikes what the hand touched, not where the
 	weapon aims (vr_view.c; another machine's by its pose, network_vr.c); a
 	weapon that a foe holds before them stops no hand */
-	if (vr_render_melee_point(unit_index, &strike, &struck_object_index))
+	if (vr_player_punch_point(unit_index, &strike, &struck_object_index) ||
+		vr_render_melee_point(unit_index, &strike, &struck_object_index))
 	{
 		struck = TRUE;
 		struck_surface = struck_object_index==NONE;
@@ -9419,6 +9420,9 @@ void unit_cause_player_melee_damage(
 				real acceleration_scale =
 					best_object_definition->object.acceleration_scale * 0.035f;
 
+				/* port: a headset's player's fist, as hard as it is fast */
+				acceleration_scale *= vr_player_punch_shove(unit_index);
+
 				/* port: (facing's: the strike's for a headset; so below) */
 				acceleration.i = acceleration_scale * facing->i;
 				acceleration.j = acceleration_scale * facing->j;
@@ -9435,6 +9439,8 @@ void unit_cause_player_melee_damage(
 			/* port: an Infection zombie's skull's (a client's report the host
 			works out again: network_damage.c) */
 			damage_data.multiplier = infection_melee_multiplier(unit_index);
+			/* port: a headset's player's fist, as hard as it is fast (vr_punch.c) */
+			damage_data.multiplier *= vr_player_punch_damage(unit_index);
 			SET_FLAG(damage_data.flags, _damage_area_of_effect_bit, TRUE);
 			damage_data.location = unit->object.location;
 			damage_data.owner_object_index = unit_index;
@@ -9501,6 +9507,8 @@ void unit_cause_player_melee_damage(
 						NONE,
 						NONE,
 						NULL);
+					/* port: ... and it throws them */
+					vr_player_punched(unit_index, best_object_index, melee_damage_effect_index);
 				}
 			}
 		}
