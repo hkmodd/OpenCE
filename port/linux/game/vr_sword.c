@@ -921,6 +921,9 @@ void vr_sword_frame(
 {
 	int hand;
 
+	/* (it may be the menu that pauses the game) */
+	if (view->unit_index != NONE && game_time_get_paused())
+		vr_swords.lunges = config_boolean("vr.sword_lunge");
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 		vr_sword_hand_frame(view, hand);
 	vr_sword_heard(game_time_get_paused());

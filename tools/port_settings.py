@@ -779,10 +779,14 @@ SCREENS["vr_setup/gestures"] = {
     ],
 }
 SCREENS["vr_setup/senses"] = {
-    "screen": "vr_senses_settings_screen", "header": _vr_header, "spacing": 30,
+    "screen": "vr_senses_settings_screen", "header": _vr_header, "spacing": 27,
     "rows": [
         ("FISTS:", "vr.fists", [("BY STRENGTH", "true"), ("MELEE", "false")],
          "BY STRENGTH: close an empty hand and punch, faster\nhits harder. In a campaign or a co-op you host.", "vr"),
+        ("ENERGY SWORD:", "vr.energy_sword", [("TO TAKE", "true"), ("AS THE GAME", "false")],
+         "TO TAKE: an Elite's stays where it falls, for your\nhand. AS THE GAME: it is gone.", "vr"),
+        ("SWORD LUNGE:", "vr.sword_lunge", [("BY TRIGGER", "true"), ("NEVER", "false")],
+         "Hold the trigger as you strike at a foe a few steps\naway: you go there. Your view does not turn.", "vr"),
         ("CATCH GRENADES:", "vr.catch", ON_OFF,
          "Close an empty hand on a live grenade to hold it,\nopen it to throw it back. In a game played alone.", "vr"),
         ("WIND:", "vr.wind", ON_OFF,
