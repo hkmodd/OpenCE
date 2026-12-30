@@ -524,6 +524,9 @@ struct collision_result;
 void vr_hook_biped_prepare(struct biped_physics *physics);
 void vr_hook_biped_pull(struct biped_physics *physics);
 void vr_hook_biped_land(struct biped_physics *physics);
+/* (bipeds.c, before that) the energy sword's lunge carries its player
+(port/linux/game/vr_sword.c) */
+void vr_sword_biped_prepare(struct biped_physics *physics);
 /* network_vr_hook.c: the host did not take what the hand's hook bit, in the
 shot of that count (a byte's worth): it lets go */
 void vr_hook_refused(int hand, int shots);
@@ -804,6 +807,7 @@ void network_vr_hook_biped_prepare(struct biped_physics *physics);
 void network_vr_hook_biped_land(struct biped_physics *physics);
 #define vr_hook_biped_prepare(physics) network_vr_hook_biped_prepare(physics)
 #define vr_hook_biped_pull(physics) ((void)0)
+#define vr_sword_biped_prepare(physics) ((void)0)
 #define vr_hook_biped_land(physics) network_vr_hook_biped_land(physics)
 #define vr_hook_refused(hand, shots) ((void)(hand), (void)(shots))
 #define vr_board_tick() ((void)0)

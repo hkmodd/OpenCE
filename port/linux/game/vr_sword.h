@@ -17,6 +17,9 @@ struct vr_sword_view
 	real seconds;
 	/* where the room's forward points in the world (radians) */
 	real heading;
+	/* the eyes, in the world */
+	real_point3d eyes;
+	real_vector3d look;
 	/* they run with their arms (vr.run_gesture) */
 	boolean running;
 	struct vr_sword_hand

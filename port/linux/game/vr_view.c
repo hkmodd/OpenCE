@@ -2522,6 +2522,8 @@ static void vr_swords_update(
 		vr_view.unit_index : NONE;
 	view.seconds = vr_view.period;
 	view.heading = vr_view.frame_heading;
+	view.eyes = vr_view.head_camera.position;
+	view.look = vr_view.head_camera.forward;
 	view.running = vr_view.run > 1.05f;
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{

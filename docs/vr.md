@@ -1249,7 +1249,27 @@ What sets the size the world is seen at, each measured or derived:
   strikes with it as with any weapon.
   Its hum and its hiss are made here (`vr_wind_sound.c` plays them); the rest
   are the map's plasma's.
-  `tools/harness/tests/test_vr_blade.py`, `test_energy_sword.py`.
+  The lunge (`vr.sword_lunge`, `port/linux/src/vr_lunge.c`) is Halo 2's: the
+  trigger of the hand that holds the sword and a stroke of that arm (0.4 of a
+  blow, the hand at 1.4 m/s), within 0.2 s of each other, whichever is first.
+  The foe is within 30 degrees of the look and 75 of the blade, seen, on the
+  same level (1.3 m), and 2 to 5.5 m away: nearer, the arm is enough. The
+  player is carried level toward them as the game's own movement (`bipeds.c`
+  is given the velocity it wishes), so that walls hold and slopes slow it; the
+  floor ahead is looked for every 25 cm, and an edge is where it stops. It
+  quickens by 47 m/s a second, as the hook draws, to 11 m/s, and brakes by 60
+  to stand 1.35 m from the foe: 2.6 m in 0.43 s, and 4.2 m, the most, in under
+  0.75. The first touch on the way, or its end, is the blow of both blades,
+  twice the tag's. Nothing turns, tilts or widens the view. Opening the hand,
+  or drawing it straight back behind where the stroke began, stops it (one arm
+  in five comes back 20 cm in that time by itself, one in thirty that far). While the trigger is held a foe
+  that comes in reach is one light tick in the hand and a higher hum.
+  In the recorded evening, played through this code, the arms alone would have
+  asked for a lunge 13,101 times, foe or no foe, and with the trigger 937
+  (that evening's trigger fired guns). In another's co-op its speed is within
+  what a host lets a player on foot go, and nothing new is sent.
+  `tools/harness/tests/test_vr_blade.py`, `test_vr_lunge.py`,
+  `test_energy_sword.py`.
 - The pistol's twirl (`port/linux/game/vr_twirl.c`): the last third of its
   melee's animation turns it right round in the hand. After a strike that
   part alone is played, over half a second, the weapon from the wrist as

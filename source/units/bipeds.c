@@ -4008,7 +4008,8 @@ static void biped_update_moving(
 	}
 	physics.in_flags = in_flags;
 
-	/* port: (vr_hook.c, vr_board.c) */
+	/* port: an energy sword's lunge (vr_sword.c), then (vr_hook.c, vr_board.c) */
+	vr_sword_biped_prepare(&physics);
 	vr_hook_biped_prepare(&physics);
 	vr_board_biped_prepare(&physics);
 	biped_update_physics(&physics);

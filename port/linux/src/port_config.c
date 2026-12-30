@@ -637,6 +637,11 @@ static const struct config_setting config_settings[] =
 		"the VR rules: the energy sword an Elite lets go stays where it fell, and\n"
 		"a hand takes it as any weapon. Its blade is out while a hand has it and\n"
 		"cuts what it passes through; false: it blows up, as the game's." },
+	{ "vr.sword_lunge", _config_boolean, "true", "HALO_VR_SWORD_LUNGE", _environment_value, _platform_desktop,
+		"With vr.energy_sword, the sword's lunge: its hand's trigger and a stroke\n"
+		"toward a foe 2 to 5.5 m away carry the player there. The place alone\n"
+		"moves, never the view's direction; opening the hand or pulling the arm\n"
+		"back stops it. Without the trigger no stroke moves the player." },
 	{ "vr.hands", _config_string, "\"physical\"", "HALO_VR_HANDS", _environment_value, _platform_desktop,
 		"With display.vr and vr.gestures, how the hands hold the weapon:\n"
 		"\"physical\", by its grip (let go at a shoulder, it is kept there; let\n"

@@ -18,6 +18,12 @@ glass; a door that a blow opens; a vehicle is shoved. In what is solid it burns
 a line and throws sparks. A friend is hurt as by any other weapon's melee, a
 third of the sword's; and not at all where running arms bring it through them.
 
+The hand's trigger and a stroke toward a foe out of the arm's reach are Halo 2's
+lunge (vr.sword_lunge; port/linux/src/vr_lunge.c): the player is carried along
+the ground to a blade's length of the foe, by the game's own movement, walls
+and all, and the blow is both blades'. Only the place moves: nothing here turns
+a view or an aim.
+
 This machine deals the damage as it deals its player's melee: a client's is
 told to the host as a melee blow is (network_damage.c), which checks it, so a
 client deals whole blows alone, as the host would take each for one, and none
@@ -31,6 +37,8 @@ to a friend.
 #include "halo_vr.h"
 #include "energy_sword.h"
 #include "vr_blade.h"
+#include "vr_hook.h"
+#include "vr_lunge.h"
 #include "vr_input.h"
 #include "vr_math.h"
 #include "vr_sword.h"
@@ -51,15 +59,19 @@ to a friend.
 #include "scenario/scenario.h"
 #include "sound/game_sound.h"
 #include "tag_files/tag_groups.h"
+#include "units/biped_definitions.h"
 #include "units/bipeds.h"
 #include "units/units.h"
 #include "units/vehicles.h"
 #include "devices/device_machines.h"
+#include "vehicle_riding_bipeds.h"
 #include "render/render.h"
 
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+
+int config_boolean(char const *name);
 
 /* ---------- constants */
 
@@ -101,6 +113,20 @@ time than this (seconds), and the mark's size */
 #define VR_SWORD_MARK 0.045f
 #define VR_SWORD_SPARKS 0.07f
 #define VR_SWORD_BURN 0.3f
+/* a lunge: a foe's feet no higher or lower than this (metres); the floor is
+looked for this far apart on the way, and is one no deeper than this under the
+feet */
+#define VR_SWORD_LEVEL 1.3f
+#define VR_SWORD_FLOOR_STEP 0.25f
+#define VR_SWORD_FLOOR_UNDER 0.9f
+/* between two bodies' sides as it stops, where those are wider than a man's */
+#define VR_SWORD_ROOM 0.12f
+/* a stroke this much away from the foe (a cosine) is the arm coming back */
+#define VR_SWORD_AWAY (-0.4f)
+/* so near where it is to stop, it is there (metres) */
+#define VR_SWORD_THERE 0.7f
+/* the sign that a foe is in a lunge's reach goes no sooner than this (seconds) */
+#define VR_SWORD_READY 0.4f
 /* what is felt: the blade at rest, and at a stroke's speed; at rest it fades
 away after this long (seconds), and in as much more */
 #define VR_SWORD_HUM 0.05f
@@ -111,6 +137,7 @@ away after this long (seconds), and in as much more */
 /* what is heard: a second of each loop, at this rate */
 #define VR_SWORD_RATE 24000
 #define VR_SWORD_LOOP 24000
+#define VR_SWORD_READY_HIGHER 0.12f
 #define VR_SWORD_LOUD_HUM 0.16f
 #define VR_SWORD_LOUD_HISS 0.5f
 
@@ -125,6 +152,8 @@ struct vr_sword_cut
 	long surface_index;
 	short material_type;
 	real share;
+	/* how many times over */
+	short blows;
 	real_point3d point;
 	real_vector3d way;
 	int hand;
@@ -145,6 +174,28 @@ struct vr_sword
 	real_point3d marked[2];
 	real sparks;
 	boolean whistled;
+	struct vr_lunge_hand asks;
+	/* the trigger is held and a foe is in a lunge's reach: for so long more
+	(seconds; 0: no) */
+	real ready;
+};
+
+/* the player's lunge */
+struct vr_sword_lunge
+{
+	struct vr_lunge going;
+	int hand;
+	long weapon_index, unit_index, target_index;
+	/* the foe, there as last alive; the way to it, level */
+	real_point3d to;
+	real_vector3d way;
+	/* the hand as its stroke began (metres, the player's own space) */
+	float place[3];
+	/* its blow is dealt */
+	boolean struck;
+	/* what the log tells of it: where from (world units), its fastest */
+	real_point3d from;
+	real fastest;
 };
 
 /* ---------- globals */
@@ -157,6 +208,9 @@ static struct
 	void *hum, *hiss;
 	boolean sounds_made;
 	real out;
+	/* vr.sword_lunge, as a sword was taken */
+	boolean lunges;
+	struct vr_sword_lunge lunge;
 } vr_swords;
 
 /* ---------- private code */
@@ -231,6 +285,7 @@ static void vr_sword_heard(
 	boolean quiet)
 {
 	real out = 0.0f, fast = 0.0f;
+	boolean ready = FALSE;
 	int hand;
 
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
@@ -241,6 +296,7 @@ static void vr_sword_heard(
 			continue;
 		out = MAX(out, energy_sword_blade(sword->weapon_index));
 		fast = MAX(fast, PIN(sword->blade.heard / VR_SWORD_FAST, 0.0f, 1.5f));
+		ready = ready || sword->ready > 0.0f || (vr_swords.lunge.going.on && vr_swords.lunge.hand == hand);
 	}
 	if (out > 0.0f)
 		vr_sword_sounds_new();
@@ -248,7 +304,7 @@ static void vr_sword_heard(
 	if (vr_swords.hum)
 	{
 		vr_wind_sound_set(vr_swords.hum, out > 0.0f, VR_SWORD_LOUD_HUM * out * (1.0f + 1.2f * fast),
-			0.55f + 0.45f * out + 0.35f * fast);
+			0.55f + 0.45f * out + 0.35f * fast + (ready ? VR_SWORD_READY_HIGHER : 0.0f));
 	}
 	if (vr_swords.hiss)
 	{
@@ -313,11 +369,36 @@ static struct vr_sword_cut *vr_sword_cut_new(
 	cut->object_index = NONE;
 	cut->material_type = collision->material_type;
 	cut->share = share;
+	cut->blows = 1;
 	cut->point = collision->point;
 	cut->way = *way;
 	cut->hand = hand;
 	cut->weapon_index = vr_swords.hands[hand].weapon_index;
 	return cut;
+}
+
+/* a lunge's own blow, of both blades, once */
+static boolean vr_sword_lunge_strikes(
+	struct vr_sword *sword,
+	int hand,
+	long object_index,
+	struct collision_result const *collision)
+{
+	struct vr_sword_lunge *lunge = &vr_swords.lunge;
+	struct vr_sword_cut *cut;
+
+	if (!lunge->going.on || lunge->struck || lunge->hand != hand || lunge->target_index != object_index)
+		return FALSE;
+	cut = vr_sword_cut_new(hand, collision, 1.0f, &lunge->way);
+	if (cut)
+	{
+		cut->object_index = object_index;
+		cut->blows = 2;
+		lunge->struck = TRUE;
+		/* (and this pass has no other) */
+		vr_blade_wounds(&sword->blade, object_index, 1.0f, TRUE);
+	}
+	return TRUE;
 }
 
 /* a burnt line and its sparks where the blade is in something solid */
@@ -423,6 +504,9 @@ static void vr_sword_edge_cuts(
 
 			if (living && (view->running || network_game_distributed_client()) && vr_sword_friend(unit_index, object))
 				share = 0.0f;
+			/* (carried to it, any touch is the lunge's blow) */
+			if (vr_sword_lunge_strikes(sword, hand, object_index, &collision))
+				return;
 			share = vr_blade_wounds(&sword->blade, object_index, share, !living || network_game_distributed_client());
 			if (share > 0.0f && (cut = vr_sword_cut_new(hand, &collision, share, &way)) != NULL)
 				cut->object_index = object_index;
@@ -478,6 +562,7 @@ static void vr_sword_deals(
 	struct object_marker head;
 	struct damage_data damage;
 	long damage_index;
+	short blow;
 
 	if (!weapon || (!object && !cut->glass) || object_get_marker_by_name(unit_index, "head", &head, 1) <= 0)
 		return;
@@ -507,7 +592,8 @@ static void vr_sword_deals(
 		if (vr_sword_friend(unit_index, object))
 			damage.multiplier *= VR_SWORD_FRIEND;
 
-		object_cause_damage(&damage, cut->object_index, NONE, NONE, NONE, NULL);
+		for (blow = 0; blow < cut->blows; blow++)
+			object_cause_damage(&damage, cut->object_index, NONE, NONE, NONE, NULL);
 		vr_haptic(cut->hand, 0.4f + 0.6f * cut->share, 0.04f + 0.08f * cut->share);
 		vr_sword_sound("sound\\sfx\\weapons\\plasma rifle\\plasmahit", &cut->point, 0.4f + 0.6f * cut->share);
 		object = object_try_and_get(cut->object_index);
@@ -522,8 +608,8 @@ static void vr_sword_deals(
 				object.acceleration_scale, &sent);
 			biped_accelerate(cut->object_index, &sent);
 		}
-		platform_log("vr: the %s hand's sword cuts %08lx, %.2f of a blow%s", cut->hand == VR_HAND_LEFT ? "left" : "right",
-			cut->object_index, (double)cut->share,
+		platform_log("vr: the %s hand's sword %s %08lx, %.2f of a blow%s", cut->hand == VR_HAND_LEFT ? "left" : "right",
+			cut->blows > 1 ? "lunges at" : "cuts", cut->object_index, (double)cut->share * cut->blows,
 			!dead && object && TEST_FLAG(object->object.damage_flags, _object_dead_bit) ? ": dead" : "");
 		break;
 	}
@@ -541,6 +627,181 @@ static void vr_sword_deals(
 		machine_try_to_open_with_damage(cut->object_index);
 		break;
 	}
+}
+
+/* the foe that this hand would lunge at now (NONE: none) */
+static long vr_sword_foe(
+	struct vr_sword_view const *view,
+	int hand)
+{
+	struct unit_datum const *unit = unit_get(view->unit_index);
+	struct object_iterator iterator;
+	real best = 0.0f;
+	long target_index = NONE;
+
+	object_iterator_new(&iterator, _object_mask_biped, 0);
+	while (object_iterator_next(&iterator))
+	{
+		struct object_datum const *foe = object_get(iterator.index);
+		struct collision_result collision;
+		real_vector3d seen, pointed, away;
+		real choice;
+
+		if (iterator.index == view->unit_index || TEST_FLAG(foe->object.damage_flags, _object_dead_bit) ||
+			foe->object.parent_object_index != NONE ||
+			!game_team_is_enemy(unit->object.owner_team_index, foe->object.owner_team_index))
+		{
+			continue;
+		}
+		vector_from_points3d(&unit->object.position, &foe->object.position, &away);
+		if (fabsf(away.k) > VR_SWORD_LEVEL * VR_SWORD_METRE)
+			continue;
+		away.k = 0.0f;
+		vector_from_points3d(&view->eyes, &foe->object.bounding_sphere_center, &seen);
+		vector_from_points3d(&view->hands[hand].grip, &foe->object.bounding_sphere_center, &pointed);
+		normalize3d(&seen);
+		normalize3d(&pointed);
+		choice = vr_lunge_choice(dot_product3d(&seen, &view->look), dot_product3d(&pointed, &view->hands[hand].along),
+			magnitude3d(&away) / VR_SWORD_METRE);
+		if (choice <= best)
+			continue;
+		/* (nothing between) */
+		vector_from_points3d(&view->eyes, &foe->object.bounding_sphere_center, &seen);
+		if (collision_test_vector((_collision_test_for_projectiles_flags | _collision_test_objects_all_types_flags) &
+			~FLAG(_collision_test_objects_weapons_bit) & ~FLAG(_collision_test_objects_projectiles_bit), &view->eyes, &seen,
+			view->unit_index, &collision) && (collision.type != _collision_result_object ||
+			collision.object_index != iterator.index))
+		{
+			continue;
+		}
+		best = choice;
+		target_index = iterator.index;
+	}
+	return target_index;
+}
+
+/* the hand's trigger and its stroke: a lunge begins, or one is ready; and the
+hand that lunges, drawn back */
+static void vr_sword_lunge_frame(
+	struct vr_sword_view const *view,
+	struct vr_sword *sword,
+	int hand)
+{
+	struct vr_sword_hand const *is = &view->hands[hand];
+	struct vr_sword_lunge *lunge = &vr_swords.lunge;
+	float velocity[3];
+	real_vector3d going;
+	boolean asked, held = is->trigger >= 0.5f;
+	long target_index;
+
+	vr_blade_velocity(&sword->blade, 0.0f, velocity);
+	vr_local_to_world(velocity, view->heading, going.n);
+	if (lunge->going.on && lunge->hand == hand)
+	{
+		float gone[3];
+		real_vector3d hand_gone;
+		int axis;
+
+		for (axis = 0; axis < 3; axis++)
+			gone[axis] = is->place[axis] - lunge->place[axis];
+		vr_local_to_world(gone, view->heading, hand_gone.n);
+		if (vr_lunge_drawn_back(&lunge->going, dot_product3d(&hand_gone, &lunge->way), dot_product3d(&going, &lunge->way),
+			magnitude3d(&going)))
+		{
+			platform_log("vr: the lunge stopped, the arm drawn back");
+		}
+	}
+	asked = vr_lunge_asked(&sword->asks, is->place, is->trigger, vr_blade_cut(&sword->blade, 1.0f), magnitude3d(&going),
+		view->seconds);
+	if (!vr_swords.lunges || lunge->going.on || (!asked && !held))
+	{
+		sword->ready = 0.0f;
+		return;
+	}
+	target_index = vr_sword_foe(view, hand);
+	if (asked && target_index != NONE)
+	{
+		struct unit_datum const *unit = unit_get(view->unit_index);
+		real_vector3d way;
+		int axis;
+
+		vector_from_points3d(&unit->object.position, &object_get(target_index)->object.position, &way);
+		way.k = 0.0f;
+		normalize3d(&way);
+		/* (an arm that comes back from its last stroke asks for none) */
+		if (dot_product3d(&going, &way) < VR_SWORD_AWAY * magnitude3d(&going))
+			return;
+		vr_lunge_given(&sword->asks);
+		csmemset(lunge, 0, sizeof(*lunge));
+		lunge->hand = hand;
+		lunge->weapon_index = is->weapon_index;
+		lunge->unit_index = view->unit_index;
+		lunge->target_index = target_index;
+		lunge->from = unit->object.position;
+		lunge->to = object_get(target_index)->object.position;
+		lunge->way = way;
+		for (axis = 0; axis < 3; axis++)
+			lunge->place[axis] = sword->asks.from[axis];
+		vr_lunge_begin(&lunge->going, dot_product3d(&unit->object.translational_velocity, &lunge->way) * TICKS_PER_SECOND /
+			VR_SWORD_METRE);
+		vr_haptic(hand, 0.8f, 0.1f);
+		vr_sword_sound("sound\\sfx\\impulse\\animations\\elite\\stand_sword_melee_oh", &is->grip, 1.0f);
+		sword->whistled = TRUE;
+		sword->ready = 0.0f;
+		return;
+	}
+	/* (one light tick as a foe comes in reach, and the hum a little higher) */
+	if (target_index != NONE)
+	{
+		if (!(sword->ready > 0.0f))
+			vr_haptic(hand, 0.25f, 0.03f);
+		sword->ready = VR_SWORD_READY;
+	}
+	else
+		sword->ready = MAX(sword->ready - view->seconds, 0.0f);
+}
+
+/* how far along the way there is a floor (world units, up to `most`): no lunge
+carries anyone off an edge */
+static real vr_sword_floor(
+	struct biped_physics const *physics,
+	real_vector3d const *way,
+	real most)
+{
+	real reach;
+
+	for (reach = VR_SWORD_FLOOR_STEP * VR_SWORD_METRE; reach < most + physics->width; reach += VR_SWORD_FLOOR_STEP * VR_SWORD_METRE)
+	{
+		struct collision_result collision;
+		real_point3d over;
+		real_vector3d under;
+
+		point_from_line3d(&physics->position, way, reach, &over);
+		over.z += VR_SWORD_LEVEL * 0.5f * VR_SWORD_METRE;
+		set_real_vector3d(&under, 0.0f, 0.0f, -(physics->width + (VR_SWORD_LEVEL * 0.5f + VR_SWORD_FLOOR_UNDER) * VR_SWORD_METRE));
+		if (!collision_test_vector(_collision_test_for_bipeds_living_flags, &over, &under, physics->biped_index, &collision))
+			return MAX(reach - VR_SWORD_FLOOR_STEP * VR_SWORD_METRE - physics->width, 0.0f);
+	}
+	return most;
+}
+
+/* it is there: its blow is dealt though the blade has touched nothing on the
+way, a slash being over before the player comes so far */
+static void vr_sword_lunge_arrives(
+	struct object_datum const *target)
+{
+	struct vr_sword_lunge *lunge = &vr_swords.lunge;
+	struct vr_sword *sword = &vr_swords.hands[lunge->hand];
+	struct collision_result at;
+
+	if (lunge->struck || !target)
+		return;
+	csmemset(&at, 0, sizeof(at));
+	at.point = target->object.bounding_sphere_center;
+	at.material_type = NONE;
+	lunge->going.on = TRUE;
+	vr_sword_lunge_strikes(sword, lunge->hand, lunge->target_index, &at);
+	lunge->going.on = FALSE;
 }
 
 /* a hand's sword: its place, its blade */
@@ -562,12 +823,16 @@ static void vr_sword_hand_frame(
 		{
 			/* (the blade springs out: a kick, and the plasma's own sound) */
 			vr_haptic(hand, 0.7f, 0.12f);
+			vr_swords.lunges = config_boolean("vr.sword_lunge");
 			vr_sword_sound("sound\\sfx\\weapons\\plasma rifle\\startcharge", &is->grip, 0.7f);
 			platform_log("vr: the %s hand has the energy sword %08lx", hand == VR_HAND_LEFT ? "left" : "right", weapon_index);
 		}
 		vr_blade_reset(&sword->blade);
 		sword->was_valid = FALSE;
 		sword->weapon_index = weapon_index;
+		sword->ready = 0.0f;
+		/* (a trigger already held asks for nothing) */
+		vr_lunge_given(&sword->asks);
 	}
 	if (weapon_index == NONE)
 		return;
@@ -604,7 +869,10 @@ static void vr_sword_hand_frame(
 	if (energy_sword_blade(weapon_index) < 1.0f)
 		sword->was_valid = FALSE;
 	else
+	{
+		vr_sword_lunge_frame(view, sword, hand);
 		vr_sword_sweeps(view, sword, hand, &handle);
+	}
 }
 
 /* ---------- code */
@@ -643,6 +911,66 @@ void vr_sword_tick(
 	vr_swords.cut_count = 0;
 	for (index = 0; index < count; index++)
 		vr_sword_deals(unit_index, &vr_swords.cuts[index]);
+}
+
+void vr_sword_biped_prepare(
+	struct biped_physics *physics)
+{
+	struct vr_sword_lunge *lunge = &vr_swords.lunge;
+	struct object_datum const *target;
+	real_vector3d to;
+	real left, went, speed, room, facing, stops = VR_LUNGE_STOPS * VR_SWORD_METRE;
+
+	if (!lunge->going.on || physics->biped_index != lunge->unit_index)
+		return;
+	/* (the hand opened, a death, the hook's rope) */
+	if (vr_swords.hands[lunge->hand].weapon_index != lunge->weapon_index ||
+		TEST_FLAG(physics->in_flags, _biped_physics_in_dead_bit) || vr_hook_flying())
+	{
+		platform_log("vr: the lunge stopped");
+		lunge->going.on = FALSE;
+		return;
+	}
+	target = object_try_and_get(lunge->target_index);
+	if (target && target->object.type == _object_type_biped)
+	{
+		if (!TEST_FLAG(target->object.damage_flags, _object_dead_bit))
+			lunge->to = target->object.position;
+		stops = MAX(stops, physics->width + biped_definition_get(target->definition_index)->biped.collision_radius +
+			VR_SWORD_ROOM * VR_SWORD_METRE);
+	}
+	else
+		target = NULL;
+	vector_from_points3d((real_point3d const *)&physics->position, &lunge->to, &to);
+	to.k = 0.0f;
+	left = normalize3d(&to) - stops;
+	if (left > 0.0f)
+		lunge->way = to;
+	went = dot_product3d(&physics->velocity, &lunge->way) * TICKS_PER_SECOND / VR_SWORD_METRE;
+	room = left > 0.0f ? vr_sword_floor(physics, &lunge->way, left) : 0.0f;
+	speed = vr_lunge_tick(&lunge->going, MIN(left, room) / VR_SWORD_METRE, went);
+	lunge->fastest = MAX(lunge->fastest, went);
+	if (!lunge->going.on)
+	{
+		platform_log("vr: the lunge: %.2f m in %.2f s, %.1f m/s at most%s", (double)(distance2d(
+			(real_point2d const *)&lunge->from, (real_point2d const *)&physics->position) / VR_SWORD_METRE), (double)lunge->going.seconds, (double)lunge->fastest,
+			room < left ? ", to an edge" : lunge->going.held > 1 ? ", something in the way" : "");
+		if (left <= VR_SWORD_THERE * VR_SWORD_METRE)
+			vr_sword_lunge_arrives(target);
+	}
+	/* the game's own movement, wished along the way, and as fast as that at
+	once (what it wishes is by where the body faces) */
+	speed *= VR_SWORD_METRE / TICKS_PER_SECOND;
+	if (physics->movement_penalty < 0.95f)
+		speed /= 1.0f - physics->movement_penalty;
+	facing = physics->forward.i * physics->forward.i + physics->forward.j * physics->forward.j;
+	if (!(facing > 0.01f))
+		return;
+	physics->movement_desired.i = speed * (lunge->way.i * physics->forward.i + lunge->way.j * physics->forward.j) / facing;
+	physics->movement_desired.j = speed * (lunge->way.j * physics->forward.i - lunge->way.i * physics->forward.j) / facing;
+	physics->movement_desired.k = 0.0f;
+	physics->acceleration_maximum = REAL_MAX;
+	physics->airborne_acceleration_maximum = REAL_MAX;
 }
 
 boolean vr_sword_held(
