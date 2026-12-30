@@ -3044,6 +3044,22 @@ static void vr_pull_targets(
 	}
 }
 
+/* what the hands did with their weapons till now is none of the player's
+doing: a hand opened by a player who has died lets nothing fall in the life
+after (a campaign's, taken from its saved game with the unit it had) */
+static void vr_places_forget(
+	void)
+{
+	float velocity[3];
+	int side, kind, hand, pulled;
+
+	vr_view.shoulder_grabs = vr_input_shoulder_grabs(&side, &kind);
+	vr_view.off_releases = vr_input_off_released(&side, velocity);
+	vr_view.off_exchanges = vr_input_off_exchanges(&side);
+	vr_view.weapon_switches = vr_input_weapon_switches();
+	vr_view.grab_requests = vr_input_grab_request(&hand, &pulled);
+}
+
 /* by a VR server's rules, with the hands as they hold: the weapons in
 their places (vr_places.c), "what you see is what you have". The input's
 doings change the places: a hand's grip at a shoulder draws its weapon, or,
@@ -3069,13 +3085,16 @@ static void vr_places_update(
 	int side, kind, by, hand, off_side, main_hand, off, pulled;
 	short slot, came;
 
-	if (!unit || !vr_view.hand_aiming || unit->unit.player_index == NONE)
+	if (!unit || !vr_view.hand_aiming || unit->unit.player_index == NONE ||
+		TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
 	{
 		/* (the weapon's hand not seen for a moment: bare hands stay so) */
 		vr_view.bare = vr_view.bare && unit && unit->unit.player_index != NONE &&
 			unit->object.parent_object_index == NONE && !TEST_FLAG(unit->object.damage_flags, _object_dead_bit) &&
 			vr_frame_get()->controllers && !vr_frame_get()->hand[vr_view.main_hand].tracked;
 		vr_view.flight_weapon = NONE;
+		if (!unit || unit->unit.player_index == NONE || TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
+			vr_places_forget();
 		return;
 	}
 	main_hand = vr_view.main_hand;
@@ -3088,12 +3107,8 @@ static void vr_places_update(
 		vr_view.places_rode = FALSE;
 		vr_places_spawn(places, &game);
 		vr_view.places_logged_current = -2;
-		vr_view.shoulder_grabs = vr_input_shoulder_grabs(&side, &kind);
-		vr_view.off_releases = vr_input_off_released(&side, velocity);
-		vr_view.off_exchanges = vr_input_off_exchanges(&side);
-		vr_view.weapon_switches = vr_input_weapon_switches();
+		vr_places_forget();
 		vr_view.passes = vr_input_passes();
-		vr_view.grab_requests = vr_input_grab_request(&hand, &pulled);
 		vr_view.flight_weapon = NONE;
 	}
 	if (unit->object.parent_object_index != NONE)
