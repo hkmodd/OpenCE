@@ -30,8 +30,11 @@ of it at this */
 /* the hiss comes in from here */
 #define VR_WIND_HISSES 11.0f
 /* how loud each is, at most */
-#define VR_WIND_RUMBLES 0.70f
-#define VR_WIND_HISSING 0.35f
+#define VR_WIND_RUMBLES 0.80f
+#define VR_WIND_HISSING 0.40f
+/* it comes in sooner than the speed: a sprint's, a third of the way, is about
+half of it, or the level's own air would hide it */
+#define VR_WIND_CURVE 0.65f
 /* it follows the speed over this (seconds) */
 #define VR_WIND_EASES 0.18f
 /* the loop's end and beginning, laid one over the other (frames) */
@@ -117,7 +120,7 @@ float vr_wind_loudness(int layer, float speed)
 	float part = (speed - from) / (VR_WIND_WHOLE - from);
 
 	part = part > 0.0f ? part < 1.0f ? part : 1.0f : 0.0f;
-	return part * (layer == VR_WIND_HISS ? VR_WIND_HISSING : VR_WIND_RUMBLES);
+	return powf(part, VR_WIND_CURVE) * (layer == VR_WIND_HISS ? VR_WIND_HISSING : VR_WIND_RUMBLES);
 }
 
 float vr_wind_pitch(float speed)

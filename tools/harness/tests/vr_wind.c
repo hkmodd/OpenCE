@@ -72,8 +72,8 @@ int main(int argc, char **argv)
     CASE("speed")
     {
         CHECK(vr_wind_loudness(VR_WIND_RUMBLE, 8.3f) == 0 && vr_wind_loudness(VR_WIND_HISS, 8.3f) == 0, "none at the game's run");
-        CHECK(vr_wind_loudness(VR_WIND_RUMBLE, 15.3f) > 0.08f, "the sprint's is heard (%f)", vr_wind_loudness(VR_WIND_RUMBLE, 15.3f));
-        CHECK(vr_wind_loudness(VR_WIND_RUMBLE, 30.0f) > 2.5f * vr_wind_loudness(VR_WIND_RUMBLE, 15.3f), "the hook's is far more");
+        CHECK(vr_wind_loudness(VR_WIND_RUMBLE, 15.3f) > 0.35f, "the sprint's is heard (%f)", vr_wind_loudness(VR_WIND_RUMBLE, 15.3f));
+        CHECK(vr_wind_loudness(VR_WIND_RUMBLE, 30.0f) > 2.0f * vr_wind_loudness(VR_WIND_RUMBLE, 15.3f), "the hook's is far more");
         for (index = 0; index < 60; index++)
         {
             CHECK(vr_wind_loudness(0, index + 1.0f) >= vr_wind_loudness(0, (float)index) && vr_wind_loudness(0, (float)index) <= 1 &&
@@ -88,7 +88,7 @@ int main(int argc, char **argv)
         vr_wind_update(28.0f, 1.0f / 90);
         for (index = 0; index < 4; index++)
             vr_wind_update(28.0f, 1.0f / 90);
-        CHECK(loud[0] < 0.2f, "it comes up (%f)", loud[0]);
+        CHECK(loud[0] < 0.4f, "it comes up (%f)", loud[0]);
         for (index = 0; index < 90; index++)
             vr_wind_update(28.0f, 1.0f / 90);
         CHECK(made == 2 && plays[0] && plays[1] && loud[0] > 0.5f && high[0] > 1.2f, "and is all there (%f, %f)", loud[0], high[0]);

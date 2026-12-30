@@ -3319,7 +3319,7 @@ static real vr_wind_speed(
 {
 	struct unit_datum *unit = unit_try_and_get(vr_view.unit_index);
 
-	if (!vr_view.wind || !vr_view.stereo || vr_view.cinematic || !unit || unit->object.parent_object_index != NONE ||
+	if (!vr_view.wind || vr_view.cinematic || !unit || unit->object.parent_object_index != NONE ||
 		TEST_FLAG(unit->object.damage_flags, _object_dead_bit) || !game_in_progress() || game_time_get_paused())
 	{
 		return 0.0f;
@@ -3333,7 +3333,7 @@ static void vr_feel_shield(
 	void)
 {
 	struct unit_datum const *unit = unit_try_and_get(vr_view.unit_index);
-	boolean felt = vr_view.shield_feel && vr_view.stereo && !vr_view.cinematic && unit && game_in_progress() &&
+	boolean felt = vr_view.shield_feel && !vr_view.cinematic && unit && game_in_progress() &&
 		!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && unit->object.maximum_shield_vitality > 0.0f;
 	struct vr_shield_pulse pulse;
 	short hand;
@@ -5522,6 +5522,9 @@ short vr_render_windows(
 		vr_comfort_none();
 		vr_input_weapon_hands(0);
 		network_vr_body_own_set(NONE, NULL, NULL, 0.0f, 0.0f);
+		/* (a menu, a film on its screen: no wind, no shield) */
+		vr_wind_reset();
+		vr_shield_felt_reset(&vr_view.shield_felt);
 		return window_count;
 	}
 	player = windows[0];
