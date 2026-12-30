@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["corner", "close", "trunk", "boulder", "things", "still", "over", "arm-kept", "steer", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "reach", "again", "falls",
+CASES = ["corner", "close", "trunk", "boulder", "things", "still", "over", "arm-kept", "steer", "steer-in", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "reach", "again", "falls",
          "sling", "slide", "hop", "leap", "chain", "stops", "own", "fuzz"]
 CONTROLS = {
     "straight": ("corner == VR_ROPE_CORNERS || path->count >= VR_ROPE_BENDS)", "1)", "corner"),
@@ -19,8 +19,8 @@ CONTROLS = {
     "five-bends": ("#define VR_ROPE_BENDS 20", "#define VR_ROPE_BENDS 5", "trunk"),
     "seen-one-way": ("\t\tif (vr_bend_clear(ray, pivot, body))\n\t\t{", "\t\tstruct vr_rope_met met;\n\n\t\tif (!ray(pivot, body, &met))\n\t\t{", "boulder"),
     "by-its-edge": ("\t\tin = other;\n\t\ttwo = 0;", "\t\treturn 0;", "boulder"),
-    "left-behind": ("\t\tif (bend->rides)\n\t\t{\n\t\t\tmatrix4x3_transform_point(node, (", "\t\tif (0)\n\t\t{\n\t\t\tmatrix4x3_transform_point(node, (", "things"),
-    "dragged-off": ("magnitude3d(&object->object.translational_velocity) < fastest", "1", "things"),
+    "left-behind": ("\t\tif (bend->rides)\n\t\t{\n\t\t\twas = ", "\t\tif (0)\n\t\t{\n\t\t\twas = ", "things"),
+    "dragged-off": (" &&\n\t\t\tmagnitude3d(&velocity) < fastest", "", "things"),
     "on-the-door": ("device_get(object_index)->device.position_velocity == 0.0f", "TRUE", "things"),
     "rolled-through": ("if (!vr_bend_came(pivot, body, ray, &bend))", "if (1)", "things"),
     "its-own-hull": ("line->bite.object_index != object_index) &&", "1) &&", "things"),
@@ -77,9 +77,17 @@ CONTROLS = {
     "off-the-roof": ("magnitude3d((real_vector3d const *)line->rope.moved) > VR_HOOK_CARRIED ||", "", "stops"),
     "steers-at-rest": ("#define VR_HOOK_ASIDE 0.35f", "#define VR_HOOK_ASIDE 0.0f", "steer"),
     "steers-faster": ("\tif (rope->steered)\n", "\tif (0)\n", "steer"),
+    "goes-round": ("\tif (limit < most)\n\t\tlimit = most;", "\tlimit += VR_ROPE_DRAW;\n\tif (limit < most)\n\t\tlimit = most;", "steer-in"),
+    "draws-no-more": ("left_over = vr_sling_speed(sqrtf(all), rope->most);", "left_over = vr_sling_speed(along, rope->most);", "steer-in"),
+    "turned-by-the-stick": ("sine = (real)sin(hands->heading - line->heading);", "sine = 0;", "steer-in"),
+    "hidden-by-another": ("if (ignored == vr_hook.unit_index)", "if (0)", "things"),
+    "carried-off": ("object_get_velocities(object_index, &velocity, NULL);", "velocity = object->object.translational_velocity;", "things"),
+    "on-a-platform": (" &&\n\t\t\tmachine_definition_get(object->definition_index)->machine.type != VR_HOOK_PLATFORM;", ";", "things"),
+    "lost-in-the-leaves": ("if (leaf == VR_HOOK_LEAVES - 1)", "if (0)", "things"),
+    "put-elsewhere": ("if (distance3d(&was, (real_point3d const *)bend->place) > VR_HOOK_SLIPS)", "if (was.x > 1e9f)", "things"),
     "steers-off": ("if (!hands->steers || !line->rope.reel", "if (!line->rope.reel", "steer"),
     "steers-past": ("#define VR_ROPE_ASIDE 0.7f", "#define VR_ROPE_ASIDE 50.0f", "steer"),
-    "steers-by-a-turn": ("if (line->from_head_valid && magnitude3d(&step) < VR_HOOK_JUMP * hands->metre)", "if (line->from_head_valid)", "steer"),
+    "steers-by-a-leap": ("if (line->from_head_valid && magnitude3d(&step) < VR_HOOK_JUMP * hands->metre)", "if (line->from_head_valid)", "steer"),
     "energy": ("held[axis] *= sqrtf(wanted) / speed;", "held[axis] *= 1.05f * sqrtf(wanted) / speed;", "fuzz"),
 }
 

@@ -5889,6 +5889,7 @@ short vr_render_windows(
 		hook.metre = vr_player_metre;
 		hook.seconds = vr_view.period;
 		hook.steers = config_boolean("vr.hook_steer");
+		hook.heading = vr_view.frame_heading;
 		hook.head = vr_view.head_camera.position;
 		for (hand_index = 0; hand_index < VR_HAND_COUNT; hand_index++)
 		{

@@ -19,6 +19,9 @@ struct vr_hook_hands
 	real metre, seconds;
 	/* the arm steers the flight (vr.hook_steer) */
 	boolean steers;
+	/* the yaw of the player's room in the world: a turn by the stick turns the
+	hands with it */
+	real heading;
 	real_point3d head;
 	struct
 	{

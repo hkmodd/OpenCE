@@ -604,9 +604,9 @@ What sets the size the world is seen at, each measured or derived:
   was: against the rope as it is, a flight that curves would turn it further by
   itself. An arm held still flies straight; from 20 cm up (all of it at 40) the
   way bends up, from 35 cm aside (55) to that side, by at most 20 metres a
-  second a second and to 44 degrees off the rope, and not in the last 5 m. It
+  second a second and to 44 degrees off the rope, softer from 6.5 m of it to none at its end. It
   turns the speed and adds none: the rope then draws no more than what the way
-  across leaves. A jump of the hand, as a snap turn's, is no movement of it; a
+  across leaves. A turn of the view by the stick is no movement of the hand; a
   hand not seen begins anew. Not on a claw in the ground (the sling), a foe, nor
   a rope that hangs almost straight down.
   In a network game it is there on a VR server whose host has it

@@ -119,7 +119,7 @@ static struct box boxes[BOXES], mover = { { -0.5f, -0.5f, -0.3f }, { 0.5f, 0.5f,
 static int box_count;
 static real_matrix4x3 mover_matrix;
 static int mover_there;
-#define THINGS 4
+#define THINGS 20
 #define THING 10
 struct thing { struct box solid, leaves; int leafy, out; real_matrix4x3 matrix; };
 static struct thing things[THINGS];
@@ -204,7 +204,7 @@ static boolean collision_test_vector(unsigned long flags, real_point3d const *fr
         real_point3d local;
         int leaves;
 
-        if (things[index].out || !TEST_FLAG(flags, _collision_test_objects_first_type_bit + thing_type(index)))
+        if (things[index].out || THING + index == ignored || !TEST_FLAG(flags, _collision_test_objects_first_type_bit + thing_type(index)))
             continue;
         vector_from_points3d(&things[index].matrix.position, from, (real_vector3d *)&local);
         for (leaves = 0; leaves <= things[index].leafy; leaves++)
@@ -271,6 +271,11 @@ static unsigned long hook_ended[2];
     (struct object_datum *)&thing_objects[(index) - THING] : NULL)
 #define device_get(index) (&thing_objects[(index) - THING])
 #define object_get(index) object_try_and_get(index)
+/* (a thing's with what carries it) */
+static void object_get_velocities(long index, real_vector3d *velocity, real_vector3d *angular);
+struct machine_definition { struct { short type; } machine; };
+static struct machine_definition machine_kind;
+#define machine_definition_get(index) ((void)(index), &machine_kind)
 #define object_try_and_get_and_verify_type(index, mask) object_try_and_get(index)
 #define object_get_node_matrix(index, node) ((void)(node), (index) >= THING ? &things[(index) - THING].matrix : &mover_matrix)
 #define item_get(index) ((struct item_datum *)object_get(index))
@@ -403,6 +408,8 @@ static int thing_add(short type, real x, real y, real z, real wide, real deep, r
     real half[3];
     int k;
 
+    if (thing_count >= THINGS)
+        abort();
     half[0] = 0.5f * wide * METRE; half[1] = 0.5f * deep * METRE; half[2] = 0.5f * high * METRE;
     memset(thing, 0, sizeof(*thing));
     memset(&thing_objects[thing_count], 0, sizeof(thing_objects[0]));
@@ -419,6 +426,15 @@ static int thing_add(short type, real x, real y, real z, real wide, real deep, r
     thing_objects[thing_count].object.parent_object_index = NONE;
     return thing_count++;
 }
+static void object_get_velocities(long index, real_vector3d *velocity, real_vector3d *angular)
+{
+    struct object_datum *object = object_get(index);
+
+    (void)angular;
+    while (object->object.parent_object_index != NONE)
+        object = object_get(object->object.parent_object_index);
+    *velocity = object->object.translational_velocity;
+}
 static void world(void)
 {
     static struct game_globals_falling_damage falling;
@@ -433,6 +449,7 @@ static void world(void)
     memset(trigger, 0, sizeof(trigger));
     memset(stick, 0, sizeof(stick));
     jumps = 0;
+    machine_kind.machine.type = 0;
     memset(&body_object, 0, sizeof(body_object));
     memset(&mover_object, 0, sizeof(mover_object));
     memset(&mover_way, 0, sizeof(mover_way));
@@ -991,6 +1008,44 @@ int main(int argc, char **argv)
             CHECK(!vr_hook_between(from, to, &met), "through what it holds");
             vr_hook.line[1].bite.kind = _vr_hook_level;
             CHECK(vr_hook_between(from, to, &met) && met.thing == THING, "and not through another");
+            /* one that drives across before it does not hide it; carried by what flies, it is none to lie on */
+            thing_add(_object_type_vehicle, -5, 0, 3, 2, 2, 2, 0);
+            thing_objects[1].object.translational_velocity.j = 8 * SPEED;
+            CHECK(vr_hook_between(from, to, &met) && met.thing == THING, "nor what drives before it");
+            thing_objects[0].object.parent_object_index = THING + 1;
+            CHECK(!vr_hook_between(from, to, &met), "nor on what is carried off");
+            /* a platform says that it stands */
+            world();
+            thing_add(_object_type_machine, 0, 0, 3, 4, 4, 2, 0);
+            CHECK(vr_hook_between(from, to, &met), "a door");
+            machine_kind.machine.type = 2;
+            CHECK(!vr_hook_between(from, to, &met), "a platform");
+            /* more leaves than it looks through, and the wall behind them */
+            world();
+            for (index = 0; index < 18; index++)
+                thing_add(_object_type_scenery, -8 + 0.8f * index, 0, 3.2f, 0.1f, 0.1f, 0.1f, 0.3f);
+            CHECK(!vr_hook_between(from, to, &met), "through leaves");
+            box_add(7, -3, 0, 8, 3, 6);
+            CHECK(vr_hook_between(from, to, &met) && met.thing == VR_ROPE_LEVEL, "the wall behind the leaves");
+        }
+        /* what it lies on put elsewhere: off it, and the rope no shorter */
+        world();
+        box_add(-10, -10, 20, 10, 10, 22);
+        thing_add(_object_type_vehicle, 3.8f, 0, 12.5f, 6, 6, 1, 0);
+        stand(-9, 0, 9);
+        body.velocity.i = 2 * SPEED;
+        fire(1, 0, 0, 20);
+        for (index = 0; index < 200 && !vr_hook.line[1].path.count; index++)
+            play(1);
+        CHECK(vr_hook.line[1].path.count == 1, "it lies on it");
+        {
+            real speed = magnitude3d(&body.velocity), rope = whole(1);
+
+            things[0].matrix.position.y += 5 * METRE;
+            play(1);
+            CHECK(!vr_hook.line[1].path.count && fabsf(whole(1) - rope) < 0.2f * METRE, "off it (%d, %.2f, not %.2f m)",
+                vr_hook.line[1].path.count, whole(1) / METRE, rope / METRE);
+            CHECK(magnitude3d(&body.velocity) < speed + 3 * SPEED, "and no yank (%.1f m/s)", magnitude3d(&body.velocity) / SPEED);
         }
     }
     CASE("still")
@@ -1144,6 +1199,75 @@ int main(int argc, char **argv)
             CHECK(holds(1) && whole(1) < 1.6f * METRE, "%d: and comes in to the claw (%.2f m of rope left)", arm, whole(1) / METRE);
             if (logged)
                 printf("steer %d: %.2f m up, %.2f m aside, %.1f m/s\n", arm, rise, side, fastest / SPEED);
+        }
+    }
+    CASE("steer-in")
+    {
+        /* to a claw with nothing behind it: the arm out for a while and back, or held; flying across as it bites. It comes
+        in, and does not go round it */
+        static struct { real far, across, right, up; int from, to; } const flights[] =
+        {
+            { 40, 0, 0.6f, 0, 10, 40 }, { 40, 0, 0.6f, 0, 10, 30 }, { 40, 0, 0.6f, 0, 10, 400 }, { 30, 0, 0.6f, 0, 10, 40 },
+            { 20, 0, 0.6f, 0, 5, 30 }, { 40, 0, 0, 0.45f, 10, 40 }, { 25, 12, 0, 0.45f, 5, 400 }, { 25, 12, -0.6f, 0, 5, 40 },
+        };
+        int flight;
+
+        for (flight = 0; flight < 8; flight++)
+        {
+            real_point3d claw = { { flights[flight].far * METRE, 0, 13 * METRE } };
+            real most = 0;
+
+            world();
+            box_add(flights[flight].far, -0.5f, 12.5f, flights[flight].far + 1, 0.5f, 13.5f);
+            stand(0, 0, 0);
+            body.position.z += 12 * METRE;
+            hands.steers = 1;
+            fire(1, flights[flight].far, 0, 13);
+            CHECK(holds(1), "%d: it bites", flight);
+            body.velocity.j = flights[flight].across * SPEED;
+            trigger[1] = 1;
+            for (index = 0; index < 200 && distance3d(&body.position, &claw) > 3 * METRE; index++)
+            {
+                int part, out = index >= flights[flight].from && index < flights[flight].to;
+
+                for (part = 0; part < 3; part++)
+                {
+                    reached.j += PIN(-flights[flight].right * out * METRE - reached.j, -0.03f * METRE, 0.03f * METRE);
+                    reached.k += PIN(flights[flight].up * out * METRE - reached.k, -0.03f * METRE, 0.03f * METRE);
+                    frame();
+                }
+                tick();
+                most = MAX(most, magnitude3d(&body.velocity));
+            }
+            reached = *global_zero_vector3d;
+            /* (two ticks a metre) */
+            CHECK(index < 2 * flights[flight].far, "%d: it comes in (%d ticks, %.2f m off)", flight, index,
+                distance3d(&body.position, &claw) / METRE);
+            CHECK(most < 30.5f * SPEED, "%d: no faster than a rope goes (%.1f m/s)", flight, most / SPEED);
+        }
+        /* and the view turned by the stick, a quarter turn in a second and by snaps, the hand half a metre ahead */
+        for (flight = 0; flight < 2; flight++)
+        {
+            world();
+            box_add(40, -40, 0, 60, 40, 60);
+            stand(0, 0, 0);
+            body.position.z += 12 * METRE;
+            hands.steers = 1;
+            reached.i = 0.5f * METRE;
+            fire(1, 40, 0, 13);
+            trigger[1] = 1;
+            for (index = 0; index < 120; index++)
+            {
+                hands.heading = flight ? 0.26f * MIN(index / 3 / 5, 6) : PIN((index - 9) / 90.0f, 0, 1) * 1.57f;
+                reached.i = 0.5f * METRE * cosf(hands.heading);
+                reached.j = 0.5f * METRE * sinf(hands.heading);
+                frame();
+                if (index % 3 == 2)
+                    tick();
+            }
+            reached = *global_zero_vector3d;
+            hands.heading = 0;
+            CHECK(fabsf(body.position.y) < 0.05f * METRE, "%d: a turn steers nothing (%.2f m)", flight, body.position.y / METRE);
         }
     }
     CASE("round")
