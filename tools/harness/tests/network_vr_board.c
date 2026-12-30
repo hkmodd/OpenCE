@@ -85,9 +85,9 @@ static struct distributed_vr_board entry(short player, short what)
  memset(&e, 0, sizeof(e)); e.player_index = (byte)player; e.what = (byte)what; e.count = 7; e.vehicle_index = OBJECT(4);
  return e;
 }
-#define CASE(name) if (!strcmp(arguments[1], name))
 int main(int count, char **arguments)
 {
+ char const *case_name = arguments[1];
  (void)count;
  CASE("wire") {
   real_vector3d way; struct distributed_vr_board_message *m = (struct distributed_vr_board_message *)last_message;

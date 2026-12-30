@@ -10,6 +10,8 @@ The helmet a headset's player takes off with both hands
 
 #include "halo_vr.h"
 
+#ifndef HALO_GLES
+
 /* where it is */
 enum
 {
@@ -84,5 +86,7 @@ int vr_helmet_at(struct vr_frame const *frame, int hand);
 /* where it hangs at a hip, from the eyes along the head's yaw (right, up,
 back; metres) */
 void vr_helmet_hip(int side, float place[3]);
+
+#endif
 
 #endif

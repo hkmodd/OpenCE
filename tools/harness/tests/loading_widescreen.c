@@ -24,6 +24,7 @@ typedef unsigned int GLuint;
 #define GL_SCISSOR_TEST 2
 #define GL_COLOR_BUFFER_BIT 3
 #define GL_LINEAR 4
+#define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : (n)>(ceiling) ? (ceiling) : (n))
 static int enabled;
 static int config_boolean(char const *name) {assert(!strcmp(name,"display.widescreen_loading"));return enabled;}
 /* FEATURE */
@@ -41,9 +42,12 @@ static struct trace {
     float projection,fade,progress;
     real_rgb_color color;
     long volume[4];
-    int fade_calls,initial_calls,shaders,vblank,invalidated;
+    int fade_calls,initial_calls,shaders,vblank,invalidated,headset_calls;
+    float headset;
 } trace;
 static long halo_screen_width(void) {return screen_width;}
+/* the headset's own picture of the load (port/linux/src/vr_openxr.c) */
+static void vr_loading_at(float done) {trace.headset=done;trace.headset_calls++;}
 static unsigned long GetTickCount(void) {return 100;}
 static void IDirectSoundBuffer_SetVolume(void *sound,long volume) {trace.volume[(size_t)sound-1]=volume;}
 static void IDirect3DDevice8_GetTransform(int d,int kind,D3DXMATRIX *matrix) {(void)d;(void)kind;matrix->_11=1.f;}
@@ -111,6 +115,7 @@ static struct trace render(float progress) {
     memset(&trace,0,sizeof(trace));wobble_phase=0;last_t=progress;
     progress_bar_render(progress);
     assert(current_time==100);
+    assert(trace.headset_calls==1 && trace.headset==trace.progress);
     assert(trace.fade_calls==1 && trace.initial_calls==1 && trace.shaders==2 && trace.vblank==1 && trace.invalidated==1);
     return trace;
 }
