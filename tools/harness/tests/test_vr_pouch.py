@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness import CHECK_FAILED, build, mutated, run
 import test_vr_input
 
-CASES = ["both", "count", "kinds", "back", "live", "pass", "busy", "elsewhere", "feel", "toggle"]
+CASES = ["both", "count", "fist", "kinds", "back", "live", "pass", "busy", "elsewhere", "feel", "toggle"]
 CONTROLS = {
     "one-a-frame": (("				input->hand_throws[hand]++;\n", "				input->hand_throws[hand]++;\n				break;\n"), "both"),
     "one-swing-for-both": (("memcpy(input->throw_velocity[index], peak, sizeof(input->throw_velocity[index]));",
@@ -24,9 +24,15 @@ CONTROLS = {
     "closed-hand-takes-again": (("own->spent = held[hand] == VR_GRENADE_GRIP && now->closed[hand] && !now->toggle;",
                                  "own->spent = 0;"), "count"),
     "kind-of-the-choice": (("	input->throw_type[index] = own->type;", "	input->throw_type[index] = settings->grenade_type;"), "kinds"),
+    "fist-takes": (("(control != VR_CONTROL_TRIGGER || !(hand->buttons & VR_BUTTON_GRIP))", "1"), "fist"),
+    "fist-of-any-button": (("(control != VR_CONTROL_TRIGGER || !(hand->buttons & VR_BUTTON_GRIP))", "!(hand->buttons & VR_BUTTON_GRIP)"), "fist"),
+    "clench-keeps": (("own->seconds < VR_CLENCH_SECONDS &&", "0 &&"), "fist"),
+    "clench-whenever": (("own->seconds < VR_CLENCH_SECONDS &&", "1 &&"), "fist"),
+    "clench-no-punch": (("			input->punch_calm = input->clench_calm[index] - own->seconds;\n", ""), "fist"),
+    "clench-at-the-chest": (("		if (vr_pouch_at(frame, index))\n		{", "		if (0)\n		{"), "fist"),
     "no-other-kind": (("	return !now->game && now->left[!chosen] >", "	return 0 && now->left[!chosen] >"), "kinds"),
     "thrown-at-the-chest": (("		if (vr_pouch_at(frame, index))\n			thrown = 0;\n		else if", "		if"), "back"),
-    "never-back": (("		input->grenades_back[index]++;\n", ""), "back"),
+    "never-back": (("		input->grenades_back[index]++;\n		return 0;", "		return 0;"), "back"),
     "never-live": (("				own->live = !own->live;\n", ""), "live"),
     "live-for-good": (("		own->live = touching ? 0 : other->live;\n", ""), "live"),
     "duplicated": (("			held[!hand] = VR_GRENADE_NONE;\n			pouch->passes++;", "			pouch->passes++;"), "pass"),

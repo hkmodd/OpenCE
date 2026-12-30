@@ -482,7 +482,9 @@ What sets the size the world is seen at, each measured or derived:
   trigger of the hand that holds it makes it live (its light, a pulse), and
   again safe: a live one falls from a hand that only opens. The button's grenade
   comes to the hand from the chest too, in a tenth of a second, wherever the
-  hand is. A hand at a reload, on the weapon, with a magazine, the hook or
+  hand is. A fist is not a grenade: the trigger of a hand whose grip is closed
+  takes none, and one taken goes back if the grip closes within 0.15 s of the
+  trigger, unless at the chest, where the grip has it. A hand at a reload, on the weapon, with a magazine, the hook or
   the helmet takes none. On another's server one at a time is held, and
   the game throws it, as before.
 - The helmet (`vr.helmet`; `vr_helmet.c`, `vr_helmet_view.c`). With both hands

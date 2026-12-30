@@ -269,6 +269,9 @@ VR_THROW_TRAVEL (metres) from where it began, or where it took the grenade */
 #define VR_THROW_FALL 8.0f
 #define VR_THROW_SWING 0.8f
 #define VR_THROW_TRAVEL 0.10f
+/* a grip that closes this soon (seconds) after the trigger took a grenade: a
+fist clenched all at once, not a grenade held */
+#define VR_CLENCH_SECONDS 0.15f
 /* while a hand holds a grenade, and this long after it lets go (seconds),
 neither hand's swing is a punch: a throw's arm moves as fast as a punch. So
 too after a weapon is let go, put, drawn or pulled, and out of a seat */
@@ -848,13 +851,33 @@ static int vr_thrown(struct vr_input *input, struct vr_frame const *frame, struc
 	float const *peak = input->throw_peak[index];
 	float speed = sqrtf(velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]);
 	int held = 0, pressed = 0, control, thrown, kind = -1;
+	int trigger = bindings[VR_CONTROL_TRIGGER] == VR_BIND_THROW_GRENADE;
 
 	for (control = 0; control < VR_CONTROL_COUNT; control++)
 	{
 		if (bindings[control] == VR_BIND_THROW_GRENADE)
 		{
 			held |= (hand->buttons & vr_control_buttons[control]) != 0;
-			pressed |= (hand->buttons & ~input->held[index] & vr_control_buttons[control]) != 0;
+			/* (the trigger of a fist closes the fist: it takes no grenade) */
+			pressed |= (hand->buttons & ~input->held[index] & vr_control_buttons[control]) != 0 &&
+				(control != VR_CONTROL_TRIGGER || !(hand->buttons & VR_BUTTON_GRIP));
+		}
+	}
+	/* (nor does a fist whose trigger closed first: the grenade goes back, and a
+	punch is one as if it had never been taken; at the chest the grip has it) */
+	if (input->grenade_held[index] == VR_GRENADE_BUTTON && trigger && own->seconds < VR_CLENCH_SECONDS &&
+		(hand->buttons & ~input->held[index] & VR_BUTTON_GRIP))
+	{
+		if (vr_pouch_at(frame, index))
+		{
+			input->grenade_held[index] = VR_GRENADE_GRIP;
+		}
+		else
+		{
+			input->grenade_held[index] = VR_GRENADE_NONE;
+			input->punch_calm = input->clench_calm[index] - own->seconds;
+			input->grenades_back[index]++;
+			return 0;
 		}
 	}
 	if (pressed && !input->grenade_held[index] && !vr_helmet_grip(&input->helmet, index))
@@ -867,6 +890,7 @@ static int vr_thrown(struct vr_input *input, struct vr_frame const *frame, struc
 	if (kind >= 0)
 	{
 		input->grenade_held[index] = VR_GRENADE_BUTTON;
+		input->clench_calm[index] = input->punch_calm;
 		own->type = kind;
 		own->live = own->passed = 0;
 		own->seconds = 0.0f;

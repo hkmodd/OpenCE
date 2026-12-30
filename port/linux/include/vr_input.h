@@ -496,6 +496,8 @@ struct vr_input
 	int throw_type[VR_HAND_COUNT];
 	unsigned long grenades_back[VR_HAND_COUNT];
 	float punch_calm;
+	/* what was left of it as each hand's button took its grenade */
+	float clench_calm[VR_HAND_COUNT];
 	/* each hand's velocity of late (metres a second, LOCAL's axes, its
 	frames' over VR_DROP_SMOOTH seconds) and last place; the velocity of
 	the hand that last let the weapon fall (VR_SHOULDER_DROP) */

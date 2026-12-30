@@ -155,6 +155,70 @@ int main(int argc, char **argv)
         CHECK(input.grenade_held[LEFT] == VR_GRENADE_BUTTON && input.grenade_held[RIGHT] == VR_GRENADE_BUTTON,
             "by the buttons, wherever the hands are");
     }
+    else CASE("fist") {
+        /* a fist closed grip first: its trigger takes none, and it strikes */
+        start(2, 0);
+        hold(RIGHT, VR_BUTTON_GRIP);
+        frames(30);
+        hold(RIGHT, VR_BUTTON_GRIP | VR_BUTTON_TRIGGER);
+        frames(5);
+        CHECK(!input.grenade_held[RIGHT] && !input.grenades_taken && input.punch_calm <= 0.0f, "a fist takes none");
+        /* its grip opened with the trigger still held: not pulled again, none */
+        hold(RIGHT, VR_BUTTON_TRIGGER);
+        frames(5);
+        CHECK(!input.grenades_taken, "nor as its grip opens");
+        /* all at once, in one frame */
+        start(2, 0);
+        hold(RIGHT, VR_BUTTON_GRIP | VR_BUTTON_TRIGGER);
+        frames(3);
+        CHECK(!input.grenades_taken, "nor one clenched at once");
+        /* the trigger a tenth of a second before the grip, in a swing: back, nothing thrown, a punch as before */
+        start(2, 0);
+        for (index = 0; index < 9; index++)
+        {
+            hold(RIGHT, VR_BUTTON_TRIGGER);
+            swing(RIGHT, 3.0f, 0.5f);
+            frames(1);
+        }
+        CHECK(input.grenade_held[RIGHT] == VR_GRENADE_BUTTON && input.punch_calm > 0.0f, "held till the grip closes");
+        for (index = 0; index < 9; index++)
+        {
+            hold(RIGHT, VR_BUTTON_TRIGGER | VR_BUTTON_GRIP);
+            swing(RIGHT, 3.0f, 0.5f);
+            frames(1);
+            CHECK(!input.grenade_held[RIGHT] && input.punch_calm <= 0.0f, "a clenched fist's goes back");
+        }
+        hold(RIGHT, 0);
+        frames(2);
+        CHECK(!input.throws && input.grenades_back[RIGHT] == 1, "not thrown (%lu)", input.throws);
+        /* later than that the hand holds a grenade, however it holds it */
+        start(2, 0);
+        hold(RIGHT, VR_BUTTON_TRIGGER);
+        frames(20);
+        hold(RIGHT, VR_BUTTON_TRIGGER | VR_BUTTON_GRIP);
+        frames(5);
+        CHECK(input.grenade_held[RIGHT] == VR_GRENADE_BUTTON && input.punch_calm > 0.0f, "a grenade held a while stays");
+        /* at the chest it is a hand that takes one, whichever closes first */
+        start(2, 0);
+        at_chest(RIGHT);
+        frames(30);
+        hold(RIGHT, VR_BUTTON_TRIGGER);
+        frames(3);
+        hold(RIGHT, VR_BUTTON_TRIGGER | VR_BUTTON_GRIP);
+        frames(3);
+        CHECK(input.grenade_held[RIGHT] == VR_GRENADE_GRIP, "at the chest the grip has it");
+        hold(RIGHT, VR_BUTTON_GRIP);
+        frames(10);
+        CHECK(input.grenade_held[RIGHT] == VR_GRENADE_GRIP && input.grenades_taken == 1, "and keeps it with the trigger open");
+        /* a grenade on another button: the fist's trigger is not it */
+        start(2, 0);
+        CHECK(!vr_input_bindings_parse("off.lower=throw_grenade", settings.bindings), "bound");
+        hold(LEFT, VR_BUTTON_GRIP);
+        frames(5);
+        hold(LEFT, VR_BUTTON_GRIP | VR_BUTTON_LOWER);
+        frames(5);
+        CHECK(input.grenade_held[LEFT] == VR_GRENADE_BUTTON, "another button takes one with the grip closed");
+    }
     else CASE("kinds") {
         /* one of the kind chosen and one of the other: each hand its own kind, kept when another is chosen */
         start(1, 1);
