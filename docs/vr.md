@@ -465,6 +465,10 @@ What sets the size the world is seen at, each measured or derived:
   the run's sprint, the hook, a long fall. None in a seat, a film or a pause.
   It tells of speed to the ears; more going by at the eyes' edges would too,
   and makes a seated head sick.
+- The shield in the hands (`vr.shield_felt`, `port/linux/src/vr_shield_felt.c`):
+  a low blow as it breaks, a beat a second while it is down, ten shivers a
+  second that grow as it comes back, a tick when it is whole, and the same on
+  to the overshield's. Eyes that aim do not see its bar.
 - The grenades on the chest (`vr_pouch.c`, `vr_grenades.c`). They hang on the
   breastplate, two to a side at most, as many as the player has of the kind
   chosen, or of the other when there are none of it: the count is seen

@@ -70,6 +70,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_melee.h"
 #include "vr_punch.h"
 #include "vr_wind.h"
+#include "vr_shield_felt.h"
 #include "vr_input.h"
 #include "camera/director.h"
 #include "cutscene/cinematics.h"
@@ -821,6 +822,9 @@ static struct
 	boolean aim_aid;
 	boolean fists;
 	boolean wind;
+	/* (the shield felt in the hands: vr.shield_felt, vr_shield_felt.c) */
+	boolean shield_feel;
+	struct vr_shield_felt shield_felt;
 	/* (hands and weapons that stop at what is solid: vr.solid_hands,
 	vr_solid_world.c: how each is drawn away from where the player has it) */
 	boolean solid_on;
@@ -985,6 +989,7 @@ static void vr_settings_read(
 	vr_view.aim_aid = config_boolean("vr.aim_aid");
 	vr_view.fists = config_boolean("vr.fists");
 	vr_view.wind = config_boolean("vr.wind");
+	vr_view.shield_feel = config_boolean("vr.shield_felt");
 	vr_view.solid_on = config_boolean("vr.solid_hands");
 	vr_view.trim_on = config_boolean("vr.trim");
 	vr_view.aim_pitch = PIN(vr_view.aim_pitch, -45.0f, 45.0f) * (_pi / 180.0f);
@@ -3322,6 +3327,35 @@ static real vr_wind_speed(
 	return magnitude3d(&unit->object.translational_velocity) * TICKS_PER_SECOND * 3.048f;
 }
 
+/* the player's shield, in both hands (vr_shield_felt.c); none in a film, a
+pause or death */
+static void vr_feel_shield(
+	void)
+{
+	struct unit_datum const *unit = unit_try_and_get(vr_view.unit_index);
+	boolean felt = vr_view.shield_feel && vr_view.stereo && !vr_view.cinematic && unit && game_in_progress() &&
+		!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && unit->object.maximum_shield_vitality > 0.0f;
+	struct vr_shield_pulse pulse;
+	short hand;
+
+	if (felt && game_time_get_paused())
+		return;
+	if (!vr_shield_felt_update(&vr_view.shield_felt, felt ? vr_view.unit_index : NONE,
+		felt ? unit->object.shield_vitality : 0.0f, vr_view.period, &pulse))
+	{
+		return;
+	}
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		if (pulse.low)
+			vr_haptic_low(hand, pulse.amplitude, pulse.seconds);
+		else
+			vr_haptic(hand, pulse.amplitude, pulse.seconds);
+	}
+	if (pulse.low && pulse.amplitude > 0.5f)
+		platform_log("vr: the shield breaks, felt in both hands");
+}
+
 static boolean vr_faces_player(short local_player_index);
 
 void vr_player_struck(
@@ -3359,14 +3393,11 @@ static struct model *vr_hands_model(
 	return hands->hands.index == NONE ? NULL : model_definition_get(hands->hands.index);
 }
 
-/* a strike by hand since last seen: what that hand touches, kept until the
-blow lands (before the next frame's touches, or the game's tick, whichever
-comes first) */
-static void vr_melee_latch(
+/* the punches with the fists since last seen, each at what that hand touches */
+static void vr_punch_latch(
 	void)
 {
-	unsigned long strikes = vr_input_strikes();
-	int hand = vr_input_melee_hand(), fist;
+	int fist;
 
 	for (fist = 0; fist < VR_HAND_COUNT; fist++)
 	{
@@ -3386,6 +3417,18 @@ static void vr_melee_latch(
 			vr_view.touch[fist].kind == VR_TOUCH_FOE ? "a foe," : "", vr_view.touch[fist].object_index,
 			(double)magnitude3d(&velocity));
 	}
+}
+
+/* a strike by hand since last seen: what that hand touches, kept until the
+blow lands (before the next frame's touches, or the game's tick, whichever
+comes first) */
+static void vr_melee_latch(
+	void)
+{
+	unsigned long strikes = vr_input_strikes();
+	int hand = vr_input_melee_hand();
+
+	vr_punch_latch();
 	if (strikes == vr_view.strikes)
 		return;
 	vr_view.strikes = strikes;
@@ -5600,6 +5643,7 @@ short vr_render_windows(
 			frame->display_period > 0.0f ? frame->display_period : 1.0f / 90.0f;
 	}
 	vr_wind_update(vr_wind_speed(), vr_view.period);
+	vr_feel_shield();
 	vr_grab_reach();
 	vr_board_reach();
 	vr_pull_targets(frame, &anchor, heading, head);
@@ -8841,6 +8885,7 @@ void vr_view_reset(
 	vr_melee_reset();
 	vr_punch_reset();
 	vr_wind_reset();
+	vr_shield_felt_reset(&vr_view.shield_felt);
 	vr_twirl_reset();
 	vr_hook_reset();
 	vr_solid_world_reset(vr_view.solid);

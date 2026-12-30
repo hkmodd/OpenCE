@@ -697,6 +697,9 @@ static const struct config_setting config_settings[] =
 	{ "vr.wind", _config_boolean, "true", "HALO_VR_WIND", _environment_value, _platform_desktop,
 		"With display.vr, hear the wind as you go faster than the game's own run\n"
 		"on foot: the run by the arms, the grappling hook, a long fall." },
+	{ "vr.shield_felt", _config_boolean, "true", "HALO_VR_SHIELD_FELT", _environment_value, _platform_desktop,
+		"With display.vr, feel your shield in both hands: a low blow as it breaks, a\n"
+		"faint beat while it is down, a shiver as it comes back, a tick when whole." },
 	{ "vr.hook", _config_boolean, "false", "HALO_VR_HOOK", _environment_value, _platform_desktop,
 		"With display.vr and vr.gestures, a grappling hook: close an empty hand on\n"
 		"nothing and point, a green mark shows what it reaches (50 m); its trigger\n"

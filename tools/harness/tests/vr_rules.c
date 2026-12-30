@@ -39,6 +39,8 @@ static void vr_haptic(int hand, float amplitude, float seconds){(void)amplitude;
 static void vr_melee_place(struct vr_melee_touch const *touch, real_point3d *point)
 { point->x = touch->place.i; }
 static void platform_log(char const *format, ...){(void)format;}
+/* (the fists' own: tools/harness/tests/vr_punch_bodies.c) */
+static void vr_punch_latch(void){}
 #include "under_test.inc"
 
 static void world(int connected, struct network_game *of, byte flags)
