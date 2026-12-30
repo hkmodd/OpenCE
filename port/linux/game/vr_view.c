@@ -3656,7 +3656,8 @@ static void vr_solid_undone(
 }
 
 /* what each hand that moves touches, on foot, while the player may strike
-(the last blow is over, no zoom, no weapon in hand that strikes nothing) */
+(the last melee is over, but for a closed fist, which waits for none; no zoom,
+no weapon in hand that strikes nothing) */
 static void vr_melee_update(
 	short local_player_index)
 {
@@ -3665,8 +3666,7 @@ static void vr_melee_update(
 	struct object_marker head;
 	boolean able = unit && unit->object.type == _object_type_biped && unit->object.parent_object_index == NONE &&
 		!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && unit->unit.current_zoom_level == NONE &&
-		!((struct biped_datum *)unit)->biped.player_melee_ticks && !vr_view.cinematic &&
-		vr_view.gestures && (weapon_index == NONE || !weapon_prevents_melee_attack(weapon_index)) &&
+		!vr_view.cinematic && vr_view.gestures && (weapon_index == NONE || !weapon_prevents_melee_attack(weapon_index)) &&
 		object_get_marker_by_name(vr_view.unit_index, "head", &head, 1) > 0;
 	int hand;
 
@@ -3679,8 +3679,11 @@ static void vr_melee_update(
 
 		vr_view.touch[hand].kind = VR_TOUCH_NONE;
 		/* (an energy sword cuts by itself: vr_sword.c) */
-		if (!able || !vr_view.grip_valid[hand] || !vr_input_stirring(hand) || vr_sword_held(hand))
+		if (!able || !vr_view.grip_valid[hand] || !vr_input_stirring(hand) || vr_sword_held(hand) ||
+			(((struct biped_datum *)unit)->biped.player_melee_ticks && !vr_input_fist(hand)))
+		{
 			continue;
+		}
 		held.grip = vr_view.grips[hand].position;
 		held.armed = other ? vr_view.other_valid : vr_view.weapon_in_hand && !vr_view.bare;
 		held.muzzle = other ? vr_view.other_muzzle : vr_view.muzzle;

@@ -3673,6 +3673,11 @@ unsigned long vr_input_strikes(void)
 	return vr_input_state.strikes;
 }
 
+int vr_input_fist(int hand)
+{
+	return vr_input_state.fist[hand].closed > 0.0f;
+}
+
 int vr_input_stirring(int hand)
 {
 	static float const still[3] = { 0.0f, 0.0f, 0.0f };

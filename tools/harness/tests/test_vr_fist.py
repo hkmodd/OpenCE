@@ -59,3 +59,10 @@ def test_whose_game_it_is():
     body = function(read("port/linux/game/vr_view.c").replace("\r\n", "\n"), "vr_render_fists")
     assert "vr_render_alone()" in body
     assert "vr_rules_active() && !network_game_distributed_client() && !game_engine_running()" in body
+
+
+@pytest.mark.parametrize("fault", [None, ("&& !vr_input_fist(hand)", ""), ("player_melee_ticks && !vr_input_fist(hand)", "player_melee_ticks && 0")])
+def test_a_fist_waits_for_no_melee(fault):
+    code = function(read("port/linux/game/vr_view.c").replace("\r\n", "\n"), "vr_melee_update")
+    status, output = run(build("vr_fist_touch", (("under_test.inc", mutated(code, *fault) if fault else code),)), "touches")
+    assert status == (CHECK_FAILED if fault else 0), output

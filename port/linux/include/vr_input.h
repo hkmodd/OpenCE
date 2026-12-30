@@ -887,6 +887,8 @@ int vr_input_melee_hand(void);
 and whether the hand moves enough to strike soon (what it touches matters) */
 unsigned long vr_input_strikes(void);
 int vr_input_stirring(int hand);
+/* ... and is a closed fist (vr.fists), whose blows wait for no melee */
+int vr_input_fist(int hand);
 /* vr_view.c: the other hand holds a weapon of its own (dual_wield.c): the
 shoulder it drew it from, its trigger, and the times it went to the main
 hand */

@@ -1204,7 +1204,8 @@ What sets the size the world is seen at, each measured or derived:
   as it slows or after 0.05 s of touching, so that it is as hard as it was at
   its fastest (2 m/s the softest at a foe, 6.5 the hardest; a player's own
   thrusts are 3 to 4.5 in the middle and 9 at most), with no wait but its
-  drawing back: two fists strike as fast as the arms go. It hurts 0.7 to 3
+  drawing back: two fists strike as fast as the arms go, and a fist waits for
+  no melee either: it met nothing for the half second after a slap. It hurts 0.7 to 3
   times the game's blow, and the body goes the way the arm went, a little
   over it, as a blast sends it (`biped_accelerate`), by the weight of its tag:
   at 6 m/s a grunt goes 14 m and 2 m high, an elite 4 m, its shield gone. A
