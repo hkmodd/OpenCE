@@ -2420,6 +2420,12 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			pad->thumb[3] = vr_thumb(frame->hand[turn_index].stick[1]);
 			input->snapped = 0;
 		}
+		else if (settings->sticks & (1 << turn_index))
+		{
+			/* (a fist on a vehicle's stick aims with it: a thumb that lies on
+			the thumbstick turns nothing, nor once the hand lets go) */
+			input->snapped = 1;
+		}
 		else
 		{
 			input->turn = vr_stick_turn(input, settings, frame->hand[turn_index].stick[0], seconds);

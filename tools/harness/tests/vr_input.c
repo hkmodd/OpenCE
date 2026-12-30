@@ -805,6 +805,19 @@ int main(int argc, char **argv)
         frame.hand[VR_HAND_RIGHT].stick[1] = 1.0f;
         vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
         CHECK(pad.thumb[3] == 0 && pad.thumb[2] == 0, "the other thumb aims nothing (%d %d)", pad.thumb[3], pad.thumb[2]);
+        frame.hand[VR_HAND_RIGHT].stick[0] = 1.0f;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.turn == 0.0f, "nor snaps the view of a hand on its stick (%f)", (double)input.turn);
+        /* off its stick, that thumb is the pad's, and one that lay there snaps nothing either */
+        settings.sticks = 1 << VR_HAND_LEFT;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(input.turn == 0.0f, "nor as the hand lets go (%f)", (double)input.turn);
+        settings.seat_stick = 1;
+        vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+        CHECK(pad.thumb[2] > 32700 && input.turn == 0.0f, "off it, the pad's look (%d)", pad.thumb[2]);
+        settings.seat_stick = 0;
+        frame.hand[VR_HAND_RIGHT].stick[0] = 0.0f;
+        frame.hand[VR_HAND_RIGHT].stick[1] = 0.0f;
         settings.sticks = 0;
         settings.stick_push[0] = settings.stick_push[1] = 0.0f;
         frame.hand[VR_HAND_RIGHT].trigger = 0.0f;
