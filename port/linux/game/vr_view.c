@@ -129,6 +129,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_sound.h"
 #include "vr_hook.h"
 #include "vr_hook_draw.h"
+#include "vr_wrist_view.h"
 #include "vr_press.h"
 #include "sound/game_sound.h"
 #include "items/projectile_definitions.h"
@@ -5690,6 +5691,9 @@ short vr_render_windows(
 		}
 		vr_hook_frame(&hook);
 		vr_hook_draw_frame(vr_view.period);
+		vr_wrist_frame(vr_view.cinematic || vr_view.seat_hands ? NONE : vr_view.unit_index, &vr_view.head_camera.position,
+			&vr_view.head_camera.forward, &vr_view.head_camera.up, &vr_view.grips[VR_HAND_LEFT],
+			vr_view.grip_valid[VR_HAND_LEFT], vr_player_metre, vr_view.period);
 	}
 	{
 		struct vr_press_hands press;
@@ -6170,6 +6174,7 @@ void vr_render_screens(
 	{
 		vr_scope_screen_draw();
 		vr_hook_draw(vr_view.unit_index);
+		vr_wrist_draw();
 		vr_tank_marks_draw();
 	}
 	vr_hook_draw_others();
@@ -6617,9 +6622,17 @@ static void vr_arms_update(
 		real_matrix4x3 forearm;
 
 		if (vr_arms_forearm(matrices, count, graph, hands, FALSE, &forearm))
+		{
 			vr_hook_draw_forearm(main_hand, &forearm);
+			if (main_hand == VR_HAND_LEFT)
+				vr_wrist_forearm(&forearm);
+		}
 		if (!other_drawn && vr_arms_forearm(matrices, count, graph, hands, TRUE, &forearm))
+		{
 			vr_hook_draw_forearm(off_hand, &forearm);
+			if (off_hand == VR_HAND_LEFT)
+				vr_wrist_forearm(&forearm);
+		}
 	}
 	if (other_drawn)
 		vr_arms_hide_other(matrices, count, graph, hands);

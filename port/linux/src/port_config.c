@@ -697,6 +697,12 @@ static const struct config_setting config_settings[] =
 	{ "vr.wind", _config_boolean, "true", "HALO_VR_WIND", _environment_value, _platform_desktop,
 		"With display.vr, hear the wind as you go faster than the game's own run\n"
 		"on foot: the run by the arms, the grappling hook, a long fall." },
+	{ "vr.wrist", _config_string, "\"helmet\"", "HALO_VR_WRIST", _environment_value, _platform_desktop,
+		"With display.vr, vr.gestures and vr.hands \"physical\", the armour's own\n"
+		"display over your left wrist, when you turn the inside of the forearm to\n"
+		"your eyes as if to read the time: the shield, the health, the grenades,\n"
+		"the weapon's rounds and the time of day. \"helmet\": while the helmet is\n"
+		"off, and the HUD with it; \"always\"; or \"off\"." },
 	{ "vr.catch", _config_boolean, "true", "HALO_VR_CATCH", _environment_value, _platform_desktop,
 		"With display.vr, vr.gestures and vr.hands \"physical\", an empty hand that\n"
 		"closes on a live grenade, in flight or on the ground, holds it, its fuse\n"

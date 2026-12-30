@@ -104,6 +104,14 @@ int vr_render_helmet_off(
 	return vr_active() && state != VR_HELMET_WORN && state != VR_HELMET_PULLED;
 }
 
+int vr_render_wrist_wanted(
+	void)
+{
+	char const *wrist = config_string("vr.wrist");
+
+	return !strcmp(wrist, "always") || (!strcmp(wrist, "helmet") && vr_render_helmet_off());
+}
+
 void vr_helmet_bare(
 	long unit_index,
 	short head,

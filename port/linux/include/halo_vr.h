@@ -417,6 +417,8 @@ int vr_render_helmet_known(void);
 long vr_render_helmet(long unit_index, struct real_matrix4x3 *matrices, int *before);
 void vr_render_helmet_inside(int drawing);
 int vr_render_helmet_off(void);
+/* vr_wrist_view.c: the armour's display may show on the wrist (vr.wrist) */
+int vr_render_wrist_wanted(void);
 /* network_vr_body.c: the player's own body posed: its head without it */
 void vr_helmet_bare(long unit_index, short head, struct real_matrix4x3 *nodes);
 /* whether a reload `elapsed` ticks old, of `whole`, ends now: the headset's

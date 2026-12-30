@@ -351,6 +351,16 @@ static void vr_hook_scene_light(
 	}
 }
 
+void vr_hook_hands_clip(
+	float clip[16])
+{
+	struct render_frustum frustum = global_window_parameters.frustum;
+
+	render_camera_hack_frustum_z(&frustum, rasterizer_globals.first_person_weapon_near_clip_distance,
+		rasterizer_globals.first_person_weapon_far_clip_distance);
+	vr_hook_clip(&frustum, clip);
+}
+
 /* nothing in it yet: a player's, by their light */
 static void vr_hook_scene_begin(
 	struct vr_hook_scene *scene,
@@ -363,9 +373,7 @@ static void vr_hook_scene_begin(
 	csmemset(scene, 0, sizeof(*scene));
 	vr_hook_clip(&frustum, scene->world);
 	/* (the depth the hands were drawn with) */
-	render_camera_hack_frustum_z(&frustum, rasterizer_globals.first_person_weapon_near_clip_distance,
-		rasterizer_globals.first_person_weapon_far_clip_distance);
-	vr_hook_clip(&frustum, scene->hands);
+	vr_hook_hands_clip(scene->hands);
 	for (k = 0; k < 3; k++)
 		scene->eye[k] = global_window_parameters.camera.position.n[k];
 	scene->metre = metre;
