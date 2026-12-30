@@ -228,6 +228,14 @@ What sets the size the world is seen at, each measured or derived:
   0.2%. The head reaches 60 cm from the body on foot (the unit held
   back, or the stick moving it), 35 cm in a seat (a lean), and anywhere in the
   menus, cinematics and while dead.
+- The computer's window shows the left eye's picture, cut to its shape, or
+  with `vr.window_steady` (`vr_window.c`), for a video, what a camera sees
+  that follows the head's turn smoothly, its horizon level: it shows three
+  quarters of the view, and the rest is its room. Half a degree of tremor at
+  5 Hz moves it less than a twentieth of one; a turn of 180 degrees a second
+  leaves it behind until the picture's edge brings it along, so that no edge
+  is ever seen. One draw into the window, none into the headset.
+  `tools/harness/tests/test_vr_window.py`.
 - The comfort vignette (`vr.vignette`, `vr_comfort`): each frame the
   world's place of LOCAL's origin (the head's place less the head's own
   offset in the room) and the heading are compared with the last frame's:
@@ -978,6 +986,19 @@ What sets the size the world is seen at, each measured or derived:
   decides; a server's client gets the seat its host chooses. A grip still
   held as the player sits takes hold of the wheel from 25 cm
   (`VR_WHEEL_BOARD_REACH`). `tools/harness/tests/test_vr_board.py`.
+- A switch is pressed with a finger (`vr.gestures`; `vr_press.c`): the game
+  offers a panel or a button to a player whose weapon points straight at it,
+  so that a headset's had to aim a gun at every switch. An empty hand that
+  touches one (its fingertip, 11 cm from the palm, meets the control, or
+  comes within 12 cm of the middle of one with no surface) is offered that
+  one, whatever the weapon does (`vr_presses_device`, in the game's own
+  search), and gives the game's action once it is: once a touch, the finger
+  off it for a quarter of a second before the next. A VR server's host looks
+  at the hands of its guest's pose; another server's at where the player
+  points. A vehicle on its back that the game offers to turn is taken hold
+  of by an empty hand that points at it, or is over it as the player sees it
+  (2.2 m at most), and turns as
+  the hand lifts 12 cm. `tools/harness/tests/test_vr_press.py`.
 - A vehicle's seat is seen from it (`vr.vehicle_view`, astromaddie's
   seat view): `director_choose_game_perspective` takes the first person's
   camera there for the local view only (`director_camera_deterministic`,

@@ -121,6 +121,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_sound.h"
 #include "vr_hook.h"
 #include "vr_hook_draw.h"
+#include "vr_press.h"
 #include "sound/game_sound.h"
 #include "items/projectile_definitions.h"
 #include "physics/physics.h"
@@ -5239,6 +5240,23 @@ short vr_render_windows(
 		}
 		vr_hook_frame(&hook);
 		vr_hook_draw_frame(vr_view.period);
+	}
+	{
+		struct vr_press_hands press;
+
+		/* (vr_view.stereo is not this frame's yet: its eyes are placed below) */
+		press.unit_index = vr_view.hand_aiming && !vr_view.cinematic && vr_view.gestures ? vr_view.unit_index : NONE;
+		press.metre = vr_player_metre;
+		press.eyes = vr_view.head_camera.position;
+		for (hand_index = 0; hand_index < VR_HAND_COUNT; hand_index++)
+		{
+			press.hand[hand_index].empty = vr_view.grip_valid[hand_index] && vr_board_hand_empty((short)hand_index);
+			press.hand[hand_index].closed = (frame->hand[hand_index].buttons & VR_BUTTON_GRIP) != 0;
+			press.hand[hand_index].palm = vr_view.grips[hand_index].position;
+			press.hand[hand_index].ahead = vr_view.pointings[hand_index].forward;
+			press.hand[hand_index].height = frame->hand[hand_index].grip.position[1];
+		}
+		vr_press_frame(&press);
 	}
 	vr_throw();
 	vr_pose_send(frame, player.local_player_index);

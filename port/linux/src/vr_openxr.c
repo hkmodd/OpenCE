@@ -42,6 +42,7 @@ Win32 names before SDL_opengl.h's windows.h) */
 #include "vr_fingers.h"
 #include "vr_input.h"
 #include "vr_still.h"
+#include "vr_window.h"
 #include "vr_trace.h"
 #include "vr_visor.h"
 
@@ -272,6 +273,12 @@ static struct
 	GLuint vignette_program;
 	GLint vignette_bounds, vignette_radii;
 	float vignette;
+	/* the window's steady picture (vr.window_steady), its program made at its
+	first use */
+	struct vr_window window;
+	GLuint window_program;
+	GLint window_view;
+	int window_tried;
 	/* the still edges (vr_still_edges): their programs (0 without them), one
 	that keeps an eye's picture and one that draws the edges from what is
 	kept, half the eye's size each way, with the eye's turn then */
@@ -3455,6 +3462,87 @@ static int vr_still_pictures(void)
 	return 1;
 }
 
+/* the window's steady picture (vr.window_steady, vr_window.c): what the eye's
+has on each pixel's ray */
+static GLuint vr_window_program(void)
+{
+	static const char *const fragment_text =
+		"#version 330 core\n"
+		"uniform sampler2D picture;\n"
+		/* (the camera's three rays, and the eye's field) */
+		"uniform vec4 view[4];\n"
+		"in vec2 position;\n"
+		"out vec4 colour;\n"
+		"void main()\n"
+		"{\n"
+		"	vec2 at = position * 2.0 - 1.0;\n"
+		"	vec3 ray = view[0].xyz + at.x * view[1].xyz + at.y * view[2].xyz;\n"
+		"	vec2 tangents = ray.xy / -ray.z;\n"
+		"	colour = vec4(texture(picture, (tangents - view[3].xz) / (view[3].yw - view[3].xz)).rgb, 1.0);\n"
+		"}\n";
+	GLuint program = vr_image_program(fragment_text, "the window's");
+
+	if (!program)
+		return 0;
+	glUseProgram(program);
+	/* (whatever the runtime's images do, the window's first row is its lowest,
+	which the game's glClipControl(GL_UPPER_LEFT) makes clip space's top) */
+	glUniform1f(glGetUniformLocation(program, "rows"), -1.0f);
+	glUniform1i(glGetUniformLocation(program, "picture"), 0);
+	vr.window_view = glGetUniformLocation(program, "view");
+	glUseProgram(0);
+	return program;
+}
+
+/* draws it; 0 if it is not to be */
+static int vr_draw_window_steady(int width, int height)
+{
+	struct vr_fov const *fov = &vr.frame.fov[0];
+	float tangents[4], rays[3][3], view[4][4];
+	int ray;
+
+	if (!config_boolean("vr.window_steady"))
+	{
+		vr.window.valid = 0;
+		return 0;
+	}
+	if (!vr.window_program && !vr.window_tried)
+		vr.window_program = vr_window_program();
+	vr.window_tried = 1;
+	tangents[0] = tanf(fov->left);
+	tangents[1] = tanf(fov->right);
+	tangents[2] = tanf(fov->down);
+	tangents[3] = tanf(fov->up);
+	if (!vr.window_program || !(tangents[0] < 0.0f) || !(tangents[1] > 0.0f) || !(tangents[2] < 0.0f) ||
+		!(tangents[3] > 0.0f))
+	{
+		return 0;
+	}
+	vr_window_step(&vr.window, vr.frame.eye[0].orientation, tangents, (float)width / (float)height,
+		vr.frame.display_period, rays);
+	memset(view, 0, sizeof(view));
+	for (ray = 0; ray < 3; ray++)
+		memcpy(view[ray], rays[ray], sizeof(rays[ray]));
+	memcpy(view[3], tangents, sizeof(tangents));
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glViewport(0, 0, width, height);
+	glDisable(GL_SCISSOR_TEST);
+	glDisable(GL_BLEND);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_CULL_FACE);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glUseProgram(vr.window_program);
+	glUniform4fv(vr.window_view, 4, &view[0][0]);
+	glBindVertexArray(vr.vertex_array);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, vr.mirror);
+	glBindSampler(0, 0);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+	glUseProgram(0);
+	return 1;
+}
+
 /* the still edges (vr.still_edges, vr_still.c) of an eye: its picture kept
 when this frame's is to be (`image` 0), or the edges drawn over its image */
 static void vr_draw_still(int eye, GLuint image, GLuint texture, GLuint depth, const float scale[2])
@@ -4004,6 +4092,8 @@ static void vr_draw_mirror(void)
 
 	platform_video_drawable_size(&window_width, &window_height);
 	if (window_width <= 0 || window_height <= 0)
+		return;
+	if (vr_draw_window_steady(window_width, window_height))
 		return;
 	if (width * window_height > height * window_width)
 	{

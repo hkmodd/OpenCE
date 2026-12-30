@@ -4613,12 +4613,15 @@ static void player_examine_nearby_device(
 	unit = unit_get(player->unit_index);
 	device = device_get(device_index);
 	unit_get_camera_position(player->unit_index, &camera);
-	if (fast_vector_intersects_sphere(
-		&camera,
-		&unit->unit.aiming_vector,
-		&device->object.bounding_sphere_center,
-		device->object.bounding_sphere_radius) &&
-		device_frontfacing(device_index, &camera, &unit->unit.aiming_vector) &&
+	/* port: or a headset's player's finger is on it, whatever they look at
+	(port/linux/game/vr_press.c) */
+	if ((vr_presses_device(player->unit_index, device_index) ||
+		(fast_vector_intersects_sphere(
+			&camera,
+			&unit->unit.aiming_vector,
+			&device->object.bounding_sphere_center,
+			device->object.bounding_sphere_radius) &&
+			device_frontfacing(device_index, &camera, &unit->unit.aiming_vector))) &&
 		device_can_change_position(device_index))
 	{
 		player_set_action_result(

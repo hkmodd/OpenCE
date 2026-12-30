@@ -14,13 +14,14 @@
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/options_menu" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children" description="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/help">
 		<data input="port settings help"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_hud" x="54" y="73" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_hud_spread" x="54" y="100" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_hud_width" x="54" y="127" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_hud_distance" x="54" y="154" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_crosshair" x="54" y="181" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_screen_width" x="54" y="208" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_screen_distance" x="54" y="235" platform="vr"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_refresh_rate" x="54" y="262" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_hud_spread" x="54" y="97" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_hud_width" x="54" y="121" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_hud_distance" x="54" y="145" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_crosshair" x="54" y="169" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_screen_width" x="54" y="193" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_screen_distance" x="54" y="217" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_refresh_rate" x="54" y="241" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_window_steady" x="54" y="265" platform="vr"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_hints" x="54" y="289" platform="vr"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/button_bar" y="414"/>
 	</widget>
@@ -101,11 +102,20 @@
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/refresh_rate_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="AUTOMATIC|72 HZ|80 HZ|90 HZ|120 HZ" setting="vr.refresh_rate" values="0.0|72.0|80.0|90.0|120.0" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
 	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_window_steady" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/window_steady_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/window_steady_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/window_steady_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/labels" string_index="8" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/window_steady_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|OFF" setting="vr.window_steady" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/op_hints" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/hints_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/hints_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/hints_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/labels" string_index="8" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/hints_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/labels" string_index="9" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/hints_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|OFF" setting="vr.hints" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
@@ -129,6 +139,7 @@
 		<string text="MENU SIZE:"/>
 		<string text="MENU DISTANCE:"/>
 		<string text="REFRESH RATE:"/>
+		<string text="STEADY WINDOW:"/>
 		<string text="HINTS:"/>
 	</strings>
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/display/help_strings">
@@ -141,6 +152,7 @@
 		<string text="The width of the panel of the menus, loading\nscreens and cutscenes on a screen."/>
 		<string text="How far ahead that panel is held, from where\nthe headset faces when it was last recentred."/>
 		<string text="The nearest the headset has, if its runtime can\nchange it. Applied at once."/>
+		<string text="The computer's window follows your head smoothly,\nfor a video. Your own view is the same."/>
 		<string text="A gesture you have not found is told in a message\nwhen you need it, once each."/>
 	</strings>
 </menus>

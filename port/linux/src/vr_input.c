@@ -2095,6 +2095,7 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		}
 		input->snapped = 0;
 		input->melee_seconds = input->tap_seconds = input->light_seconds = input->throw_seconds = 0.0f;
+		input->act_seconds = 0.0f;
 		input->reload_seconds[VR_ROLE_MAIN] = input->reload_seconds[VR_ROLE_OFF] = 0.0f;
 		input->room_walking = 0;
 		input->grabbing[VR_HAND_LEFT] = input->grabbing[VR_HAND_RIGHT] = 0;
@@ -2541,6 +2542,11 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		{
 			vr_bind(pad, settings->bindings[VR_ROLE_OFF][VR_CONTROL_GRIP], 1.0f);
 			input->tap_seconds -= seconds;
+		}
+		if (input->act_seconds > 0.0f)
+		{
+			vr_bind(pad, VR_BIND_ACTION, 1.0f);
+			input->act_seconds -= seconds;
 		}
 		if (input->light_wait > 0.0f)
 			input->light_wait -= seconds;
@@ -3497,6 +3503,11 @@ int vr_input_holding(void)
 void vr_input_weapon_came(void)
 {
 	vr_input_weapon_taken(&vr_input_state);
+}
+
+void vr_input_act(void)
+{
+	vr_input_state.act_seconds = VR_PRESS_SECONDS;
 }
 
 void vr_input_scope_tapped(void)

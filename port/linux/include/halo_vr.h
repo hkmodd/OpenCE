@@ -423,6 +423,9 @@ int vr_render_touching(int hand, float *along, float way[3]);
 nearest: next to none for the headset's player's own where a hand reaches
 the seat's wheel, gun or middle, and the machine decides */
 float vr_board_distance(long unit_index, long vehicle_index, short seat_index, float distance);
+/* players.c: a headset's player's finger is on that switch or panel, which the
+game offers then wherever they look (vr_press.c) */
+int vr_presses_device(long unit_index, long device_index);
 /* vr_input.c: the hand (VR_HAND_*), empty, points at a weapon on the ground
 further off, for its grip and a flick to pull */
 int vr_render_pull_target(int hand);
@@ -676,6 +679,7 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_render_board_reach(hand) 0
 #define vr_render_touching(hand, along, way) 0
 #define vr_board_distance(unit_index, vehicle_index, seat_index, distance) (distance)
+#define vr_presses_device(unit_index, device_index) 0
 #define vr_render_pull_target(hand) 0
 #define vr_render_swap_target(hand) 0
 #define vr_render_node_matrices(object_index, nodes, frame) ((void)(object_index), (void)(frame), (nodes))

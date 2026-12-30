@@ -809,7 +809,7 @@ SCREENS["vr_setup/vehicles"] = {
     ],
 }
 SCREENS["vr_setup/display"] = {
-    "screen": "vr_display_settings_screen", "header": _vr_header, "spacing": 27,
+    "screen": "vr_display_settings_screen", "header": _vr_header, "spacing": 24,
     "help_top": 354, "help_height": 54,
     "rows": [
         ("HUD:", "vr.hud", [("HELMET", "helmet"), ("PANEL", "panel")],
@@ -829,6 +829,8 @@ SCREENS["vr_setup/display"] = {
         ("REFRESH RATE:", "vr.refresh_rate",
          [("AUTOMATIC", "0.0"), ("72 HZ", "72.0"), ("80 HZ", "80.0"), ("90 HZ", "90.0"), ("120 HZ", "120.0")],
          "The nearest the headset has, if its runtime can\nchange it. Applied at once.", "vr"),
+        ("STEADY WINDOW:", "vr.window_steady", ON_OFF,
+         "The computer's window follows your head smoothly,\nfor a video. Your own view is the same.", "vr"),
         ("HINTS:", "vr.hints", ON_OFF,
          "A gesture you have not found is told in a message\nwhen you need it, once each.", "vr"),
     ],

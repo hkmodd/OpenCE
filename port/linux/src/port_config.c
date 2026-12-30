@@ -490,6 +490,11 @@ static const struct config_setting config_settings[] =
 		"With vr.still_edges, how the edges change from one picture to the next:\n"
 		"\"soft\", fading all the while; \"quick\", within 0.1 s, a turn by the\n"
 		"stick or a vehicle at once, so that the world is not seen twice in it." },
+	{ "vr.window_steady", _config_boolean, "false", "HALO_VR_WINDOW_STEADY", _environment_value, _platform_desktop,
+		"With display.vr, the picture in the computer's window, for who watches\n"
+		"or films it: true, a camera that follows the head smoothly, its horizon\n"
+		"level, over a little less of the view; false, the left eye's as it is.\n"
+		"The headset's own view is the same. Applied at once." },
 	{ "vr.hud", _config_string, "\"helmet\"", "HALO_VR_HUD", _environment_value, _platform_desktop,
 		"With display.vr, where the HUD's shield, health, ammunition, grenades and\n"
 		"motion sensor are: \"helmet\", each out at its edge of the view, as on\n"
