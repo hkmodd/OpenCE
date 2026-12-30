@@ -224,6 +224,15 @@ larger than this in a frame (world units) is not a walk */
 #define VR_ROOM_REACH 0.6f
 #define VR_ROOM_ANYWHERE 10.0f
 #define VR_ROOM_JUMP 0.5f
+/* ... and as near the head as this (metres: vr_input.c's VR_ROOM_START) the
+body stands under it, and may pass it */
+#define VR_ROOM_NEAR 0.10f
+/* the share of a way that is no walk after the head by which the body comes
+under it all the same */
+#define VR_ROOM_SLIP 0.03f
+/* a vehicle the player stands on, faster than this (world units a tick),
+carries them */
+#define VR_ROOM_CARRIED 0.005f
 /* how long after a walk the unit still coasts (seconds), its moves the
 body's too */
 #define VR_ROOM_COAST 0.3f
@@ -3469,6 +3478,60 @@ static void vr_trim_update(
 
 /* ---------- the eyes */
 
+/* the unit moved by `moved` (LOCAL x and z) while it walked after the head:
+that is the walk, and the body's, as far as it brings the body under the head.
+Something else moves the unit too (a push, a floor that carries it): of such a
+move, only its way toward the head. The body is never further from the head
+after it than before, or than a walk begins at: carried off by all that moved
+the unit, it had the unit walk for as many metres by itself, and the player see
+their body beside them */
+static void vr_room_walked(
+	float const head[2],
+	float const moved[2],
+	float body[2])
+{
+	float to[2], left[2], apart, share;
+
+	to[0] = head[0] - body[0];
+	to[1] = head[1] - body[1];
+	left[0] = to[0] - moved[0];
+	left[1] = to[1] - moved[1];
+	apart = to[0] * to[0] + to[1] * to[1];
+	if (left[0] * left[0] + left[1] * left[1] <= MAX(apart, VR_ROOM_NEAR * VR_ROOM_NEAR))
+	{
+		body[0] += moved[0];
+		body[1] += moved[1];
+		return;
+	}
+	share = apart > 0.0f ? (moved[0] * to[0] + moved[1] * to[1]) / apart : 0.0f;
+	share = share < 0.0f ? 0.0f : share > 1.0f ? 1.0f : share;
+	body[0] += to[0] * share;
+	body[1] += to[1] * share;
+}
+
+/* the unit went `way` (metres) by the stick, the hook or a flight, which are
+no walk after the head: the body comes under the head by VR_ROOM_SLIP of it. A
+player who plays with the stick drifts across the room, 10 cm and more from
+where the stick was first pushed for a fifth of the time, and saw their body
+beside them for as long as they pushed; so little of the way turns it by less
+than two degrees */
+static void vr_room_slip(
+	float const head[2],
+	float way,
+	float body[2])
+{
+	float to[2], apart, share;
+
+	to[0] = head[0] - body[0];
+	to[1] = head[1] - body[1];
+	apart = (float)sqrt(to[0] * to[0] + to[1] * to[1]);
+	if (!(apart > 0.0f))
+		return;
+	share = MIN(VR_ROOM_SLIP * way / apart, 1.0f);
+	body[0] += to[0] * share;
+	body[1] += to[1] * share;
+}
+
 /* room scale (vr.roomscale): the body's place under the head, in LOCAL
 space. It is set under the head as the player starts a thing (stands up
 on foot, sits, a cinematic's shot begins, dies). On foot the unit walks
@@ -3479,7 +3542,9 @@ unit still coming to rest after it (VR_ROOM_SETTLE), it does not walk after
 the head and carries no body, or what the stick walked would be walked back
 when it is let go. The head's reach from the body: a lean in a seat, a
 step on foot, the room elsewhere (without room scale, a lean from the
-room's centre) */
+room's centre). Nor are the grappling hook's moves, and a flight begun by the
+stick or the hook goes on by itself: the body waits for the ground, and on a
+vehicle that carries the player for it to stand */
 static float vr_room_follow(
 	struct vr_frame const *frame,
 	short local_player_index,
@@ -3491,19 +3556,23 @@ static float vr_room_follow(
 	struct unit_datum *unit = unit_index == NONE ? NULL : unit_try_and_get(unit_index);
 	short state = vr_view.cinematic ? _vr_room_cinematic : !unit ? _vr_room_none :
 		unit->object.parent_object_index != NONE ? _vr_room_seated : _vr_room_on_foot;
-	boolean walked;
+	struct biped_datum const *biped = state == _vr_room_on_foot && unit->object.type == _object_type_biped ?
+		(struct biped_datum const *)unit : NULL;
+	boolean walked, airborne = biped && TEST_FLAG(biped->biped.flags, _biped_airborne_bit);
+	boolean carried = biped && biped->biped.riding_ticks > 0 &&
+		magnitude_squared3d(&biped->biped.riding_velocity) > VR_ROOM_CARRIED * VR_ROOM_CARRIED;
 
 	/* (the unit walked, or coasts after a walk) */
 	if (vr_view.room && vr_input_room_walking())
 		vr_view.room_coast = VR_ROOM_COAST;
 	else
 		vr_view.room_coast -= frame->display_period > 0.0f ? frame->display_period : 1.0f / 90.0f;
-	if (vr_input_stick_moving())
+	if (vr_input_stick_moving() || vr_hook_flying() || carried)
 	{
 		vr_view.room_settle = VR_ROOM_SETTLE;
 		vr_view.room_coast = 0.0f;
 	}
-	else if (vr_view.room_settle > 0.0f)
+	else if (vr_view.room_settle > 0.0f && !airborne)
 	{
 		vr_view.room_settle -= frame->display_period > 0.0f ? frame->display_period : 1.0f / 90.0f;
 	}
@@ -3531,10 +3600,10 @@ static float vr_room_follow(
 		vr_view.room_coast = 0.0f;
 		walked = FALSE;
 	}
-	if (walked && vr_view.room_anchor_valid)
+	if (vr_view.room_anchor_valid && (walked || (state == _vr_room_on_foot && !carried)))
 	{
 		real_vector3d moved;
-		float world[3], local[3];
+		float world[3], local[3], head[2];
 
 		vector_from_points3d(&vr_view.room_anchor, anchor, &moved);
 		moved.k = 0.0f;
@@ -3544,8 +3613,13 @@ static float vr_room_follow(
 			world[1] = (float)(moved.j / vr_player_metre);
 			world[2] = 0.0f;
 			vr_world_to_local(world, heading, local);
-			vr_view.room_body[0] += local[0];
-			vr_view.room_body[1] += local[2];
+			local[1] = local[2];
+			head[0] = frame->head.position[0];
+			head[1] = frame->head.position[2];
+			if (walked)
+				vr_room_walked(head, local, vr_view.room_body);
+			else
+				vr_room_slip(head, (float)sqrt(local[0] * local[0] + local[1] * local[1]), vr_view.room_body);
 		}
 	}
 	vr_view.room_anchor = *anchor;

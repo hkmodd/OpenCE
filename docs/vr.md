@@ -215,7 +215,17 @@ What sets the size the world is seen at, each measured or derived:
   after, as the unit comes to rest (`VR_ROOM_SETTLE`), the unit does not walk
   after the head and the camera carries no body along. (A push just after a
   step used to carry it, a metre's worth, and at the release the unit walked
-  that back.) The head reaches 60 cm from the body on foot (the unit held
+  that back.) Nor are the grappling hook's, a vehicle's the player stands on,
+  or a flight begun by the stick, which waits for the ground. And whatever
+  moves the unit while it walks, the body takes only what brings it under the
+  head (`vr_room_walked`): it is never further from the head than it was. (It
+  took all: a player who leant 15 cm as the hook pulled them ten metres had
+  their body ten metres off, saw it beside them, and walked by themselves till
+  the headset's view was reset.) Moved by the stick, the hook or a flight the
+  body comes under the head too, by 3% of the way (`vr_room_slip`): a player
+  shifts in the room as they push the stick, and in three hours of play the
+  body was more than 10 cm beside them for 20% of the time it was pushed, now
+  0.2%. The head reaches 60 cm from the body on foot (the unit held
   back, or the stick moving it), 35 cm in a seat (a lean), and anywhere in the
   menus, cinematics and while dead.
 - The comfort vignette (`vr.vignette`, `vr_comfort`): each frame the
