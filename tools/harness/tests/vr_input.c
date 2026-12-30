@@ -541,10 +541,12 @@ int main(int argc, char **argv)
     CASE("fists") {
         /* the free hand, closed, goes out at 5 m/s: `fists`, whether that is its own blow; what it touches; whether its
         grip would take that; the blows of its own and the melees that come of it */
-        static struct { int fists, closed, touching, reach, punches, melees; } const tried[] = {
+        static struct { int fists, closed, touching, reach, punches, melees, pull; } const tried[] = {
             { 1, 1, VR_TOUCH_FOE, 0, 1, 0 }, { 0, 1, VR_TOUCH_FOE, 0, 0, 1 }, { 1, 0, VR_TOUCH_FOE, 0, 0, 1 },
             { 1, 1, VR_TOUCH_NONE, 0, 0, 0 }, { 1, 1, VR_TOUCH_ANY, 0, 1, 0 }, { 1, 1, VR_TOUCH_ANY, 1, 0, 0 },
-            { 1, 1, VR_TOUCH_FOE, 1, 1, 0 } };
+            { 1, 1, VR_TOUCH_FOE, 1, 1, 0 },
+            /* (it has hold of a vehicle's driver) */
+            { 1, 1, VR_TOUCH_FOE, 0, 0, 0, 1 } };
         int which;
         float punch[3];
 
@@ -562,6 +564,7 @@ int main(int argc, char **argv)
             {
                 settings.touching[VR_HAND_LEFT] = index > 32 ? tried[which].touching : VR_TOUCH_NONE;
                 settings.board_reach[VR_HAND_LEFT] = index > 32 && tried[which].reach;
+                settings.board_pull[VR_HAND_LEFT] = tried[which].pull;
                 if (index >= 30 && index < 38)
                     frame.hand[VR_HAND_LEFT].grip.position[2] -= 5.0f * SECONDS;
                 vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
@@ -4208,7 +4211,7 @@ int main(int argc, char **argv)
     CASE("hook") {
         struct vr_hook_hand *left = &input.hook[VR_HAND_LEFT], *right = &input.hook[VR_HAND_RIGHT];
         unsigned long shots;
-        int step;
+        int step, away;
 
 #define STEP(count) \
         for (step = 0; step < (count); step++) \
@@ -4285,6 +4288,18 @@ int main(int argc, char **argv)
         STEP(30);
         CHECK(!input.grenade_held[VR_HAND_LEFT] && !left->out && left->shots == shots && !input.throws,
             "a fist (%d, %d, %lu of %lu, %lu)", input.grenade_held[VR_HAND_LEFT], left->out, left->shots, shots, input.throws);
+        /* nor does a fist whose trigger closes at a foe's vehicle; away from it the trigger does */
+        for (away = 0; away < 2; away++)
+        {
+            START;
+            settings.fists = 1;
+            settings.board_hold[VR_HAND_LEFT] = !away;
+            LEFT(VR_BUTTON_GRIP);
+            STEP(20);
+            LEFT(BOTH);
+            STEP(3);
+            CHECK(left->out == away, "%s a foe's vehicle: %d", away ? "away from" : "at", left->out);
+        }
         /* on the weapon in the other hand it supports that, and its trigger is as before */
         START;
         memcpy(frame.hand[VR_HAND_LEFT].grip.position, frame.hand[VR_HAND_RIGHT].grip.position, sizeof(float[3]));

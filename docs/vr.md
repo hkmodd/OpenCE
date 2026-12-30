@@ -619,7 +619,15 @@ What sets the size the world is seen at, each measured or derived:
   The biped sits in no seat and is attached to nothing. It is put at its place
   after the vehicle's tick, and meets only the level: so whatever ends a ride,
   the vehicle's death, its turning over, a checkpoint, a film, a wall, a driver
-  who gets out, leaves a player in the air, or in the empty seat.
+  who gets out, leaves a player in the air, or in the empty seat. So does a
+  hook in the level that has held for a third of a second, or in anything else
+  than this vehicle and its driver. One shot into those comes back: a fist
+  clenched as it strikes closes the trigger too, and that shot threw the player
+  off the vehicle that they were beating on. By the hull no hook is fired at all.
+  A closed fist opens a canopy alone from 4.6 m/s; one at 7 m/s took an Elite's
+  whole shield and most of his health, and he was off. A hand that closed near
+  the driver has hold of him until it goes 10 cm at him: then it is a fist, and
+  hurts by its speed; while it pulls it strikes nothing.
   The driver steers on, but gently: 15 degrees a second, 10 up or down, half the
   throttle. Unboarded, a Banshee of b30 turned at up to 225 degrees a second,
   pitched 66 and rolled 46; boarded, it went as fast (20 m/s) and rolled 18 at

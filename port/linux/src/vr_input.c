@@ -2079,8 +2079,8 @@ static void vr_fists(struct vr_input *input, struct vr_frame const *frame, struc
 		if (!vr_fist_update(fist, settings->fists && (frame->hand[hand].buttons & VR_BUTTON_GRIP) != 0 &&
 			vr_hand_free(input, frame, settings, hand), moving,
 			vr_drawn_back(input, frame, hand, 0.0f, moving, vr_distance(moving, still)),
-			foe || (settings->touching[hand] && !input->run.running && !settings->board_reach[hand] &&
-				!settings->grab_reach[hand]),
+			!settings->board_pull[hand] && (foe || (settings->touching[hand] && !input->run.running && !settings->board_reach[hand] &&
+				!settings->grab_reach[hand])),
 			!foe || input->run.running ? VR_FIST_LEAST_ELSE : VR_FIST_LEAST, seconds))
 		{
 			if (fist->closed > 0.0f)
@@ -2120,8 +2120,10 @@ static void vr_hooking(struct vr_input *input, struct vr_frame const *frame, str
 	hook, and the one that is out stays) */
 	free = vr_hand_free(input, frame, settings, hand);
 	vr_hook_hand_update(hook, (state->buttons & VR_BUTTON_GRIP) != 0, (was & VR_BUTTON_GRIP) != 0,
-		/* (a foe at arm's length is punched, not hooked) */
-		trigger, (was & VR_BUTTON_TRIGGER) != 0 || (settings->fists && settings->touching[hand] == VR_TOUCH_FOE), free,
+		/* (a foe at arm's length is punched, not hooked, and so is the vehicle
+		of one) */
+		trigger, (was & VR_BUTTON_TRIGGER) != 0 || (settings->fists && (settings->touching[hand] == VR_TOUCH_FOE ||
+			settings->board_hold[hand])), free,
 		settings->grip_toggle,
 		input->hook_ended[hand], seconds);
 	/* (nor is the pull that drew it in the shot of the weapon it brought, or
@@ -3338,6 +3340,8 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->board_reach[VR_HAND_RIGHT] = vr_render_board_reach(VR_HAND_RIGHT);
 	settings->board_hold[VR_HAND_LEFT] = vr_render_board_hold(VR_HAND_LEFT);
 	settings->board_hold[VR_HAND_RIGHT] = vr_render_board_hold(VR_HAND_RIGHT);
+	settings->board_pull[VR_HAND_LEFT] = vr_render_board_pull(VR_HAND_LEFT);
+	settings->board_pull[VR_HAND_RIGHT] = vr_render_board_pull(VR_HAND_RIGHT);
 	settings->grab_reach[VR_HAND_LEFT] = vr_render_grab_reach(VR_HAND_LEFT);
 	settings->grab_reach[VR_HAND_RIGHT] = vr_render_grab_reach(VR_HAND_RIGHT);
 	settings->pull_target[VR_HAND_LEFT] = vr_render_pull_target(VR_HAND_LEFT);

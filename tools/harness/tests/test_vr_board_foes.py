@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, enum_with, mutated, read, run, structure  # noqa: E402
+from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["hand", "where", "hook", "canopy", "beaten", "killed", "tough", "grabbed", "steady", "leap", "opened", "ends", "apart", "leaves",
+CASES = ["hand", "where", "hook", "canopy", "beaten", "killed", "tough", "grabbed", "jabbed", "shot", "arms", "steady", "leap", "opened", "ends", "apart", "leaves",
          "swept", "view", "steers", "legs", "fuzz"]
 CONTROLS = {
     "friends-too": ("\t\t!game_team_is_enemy(biped->object.owner_team_index, object_get(driver_index)->object.owner_team_index))\n",
@@ -31,6 +31,13 @@ CONTROLS = {
     "dropped-dead": ("if (vr_board.struck)\n\t\t\tvr_board_off(vr_board.driver_index, FALSE);", "", "killed"),
     "for-ever": ("|| vr_board.driver_blows >= VR_BOARD_DRIVER_BLOWS", "", "tough"),
     "thrown-anyhow": ("vr_board.throw_way = way;", ";", "grabbed"),
+    "pushed-off": ("vr_board.hand[index].holds == _vr_board_driver && vr_board_jabs(hands, &moved)", "0", "jabbed"),
+    "never-pulled": ("dot_product3d(&way, &at) > VR_BOARD_JAB_AT * gone", "1", "jabbed"),
+    "shot-off": ("object_index != vr_board.vehicle_index && object->object.parent_object_index != vr_board.vehicle_index", "1", "shot"),
+    "tied-to-the-level": ("return vr_board.hooked > VR_BOARD_HOOKED_TICKS;", "return FALSE;", "shot"),
+    "off-by-a-fist": ("return vr_board.hooked > VR_BOARD_HOOKED_TICKS;", "return vr_board.hooked > 0;", "shot"),
+    "adds-up": ("level && !here ? vr_board.hooked + 1 : 0", "level && !here ? vr_board.hooked + 1 : vr_board.hooked", "shot"),
+    "runs-astride": ("vr_rules_active() && !vr_board_rides(vr_view.unit_index, NONE)", "vr_rules_active()", "arms"),
     "world-hand": ("matrix4x3_inverse_transform_point(root, palm, &local);\n\tif (!hands", "local = *palm;\n\tif (!hands", "steady"),
     "hard-fall": ("vr_hook_soften(vr_board.unit_index);", "", "leap"),
     "again-at-once": ("vr_board.again = VR_BOARD_AGAIN_TICKS;", "", "leap"),
@@ -67,7 +74,8 @@ def generated(fault=None):
         enum_with(riding, "_biped_physics_in_airborne_bit"), enum_with(riding, "_biped_physics_out_airborne_bit"),
         structure(riding, "biped_physics"),
         *(re.sub(r'#include "(?!harness)[^"]+"', "", read(path)) for path in (
-            "port/linux/game/vr_board.h", "port/linux/game/vr_board.c"))))
+            "port/linux/game/vr_board.h", "port/linux/game/vr_board.c")),
+        function(read("port/linux/game/vr_view.c").replace("\r\n", "\n"), "vr_render_can_run")))
     return (("under_test.inc", mutated(code, *fault) if fault else code),)
 
 

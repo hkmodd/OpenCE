@@ -36,6 +36,8 @@ void vr_hook_checkpoint(void);
 the last tick; all let go, for the player holds on by themselves (vr_board.c);
 and falls do no harm for a while, as after the hook */
 long vr_hook_holds(int hand);
+/* ... and whether it holds in the level */
+boolean vr_hook_holds_level(int hand);
 void vr_hook_release(void);
 void vr_hook_soften(long unit_index);
 /* once a frame, the hands placed */

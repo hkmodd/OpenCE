@@ -563,6 +563,8 @@ knees and the vehicle go, in the world, as drawn; FALSE: they ride none */
 int vr_board_legs(long unit_index, float hips[3], float feet[2][3], float knees[2][3], float forward[3]);
 /* vr_input.c: an empty hand is on such a vehicle: its grip is that's */
 int vr_render_board_hold(int hand);
+/* ... and has hold of its driver: no fist, till it goes at him */
+int vr_render_board_pull(int hand);
 /* back at a checkpoint, whatever the game's clock says: the hooks let go */
 void vr_hook_checkpoint(void);
 void vr_board_checkpoint(void);

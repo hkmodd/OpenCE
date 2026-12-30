@@ -217,6 +217,8 @@ CONTROLS = {
                             "seat"),
     "fist-a-melee-too": (("				input->swing[hand] = input->swing_own[hand] = 0.0f;\n			continue;", "				;\n			continue;"), "fists"),
     "fist-always": (("vr_fist_update(fist, settings->fists && ", "vr_fist_update(fist, "), "fists"),
+    "fist-that-pulls": (("!settings->board_pull[hand] && (foe", "(foe"), "fists"),
+    "hook-at-a-foes-vehicle": (("(settings->touching[hand] == VR_TOUCH_FOE ||\n\t\t\tsettings->board_hold[hand])", "settings->touching[hand] == VR_TOUCH_FOE"), "hook"),
     "fist-at-a-wheel": (("&& !settings->board_reach[hand] &&", "&&"), "fists"),
     "strike-in-the-air": (("return settings->touching[hand] >= (reaches ? VR_TOUCH_FOE : VR_TOUCH_ANY) && ", "return "), "touch"),
     "strike-drawn-back": ((" &&\n\t\t\t!vr_drawn_back(input, frame, hand, along, moving, speed))", ")"), "gestures"),

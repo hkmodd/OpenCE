@@ -281,6 +281,8 @@ struct vr_input_settings
 	int board_reach[VR_HAND_COUNT];
 	/* and on a vehicle that a foe drives (vr_board.c): its grip is that's alone */
 	int board_hold[VR_HAND_COUNT];
+	/* ... and has hold of its driver, to pull him off: no fist's blow */
+	int board_pull[VR_HAND_COUNT];
 	/* ... or, the weapons in their places, each empty hand points at one
 	further off (vr_view.c): its grip pressed then the hand flicked takes
 	it, pulled (vr_input_grab_request) */

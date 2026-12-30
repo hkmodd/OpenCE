@@ -46,6 +46,7 @@ static real_vector3d *scale_vector3d(real_vector3d const *v, real s, real_vector
     r->i = v->i * s; r->j = v->j * s; r->k = v->k * s;
     return r;
 }
+#define dot_product3d(a, b) dot(a, b)
 static real normalize3d(real_vector3d *v)
 {
     real length = magnitude3d(v);
@@ -150,6 +151,7 @@ static long now_time = 100;
 static int allowed = 1, setting = 1, film, client, alone = 1, rules, input_off, can_sit = 1, seated_at = NONE;
 static int opened_canopy, softened, released, exited, ai_told, moved_to;
 static long hook_at[2] = { NONE, NONE };
+static int hook_level[2];
 static real wall = 1e9f;
 
 #define object_try_and_get(index) ((struct object_datum *)((index) != NONE && there[(index) & 3] ? &things[(index) & 3] : NULL))
@@ -276,6 +278,7 @@ static boolean unit_enter_seat(long index, long vehicle, short seat)
     return TRUE;
 }
 #define vr_hook_holds(hand) hook_at[hand]
+#define vr_hook_holds_level(hand) (hook_level[hand])
 #define vr_hook_release() (released++, hook_at[0] = hook_at[1] = NONE)
 #define vr_hook_soften(index) (softened++)
 static char last_log[300];
@@ -289,6 +292,8 @@ static void platform_log(char const *format, ...)
     if (getenv("BOARD_LOG"))
         fprintf(stderr, "%ld %s\n", now_time, last_log);
 }
+
+static struct { long unit_index; } vr_view = { PLAYER };
 
 /* (the table is written for the game's own compilers) */
 #pragma GCC diagnostic ignored "-Wmissing-braces"
@@ -645,6 +650,86 @@ static void grabbed(void)
     off_and_seated();
     CHECK(things[PILOT].object.translational_velocity.j > 6 * SPEED && fabsf(things[PILOT].object.translational_velocity.i) < SPEED,
         "the way he was pulled");
+}
+
+/* a hand that closed near him and goes at him has not taken hold of him: it is a fist, whose blow is the melee's. One
+that goes away from him, up or aside has */
+static void jabbed(void)
+{
+    static struct { real x, y, z; int pulls; } const ways[] = {
+        { 1, 0, -0.35f, 0 }, { 0.9f, 0.4f, -0.3f, 0 }, { -1, 0, 0.3f, 1 }, { 0, 1, 0, 1 }, { 0, -1, 0, 1 }, { 0, 0, 1, 1 } };
+    size_t which;
+    int step;
+
+    for (which = 0; which < sizeof(ways) / sizeof(*ways); which++)
+    {
+        exited = ai_told = 0; seated_at = NONE;
+        world(4);
+        grip_tail();
+        hand_at(1, -41, 0, 130, 0); frame();
+        CHECK(!vr_render_board_pull(1), "open");
+        hand_at(1, -41, 0, 130, 1); frame();
+        CHECK(vr_render_board_pull(1) && !vr_render_board_pull(0), "it has him: a fist strikes nothing");
+        for (step = 1; step <= 12; step++)
+        {
+            hand_at(1, -41 + step * 4 * ways[which].x, step * 4 * ways[which].y, 130 + step * 4 * ways[which].z, 1);
+            frame();
+            CHECK(ways[which].pulls || step < 4 || !vr_render_board_pull(1), "%d: the blow is the fist's by 16 cm", (int)which);
+        }
+        tick();
+        CHECK(exited == ways[which].pulls, "%d: %s", (int)which, exited ? "pulled off" : "still there");
+    }
+}
+
+/* the hook of a hand that struck with its trigger closed bites what they ride, or who drives it: they stay on */
+static void shot(void)
+{
+    int bitten;
+
+    for (bitten = 0; bitten < 2; bitten++)
+    {
+        world(5);
+        released = 0;
+        hooked(1);
+        hook_at[1] = bitten ? PILOT : VEHICLE;
+        ticks(3);
+        CHECK(vr_board_riding() && released == 2 && hook_at[1] == NONE, "%d: %s, %d", bitten, last_log, released);
+    }
+    /* (one that the other hand has elsewhere goes there) */
+    hook_at[0] = VEHICLE;
+    hook_at[1] = 0;
+    there[0] = 1;
+    things[0].object.parent_object_index = NONE;
+    ticks(1);
+    CHECK(!vr_board_riding() && hook_at[1] == 0, "elsewhere: %s", last_log);
+    hook_at[0] = hook_at[1] = NONE;
+    /* in the level it takes them once it has held: not in the time that a fist takes to land */
+    world(5);
+    released = 0;
+    hooked(1);
+    hook_level[0] = 1;
+    ticks(8);
+    CHECK(vr_board_riding(), "shot by a fist: %s", last_log);
+    hook_level[0] = 0;
+    ticks(1);
+    hook_level[0] = 1;
+    ticks(8);
+    CHECK(vr_board_riding(), "and by the next: %s", last_log);
+    ticks(4);
+    CHECK(!vr_board_riding(), "meant: %s", last_log);
+    hook_level[0] = 0;
+}
+
+/* the arms' swing is a run on foot, and two fists that beat on what they ride are none */
+static void arms(void)
+{
+    world(5);
+    CHECK(!vr_render_can_run(), "no VR server's");
+    rules = 1;
+    CHECK(vr_render_can_run(), "on foot");
+    hooked(1);
+    CHECK(!vr_render_can_run(), "astride");
+    rules = 0;
 }
 
 /* at a fighter's speed, a hand that only holds on is not taken for one that pulls */
@@ -1004,7 +1089,7 @@ int main(int count, char **arguments)
         { "hand", on_by_hand }, { "where", where }, { "hook", by_hook }, { "canopy", canopy }, { "beaten", beaten },
         { "killed", killed }, { "tough", tough }, { "grabbed", grabbed }, { "steady", steady }, { "leap", leap },
         { "opened", opened }, { "ends", ends }, { "apart", apart }, { "leaves", leaves }, { "swept", swept }, { "view", view },
-        { "steers", steers }, { "legs", legs }, { "fuzz", fuzz },
+        { "steers", steers }, { "jabbed", jabbed }, { "shot", shot }, { "arms", arms }, { "legs", legs }, { "fuzz", fuzz },
     };
     size_t index;
 

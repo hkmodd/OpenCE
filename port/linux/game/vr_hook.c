@@ -946,6 +946,12 @@ long vr_hook_holds(
 		line->bite.object_index : NONE;
 }
 
+boolean vr_hook_holds_level(
+	int hand)
+{
+	return vr_hook.line[hand].state == _vr_hook_holds && vr_hook.line[hand].bite.kind == _vr_hook_level;
+}
+
 void vr_hook_release(
 	void)
 {

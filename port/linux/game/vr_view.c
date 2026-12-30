@@ -9010,8 +9010,9 @@ int vr_render_can_run(
 	void)
 {
 	/* (elsewhere another machine's copy of the player goes at the game's speed;
-	a VR server's follows the pose: network_vr_player_run) */
-	return vr_rules_active();
+	a VR server's follows the pose: network_vr_player_run. Nor astride a foe's
+	vehicle, where two fists that beat on it are no runner's arms) */
+	return vr_rules_active() && !vr_board_rides(vr_view.unit_index, NONE);
 }
 
 float vr_player_run(

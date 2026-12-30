@@ -77,9 +77,12 @@ it, and the driver's nearest bone */
 
 /* metres and metres a second: how far a hand that holds the driver, or the
 canopy's rim, goes from where it took hold, and how fast at least once, to throw
-or to tear it open */
+or to tear it open. One that goes this far toward the driver instead, within so
+much of straight at him (the cosine), has let go of him: it is a blow */
 #define VR_BOARD_PULL 0.25f
 #define VR_BOARD_PULL_SPEED 1.0f
+#define VR_BOARD_JAB 0.10f
+#define VR_BOARD_JAB_AT 0.5f
 
 /* the blows a canopy takes, and a driver whose shield still stands (a blow's
 strength is 1 as the game's own) */
@@ -123,6 +126,9 @@ other, let go once they have been open for so long */
 the player is off; a vehicle on its side is no seat (its up's height) */
 #define VR_BOARD_SWEPT 0.6f
 #define VR_BOARD_SWEPT_TICKS 4
+/* a hook in the level takes the player off once it has held this long (ticks):
+one that a fist's trigger shot is let go as the fist lands */
+#define VR_BOARD_HOOKED_TICKS 10
 #define VR_BOARD_OVER 0.2f
 /* the ticks before a place not yet reached counts as swept off it */
 #define VR_BOARD_COMING_TICKS 20
@@ -205,6 +211,8 @@ static struct
 	/* the ticks since they got on, and pressed off their place */
 	short ticks;
 	short swept;
+	/* and that a hook has held in the level */
+	short hooked;
 	real_point3d wanted;
 	/* the vehicle's speed (world units a tick), which who comes off it keeps */
 	real_vector3d carried;
@@ -481,7 +489,7 @@ static boolean vr_board_mount(
 	vr_board.driver_index = vr_board_driver(vehicle);
 	vr_board.wanted = hips;
 	vr_board.carried = vehicle->object.translational_velocity;
-	vr_board.ticks = vr_board.swept = 0;
+	vr_board.ticks = vr_board.swept = vr_board.hooked = 0;
 	vr_board.canopy_blows = vr_board.driver_blows = 0.0f;
 	vr_board.struck = vr_board.thrown = vr_board.leaves = vr_board.both = FALSE;
 	vr_board.open = !place->canopy;
@@ -639,6 +647,25 @@ static boolean vr_board_sits(
 }
 
 /* the hand of a player who rides: what it holds, and what it does to that */
+/* the hand has gone `moved` (in the vehicle's root node) from where it took hold
+of the driver: toward him, as a fist does, and not as one that pulls */
+static boolean vr_board_jabs(
+	struct vr_board_hands const *hands,
+	real_vector3d const *moved)
+{
+	struct object_datum const *driver = object_try_and_get(vr_board.driver_index);
+	real_vector3d way, at;
+	real gone;
+
+	if (!driver)
+		return FALSE;
+	matrix4x3_transform_vector(object_get_node_matrix(vr_board.vehicle_index, 0), moved, &way);
+	vector_from_points3d(&hands->eyes, &driver->object.bounding_sphere_center, &at);
+	gone = magnitude3d(&way);
+	return gone > VR_BOARD_JAB * vr_board.metre && normalize3d(&at) > 0.0f &&
+		dot_product3d(&way, &at) > VR_BOARD_JAB_AT * gone;
+}
+
 static void vr_board_hand_rides(
 	struct vr_board_hands const *hands,
 	int index)
@@ -681,6 +708,11 @@ static void vr_board_hand_rides(
 	}
 	vr_board.hand[index].was = local;
 	vector_from_points3d(&vr_board.hand[index].from, &local, &moved);
+	if (vr_board.hand[index].holds == _vr_board_driver && vr_board_jabs(hands, &moved))
+	{
+		vr_board.hand[index].holds = _vr_board_nothing;
+		return;
+	}
 	if (vr_board.hand[index].fastest < VR_BOARD_PULL_SPEED)
 		return;
 	if (vr_board.hand[index].holds == _vr_board_canopy && moved.k > VR_BOARD_PULL * vr_board.metre)
@@ -729,6 +761,33 @@ static boolean vr_board_opened(
 	return most - least < VR_BOARD_TOGETHER;
 }
 
+/* a hook holds something else than what they ride. One that a hand shot into
+that, or into who sits on it (a fist clenched as it strikes closes the trigger
+too), comes back */
+static boolean vr_board_hooked_elsewhere(
+	void)
+{
+	boolean here = FALSE, level = FALSE;
+	int hand;
+
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		long object_index = vr_hook_holds(hand);
+		struct object_datum const *object = object_index == NONE ? NULL : object_try_and_get(object_index);
+
+		level = level || vr_hook_holds_level(hand);
+		if (!object)
+			continue;
+		if (object_index != vr_board.vehicle_index && object->object.parent_object_index != vr_board.vehicle_index)
+			return TRUE;
+		here = TRUE;
+	}
+	if (here)
+		vr_hook_release();
+	vr_board.hooked = level && !here ? vr_board.hooked + 1 : 0;
+	return vr_board.hooked > VR_BOARD_HOOKED_TICKS;
+}
+
 /* ---------- code */
 
 int vr_board_allowed(
@@ -750,6 +809,12 @@ int vr_render_board_hold(
 {
 	return vr_board.hand[hand].near_hull || vr_board.hand[hand].near_driver ||
 		vr_board.hand[hand].holds != _vr_board_nothing;
+}
+
+int vr_render_board_pull(
+	int hand)
+{
+	return vr_board.hand[hand].holds == _vr_board_driver;
 }
 
 void vr_board_frame(
@@ -884,7 +949,7 @@ void vr_board_tick(
 		vr_board_let_go("it turned over", FALSE);
 	else if (jump && !vr_board.jump_was)
 		vr_board_let_go("a leap", TRUE);
-	else if (vr_hook_holds(VR_HAND_LEFT) != NONE || vr_hook_holds(VR_HAND_RIGHT) != NONE)
+	else if (vr_board_hooked_elsewhere())
 		vr_board_let_go("a hook holds elsewhere", FALSE);
 	vr_board.jump_was = jump;
 	if (vr_board.vehicle_index == NONE)
