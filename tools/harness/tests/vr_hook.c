@@ -713,6 +713,28 @@ int main(int argc, char **argv)
         CHECK(body.position.z > 8 * METRE && index < 600, "hauled over it (%d frames, %f)", index, body.position.z / METRE);
         lowered = 0;
     }
+    CASE("arm-kept")
+    {
+        /* the hand not seen, kept where it was, then seen 11 cm lower: the leap draws nothing in */
+        world();
+        box_add(-20, -10, -1, 20, 10, 0);
+        box_add(3, -10, 0, 20, 10, 8);
+        stand(-3, 0, 0);
+        body.position.z += 9 * METRE;
+        fire(1, 12, 0, 8);
+        play(90);
+        vr_hook.line[1].pulled = 0;
+        hands.hand[1].kept = 1;
+        frame();
+        hands.hand[1].kept = 0;
+        lowered = 0.11f * METRE;
+        frame();
+        CHECK(holds(1) && vr_hook.line[1].pulled == 0, "the leap pulled (%f)", vr_hook.line[1].pulled);
+        lowered = 0.19f * METRE;
+        frame();
+        CHECK(vr_hook.line[1].pulled > 0, "seen, the arm pulls");
+        lowered = 0;
+    }
     CASE("round")
     {
         /* drawn in round a pillar: past its corner, not held at it */

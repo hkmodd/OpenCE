@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["corner", "close", "still", "over", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "reach", "again", "falls",
+CASES = ["corner", "close", "still", "over", "arm-kept", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "reach", "again", "falls",
          "sling", "slide", "hop", "leap", "chain", "stops", "own", "fuzz"]
 CONTROLS = {
     "straight": ("path->count >= VR_ROPE_BENDS ||\n", "1 ||\n", "corner"),
@@ -20,6 +20,7 @@ CONTROLS = {
     "longer": ("line->path.count > bent || !carried ? ", "0 && carried ? ", "close"),
     "held-at-it": ("if (rope->bent)", "if (0)", "round"),
     "no-ledge": ("if (!bend->ledge)", "if (1)", "over"),
+    "arm-leaps": ("if (!hands->hand[hand].valid || hands->hand[hand].kept)", "if (!hands->hand[hand].valid)", "arm-kept"),
     "arm-stuck": ("(line->rope.bent && line->pulled > 0.0f", "(0 && line->pulled > 0.0f", "over"),
     "open-hand": ("if (!input->out)\n\t\t{\n\t\t\tvr_hook_let_go(hand, FALSE);", "if (!input->out)\n\t\t{", "lets-go"),
     "films": ("|| !vr_hook_allowed())\n", "|| 0)\n", "lets-go"),

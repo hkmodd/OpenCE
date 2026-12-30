@@ -737,8 +737,12 @@ What sets the size the world is seen at, each measured or derived:
   times in three hours, for 0.6 s in the middle case, and both hands and
   their weapons went from the picture each time. A place kept is no motion:
   no stroke, punch, throw, pull or whip is measured on it, nor over the leap
-  to where the hand is seen again. `tools/harness/tests/test_vr_keep.py`,
-  `test_vr_input.py` ("hand-kept"), `test_vr_sword.py` ("kept").
+  to where the hand is seen again. It does not aim a weapon held in both
+  hands, steer, turn a gun, draw in the hook's rope or work a pump or a
+  reload. A weapon its opened grip would let fall waits until the hand is
+  seen. `tools/harness/tests/test_vr_keep.py`, `test_vr_input.py`
+  ("hand-kept", "held-aim"), `test_vr_hook.py` ("arm-kept"),
+  `test_vr_sword.py` ("kept").
 - Each weapon may be trimmed in the hand (`vr.weapon_trim`, `vr_trim.c`):
   turned up to 15 degrees up and to the side and moved up to 10 cm along
   itself, by its tag's name, the other way about in the left hand. It is the

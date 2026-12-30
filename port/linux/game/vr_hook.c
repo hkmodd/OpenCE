@@ -624,7 +624,7 @@ static void vr_hook_arm(
 	real_vector3d from_head, step, along;
 	real metres;
 
-	if (!hands->hand[hand].valid)
+	if (!hands->hand[hand].valid || hands->hand[hand].kept)
 	{
 		line->from_head_valid = FALSE;
 		return;

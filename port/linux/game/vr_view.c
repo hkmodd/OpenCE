@@ -1971,7 +1971,8 @@ static boolean vr_seat_wheel_update(
 		real_vector3d from, thumb, wrist;
 		float room[3], world[3];
 
-		controls.hand[hand].tracked = vr_view.grip_valid[hand];
+		/* (one kept where it was goes with the head: that steers nothing) */
+		controls.hand[hand].tracked = vr_view.grip_valid[hand] && !frame->hand[hand].kept;
 		controls.hand[hand].pressed = (frame->hand[hand].buttons & VR_BUTTON_GRIP) != 0;
 		controls.hand[hand].boarded = vr_input_boarding(hand);
 		if (!vr_view.grip_valid[hand])
@@ -2336,7 +2337,7 @@ static void vr_turret_facing(
 		struct vr_hand const *state = &frame->hand[hand];
 		float place[3], turned[3];
 
-		controls.hand[hand].tracked = state->tracked;
+		controls.hand[hand].tracked = state->tracked && !state->kept;
 		controls.hand[hand].pressed = (state->buttons & VR_BUTTON_GRIP) != 0;
 		controls.hand[hand].distance = vr_view.turret_distance[hand];
 		memcpy(controls.hand[hand].handle, vr_view.turret_handle[hand], sizeof(controls.hand[hand].handle));
@@ -5891,6 +5892,7 @@ short vr_render_windows(
 		for (hand_index = 0; hand_index < VR_HAND_COUNT; hand_index++)
 		{
 			hook.hand[hand_index].valid = vr_view.grip_valid[hand_index];
+			hook.hand[hand_index].kept = frame->hand[hand_index].kept != 0;
 			hook.hand[hand_index].place = vr_solid_camera(hand_index, &vr_view.grips[hand_index], &drawn)->position;
 			hook.hand[hand_index].aim = vr_solid_camera(hand_index, &vr_view.pointings[hand_index], &drawn)->forward;
 		}
@@ -6262,6 +6264,11 @@ void vr_render_vehicle_begin(
 	{
 		halo_vr_moved_vertices(vr_view.stick_moved, VR_HAND_COUNT, vr_view.stick_serial);
 	}
+	/* (their own body, whose head and arms are folded away: looking down the
+	collar or into a shoulder, the shell's inside is there, not the ground
+	behind their back) */
+	if (VR_RENDER_EYE() && object_index != NONE && object_index == vr_view.unit_index)
+		halo_vr_two_sided(TRUE);
 	if (!VR_RENDER_EYE() || object_index != vr_view.screen_vehicle_index || object_index == NONE ||
 		!vr_view.screen_fits || !nodes)
 	{
@@ -6292,6 +6299,7 @@ void vr_render_vehicle_end(
 	void)
 {
 	halo_vr_moved_vertices(NULL, 0, 0);
+	halo_vr_two_sided(FALSE);
 	if (vr_view.screen_marked)
 		halo_vr_screen_hull(FALSE);
 }
@@ -7050,7 +7058,8 @@ static void vr_reload_palm(
 	if (vr_view.solid[!vr_view.main_hand].moved)
 		hand.grip = vr_view.grips[!vr_view.main_hand].position;
 	frame->palm = hand.grip;
-	frame->palm_valid = hand.valid;
+	/* (nor is the leap to where a hand is seen again a blow) */
+	frame->palm_valid = hand.valid && !vr_frame_get()->hand[VR_HAND_LEFT].kept && !vr_frame_get()->hand[VR_HAND_RIGHT].kept;
 	if (vr_view.weapon_left)
 	{
 		cross_product3d(&vr_view.weapon_camera.up, &vr_view.weapon_camera.forward, &normal);
@@ -7240,7 +7249,8 @@ static void vr_magazine_update(
 			vr_weapon_low(VR_ROLE_MAIN));
 	if (frame.shells)
 		frame.hand_free = !vr_weapon_hands() && !vr_view.fore && !vr_input_grenade_held(!vr_view.main_hand);
-	frame.on_pump = vr_weapon_hands() == VR_HELD_BOTH && off->tracked && vr_frame_get()->hand[vr_view.main_hand].tracked;
+	frame.on_pump = vr_weapon_hands() == VR_HELD_BOTH && off->tracked && !off->kept &&
+		vr_frame_get()->hand[vr_view.main_hand].tracked && !vr_frame_get()->hand[vr_view.main_hand].kept;
 	frame.squeeze = off->squeeze;
 	memcpy(frame.places[0].n, vr_frame_get()->hand[vr_view.main_hand].grip.position, sizeof(frame.places[0].n));
 	memcpy(frame.places[1].n, off->grip.position, sizeof(frame.places[1].n));

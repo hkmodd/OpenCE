@@ -1477,7 +1477,8 @@ static int vr_gripping(struct vr_input const *input, int hand)
 
 /* a weapon the hand lets go of nearly still, at no shoulder, is held
 VR_LET_GO_SECONDS more, and on if the hand closes again; over another weapon
-on the ground VR_SWAP_SECONDS, the two exchanged if it closes again:
+on the ground VR_SWAP_SECONDS, the two exchanged if it closes again; and by a
+hand not seen just now, at no shoulder where it was, until it is seen:
 `released`, whether its grip lets go of it this frame */
 static unsigned long vr_let_go(struct vr_input *input, struct vr_frame const *frame,
 	struct vr_input_settings const *settings, int hand, int falls, unsigned long released, float seconds)
@@ -1494,6 +1495,13 @@ static unsigned long vr_let_go(struct vr_input *input, struct vr_frame const *fr
 		}
 		input->let_go_wait[hand] = input->swap_open[hand] = 0.0f;
 		return released;
+	}
+	if (frame->hand[hand].kept && (released || input->let_go_wait[hand] > 0.0f) &&
+		vr_at_holster(frame, settings, &frame->hand[hand]) < 0)
+	{
+		input->let_go_wait[hand] = VR_LET_GO_SECONDS;
+		input->swap_open[hand] = 0.0f;
+		return 0;
 	}
 	if (input->let_go_wait[hand] > 0.0f)
 	{
@@ -2978,7 +2986,8 @@ void vr_held_aim(struct vr_held_aim *aim, struct vr_frame const *frame, int left
 		aim->followed = 1;
 	}
 	memcpy(target, pointing, sizeof(target));
-	if (held == VR_HELD_BOTH && off_hand->tracked)
+	/* (the line to a hand kept where it was is not where the barrel points) */
+	if (held == VR_HELD_BOTH && off_hand->tracked && !off_hand->kept && !main_hand->kept)
 	{
 		float lies[3], turn[4], apart = vr_distance(off_hand->grip.position, main_hand->grip.position);
 		float length = sqrtf(place[0] * place[0] + place[1] * place[1] + place[2] * place[2]);

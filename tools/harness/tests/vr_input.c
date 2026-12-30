@@ -355,6 +355,39 @@ int main(int argc, char **argv)
         frame.hand[VR_HAND_RIGHT].grip.position[2] -= 0.05f;
         vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
         CHECK(input.hand_moving[VR_HAND_RIGHT][2] < -4, "seen, it moves");
+        /* a grip that opens meanwhile: the weapon stays till the hand is seen, then falls, or is put at the shoulder
+        if the hand is there */
+        for (at = 0; at < 2; at++)
+        {
+            struct vr_hand *hand = &frame.hand[VR_HAND_RIGHT];
+            int step;
+
+            memset(&input, 0, sizeof(input));
+            settings = settings_of(0, 0.5f, 1);
+            settings.physical = settings.drop = settings.dual = settings.places = settings.on_foot = settings.walking = 1;
+            frame_of(&frame);
+            hand->buttons = VR_BUTTON_GRIP;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            vr_input_weapon_taken(&input);
+            input.gripped = 1;
+            vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            hand->guessed = hand->kept = 1;
+            hand->buttons = 0;
+            for (step = 0; step < 90; step++)
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(input.holding, "let fall unseen");
+            hand->guessed = hand->kept = 0;
+            if (at)
+            {
+                hand->grip.position[0] = frame.head.position[0] + 0.2f;
+                hand->grip.position[1] = frame.head.position[1] - 0.05f;
+                hand->grip.position[2] = frame.head.position[2] + 0.1f;
+            }
+            for (step = 0; step < 30; step++)
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            CHECK(!input.holding && input.shoulder_kind == (at ? VR_SHOULDER_PUT : VR_SHOULDER_DROP), "seen: %s (%d, %d)",
+                at ? "at the shoulder" : "it falls", input.holding, input.shoulder_kind);
+        }
         return 0;
     }
     CASE("move-path") {
@@ -3107,6 +3140,24 @@ int main(int argc, char **argv)
         for (frames = 0; frames < 15; frames++)
             AIMS(VR_HELD_BOTH, rifle);
         CHECK(forward[0] < -0.6f, "not to the hand found (%f)", (double)forward[0]);
+        /* nor does the line to a hand kept where it was beside the head (vr_keep.c) aim it, whichever of the two */
+        for (axis = 0; axis < 2; axis++)
+        {
+            struct vr_hand *kept = axis ? main_hand : off_hand;
+
+            yawed(0.0f, main_hand->aim.orientation);
+            for (frames = 0; frames < 30; frames++)
+                AIMS(VR_HELD_BOTH, rifle);
+            memcpy(before, forward, sizeof(before));
+            kept->kept = kept->guessed = 1;
+            off_hand->grip.position[0] += 0.5f;
+            AIMS(VR_HELD_BOTH, rifle);
+            CHECK(close_to(forward[0], before[0], 1e-3f) && close_to(forward[2], before[2], 1e-3f), "aimed by a hand unseen");
+            off_hand->grip.position[0] -= 0.5f;
+            kept->kept = kept->guessed = 0;
+        }
+        for (frames = 0; frames < 30; frames++)
+            AIMS(VR_HELD_BOTH, rifle);
         /* let go, it comes to the main hand's in a tenth of a second or so, not at once */
         memcpy(before, forward, sizeof(before));
         AIMS(VR_HELD_ONE, rifle);

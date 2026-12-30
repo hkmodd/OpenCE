@@ -21,6 +21,8 @@ struct vr_hook_hands
 	struct
 	{
 		boolean valid;
+		/* not seen just now, only kept where it was: it pulls nothing */
+		boolean kept;
 		real_point3d place;
 		/* along it the hand points */
 		real_vector3d aim;
