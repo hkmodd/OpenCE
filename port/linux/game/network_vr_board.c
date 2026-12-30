@@ -115,7 +115,7 @@ static struct player_datum *network_vr_board_read(
 	return distributed_player(entry.player_index);
 }
 
-/* the host has the player on it by their machine's word */
+/* the host has the player on it, or off, by their machine's word */
 static boolean network_vr_board_taken(
 	struct player_datum const *player,
 	short player_index,
@@ -123,6 +123,10 @@ static boolean network_vr_board_taken(
 {
 	struct unit_datum const *unit = unit_try_and_get(player->unit_index);
 
+	/* (off, whatever else: a player whose machine has them on nothing is held on
+	nothing) */
+	if (word->what == _network_vr_board_off)
+		return unit && vr_board_guest(player_index, player->unit_index, word);
 	return word->what != _network_vr_board_seat && unit && !TEST_FLAG(unit->object.damage_flags, _object_dead_bit) &&
 		unit->object.parent_object_index == NONE && network_vr_pose_get(unit->unit.player_index) &&
 		vr_board_guest(player_index, player->unit_index, word);
@@ -199,9 +203,10 @@ void network_vr_board_handle_up(
 		network_vr_board_words[player_index].second = second;
 		network_vr_board_words[player_index].tries = 0;
 	}
-	if (network_vr_board_words[player_index].tries >= NETWORK_VR_BOARD_TRIES)
+	if (network_vr_board_words[player_index].tries >= NETWORK_VR_BOARD_TRIES && word.what != _network_vr_board_off)
 		return;
-	network_vr_board_words[player_index].tries++;
+	if (word.what != _network_vr_board_off)
+		network_vr_board_words[player_index].tries++;
 	if (network_vr_board_taken(player, player_index, &word))
 	{
 		platform_log("network vr: player %d, ride %d on %08lx: word %d", player_index, (int)word.count, word.vehicle_index,

@@ -383,7 +383,15 @@ int main(int argc,char **argv)
   for (i=0;i<NETWORK_VR_HOOK_SOFT_TICKS;i++) network_vr_hook_biped_land(&physics);
   physics.landing_velocity=1.0f;network_vr_hook_biped_land(&physics);
   CHECK(physics.landing_velocity==1.0f,"till they have stood a second");
-  world();tell(&hook,0);network_vr_hook_flying(1,OBJECT(1),&hangs);physics.landing_velocity=0.0f;
+  /* off a foe's vehicle in the air (vr_board.c), no rope thrown, in a game with none: soft, and no leave to fly */
+  world();game.cooperative_flags=FLAG(_network_game_port_vr_rules_bit);network_vr_hook_lands_softly(OBJECT(1));
+  CHECK(!network_vr_hook_flying(1,OBJECT(1),&hangs) && !hangs,"no faster than on foot");
+  physics.landing_velocity=1.0f;network_vr_hook_biped_land(&physics);CHECK(physics.landing_velocity<5.0f/30.0f,"no harm off a vehicle: %f",physics.landing_velocity);
+  for (i=0;i<NETWORK_VR_HOOK_SOFT_TICKS;i++) network_vr_hook_biped_land(&physics);
+  physics.landing_velocity=1.0f;network_vr_hook_biped_land(&physics);CHECK(physics.landing_velocity==1.0f,"for a second");
+  world();hook=on_wall(1.0f);tell(&hook,0);CHECK(network_vr_hook_held(OBJECT(1),0)==NONE,"a wall is no thing held");
+  world();hook=on_thing(3,_network_vr_hook_object);tell(&hook,0);CHECK(network_vr_hook_held(OBJECT(1),0)==OBJECT(3) && network_vr_hook_held(OBJECT(1),1)==NONE,"the vehicle at the rope's end");
+  world();hook=on_wall(1.0f);tell(&hook,0);network_vr_hook_flying(1,OBJECT(1),&hangs);physics.landing_velocity=0.0f;
   physics.new_position.z=2.0f;physics.new_velocity.k=-0.5f;network_vr_hook_biped_land(&physics);
   CHECK(physics.new_velocity.k>-0.34f,"nor kills in the air");
   physics.new_position.x=-60.0f;physics.new_velocity.k=-0.5f;network_vr_hook_biped_land(&physics);

@@ -47,7 +47,9 @@ def test_case(case):
     (('unit->object.parent_object_index == NONE &&', ''), 'host'),
     (('!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) &&', ''), 'host'),
     (('word->what != _network_vr_board_seat && unit', 'unit'), 'host'),
-    (('.tries >= NETWORK_VR_BOARD_TRIES)', '.tries >= 9999)'), 'host'),
+    (('.tries >= NETWORK_VR_BOARD_TRIES &&', '.tries >= 9999 &&'), 'host'),
+    (('NETWORK_VR_BOARD_TRIES && word.what != _network_vr_board_off)', 'NETWORK_VR_BOARD_TRIES)'), 'host'),
+    (('\tif (word->what == _network_vr_board_off)\n', '\tif (0)\n'), 'host'),
     (('player->local_player_index != NONE, &word', 'FALSE, &word'), 'client'),
     (('\t\t!unit_try_and_get(player->unit_index))\n', '\t\tFALSE)\n'), 'client'),
     (('entry.player_index >= MAXIMUM_TRACKED_PLAYERS || entry.what >= NUMBER_OF_NETWORK_VR_BOARD_WORDS ||', ''), 'untrusted'),
@@ -56,6 +58,13 @@ def test_case(case):
 def test_negative_control(fault, case):
     status, output = run(build('network_vr_board', generated(fault)), case)
     assert status == CHECK_FAILED, output
+
+
+def test_a_build_with_no_headset_has_stand_ins():
+    """network_vr_board.c is in every build; the ride is not"""
+    stand_ins = read('port/linux/include/halo_vr.h')
+    for name in ('vr_board_guest', 'vr_board_told'):
+        assert '#define %s(' % name in stand_ins
 
 
 def test_the_netcode_routes_them():

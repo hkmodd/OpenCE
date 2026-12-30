@@ -151,6 +151,10 @@ static struct
 	/* (the host) the unit it flies, for so many ticks on the ground yet */
 	long unit_index;
 	short soft;
+	/* and one that comes off a vehicle in the air (vr_board.c), which gives it
+	no leave to fly */
+	long falls_index;
+	short falls;
 } network_vr_hooks[MAXIMUM_TRACKED_PLAYERS];
 /* any was heard of this game */
 static boolean network_vr_hook_any = FALSE;
@@ -790,8 +794,8 @@ void network_vr_hook_lands_softly(
 	player_index = network_vr_hook_player(unit_index);
 	if (player_index == NONE)
 		return;
-	network_vr_hooks[player_index].unit_index = unit_index;
-	network_vr_hooks[player_index].soft = NETWORK_VR_HOOK_SOFT_TICKS;
+	network_vr_hooks[player_index].falls_index = unit_index;
+	network_vr_hooks[player_index].falls = NETWORK_VR_HOOK_SOFT_TICKS;
 }
 
 long network_vr_hook_held(
@@ -818,14 +822,13 @@ boolean network_vr_hook_flying(
 	*hangs = FALSE;
 	if (!network_vr_hook_any || player_index < 0 || player_index >= MAXIMUM_TRACKED_PLAYERS)
 		return FALSE;
-	if (!network_vr_hook_biped(unit_index))
+	if (!network_vr_hook_rules() || !network_vr_hook_biped(unit_index))
 	{
 		network_vr_hook_forget(player_index);
 		return FALSE;
 	}
 	object = object_get(unit_index);
-	/* (with no hook in this game, one may yet come off a vehicle in the air) */
-	for (hand = 0; hand < 2 && network_vr_hook_rules(); hand++)
+	for (hand = 0; hand < 2; hand++)
 	{
 		struct network_vr_hook_line *line = &network_vr_hooks[player_index].lines[hand];
 		real_point3d claw;
@@ -870,13 +873,23 @@ void network_vr_hook_biped_land(
 	struct biped_physics *physics)
 {
 	short player_index = network_vr_hook_player(physics->biped_index);
+	boolean lands = !TEST_FLAG(physics->out_flags, _biped_physics_out_airborne_bit);
+	boolean softly = FALSE;
 
-	if (player_index == NONE || network_vr_hooks[player_index].soft <= 0 ||
-		network_vr_hooks[player_index].unit_index != physics->biped_index)
-	{
+	if (player_index == NONE)
 		return;
+	if (network_vr_hooks[player_index].soft > 0 && network_vr_hooks[player_index].unit_index == physics->biped_index)
+	{
+		softly = TRUE;
+		if (lands)
+			network_vr_hooks[player_index].soft--;
 	}
-	network_vr_hook_soften(physics);
-	if (!TEST_FLAG(physics->out_flags, _biped_physics_out_airborne_bit))
-		network_vr_hooks[player_index].soft--;
+	if (network_vr_hooks[player_index].falls > 0 && network_vr_hooks[player_index].falls_index == physics->biped_index)
+	{
+		softly = TRUE;
+		if (lands)
+			network_vr_hooks[player_index].falls--;
+	}
+	if (softly)
+		network_vr_hook_soften(physics);
 }

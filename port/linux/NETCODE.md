@@ -762,12 +762,16 @@ the driver is thrown, and that the player is off, with what velocity. The host
 takes the first only of the machine's own player, alive, on foot and posed, at a
 Ghost or a Banshee with a foe at its controls, no further from the ride's place
 than the hook brings one (3.4 m) and 5 m more, and the others only of that
-ride; 20 words a second are looked at. A ride that it does not take it answers
-as ended. While it has one, it takes no position of the player's from their
-machine; a throw needs an open canopy and has a hand's speed at most; off, the
+ride; 20 words a second are looked at, but the end of a ride always: a client
+told of a ride that it has ended says so again. A ride that it does not take it
+answers as ended, and with `vr.board_foes` off on the host it takes none. While it has one, it takes no position of the player's from their
+machine; a throw needs an open canopy and the player come to their place on it, and has
+a hand's speed at most; a rider whose vehicle a friend has taken comes off; off, the
 player has the vehicle's velocity and 12 m/s more at most, and lands without
 harm, as off the hook. The blows on the driver are the fist's own message (123),
-and the host counts them. It throws the driver off and seats the player in the
+and the host counts them (in the campaign's game: in one of teams or for all
+against all, where that message is not taken, a client's player throws the
+driver by hand). It throws the driver off and seats the player in the
 same tick, and tells every client of each change (message 125, the same entry):
 who is on what and on which side, again every three seconds for who joined
 since; who is off; and who has the seat. A client corrects no rider by the

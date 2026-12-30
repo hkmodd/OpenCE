@@ -1168,6 +1168,13 @@ static void asks(void)
     word.what = _network_vr_board_off; word.count = (byte)sent.ride;
     vr_board_told(0, PLAYER, TRUE, &word);
     CHECK(!vr_board_riding(), "refused");
+    /* the host has a ride that this machine ended, its word lost */
+    word.what = _network_vr_board_on; word.count = 77; sent.count = 0;
+    vr_board_told(0, PLAYER, TRUE, &word);
+    CHECK(sent.count == 1 && sent.what == _network_vr_board_off && sent.ride == 77 && sent.vehicle == VEHICLE, "said again");
+    /* a friend has the seat */
+    world(5); released = 0; hooked(1); things[PILOT].object.owner_team_index = 1; tick();
+    CHECK(!vr_board_riding() && sent.what == _network_vr_board_off, "a friend's now");
 }
 
 /* the same on the host: another machine's player, by its words */
@@ -1211,6 +1218,22 @@ static void guest(void)
     CHECK(exited == 1 && seated_at == 0 && things[PILOT].object.translational_velocity.j > 5 * SPEED, "thrown their way, and they are seated");
     CHECK(told.what == _network_vr_board_seat && !told.value && told.ride == 9, "and told so");
     step = told.count; tick(); CHECK(told.count == step, "once");
+    /* on, open and thrown at once, from where they stood: they are not there yet */
+    world(5); hands.unit_index = NONE; stand(-60, -800, 40); exited = ai_told = 0; seated_at = NONE;
+    CHECK(says(_network_vr_board_on, 0, 1, 0) && says(_network_vr_board_open, 0, 1, 0), "taken"); says(_network_vr_board_throw, 0, 1, 9);
+    tick(); CHECK(!exited, "thrown from afar"); ticks(40); CHECK(!exited, "nor later");
+    says(_network_vr_board_throw, 0, 1, 9); tick(); CHECK(exited == 1, "but from their place");
+    /* the tick may find it over: they were told that it began, and are told that it ended */
+    world(5); hands.unit_index = NONE; stand(-60, -160, 40); told.count = 0; says(_network_vr_board_on, 0, 1, 0);
+    CHECK(told.count == 1 && told.what == _network_vr_board_on, "told at once"); there[VEHICLE] = 0; tick();
+    CHECK(told.count == 2 && told.what == _network_vr_board_off, "and of its end");
+    /* a second one not taken: the first is over for all */
+    guest_on(); setting = 0; CHECK(!says(_network_vr_board_on, 0, 10, 0), "the host's setting is off"); setting = 1; tick();
+    CHECK(told.what == _network_vr_board_off && told.vehicle == VEHICLE && !vr_board_anyone(), "not on the first for ever");
+    /* the other rider has the seat: a friend's vehicle */
+    guest_on(); things[PILOT].object.owner_team_index = 1; says(_network_vr_board_open, 0, 9, 0); ticks(20);
+    exited = 0; says(_network_vr_board_throw, 0, 9, 7); tick();
+    CHECK(!exited && told.what == _network_vr_board_off && !vr_board_rides(PLAYER, NONE), "a friend is not thrown");
     /* beaten: by the blows that the host deals for them */
     guest_on(); vr_board_struck(PLAYER, PILOT, 3); tick(); CHECK(!exited, "his shield holds");
     vr_board_struck(PLAYER, PILOT, 1); tick(); CHECK(exited == 1 && seated_at == 0, "beaten off");
@@ -1251,6 +1274,24 @@ static void others(void)
     vr_board_told(6, PLAYER, FALSE, &word);
     ticks(25);
     CHECK(vr_board_settles(PLAYER) && vr_board_legs(PLAYER, hips, feet, knees, forward) && hips[1] - root.position.y > 60 * CM, "on it");
+    /* it is steered on from where it faces, and a word again changes nothing of that */
+    {
+        struct unit *unit = &things[VEHICLE].unit;
+        int k;
+
+        turn_vehicle(2.0f, 0, 0); vr_board_told(6, PLAYER, FALSE, &word); word.count++; vr_board_told(6, PLAYER, FALSE, &word);
+        for (k = 0; k < 30; k++)
+        {
+            unit->desired_facing_vector.i = cosf(2.4f); unit->desired_facing_vector.j = sinf(2.4f); unit->desired_facing_vector.k = 0;
+            vr_board_steers(VEHICLE);
+        }
+        CHECK(fabsf(atan2f(unit->desired_facing_vector.j, unit->desired_facing_vector.i) - 2.26f) < 0.02f, "from its own way: %f",
+            atan2f(unit->desired_facing_vector.j, unit->desired_facing_vector.i));
+        vr_board_told(6, PLAYER, FALSE, &word); unit->desired_facing_vector.i = cosf(2.4f); unit->desired_facing_vector.j = sinf(2.4f);
+        vr_board_steers(VEHICLE);
+        CHECK(atan2f(unit->desired_facing_vector.j, unit->desired_facing_vector.i) > 2.25f, "told again");
+        turn_vehicle(0, 0, 0); place_nodes(); ticks(2);
+    }
     vr_board_struck(PLAYER, PILOT, 9); tick();
     CHECK(!exited && !sent.count, "nothing of the fight is decided here");
     word.what = _network_vr_board_off; vr_board_told(6, PLAYER, FALSE, &word);

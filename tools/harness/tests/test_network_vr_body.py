@@ -31,7 +31,7 @@ def test_case(case):
 
 
 @pytest.mark.parametrize('fault,case', [
-    (('if (own && vr_board_legs(', 'if (vr_board_legs('), 'astride'),
+    (('if (vr_board_legs(', 'if (own && vr_board_legs('), 'astride'),
     (('target.legs_forward.k = 0.0f;\n\t\tnormalize3d(&target.legs_forward);', ';'), 'astride'),
     (('target.step_less = 0.0f;\n\t}\n\tif (!vr_body_pose', ';\n\t}\n\tif (!vr_body_pose'), 'astride'),
     (('else if (unit_index != network_vr_body_own.unit_index)', 'else'), 'fingers'),

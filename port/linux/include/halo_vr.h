@@ -842,6 +842,9 @@ void network_vr_hook_biped_land(struct biped_physics *physics);
 #define vr_board_riding() 0
 #define vr_board_anyone() 0
 #define vr_board_settles(unit_index) ((void)(unit_index), 0)
+#define vr_board_guest(player_index, unit_index, word) ((void)(player_index), (void)(unit_index), (void)(word), 0)
+#define vr_board_told(player_index, unit_index, own, word) \
+	((void)(player_index), (void)(unit_index), (void)(own), (void)(word))
 #define vr_board_target(unit_index, object_index) ((void)(unit_index), (void)(object_index), 0)
 #define vr_board_meets(unit_index, point, vector, collision) 0
 #define vr_board_struck(unit_index, object_index, strength) ((void)0)

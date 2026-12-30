@@ -126,12 +126,17 @@ int main(int count, char **arguments)
   units[1].object.parent_object_index = OBJECT(4); network_vr_board_handle_up(2, &e, 1, TRUE); CHECK(!rides && sent == 2, "in a seat");
   units[1].object.parent_object_index = NONE; units[1].object.damage_flags = FLAG(_object_dead_bit);
   network_vr_board_handle_up(2, &e, 1, TRUE); CHECK(!rides && sent == 3, "dead"); units[1].object.damage_flags = 0;
+  /* off is taken whatever else: no headset seen, in a seat */
+  e.what = _network_vr_board_off; posed[1] = FALSE; units[1].object.parent_object_index = OBJECT(4);
+  network_vr_board_handle_up(2, &e, 1, TRUE); CHECK(rides == 1 && heard.what == _network_vr_board_off, "off"); rides = 0;
+  posed[1] = TRUE; units[1].object.parent_object_index = NONE; e.what = _network_vr_board_on;
   gone[1] = TRUE; network_vr_board_handle_up(2, &e, 1, TRUE); CHECK(!rides && sent == 3, "nobody"); gone[1] = FALSE;
   e.what = _network_vr_board_seat; network_vr_board_handle_up(2, &e, 1, TRUE); CHECK(!rides, "a seat is the host's to give");
   /* a flood */
   now += 30; e.what = _network_vr_board_on; rides = 0;
   for (i = 0; i < 500; i++) network_vr_board_handle_up(2, &e, 1, TRUE);
   CHECK(rides == NETWORK_VR_BOARD_TRIES, "so many in a second: %d", rides);
+  e.what = _network_vr_board_off; network_vr_board_handle_up(2, &e, 1, TRUE); CHECK(rides == NETWORK_VR_BOARD_TRIES + 1, "but its end"); rides--;
   e = entry(2, _network_vr_board_on); network_vr_board_handle_up(3, &e, 1, TRUE); CHECK(rides == NETWORK_VR_BOARD_TRIES + 1, "each their own");
   now += 30; e = entry(1, _network_vr_board_on); network_vr_board_handle_up(2, &e, 1, TRUE); CHECK(rides == NETWORK_VR_BOARD_TRIES + 2, "and in the next");
  } else CASE("client") {

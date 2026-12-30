@@ -295,6 +295,8 @@ static struct vr_board_ride
 	off; what the other machines were last told that they ride */
 	byte count;
 	boolean known;
+	/* they came to their place on it */
+	boolean reached;
 	short empty;
 	short settles;
 	long told_index;
@@ -538,19 +540,23 @@ static void vr_board_reverted(
 	vr_board->time = time;
 }
 
+static boolean vr_board_foe(
+	long driver_index)
+{
+	struct biped_datum const *biped = vr_board_biped();
+
+	return biped && game_team_is_enemy(biped->object.owner_team_index, object_get(driver_index)->object.owner_team_index);
+}
+
 /* a foe drives it, upright, and it has a place for the player */
 static struct vr_board_place const *vr_board_takes(
 	long vehicle_index)
 {
 	struct unit_datum const *vehicle = vr_board_vehicle(vehicle_index);
-	struct biped_datum const *biped = vr_board_biped();
 	long driver_index = vehicle ? vr_board_driver(vehicle) : NONE;
 
-	if (driver_index == NONE || !biped || vehicle->object.up.k < VR_BOARD_OVER ||
-		!game_team_is_enemy(biped->object.owner_team_index, object_get(driver_index)->object.owner_team_index))
-	{
+	if (driver_index == NONE || vehicle->object.up.k < VR_BOARD_OVER || !vr_board_foe(driver_index))
 		return NULL;
-	}
 	return vr_board_place_get(vehicle);
 }
 
@@ -563,6 +569,13 @@ static void vr_board_sees_driver(
 		matrix4x3_inverse_transform_point(object_get_node_matrix(vr_board->vehicle_index, 0),
 			&object_get_node_matrix(driver_index, 0)->position, &vr_board->sat);
 	}
+}
+
+/* it is steered on from the way it faces (vr_board_steered) */
+static void vr_board_sets_course(
+	struct unit_datum const *vehicle)
+{
+	vr_board->course = (real)atan2(vehicle->object.forward.j, vehicle->object.forward.i);
 }
 
 /* the player is on it, if their place there is near enough */
@@ -599,10 +612,10 @@ static boolean vr_board_mount(
 	vr_board->canopy_blows = vr_board->driver_blows = 0.0f;
 	vr_board->struck = vr_board->thrown = vr_board->leaves = vr_board->both = FALSE;
 	vr_board->open = !place->canopy;
-	vr_board->course = (real)atan2(vehicle->object.forward.j, vehicle->object.forward.i);
+	vr_board_sets_course(vehicle);
 	vr_board->seen = FALSE;
 	vr_board->empty = 0;
-	vr_board->known = FALSE;
+	vr_board->known = vr_board->reached = FALSE;
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 		vr_board->hand[hand].holds = _vr_board_nothing;
 	if (vr_board != vr_board_own)
@@ -1029,6 +1042,12 @@ static void vr_board_fights(
 	long driver_index = vr_board_driver(vehicle);
 
 	vr_board_sees_driver(driver_index);
+	/* (another player who rode it too has the seat) */
+	if (driver_index != NONE && !vr_board_foe(driver_index))
+	{
+		vr_board_let_go("a friend drives it", FALSE);
+		return;
+	}
 	if (driver_index != NONE && driver_index == vr_board->driver_index)
 	{
 		struct unit_datum const *driver = unit_get(driver_index);
@@ -1066,6 +1085,11 @@ static void vr_board_waits(
 {
 	long driver_index = vr_board_driver(vehicle);
 
+	if (driver_index != NONE && !vr_board_foe(driver_index))
+	{
+		vr_board_let_go("a friend drives it", FALSE);
+		return;
+	}
 	if (vr_board->thrown && driver_index != NONE)
 	{
 		real_vector3d way = vr_board->throw_way;
@@ -1201,6 +1225,15 @@ static void vr_board_tick_own(
 		vr_board_fights(vehicle);
 }
 
+/* (the host) every client is told of the ride at hand */
+static void vr_board_tells_on(
+	void)
+{
+	network_vr_board_tell(vr_board->unit_index, _network_vr_board_on, vr_board->vehicle_index, vr_board->side > 0.0f,
+		vr_board->count);
+	vr_board->told_index = vr_board->vehicle_index;
+}
+
 void vr_board_tick(
 	void)
 {
@@ -1226,13 +1259,12 @@ void vr_board_tick(
 			continue;
 		}
 		if (vr_board->vehicle_index != NONE)
-		{
-			network_vr_board_tell(vr_board->unit_index, _network_vr_board_on, vr_board->vehicle_index,
-				vr_board->side > 0.0f, vr_board->count);
-		}
+			vr_board_tells_on();
 		else
+		{
 			network_vr_board_tell(vr_board->unit_index, _network_vr_board_off, vr_board->told_index, 0, vr_board->count);
-		vr_board->told_index = vr_board->vehicle_index;
+			vr_board->told_index = NONE;
+		}
 	}
 	vr_board = vr_board_own;
 }
@@ -1510,7 +1542,11 @@ void vr_board_biped_land(
 	SET_FLAG(physics->out_flags, _biped_physics_out_airborne_bit, TRUE);
 	physics->new_velocity = ride->carried = vehicle->object.translational_velocity;
 	if (distance3d(&physics->new_position, &ride->wanted) < VR_BOARD_SWEPT * ride->metre)
-		ride->swept = 0, ride->ticks = MAX(ride->ticks, VR_BOARD_COMING_TICKS);
+	{
+		ride->swept = 0;
+		ride->ticks = MAX(ride->ticks, VR_BOARD_COMING_TICKS);
+		ride->reached = TRUE;
+	}
 	/* (another machine's: that says so) */
 	else if (ride->ticks >= VR_BOARD_COMING_TICKS && ride == vr_board_own && ++ride->swept >= VR_BOARD_SWEPT_TICKS)
 		vr_board_let_go("swept off by a wall", FALSE);
@@ -1640,7 +1676,8 @@ boolean vr_board_guest(
 		real_point3d chest;
 
 		vr_board_forget();
-		if (biped && !cinematic_in_progress())
+		/* (the host's own setting is its server's) */
+		if (biped && !cinematic_in_progress() && config_boolean("vr.board_foes"))
 		{
 			chest = biped->object.position;
 			chest.z += VR_BOARD_CHEST;
@@ -1648,9 +1685,13 @@ boolean vr_board_guest(
 			vr_board->side = word->value ? 1.0f : -1.0f;
 			taken = vr_board_mount(word->vehicle_index, &chest, "word of their machine");
 		}
-		vr_board->count = word->count;
-		/* (told, the same vehicle too) */
-		vr_board->told_index = NONE;
+		/* (at once: it may be over by the tick. Not taken, the tick tells of the
+		end of the one before) */
+		if (taken)
+		{
+			vr_board->count = word->count;
+			vr_board_tells_on();
+		}
 	}
 	else if (vr_board->vehicle_index != NONE && vr_board->vehicle_index == word->vehicle_index &&
 		vr_board->count == word->count)
@@ -1667,7 +1708,8 @@ boolean vr_board_guest(
 				vr_board_open("open by their hand");
 			break;
 		case _network_vr_board_throw:
-			vr_board->thrown = vr_board->open;
+			/* (from their place on it: not on the way there) */
+			vr_board->thrown = vr_board->open && vr_board->reached;
 			vr_board->throw_way = word->way;
 			vr_board->throw_speed = magnitude3d(&word->way) / VR_BOARD_SPEED;
 			break;
@@ -1712,8 +1754,13 @@ void vr_board_told(
 			else
 				vr_board_let_go("the host's word", FALSE);
 		}
+		/* (a ride that the host still has, its end lost) */
+		else if (word->what == _network_vr_board_on)
+			network_vr_board_send(unit_index, _network_vr_board_off, word->vehicle_index, 0, word->count, NULL);
 	}
-	else
+	/* (told again) */
+	else if (word->what != _network_vr_board_on || vr_board->unit_index != unit_index ||
+		vr_board->vehicle_index != word->vehicle_index || vr_board->count != word->count)
 	{
 		vr_board_clear();
 		vr_board->unit_index = unit_index;
@@ -1724,6 +1771,8 @@ void vr_board_told(
 			vr_board->metre = VR_BOARD_METRE;
 			vr_board->side = word->value ? 1.0f : -1.0f;
 			vr_board->open = TRUE;
+			vr_board->count = word->count;
+			vr_board_sets_course(vr_board_vehicle(word->vehicle_index));
 		}
 	}
 	vr_board = vr_board_own;

@@ -173,6 +173,9 @@ static boolean hook_flies;
 static long hook_forgets[MAXIMUM_TRACKED_PLAYERS];
 static boolean network_vr_hook_flying(short p, long unit, boolean *hangs) { *hangs = FALSE; return hook_flies; }
 static void network_vr_hook_forget(short p) { hook_forgets[p]++; }
+/* who is on a foe's vehicle (vr_board.c) */
+static long board_rider = NONE;
+#define vr_board_rides(unit, vehicle) ((unit) == board_rider)
 #include "under_test.inc"
 
 static boolean biped_riding_rebase(long unit)
@@ -313,6 +316,20 @@ int main(int argc, char **argv)
         players[0].unit_index = NONE;
         distributed_apply_predictions(FALSE);
         CHECK(hook_forgets[0] == 1, "dead too");
+        return 0;
+    }
+    CASE("host-board-rides")
+    {
+        /* (a player on a foe's vehicle is where this machine's copy of it has them) */
+        real_point3d place = body_place, base, was;
+        real h, w;
+        place.y += 0.06f; prediction(0, place); distributed_predictions[0].valid = TRUE;
+        objects[0].mask = _object_mask_biped; objects[0].unit.player_index = 0; players[0].unit_index = 0;
+        biped_get_physics_pill(0, &was, &h, &w);
+        board_rider = 0; distributed_apply_predictions(FALSE); biped_get_physics_pill(0, &base, &h, &w);
+        CHECK(distance_squared3d(&base, &was) == 0.0f && !distributed_predictions[0].valid, "a rider is not moved by the word");
+        distributed_predictions[0].valid = TRUE; board_rider = NONE; distributed_apply_predictions(FALSE); biped_get_physics_pill(0, &base, &h, &w);
+        CHECK(distance_squared3d(&base, &was) > 0.0f, "on foot they are");
         return 0;
     }
     CASE("host-deck-relative-speed")
