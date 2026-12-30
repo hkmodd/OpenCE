@@ -811,6 +811,8 @@ static struct
 	struct vr_held_aim held_aim;
 	/* (a long weapon's stock at the shoulder: vr.stock, vr_stock.c) */
 	boolean stock_on;
+	/* (the game's aim aid turns the hand's shot: vr.aim_aid) */
+	boolean aim_aid;
 	/* (hands and weapons that stop at what is solid: vr.solid_hands,
 	vr_solid_world.c: how each is drawn away from where the player has it) */
 	boolean solid_on;
@@ -965,6 +967,7 @@ static void vr_settings_read(
 	vr_view.hip_holsters = strcmp(config_string("vr.holsters"), "hips") == 0;
 	vr_view.aim_pitch = (real)config_real("vr.aim_pitch");
 	vr_view.stock_on = config_boolean("vr.stock");
+	vr_view.aim_aid = config_boolean("vr.aim_aid");
 	vr_view.solid_on = config_boolean("vr.solid_hands");
 	vr_view.trim_on = config_boolean("vr.trim");
 	vr_view.aim_pitch = PIN(vr_view.aim_pitch, -45.0f, 45.0f) * (_pi / 180.0f);
@@ -4555,7 +4558,8 @@ static void vr_reticle_along(
 }
 
 /* the reticles: where the held weapon's shot meets the world, red when the
-game's crosshair would be (the aim assist's target fully in the aim). A
+game's crosshair would be (the aim assist's target fully in the aim), by the
+line of the barrel for a hand's. A
 weapon in the hand shoots along the ray vr_render_shot_ray gives the shot;
 else, a seat or a head that aims, the shot's ray as the game makes it. The
 other hand's weapon's (dual_wield.c) from its own muzzle, red as the aim
@@ -4608,8 +4612,12 @@ static void vr_reticle(
 	/* (the scope has its own, and only one is where the shot goes) */
 	if (!vr_view.scope)
 	{
-		vr_reticle_along(frame, anchor, heading, head, 0, &origin, &forward,
-			player_control_get_autoaim_level(local_player_index) >= 1.0f);
+		/* (the game's own is of the eyes' line, not of the barrel's) */
+		boolean aimed = vr_render_shot_from_hand(vr_view.unit_index) && unit && unit->unit.player_index != NONE ?
+			player_aim_assist_level(unit->unit.player_index, &origin, &forward) >= 1.0f :
+			player_control_get_autoaim_level(local_player_index) >= 1.0f;
+
+		vr_reticle_along(frame, anchor, heading, head, 0, &origin, &forward, aimed);
 	}
 	if (vr_view.other_valid && unit && unit->unit.player_index != NONE &&
 		first_person_weapon_get_local_index(dual_wield_weapon(vr_view.unit_index)) >= FIRST_PERSON_WEAPON_OTHER_HAND)
@@ -8526,6 +8534,12 @@ int vr_render_shot_from_hand(
 	long unit_index)
 {
 	return vr_view.weapon_in_hand && vr_view.hand_aiming && unit_index != NONE && unit_index == vr_view.unit_index;
+}
+
+int vr_render_shot_unaided(
+	long unit_index)
+{
+	return !vr_view.aim_aid && vr_render_shot_from_hand(unit_index);
 }
 
 int vr_render_shot_from_gun(

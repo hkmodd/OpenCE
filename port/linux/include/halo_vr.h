@@ -496,6 +496,9 @@ int vr_render_shot_ray(long unit_index, float origin[3], float forward[3]);
 /* weapons.c: that unit's shots start at the hand: the first-person
 weapon's offset from the eye is not added to them */
 int vr_render_shot_from_hand(long unit_index);
+/* ... and goes where the barrel points, the game's aim aid not turning it toward
+a target near its line (vr.aim_aid) */
+int vr_render_shot_unaided(long unit_index);
 /* aim_assist.c: that unit drives a tank seen from its seat, whose gun the
 headset's hand points: its shots go along the gun, not to where the camera
 behind the tank looks */
@@ -712,6 +715,7 @@ void network_vr_hook_biped_land(struct biped_physics *physics);
 #define vr_render_legs(under, forward) 0
 #define vr_render_shot_ray(unit_index, origin, forward) 0
 #define vr_render_shot_from_hand(unit_index) 0
+#define vr_render_shot_unaided(unit_index) 0
 #define vr_render_shot_from_gun(unit_index) 0
 #define vr_render_off_hand_grip(unit_index, grip) 0
 #define vr_render_other_hand_muzzle(unit_index, origin, forward) 0

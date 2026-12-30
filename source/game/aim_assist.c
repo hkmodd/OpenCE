@@ -653,6 +653,9 @@ long player_aim_projectile_preview(
 		}
 
 		/* Blend toward the autoaim target, then pin inside the deviation cone. */
+		/* port: a headset's hand points the barrel itself, and its shot goes
+		there: the target is still what a needle or a bolt that seeks is after */
+		if (!vr_render_shot_unaided(player->unit_index))
 		{
 			real_vector3d desired_direction;
 

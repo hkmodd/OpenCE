@@ -697,6 +697,13 @@ What sets the size the world is seen at, each measured or derived:
   which the host's line of sight looks from when the eye had no line, and the
   other machines see the shot from the unit, as they see any. The prompts'
   button icons are the controllers' buttons.
+
+  The game's aim aid turns a player's shot toward a foe near its line, to the
+  nearest place of the line its tag draws down the foe's middle: a barrel
+  held at a foe's legs shot them higher. A hand's shot is left where the
+  barrel points (`vr_render_shot_unaided`, `vr.aim_aid`), and its reticle is
+  red by the barrel's line, not by the eyes'. The target is still told to
+  what seeks one.
 - Each arm is its own (`vr.arms`, `port/linux/game/vr_arms.c`). The game
   poses its first-person model, both arms and the weapon, from the camera
   behind the aiming hand; the model's node matrices are then posed again:

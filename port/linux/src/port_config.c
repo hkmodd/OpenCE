@@ -545,6 +545,11 @@ static const struct config_setting config_settings[] =
 		"With display.vr, what aims on foot: \"hand\", the aiming controller\n"
 		"(the weapon held in it, the crosshair where its shot lands), or\n"
 		"\"head\". In a vehicle's seat, vr.vehicle_aim." },
+	{ "vr.aim_aid", _config_boolean, "false", "HALO_VR_AIM_AID", _environment_value, _platform_desktop,
+		"With display.vr and a weapon in the hand: true, the game's aim aid turns\n"
+		"each shot toward a foe near its line, by up to 6 degrees, as it does a\n"
+		"gamepad's; false, a shot goes where the barrel points. What seeks its\n"
+		"target (needles, a plasma pistol's charged bolt) does so either way." },
 	{ "vr.roomscale", _config_boolean, "true", "HALO_VR_ROOMSCALE", _environment_value, _platform_desktop,
 		"With display.vr, the room is the player's: on foot the player walks\n"
 		"after the head as the person steps (the off stick still), and in the\n"
