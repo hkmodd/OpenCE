@@ -1196,8 +1196,8 @@ What sets the size the world is seen at, each measured or derived:
   `vr_drive_steer`): the facing is the vehicle's forward turned in
   proportion to its sideways push up to the wheels' limits (read from the
   vehicle's definition), mirrored while it backs, and the pad's left stick
-  keeps its throttle alone. With `"hands"` the hands that hold the wheel or
-  the sticks stand for that push (`vr_seat_wheel_update`, `vr_wheel.c`). The
+  keeps its throttle alone. With `"hands"` the hands that hold a wheel
+  stand for that push (`vr_seat_wheel_update`, `vr_wheel.c`). The
   wheel is the model's own node (a name with "steering"), its axis that
   node's and its rim measured from the vertices it carries
   (`vr_wheel_learn`), read as the vehicle is drawn; everything is worked
@@ -1219,14 +1219,30 @@ What sets the size the world is seen at, each measured or derived:
   part of its hull: they are found in it once the biped's palms lie still
   on them, the closed outline a hand could close about nearest each palm
   in a cut 5 cm over it and one 5 cm under it (`vr_stick_section`,
-  `vr_stick_grip`), and each is a flight stick. A stick's push is how far
-  its top, 15 cm over the hand, has moved from where it was taken (so a
-  push and the wrist's tilt add up; 9 cm are all the way). The moving
-  hand's is the pad's left stick, sideways too: the game's Ghost strafes.
-  The other commands the view: to a side, or twisted, it turns, and ahead
-  or back it aims the guns down and up (`vr_drive_facing`: from level with
-  the vehicle, 30 degrees each way at the end of its travel). The game
-  still turns the Ghost at its own rate toward the facing it is given. The hands' places are
+  `vr_stick_grip`), and each is a stick with one work, which it does alone
+  too. The moving hand's moves the Ghost and never turns it: its push, how
+  far its top, 15 cm over the hand, has moved from where it was taken (so a
+  push and the wrist's tilt add up; 9 cm are all the way, and within 18
+  degrees of straight ahead, back or a side it is straight), is the pad's
+  left stick, sideways too: the game's Ghost strafes. It is felt in the hand
+  as it leaves its middle and as it is back there.
+  The other aims (`vr_ghost.c`), by the hand's turn alone, for the fist's
+  place follows the body and the other arm: twisted or tilted to a side the
+  sight goes there, tilted back it rises, ahead it sinks. Within 10 degrees
+  of where the hand rests the sight goes three quarters as far as the hand
+  turns, and stops with it; past them it also goes on by itself, at 40
+  degrees 110 a second to the sides and 50 up and down. The sight stays in
+  the world (`vr_ghost_facing`): it is the player's facing, as a pad sets
+  it, and the game turns the Ghost toward it at its own rate. A hand that
+  is still, that takes hold or lets go moves it not, nor does the ground
+  under the Ghost; it is kept within 42 degrees of the Ghost's forward and
+  within its guns' reach. The head only looks, whatever the hands hold (but
+  with `vr.vehicle_aim` `"head"`, it raises the sight). With the aiming hand
+  off its stick, that controller's thumbstick is a pad's right stick, and
+  the moving hand's thumbstick always the left one. The sight drawn is the
+  hand's own, each frame, not the last tick's. Until the driver has climbed
+  in, a stick taken asks for nothing: the eyes are carried to the seat, and
+  the hands would seem to push. The hands' places are
   taken from the player's body, not from the eyes, which go no further from
   the seat than `VR_HEAD_REACH`: a player who leans over neither steers nor
   lets go. Each stick is a piece of the hull of its own, found from the

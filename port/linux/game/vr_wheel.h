@@ -17,6 +17,8 @@ Turns are positive to the left (from x toward y).
 #ifndef VR_WHEEL_H
 #define VR_WHEEL_H
 
+#include "vr_ghost.h"
+
 /* the left hand is 0 and the right hand 1 (VR_HAND_LEFT, VR_HAND_RIGHT) */
 enum
 {
@@ -55,7 +57,7 @@ struct vr_wheel_controls
 	float turned;  /* how far the game has turned the wheel it draws */
 	float lock;    /* the turn that steers all the way; 0: the hands do not steer */
 	float still;   /* the turn under which they steer straight */
-	int mover;     /* the hand whose stick moves the vehicle; the other's turns it */
+	int mover;     /* the hand whose stick moves the vehicle; the other's aims */
 	int jumped;    /* the player's view has turned in the vehicle, or been put
 		elsewhere: the hands with it, which have done nothing */
 	int toggle;    /* a press of the grip takes hold, another lets go (vr.grip_toggle) */
@@ -80,10 +82,9 @@ struct vr_wheel
 		float turn;   /* the turn of the wheel its hand asks for */
 		float offset[3]; /* from its carried place to where it took hold */
 		float last[3];   /* its place so carried, last frame */
-		float tip[3];    /* the top of its stick as it took hold */
+		float tip[3];    /* the top of the moving stick as it took hold */
 		float push[2];   /* how far that has gone since */
-		float wrist;     /* its wrist's way about the stick, last frame */
-		float twist;     /* the stick's twist since, to the left */
+		int unseen;      /* the aiming hand was not tracked last frame */
 		float tilt[3];   /* the stick as drawn: to the right, ahead, and its twist */
 		int felt;        /* its stick: 1 off its middle, 2 at its end */
 		float hold;   /* eased, 0 to 1 */
@@ -93,6 +94,7 @@ struct vr_wheel
 	float mix;   /* of the hands' turn in the wheel drawn, 0 to 1 */
 	float notch; /* the turn last felt */
 	int locked;  /* at its lock */
+	struct vr_ghost_hand aim; /* the aiming hand on its stick */
 };
 
 struct vr_wheel_result
@@ -102,7 +104,8 @@ struct vr_wheel_result
 	int steering; /* the hands steer */
 	float steer;  /* 1 all the way to the right, -1 to the left */
 	float push[2]; /* the moving stick's: to the right and ahead, -1 to 1 */
-	float lift;    /* the turning stick's: the guns up, -1 to 1 */
+	float moved[2]; /* the aiming stick's: the sight's way since the last
+		update, to the left and up (radians) */
 	float turned; /* how far the wheel is to be drawn turned */
 	struct
 	{

@@ -122,6 +122,28 @@ static void both_moved(float right, float ahead)
     step();
 }
 
+/* the sight's way over some frames, in degrees: to the left, and up */
+static float sight[2];
+
+static void sight_over(int count)
+{
+    sight[0] = sight[1] = 0.0f;
+    while (count-- > 0) {
+        step();
+        sight[0] += result.moved[0] / DEGREES;
+        sight[1] += result.moved[1] / DEGREES;
+    }
+}
+
+/* a stick tilted to the right and ahead */
+static void tilted(int hand, float right, float ahead)
+{
+    controls.hand[hand].thumb[0] = sinf(right * DEGREES);
+    controls.hand[hand].thumb[1] = sinf(ahead * DEGREES);
+    controls.hand[hand].thumb[2] = sqrtf(1.0f - controls.hand[hand].thumb[0] * controls.hand[hand].thumb[0] -
+        controls.hand[hand].thumb[1] * controls.hand[hand].thumb[1]);
+}
+
 /* a stick twisted to the left */
 static void twisted(int hand, float degrees)
 {
@@ -517,7 +539,7 @@ int main(int argc, char **argv)
         controls.hand[LEFT].place[1] += 0.10f;
         grab_sticks();
         CHECK(result.held == 3 && result.steering, "each its own");
-        CHECK(result.push[0] == 0.0f && result.push[1] == 0.0f && result.steer == 0.0f, "upright wherever it is taken");
+        CHECK(result.push[0] == 0.0f && result.push[1] == 0.0f && result.moved[0] == 0.0f, "upright wherever it is taken");
         CHECK(near_to(result.hand[LEFT].place[0], -0.43f, 0.001f) && near_to(result.hand[LEFT].place[1], 0.0f, 0.001f),
             "drawn on the stick (%f %f)", result.hand[LEFT].place[0], result.hand[LEFT].place[1]);
         CHECK(result.hand[LEFT].thumb[2] > 0.95f && result.hand[RIGHT].thumb[2] > 0.95f, "thumbs up");
@@ -533,111 +555,134 @@ int main(int argc, char **argv)
     CASE("sticks-push") {
         start_sticks();
         grab_sticks();
-        moved(LEFT, 0.0f, 0.011f);
+        moved(LEFT, 0.0f, 0.017f);
         CHECK(result.push[1] == 0.0f, "a tremble is nothing");
-        moved(LEFT, 0.0f, 0.051f);
-        CHECK(near_to(result.push[1], 0.5f, 0.01f) && result.push[0] == 0.0f && result.steer == 0.0f && result.lift == 0.0f,
-            "ahead: half ahead, the view still (%f %f %f %f)", result.push[0], result.push[1], result.steer, result.lift);
+        moved(LEFT, 0.0f, 0.054f);
+        CHECK(near_to(result.push[1], 0.5f, 0.01f) && result.push[0] == 0.0f, "ahead: half ahead (%f %f)", result.push[0],
+            result.push[1]);
         moved(LEFT, 0.0f, -0.2f);
         CHECK(near_to(result.push[1], -1.0f, 0.001f), "back, no further than all the way (%f)", result.push[1]);
         moved(LEFT, 0.15f, 0.0f);
-        CHECK(near_to(result.push[0], 1.0f, 0.001f) && result.push[1] == 0.0f && result.steer == 0.0f, "to the right");
+        CHECK(near_to(result.push[0], 1.0f, 0.001f) && near_to(result.push[1], 0.0f, 0.001f), "to the right");
         moved(LEFT, -0.2f, 0.2f);
         CHECK(near_to(result.push[0], -0.7071f, 0.001f) && near_to(result.push[1], 0.7071f, 0.001f), "aslant (%f %f)",
+            result.push[0], result.push[1]);
+        moved(LEFT, 0.04f, 0.2f);
+        CHECK(near_to(result.push[0], 0.0f, 0.001f) && near_to(result.push[1], 1.0f, 0.001f), "nearly ahead is ahead (%f %f)",
             result.push[0], result.push[1]);
         moved(LEFT, 0.0f, 0.0f);
         CHECK(result.push[0] == 0.0f && result.push[1] == 0.0f, "back at the middle");
         moved(RIGHT, 0.2f, 0.2f);
         CHECK(result.push[0] == 0.0f && result.push[1] == 0.0f, "the other stick moves nothing");
         moved(RIGHT, 0.0f, 0.0f);
-        twisted(LEFT, 60.0f);
-        step();
-        CHECK(result.steer == 0.0f, "nor does its own twist turn, with the other held (%f)", result.steer);
-        twisted(LEFT, 0.0f);
         /* tilted in place, 20 degrees ahead */
-        controls.hand[LEFT].thumb[1] = sinf(20.0f * DEGREES);
-        controls.hand[LEFT].thumb[2] = cosf(20.0f * DEGREES);
+        tilted(LEFT, 0.0f, 20.0f);
         step();
-        CHECK(near_to(result.push[1], (0.15f * sinf(20.0f * DEGREES) - 0.012f) / 0.078f, 0.01f), "a tilt pushes (%f)",
+        CHECK(near_to(result.push[1], (0.15f * sinf(20.0f * DEGREES) - 0.018f) / 0.072f, 0.01f), "a tilt pushes (%f)",
             result.push[1]);
         /* the hands changed over (vr.weapon_hand) */
         start_sticks();
         controls.mover = RIGHT;
         grab_sticks();
         moved(RIGHT, 0.0f, 0.2f);
-        CHECK(near_to(result.push[1], 1.0f, 0.001f) && result.lift == 0.0f, "the right one moves (%f)", result.push[1]);
-        moved(LEFT, 0.2f, 0.0f);
-        CHECK(near_to(result.steer, 1.0f, 0.001f), "and the left one turns (%f)", result.steer);
+        CHECK(near_to(result.push[1], 1.0f, 0.001f) && result.moved[1] == 0.0f, "the right one moves (%f)", result.push[1]);
+        tilted(LEFT, 30.0f, 0.0f);
+        sight_over(90);
+        CHECK(sight[0] < -40.0f, "and the left one aims (%f)", sight[0]);
         return 0;
     }
-    CASE("sticks-turn") {
+    CASE("sticks-aim") {
+        /* the other hand's turn moves the sight, and nothing else does: not its place, nor the moving hand, held alone or
+        with it */
         start_sticks();
         grab_sticks();
-        moved(RIGHT, 0.004f, 0.004f);
-        CHECK(result.steer == 0.0f && result.lift == 0.0f, "a tremble is nothing");
-        moved(RIGHT, 0.048f, 0.0f);
-        CHECK(near_to(result.steer, 0.5f, 0.01f) && result.push[0] == 0.0f && result.lift == 0.0f, "half to the right (%f %f)",
-            result.steer, result.push[0]);
-        moved(RIGHT, -0.2f, 0.0f);
-        CHECK(near_to(result.steer, -1.0f, 0.001f), "and to the left (%f)", result.steer);
-        moved(RIGHT, 0.0f, 0.048f);
-        CHECK(near_to(result.lift, -0.5f, 0.01f) && result.steer == 0.0f && result.push[1] == 0.0f, "ahead: the guns down (%f)",
-            result.lift);
-        moved(RIGHT, 0.0f, 0.0f);
-        /* its wrist alone: raised, the guns go up; twisted, it turns */
-        controls.hand[RIGHT].thumb[1] = -sinf(20.0f * DEGREES);
-        controls.hand[RIGHT].thumb[2] = cosf(20.0f * DEGREES);
+        tilted(RIGHT, 6.0f, 0.0f);
+        sight_over(90);
+        CHECK(near_to(sight[0], -4.5f, 0.05f) && near_to(sight[1], 0.0f, 0.05f), "tilted to the right (%f %f)", sight[0], sight[1]);
+        CHECK(result.push[0] == 0.0f && result.push[1] == 0.0f, "it does not move");
+        tilted(RIGHT, 0.0f, 0.0f);
+        sight_over(1);
+        CHECK(near_to(sight[0], 4.5f, 0.05f), "and back (%f)", sight[0]);
+        tilted(RIGHT, 0.0f, 25.0f);
+        sight_over(90);
+        CHECK(sight[1] < -25.0f && near_to(sight[0], 0.0f, 0.05f), "tilted ahead: down, and on (%f)", sight[1]);
+        tilted(RIGHT, 0.0f, 0.0f);
+        twisted(RIGHT, 25.0f);
         step();
-        CHECK(near_to(result.lift, (0.15f * sinf(20.0f * DEGREES) - 0.006f) / 0.084f, 0.01f) && result.steer == 0.0f,
-            "the wrist up: the guns up (%f)", result.lift);
-        controls.hand[RIGHT].thumb[1] = 0.0f;
-        controls.hand[RIGHT].thumb[2] = 1.0f;
-        twisted(RIGHT, 30.0f);
-        step();
-        CHECK(near_to(result.steer, -(30.0f * DEGREES - 0.06f) / 0.64f, 0.01f), "twisted to the left (%f)", result.steer);
+        sight_over(90);
+        CHECK(sight[0] > 25.0f, "twisted to the left: it goes there (%f)", sight[0]);
         twisted(RIGHT, 0.0f);
         step();
-        CHECK(result.steer == 0.0f && result.lift == 0.0f, "straight again");
-        /* both at once, each its own */
-        controls.hand[LEFT].place[1] = 0.2f;
-        moved(RIGHT, 0.2f, 0.0f);
-        CHECK(near_to(result.push[1], 1.0f, 0.001f) && near_to(result.steer, 1.0f, 0.001f), "ahead and to the right (%f %f)",
-            result.push[1], result.steer);
-        moved(RIGHT, 0.0f, 0.0f);
-        /* the moving hand alone turns by its twist */
-        controls.hand[RIGHT].pressed = 0;
-        step();
-        CHECK(result.held == 1 << LEFT && near_to(result.push[1], 1.0f, 0.001f) && result.steer == 0.0f,
-            "one hand moves and does not turn (%f)", result.steer);
-        twisted(LEFT, -60.0f);
-        step();
-        CHECK(near_to(result.steer, 1.0f, 0.001f), "but by its twist (%f)", result.steer);
+        moved(RIGHT, 0.10f, 0.12f);
+        sight_over(90);
+        CHECK(near_to(sight[0], 0.0f, 0.001f) && near_to(sight[1], 0.0f, 0.001f), "carried by the body it does not (%f %f)", sight[0],
+            sight[1]);
+        for (index = 0; index < 2; index++) {
+            controls.hand[RIGHT].pressed = !index;
+            step();
+            CHECK(result.held == (index ? 1 << LEFT : 3), "held");
+            controls.hand[LEFT].place[1] = 0.2f;
+            tilted(LEFT, 20.0f, -30.0f);
+            twisted(LEFT, 60.0f);
+            sight_over(90);
+            CHECK(sight[0] == 0.0f && sight[1] == 0.0f && result.push[1] > 0.5f, "%d: the moving hand moves it and turns nothing "
+                "(%f %f)", index, sight[0], sight[1]);
+            controls.hand[LEFT].place[1] = 0.0f;
+            tilted(LEFT, 0.0f, 0.0f);
+            twisted(LEFT, 0.0f);
+            step();
+        }
+        return 0;
+    }
+    CASE("sticks-felt") {
+        /* the moving stick is felt as it leaves its middle and as it is back in it, not between */
+        start_sticks();
+        grab_sticks();
+        steps(20);
+        moved(LEFT, 0.0f, 0.03f);
+        CHECK(near_to(result.hand[LEFT].haptic, 0.12f, 0.001f), "out (%f)", result.hand[LEFT].haptic);
+        moved(LEFT, 0.0f, 0.016f);
+        CHECK(result.hand[LEFT].haptic == 0.0f, "nearly back (%f)", result.hand[LEFT].haptic);
+        moved(LEFT, 0.0f, 0.005f);
+        CHECK(near_to(result.hand[LEFT].haptic, 0.25f, 0.001f), "back (%f)", result.hand[LEFT].haptic);
+        steps(10);
+        CHECK(result.hand[LEFT].haptic == 0.0f, "once");
         return 0;
     }
     CASE("sticks-jumped") {
         /* the player's room turned under the hands (a recentring): what the sticks ask does not change */
-        float push, steer;
+        float push, going;
 
         start_sticks();
         grab_sticks();
-        controls.hand[RIGHT].place[0] = 0.43f + 0.05f;
-        controls.hand[LEFT].thumb[1] = 0.1f;
+        tilted(RIGHT, -20.0f, 0.0f);
         moved(LEFT, 0.0f, 0.05f);
         push = result.push[1];
-        steer = result.steer;
+        going = result.moved[0];
+        step();
+        going = result.moved[0];
+        CHECK(going > 0.0f, "going to the left");
         controls.jumped = 1;
-        controls.hand[RIGHT].place[0] += 0.3f;
-        controls.hand[RIGHT].place[1] -= 0.2f;
         controls.hand[LEFT].place[0] += 0.3f;
         controls.hand[LEFT].place[1] += 0.4f;
         controls.hand[LEFT].thumb[0] = 0.1f;
-        controls.hand[LEFT].thumb[1] = 0.0f;
+        tilted(RIGHT, 0.0f, 10.0f);
         twisted(RIGHT, 40.0f);
         step();
+        CHECK(near_to(result.moved[0], going, 0.0001f) && near_to(result.moved[1], 0.0f, 0.0001f), "no turn of the hand (%f %f)",
+            result.moved[0], result.moved[1]);
         controls.jumped = 0;
         steps(5);
-        CHECK(result.held == 3 && near_to(result.push[1], push, 0.001f) && near_to(result.steer, steer, 0.001f),
-            "as before it (%f %f, %f %f)", push, result.push[1], steer, result.steer);
+        CHECK(result.held == 3 && near_to(result.push[1], push, 0.001f) && near_to(result.moved[0], going, 0.0001f),
+            "as before it (%f %f, %f %f)", push, result.push[1], going, result.moved[0]);
+        /* nor is a hand that was not seen turned where it is seen again */
+        controls.hand[RIGHT].tracked = 0;
+        steps(10);
+        CHECK(result.moved[0] == 0.0f, "unseen, still");
+        controls.hand[RIGHT].tracked = 1;
+        twisted(RIGHT, 80.0f);
+        step();
+        CHECK(near_to(result.moved[0], going, 0.0001f), "seen again (%f)", result.moved[0]);
         start();
         controls.hand[RIGHT].pressed = 1;
         step();
@@ -658,7 +703,7 @@ int main(int argc, char **argv)
         bump[2] = 0.05f;
         both_moved(0.0f, 0.08f);
         bump[1] = bump[2] = 0.0f;
-        CHECK(result.push[1] == 0.0f && result.steer == 0.0f, "the vehicle's pitch pushes nothing (%f)", result.push[1]);
+        CHECK(result.push[1] == 0.0f, "the vehicle's pitch pushes nothing (%f)", result.push[1]);
         return 0;
     }
     CASE("stick-grip") {
@@ -697,11 +742,14 @@ int main(int argc, char **argv)
         grab_sticks();
         CHECK(result.hand[RIGHT].tilt[0] == 0.0f && result.hand[RIGHT].tilt[1] == 0.0f, "taken, upright");
         both_moved(0.0f, 0.045f);
-        CHECK(near_to(result.hand[RIGHT].tilt[1], 0.19f, 0.001f) && near_to(result.hand[RIGHT].tilt[0], 0.0f, 0.001f),
-            "half the way ahead, half its tilt (%f)", result.hand[RIGHT].tilt[1]);
+        CHECK(near_to(result.hand[LEFT].tilt[1], 0.19f, 0.001f) && near_to(result.hand[LEFT].tilt[0], 0.0f, 0.001f),
+            "half the way ahead, half its tilt (%f)", result.hand[LEFT].tilt[1]);
+        CHECK(near_to(result.hand[RIGHT].tilt[1], 0.0f, 0.001f), "the aiming one stands (%f)", result.hand[RIGHT].tilt[1]);
         both_moved(0.0f, 0.2f);
+        tilted(RIGHT, 0.0f, 22.0f);
         steps(30);
         CHECK(near_to(result.hand[LEFT].tilt[1], 0.38f, 0.001f), "no further than it goes (%f)", result.hand[LEFT].tilt[1]);
+        CHECK(near_to(result.hand[RIGHT].tilt[1], 22.0f * DEGREES, 0.001f), "it tilts as its hand does (%f)", result.hand[RIGHT].tilt[1]);
         memcpy(up, controls.stick[RIGHT].thumb, sizeof(up));
         vr_stick_turn(result.hand[RIGHT].tilt, up, up, turned_up);
         CHECK(turned_up[1] > up[1] + 0.3f, "its top ahead (%f %f)", turned_up[1], up[1]);
@@ -711,11 +759,13 @@ int main(int argc, char **argv)
                 result.hand[RIGHT].place[axis], along[axis]);
             CHECK(near_to(result.hand[RIGHT].thumb[axis], turned_up[axis], 0.001f), "and along it (%d)", axis);
         }
-        both_moved(0.09f, 0.0f);
-        CHECK(near_to(result.hand[RIGHT].tilt[0], 0.38f, 0.001f), "to the right (%f)", result.hand[RIGHT].tilt[0]);
+        tilted(RIGHT, 70.0f, 0.0f);
+        step();
+        CHECK(near_to(result.hand[RIGHT].tilt[0], 0.60f, 0.001f), "to the right, as far as it goes (%f)", result.hand[RIGHT].tilt[0]);
         vr_stick_turn(result.hand[RIGHT].tilt, up, up, turned_up);
         CHECK(turned_up[0] > 0.3f, "its top to the right (%f)", turned_up[0]);
         both_moved(0.0f, 0.0f);
+        tilted(RIGHT, 0.0f, 0.0f);
         twisted(RIGHT, 30.0f);
         step();
         CHECK(near_to((float)fabs(result.hand[RIGHT].tilt[2]), 30.0f * DEGREES, 0.02f) && result.hand[LEFT].tilt[2] == 0.0f,
@@ -731,15 +781,15 @@ int main(int argc, char **argv)
         both_moved(0.0f, 0.09f);
         controls.hand[LEFT].pressed = controls.hand[RIGHT].pressed = 0;
         step();
-        CHECK(result.hand[RIGHT].tilt[1] > 0.2f, "let go, it does not jump (%f)", result.hand[RIGHT].tilt[1]);
+        CHECK(result.hand[LEFT].tilt[1] > 0.2f, "let go, it does not jump (%f)", result.hand[LEFT].tilt[1]);
         steps(45);
-        CHECK(near_to(result.hand[RIGHT].tilt[1], 0.0f, 0.001f), "but springs upright (%f)", result.hand[RIGHT].tilt[1]);
+        CHECK(near_to(result.hand[LEFT].tilt[1], 0.0f, 0.001f), "but springs upright (%f)", result.hand[LEFT].tilt[1]);
         /* one that is no piece of its own stands still, and the hand on it */
         start_sticks();
         grab_sticks();
         both_moved(0.0f, 0.09f);
         steps(30);
-        CHECK(near_to(result.hand[RIGHT].place[1], 0.0f, 0.001f), "still (%f)", result.hand[RIGHT].place[1]);
+        CHECK(near_to(result.hand[LEFT].place[1], 0.0f, 0.001f), "still (%f)", result.hand[LEFT].place[1]);
         return 0;
     }
     CASE("stick-piece") {
@@ -787,7 +837,7 @@ int main(int argc, char **argv)
         both_moved(0.0f, 0.2f);
         controls.hand[LEFT].pressed = controls.hand[RIGHT].pressed = 0;
         step();
-        CHECK(!result.held && !result.steering && result.push[1] == 0.0f && result.steer == 0.0f, "let go, still");
+        CHECK(!result.held && !result.steering && result.push[1] == 0.0f && result.moved[1] == 0.0f, "let go, still");
         controls.hand[LEFT].pressed = controls.hand[RIGHT].pressed = 1;
         controls.hand[LEFT].place[1] = controls.hand[RIGHT].place[1] = 0.1f;
         step();

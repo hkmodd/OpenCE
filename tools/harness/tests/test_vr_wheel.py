@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
 CASES = ["take", "reach", "boarded", "turn", "bumps", "still", "two", "feed", "lock", "middle", "keep", "back", "drawn", "face", "carried",
-         "sticks", "sticks-push", "sticks-turn", "sticks-jumped", "sticks-bumps", "sticks-let-go", "stick-grip", "stick-tilt",
+         "sticks", "sticks-push", "sticks-aim", "sticks-felt", "sticks-jumped", "sticks-bumps", "sticks-let-go", "stick-grip", "stick-tilt",
          "stick-piece", "toggle"]
 CONTROLS = {
     "taken-by-resting": (("int press = state->pressed && !wheel->hand[hand].pressed;", "int press = 1;"), "take"),
@@ -41,29 +41,32 @@ CONTROLS = {
     "face-has-no-back": (("within * through;", "within;"), "face"),
     "stick-steered-turned": (("if (!(controls->lock > 0.0f))\n\t\twheel->turn = controls->turned;", ""), "carried"),
     "stick-any-hand": (("x -= controls->stick[hand].place[0];", "x = fabs(x) - fabs(controls->stick[hand].place[0]);"), "sticks"),
-    "stick-not-where-taken": (("push[axis] = tip[axis] - wheel->hand[hand].tip[axis];",
-                               "push[axis] = tip[axis] - controls->stick[hand].place[axis];"), "sticks"),
+    "stick-not-where-taken": (("push[axis] = tip - wheel->hand[hand].tip[axis];",
+                               "push[axis] = tip - controls->stick[hand].place[axis];"), "sticks"),
     "stick-grip-unjoined": (("fabsf(a[1] - b[1]) < VR_STICK_JOINED)", "0)"), "stick-grip"),
     "stick-grip-all-one": (("fabsf(a[0] - b[0]) < VR_STICK_JOINED &&", ""), "stick-grip"),
     "stick-grip-anywhere": (("float nearest = VR_STICK_NEAR;", "float nearest = 9.0f;"), "stick-grip"),
     "stick-wrists-mirrored": (("(hand ? 1.0f : -1.0f);", "(hand ? -1.0f : 1.0f);"), "sticks"),
-    "stick-tremble-pushes": (("vr_stick_push(most, VR_STICK_STILL,", "vr_stick_push(most, 0.0f,"), "sticks-push"),
+    "stick-tremble-pushes": (("(most - VR_STICK_STILL) / (VR_STICK_TRAVEL - VR_STICK_STILL)", "most / VR_STICK_TRAVEL"), "sticks-push"),
     "stick-tilt-nothing": (("at[hand][axis] + state->carried_thumb[axis] * VR_STICK_TOP;", "at[hand][axis];"),
                            "sticks-push"),
-    "stick-turn-mirrored": (("result->steer += vr_stick_push(push[0]", "result->steer -= vr_stick_push(push[0]"), "sticks-turn"),
-    "stick-lift-mirrored": (("result->lift = -vr_stick_push", "result->lift = vr_stick_push"), "sticks-turn"),
-    "stick-aim-coarse": (("vr_stick_push(push[1], VR_STICK_FINE,", "vr_stick_push(push[1], 0.0f,"), "sticks-turn"),
-    "stick-twist-mirrored": (("result->steer - vr_stick_push(twist,", "result->steer + vr_stick_push(twist,"), "sticks-turn"),
-    "stick-one-hand-turns-not": (("if (held == VR_WHEEL_HANDS)\n", "if (held)\n"), "sticks-turn"),
-    "stick-mover-twists": (("if (held == VR_WHEEL_HANDS)\n", "if (0)\n"), "sticks-push"),
-    "stick-mover-fixed": (("if (hand == controls->mover)", "if (hand == 0)"), "sticks-push"),
+    "stick-push-aslant": (("vr_ghost_straight(result->push);", ""), "sticks-push"),
+    "stick-mover-fixed": (("if (hand != controls->mover)", "if (hand != 0)"), "sticks-push"),
+    "stick-aims-alone": (("if (hand != controls->mover)", "if (hand != controls->mover || !wheel->hand[1 - hand].held)"),
+                         "sticks-aim"),
+    "stick-aims-by-place": (("result->moved);\n", "result->moved);\n\t\t\tresult->moved[0] -= at[hand][0] * 0.01f;\n"), "sticks-aim"),
+    "stick-middle-unfelt": (("(!moved && wheel->hand[hand].felt)", "0"), "sticks-felt"),
+    "stick-middle-chatters": (("(wheel->hand[hand].felt ? VR_STICK_BACK : 1.0f)", "1.0f"), "sticks-felt"),
     "stick-jumps": (("if (took || controls->jumped)\n", "if (took)\n"), "sticks-jumped"),
-    "stick-jump-twists": (("else if (!controls->jumped)\n", "else\n"), "sticks-jumped"),
+    "stick-jump-aims": (("jumped = controls->jumped || ", "jumped = "), "sticks-jumped"),
+    "stick-unseen-aims": (("controls->jumped || wheel->hand[hand].unseen", "controls->jumped"), "sticks-jumped"),
     "wheel-jumps": (("if (controls->jumped && wheel->hand[hand].held && state->tracked)\n", "if (0)\n"), "sticks-jumped"),
     "stick-bumps-push": (("state->carried[axis] + wheel->hand[hand].offset[axis]", "state->place[axis]"), "sticks-bumps"),
     "stick-pulled-off": (("wheel->hand[hand].lost > VR_WHEEL_LOST)", "wheel->hand[hand].lost > VR_WHEEL_LOST || distance > 0.4f)"),
                          "sticks-let-go"),
     "stick-tilts-on": (("(far > VR_STICK_TRAVEL ? far : VR_STICK_TRAVEL)", "VR_STICK_TRAVEL"), "stick-tilt"),
+    "stick-aim-tilts-on": (("far > VR_STICK_LEAN; axis++", "0; axis++"), "stick-tilt"),
+    "stick-aim-stands": (("tilt[1] = -wheel->aim.turned[0];", "tilt[1] = 0.0f;"), "stick-tilt"),
     "stick-tilts-back": (("axis[0] = -tilt[1] / angle;", "axis[0] = tilt[1] / angle;"), "stick-tilt"),
     "stick-tilts-across": (("axis[1] = tilt[0] / angle;", "axis[1] = -tilt[0] / angle;"), "stick-tilt"),
     "stick-untwisted": (("vr_wheel_about(thumb, tilt[2], result);", ""), "stick-tilt"),
@@ -82,7 +85,7 @@ CONTROLS = {
 
 
 def generated(control=None):
-    code = read("port/linux/game/vr_wheel.h") + "\n" + read("port/linux/game/vr_wheel.c")
+    code = "\n".join(read(f"port/linux/game/{name}") for name in ("vr_ghost.h", "vr_ghost.c", "vr_wheel.h", "vr_wheel.c"))
     if control:
         code = mutated(code, *CONTROLS[control][0])
     return (("under_test.inc", re.sub(r'^#include ".*"$', "", code, flags=re.M)),)

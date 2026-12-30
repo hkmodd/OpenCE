@@ -395,10 +395,6 @@ a Ghost turns toward its facing however far it is (it has no wheels whose
 turn limits it: vehicles.c's update_alien_scout_physics), short of the
 hard turn (45 degrees) that slows it on the ground */
 #define VR_DRIVE_SCOUT_TURN 40.0f
-/* how far its stick lifts and sinks its guns, from the vehicle's own pitch
-(degrees), and how slowly they follow that (seconds) */
-#define VR_DRIVE_SCOUT_LIFT 25.0f
-#define VR_DRIVE_SCOUT_EASE 0.25f
 /* the hands' turn of a wheel (a Warthog's) that steers as far as the stick
 pushed all the way, and the turn under which they steer straight (the hands'
 tremor), in degrees */
@@ -756,10 +752,18 @@ static struct
 	real_matrix4x3 stick_node;
 	struct vr_moved_vertices stick_moved[VR_HAND_COUNT];
 	unsigned long stick_serial;
-	/* the turning hand on its stick aims the guns up and down, from the
-	vehicle's own pitch (radians), eased over the ground's bumps */
-	boolean sticks_aim;
-	real sticks_pitch;
+	/* a Ghost driven by its sticks (vr_ghost.c): whether it is, its sight,
+	how far the aiming hand has moved it since it was last given to the game,
+	and the facing it was given as, from which a pad's look goes on
+	(ghost_looks: the thumbstick is the pad's, the hand not on its stick);
+	the eyes were not in their seat yet, last frame */
+	boolean ghost_driven;
+	struct vr_ghost_aim ghost;
+	long ghost_vehicle_index;
+	float ghost_moved[2];
+	boolean ghost_looks;
+	real_euler_angles2d ghost_set;
+	boolean sticks_unseated;
 	/* what the hands on the controls were carried by last frame: the seat's
 	view and the player's body in the room */
 	real wheel_seat_yaw;
@@ -1316,6 +1320,7 @@ static boolean vr_seat_view_update(
 			vr_view.seat_closer.i = vr_view.seat_closer.j = 0.0f;
 			vr_view.seat_closer_valid = FALSE;
 			vr_view.tank_index = NONE;
+			vr_view.ghost_vehicle_index = NONE;
 			memset(&vr_view.hatch, 0, sizeof(vr_view.hatch));
 		}
 		vr_view.seat_world = FALSE;
@@ -1844,6 +1849,17 @@ static boolean vr_seat_wheel_update(
 	vr_view.wheel_body[0] = vr_view.room_body[0];
 	vr_view.wheel_body[1] = vr_view.room_body[1];
 	vr_view.wheel_body[2] = vr_view.room_body_height;
+	if (controls.sticks)
+	{
+		double elapsed;
+
+		/* (so does climbing in, which carries the eyes to their seat: a stick
+		taken on the way would be pushed by it, and stay so) */
+		controls.jumped |= !vr_view.seat_eye_valid || vr_view.sticks_unseated;
+		vr_view.sticks_unseated = !vr_view.seat_eye_valid;
+		if (vr_frame_seconds(&elapsed))
+			controls.seconds = (float)elapsed;
+	}
 	root = object_get_node_matrix(vehicle_index, 0);
 	if (controls.sticks)
 		vr_seat_closer_hood();
@@ -1897,7 +1913,11 @@ static boolean vr_seat_wheel_update(
 	held = vr_view.wheel_result.held;
 	vr_wheel_update(&vr_view.wheel, &controls, &vr_view.wheel_result);
 	if (controls.sticks)
+	{
 		vr_sticks_tilted(&controls);
+		vr_view.ghost_moved[0] += vr_view.wheel_result.moved[0];
+		vr_view.ghost_moved[1] += vr_view.wheel_result.moved[1];
+	}
 	vr_grips_kept(vr_view.wheel_result.held);
 	vr_view.wheel_valid = TRUE;
 	vr_view.wheel_sticks = (boolean)controls.sticks;
@@ -1938,16 +1958,62 @@ int vr_render_sticks_held(
 	return vr_view.wheel_result.held;
 }
 
+/* a Ghost's driver whose hands drive it (vr.vehicle_steering "hands"): the
+facing is its sight (vr_ghost.c), where the aiming hand on its stick, or with
+that hand off it the pad's right stick, last left it; the Ghost turns toward
+it as toward any player's. The head looks around and moves nothing, but for
+vr.vehicle_aim "head": its pitch is then the sight's. `before`, the facing the
+game has */
+static void vr_ghost_facing(
+	struct vehicle_datum const *vehicle,
+	long vehicle_index,
+	real_euler_angles2d const *before,
+	real head_pitch,
+	real_vector3d *facing)
+{
+	struct vr_ghost_aim *aim = &vr_view.ghost;
+	double elapsed;
+	real yaw;
+
+	if (vr_view.ghost_vehicle_index != vehicle_index)
+	{
+		vr_view.ghost_vehicle_index = vehicle_index;
+		vr_view.ghost_looks = FALSE;
+		aim->valid = 0;
+		aim->pitch = 0.0f;
+		vr_view.ghost_moved[0] = vr_view.ghost_moved[1] = 0.0f;
+	}
+	if (vr_view.ghost_looks)
+	{
+		vr_view.ghost_moved[0] += vr_wrap_angle(before->yaw - vr_view.ghost_set.yaw);
+		vr_view.ghost_moved[1] += before->pitch - vr_view.ghost_set.pitch;
+	}
+	/* (where it would rest: on a slope its forward is in the plane of its up
+	and its facing) */
+	yaw = vr_drive_heading(vehicle->object.forward.n, vehicle->object.up.n, 0.0f, aim->pitch);
+	vr_ghost_aim_update(aim, yaw, (real)asin(PIN(vehicle->object.forward.k, -1.0f, 1.0f)), vr_view.ghost_moved,
+		vr_frame_seconds(&elapsed) ? (float)elapsed : 1.0f / 90.0f);
+	vr_view.ghost_moved[0] = vr_view.ghost_moved[1] = 0.0f;
+	if (vr_view.seat_aim == _vr_seat_aim_head)
+		aim->pitch = head_pitch;
+	facing->i = (real)(cos(aim->yaw) * cos(aim->pitch));
+	facing->j = (real)(sin(aim->yaw) * cos(aim->pitch));
+	facing->k = (real)sin(aim->pitch);
+	vr_view.ghost_driven = TRUE;
+	vr_view.ghost_looks = !vr_view.wheel_valid || !(vr_view.wheel_result.held & ~(1 << vr_input_move_hand()));
+	vr_view.seat_stick = vr_view.ghost_looks;
+}
+
 /* a driver steered by the off stick (vr.vehicle_steering "drive"), in a
 Warthog or a Ghost: the facing the vehicle's forward turned by the stick
 (vr_drive_steer), level with it, pitched as the head looks (the Ghost's guns
-follow it), or, the turning hand on the Ghost's stick, as that hand tilts it
-(vr_wheel.c), so that a look down at the hands moves no shot; FALSE for any
+follow it), or a Ghost's sight, by its sticks (vr_ghost_facing); FALSE for any
 other seat or vehicle (a tank's facing is its cannon's, a flier's where it
-flies) */
+flies). `before`, the facing the game has */
 static boolean vr_drive_facing(
 	struct vr_frame const *frame,
 	float const head_forward[3],
+	real_euler_angles2d const *before,
 	real_vector3d *facing)
 {
 	long vehicle_index;
@@ -1966,34 +2032,21 @@ static boolean vr_drive_facing(
 	definition = (struct vr_vehicle_definition const *)tag_get(VEHICLE_DEFINITION_TAG, vehicle->definition_index);
 	if (definition->type != _vr_vehicle_human_jeep && definition->type != _vr_vehicle_alien_scout)
 		return FALSE;
-	/* (the hands on the wheel or the sticks in place of the stick; a Ghost
-	turns at the root of what it is off its facing: squared, it turns as
-	fast as the hands ask in proportion) */
+	level = (real)sqrt(head_forward[0] * head_forward[0] + head_forward[1] * head_forward[1]);
+	pitch = (real)atan2(head_forward[2], level);
+	if (definition->type == _vr_vehicle_alien_scout && vr_view.steer_by_hands && vr_view.seat_hands)
+	{
+		vr_ghost_facing(vehicle, vehicle_index, before, pitch, facing);
+		return TRUE;
+	}
+	/* (the hands on the wheel in place of the stick) */
 	if (vr_view.hands_steer)
-		steer = vr_view.hands_steer_value * (vr_view.wheel_sticks ? (real)fabs(vr_view.hands_steer_value) : 1.0f);
+		steer = vr_view.hands_steer_value;
 	/* (a Warthog's wheels turn as far as the facing, reversed backing up, as
 	vehicles.c turns them; a Ghost turns toward it, either way) */
 	steer = definition->type == _vr_vehicle_alien_scout ?
 		vr_drive_steer(steer, VR_DRIVE_SCOUT_TURN, VR_DRIVE_SCOUT_TURN, FALSE) :
 		vr_drive_steer(steer, definition->turn[0], definition->turn[1], vehicle->vehicle.speed < 0.0f);
-	level = (real)sqrt(head_forward[0] * head_forward[0] + head_forward[1] * head_forward[1]);
-	pitch = (real)atan2(head_forward[2], level);
-	if (!vr_view.hands_steer || !vr_view.wheel_sticks || vr_view.seat_aim == _vr_seat_aim_head ||
-		!(vr_view.wheel_result.held & ~(1 << vr_input_move_hand())))
-	{
-		vr_view.sticks_aim = FALSE;
-	}
-	else
-	{
-		/* (from level with the vehicle: a slope carries the guns with it, a
-		bump does not shake them) */
-		real own = (real)asin(PIN(vehicle->object.forward.k, -1.0f, 1.0f));
-
-		vr_view.sticks_pitch = vr_view.sticks_aim ? vr_view.sticks_pitch + (own - vr_view.sticks_pitch) *
-			(1.0f - (real)exp(-frame->display_period / VR_DRIVE_SCOUT_EASE)) : own;
-		vr_view.sticks_aim = TRUE;
-		pitch = vr_view.sticks_pitch + vr_view.wheel_result.lift * (VR_DRIVE_SCOUT_LIFT * (_pi / 180.0f));
-	}
 	yaw = vr_drive_heading(vehicle->object.forward.n, vehicle->object.up.n, steer, pitch);
 	facing->i = (real)(cos(yaw) * cos(pitch));
 	facing->j = (real)(sin(yaw) * cos(pitch));
@@ -4539,6 +4592,18 @@ static void vr_reticle(
 		vector_from_points3d(&origin, &target, &forward);
 		if (normalize3d(&forward) <= 0.0f)
 			return;
+	}
+	/* (a Ghost's as the hand has it now: the shot's ray is the last tick's,
+	and would tremble before a view that turns every frame) */
+	if (vr_view.ghost_driven && unit)
+	{
+		real_vector3d *ticked = &unit->unit.aiming_vector;
+		real yaw = vr_yaw_of(forward.n, 0.0f) + vr_wrap_angle(vr_view.ghost.yaw - vr_yaw_of(ticked->n, vr_view.ghost.yaw));
+		real pitch = (real)(asin(PIN(forward.k, -1.0f, 1.0f)) + vr_view.ghost.pitch - asin(PIN(ticked->k, -1.0f, 1.0f)));
+
+		forward.i = (real)(cos(yaw) * cos(pitch));
+		forward.j = (real)(sin(yaw) * cos(pitch));
+		forward.k = (real)sin(pitch);
 	}
 	/* (the scope has its own, and only one is where the shot goes) */
 	if (!vr_view.scope)
@@ -7372,8 +7437,7 @@ static void vr_face_player(
 	vr_rotate(frame->head.orientation, local_forward, head);
 	vr_local_to_world(head, 0.0f, forward);
 	vr_view.driving = FALSE;
-	if (!vr_view.hands_steer)
-		vr_view.sticks_aim = FALSE;
+	vr_view.ghost_driven = FALSE;
 	vr_seat_view_switch(local_player_index);
 	if (vr_seat_view_update(local_player_index, forward, before.yaw, stick_turn))
 	{
@@ -7409,13 +7473,14 @@ static void vr_face_player(
 		vr_hand_aim(frame, orientation);
 		vr_rotate(orientation, local_forward, aim);
 	}
-	else if (vr_drive_facing(frame, forward, &facing))
+	else if (vr_drive_facing(frame, forward, &before, &facing))
 	{
 		/* a driver steers with the off stick; the head looks around (seen
 		from behind, the view turns with the facing, which the game's camera
 		follows) */
 		vr_facing_limit(facing.n);
 		player_control_set_facing(local_player_index, &facing);
+		vr_view.ghost_set = *player_control_get_facing_angles(local_player_index);
 		vr_view.set_yaw = vr_view.seat_view ? player_control_get_facing_angles(local_player_index)->yaw : before.yaw;
 		vr_view.driving = TRUE;
 		/* (no aim assist turning the facing, and so the wheels) */
@@ -7624,7 +7689,8 @@ int vr_render_seat_stick(
 int vr_render_drive(
 	void)
 {
-	return vr_view.driving;
+	/* (a Ghost's sticks, or a pad's two for them, move it to the sides too) */
+	return vr_view.driving && !vr_view.ghost_driven;
 }
 
 int vr_render_seat_switch(
@@ -8535,7 +8601,8 @@ void vr_view_reset(
 	vr_view.scope_hands = 0;
 	vr_view.scope_fingers_weapon = NONE;
 	csmemset(&vr_view.scope_look, 0, sizeof(vr_view.scope_look));
-	vr_view.driving = FALSE;
+	vr_view.driving = vr_view.ghost_driven = FALSE;
+	vr_view.ghost_vehicle_index = NONE;
 	vr_view.turret_held = 0;
 	vr_view.wheel_valid = FALSE;
 	vr_view.hands_steer = FALSE;
