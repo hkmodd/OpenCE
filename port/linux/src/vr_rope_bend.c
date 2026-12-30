@@ -1,7 +1,8 @@
 /*
 VR_ROPE_BEND.C
 
-The grappling hook's rope round the level's corners. While nothing is between
+The grappling hook's rope round the corners of the level and of the things in
+it. While nothing is between
 the body and what it hangs from, the rope is straight. A tick after which
 something is swept it over a corner: the corner is found between the place
 from which the way was still clear and the one from which it is not, and the
@@ -11,6 +12,10 @@ a body that hangs still at the edge of a corner is not on it and off it by
 turns.
 
 A corner holds the rope where it met it: it does not slide along the edge.
+
+A tick's way is swept in steps: a rope that swings fast is beyond a tree's
+trunk by the end of one. And a thing may come to a rope that hangs still: no
+place is left from which the way was clear, but one as the thing sees it.
 */
 
 #include "vr_rope_bend.h"
@@ -28,8 +33,17 @@ that is drawn in goes round one: aside, and over a ledge its feet too */
 /* the way over a corner is halved so often: a tick's metre to under a tenth of a
 millimetre */
 #define VR_ROPE_HALVES 14
+/* a bend no further than this from the last is about the same corner, round which
+the rope went on: that bend goes there (world units, 6 cm) */
+#define VR_ROPE_SAME 0.02f
 /* a rope sweeps over no more corners than this in a tick */
 #define VR_ROPE_CORNERS 3
+/* the rope's ends go no further than this between two looks (world units, 15 cm:
+half a thin trunk), in no more steps than so many: the fastest rope's tick */
+#define VR_ROPE_STEP 0.05f
+#define VR_ROPE_STEPS 8
+/* a thing that came to the rope did so within so many ticks */
+#define VR_ROPE_CAME 4
 /* a surface this flat is a floor, and one this steep a wall (its normal's up) */
 #define VR_ROPE_FLOOR 0.65f
 #define VR_ROPE_WALL 0.4f
@@ -75,11 +89,80 @@ static float vr_bend_far(float const a[3], float const b[3])
 	return sqrtf(vr_bend_dot(way, way));
 }
 
+/* nothing between them, whichever way one looks: a surface stops only what goes
+in by it, so that from a place a hair under one all is clear; and one hit on its
+very edge is missed at times, which the other way hardly is too */
 static int vr_bend_clear(vr_rope_ray ray, float const from[3], float const to[3])
 {
-	float point[3], normal[3];
+	struct vr_rope_met met;
 
-	return !ray(from, to, point, normal);
+	return !ray(from, to, &met) && !ray(to, from, &met);
+}
+
+/* the bend about the corner of what the rope goes in by and, `two`, out by; its
+way out is known, and the rope's along it */
+static void vr_bend_about(struct vr_rope_bend *bend, struct vr_rope_met const *in, struct vr_rope_met const *back, float const along[3],
+	int two)
+{
+	struct vr_rope_met const *on = two && in->thing == VR_ROPE_LEVEL ? back : in;
+	float turn[3];
+	int axis;
+
+	bend->thing = on->thing;
+	bend->part = on->part;
+	bend->rides = 0;
+	vr_bend_cross(bend->out, along, turn);
+	vr_bend_unit(turn);
+	if (two)
+		vr_bend_cross(in->normal, back->normal, bend->edge);
+	if (!two || vr_bend_unit(bend->edge) < 0.05f || fabsf(vr_bend_dot(bend->edge, turn)) < 0.1f)
+		memcpy(bend->edge, turn, sizeof(bend->edge));
+	else if (vr_bend_dot(bend->edge, turn) < 0.0f)
+		for (axis = 0; axis < 3; axis++)
+			bend->edge[axis] = -bend->edge[axis];
+	bend->ledge = 0;
+	if (two && in->normal[2] > VR_ROPE_FLOOR && fabsf(back->normal[2]) < VR_ROPE_WALL)
+	{
+		bend->ledge = 1;
+		memcpy(bend->wall, back->normal, sizeof(bend->wall));
+	}
+	else if (two && back->normal[2] > VR_ROPE_FLOOR && fabsf(in->normal[2]) < VR_ROPE_WALL)
+	{
+		bend->ledge = 1;
+		memcpy(bend->wall, in->normal, sizeof(bend->wall));
+	}
+}
+
+/* the bend a little off its corner, but into nothing else there, seen by both of
+its neighbours: outward, or where the rope came from, whose way was clear; as far
+as there is room. 0: nowhere. `two`, that it is outward */
+static int vr_bend_off(struct vr_rope_bend *bend, float const a[3], float const b[3], float const back[3], vr_rope_ray ray, int *two)
+{
+	static float const parts[] = { 1.0f, 0.3f, 0.1f, 0.03f };
+	int part, way, axis;
+
+	for (part = 0; part < (int)(sizeof(parts) / sizeof(parts[0])); part++)
+	{
+		for (way = *two ? 0 : 1; way < 2; way++)
+		{
+			float const *out = way ? back : bend->out;
+			float point[3];
+
+			for (axis = 0; axis < 3; axis++)
+				point[axis] = bend->place[axis] + out[axis] * VR_ROPE_OFF * parts[part];
+			if (vr_bend_clear(ray, a, point) && vr_bend_clear(ray, point, b))
+			{
+				memcpy(bend->place, point, sizeof(point));
+				if (way)
+				{
+					memcpy(bend->out, back, sizeof(bend->out));
+					*two = 0;
+				}
+				return 1;
+			}
+		}
+	}
+	return 0;
 }
 
 /* the corner that a rope met whose ends went from `from` and `to`, clear, to
@@ -88,9 +171,12 @@ rope lies on */
 static int vr_bend_find(float const from[3], float const from_now[3], float const to[3], float const to_now[3],
 	vr_rope_ray ray, struct vr_rope_bend *bend, float *seen)
 {
-	float clear = 0.0f, blocked = 1.0f, a[3], b[3], point[3], normal[3], other[3] = { 0.0f, 0.0f, 0.0f }, back[3], along[3], turn[3], apart, t;
+	float clear = 0.0f, blocked = 1.0f, a[3], b[3], back[3], along[3], apart, t;
+	struct vr_rope_met in, other;
 	int half, axis, two;
 
+	memset(bend, 0, sizeof(*bend));
+	memset(&other, 0, sizeof(other));
 	if (!vr_bend_clear(ray, from, to))
 		return 0;
 	for (half = 0; half < VR_ROPE_HALVES; half++)
@@ -106,16 +192,23 @@ static int vr_bend_find(float const from[3], float const from_now[3], float cons
 	}
 	vr_bend_between(from, from_now, blocked, a);
 	vr_bend_between(to, to_now, blocked, b);
-	if (!ray(a, b, point, normal))
-		return 0;
-	/* (the corner's other surface, from the other side) */
-	two = ray(b, a, back, other) && vr_bend_dot(normal, other) > -0.95f;
+	/* (the corner's other surface, from the other side; it alone, where the first
+	is hit on its edge) */
+	two = ray(b, a, &other);
+	if (!ray(a, b, &in))
+	{
+		if (!two)
+			return 0;
+		in = other;
+		two = 0;
+	}
+	two = two && vr_bend_dot(in.normal, other.normal) > -0.95f;
 	vr_bend_between(a, b, 1.0f, along);
 	for (axis = 0; axis < 3; axis++)
 		along[axis] -= a[axis];
 	apart = vr_bend_unit(along);
 	for (axis = 0; axis < 3; axis++)
-		back[axis] = point[axis] - a[axis];
+		back[axis] = in.point[axis] - a[axis];
 	t = apart > 1e-6f ? vr_bend_dot(back, along) / apart : 0.0f;
 	/* (the clear way beside it, and from the corner to that) */
 	vr_bend_between(from, from_now, clear, a);
@@ -127,44 +220,43 @@ static int vr_bend_find(float const from[3], float const from_now[3], float cons
 	for (axis = 0; axis < 3; axis++)
 	{
 		back[axis] -= along[axis] * apart;
-		bend->out[axis] = normal[axis] + other[axis];
+		bend->out[axis] = in.normal[axis] + other.normal[axis];
 	}
 	if (!(vr_bend_unit(back) > 0.0f))
 		return 0;
 	if (!two || !(vr_bend_unit(bend->out) > 0.0f) || vr_bend_dot(bend->out, back) < 0.05f)
 	{
 		two = 0;
-		memcpy(bend->out, back, sizeof(bend->out));
 	}
-	vr_bend_cross(bend->out, along, turn);
-	vr_bend_unit(turn);
-	if (two)
-		vr_bend_cross(normal, other, bend->edge);
-	if (!two || vr_bend_unit(bend->edge) < 0.05f || fabsf(vr_bend_dot(bend->edge, turn)) < 0.1f)
-		memcpy(bend->edge, turn, sizeof(bend->edge));
-	else if (vr_bend_dot(bend->edge, turn) < 0.0f)
-		for (axis = 0; axis < 3; axis++)
-			bend->edge[axis] = -bend->edge[axis];
-	bend->ledge = 0;
-	if (two && normal[2] > VR_ROPE_FLOOR && fabsf(other[2]) < VR_ROPE_WALL)
-	{
-		bend->ledge = 1;
-		memcpy(bend->wall, other, sizeof(bend->wall));
-	}
-	else if (two && other[2] > VR_ROPE_FLOOR && fabsf(normal[2]) < VR_ROPE_WALL)
-	{
-		bend->ledge = 1;
-		memcpy(bend->wall, normal, sizeof(bend->wall));
-	}
-	for (axis = 0; axis < 3; axis++)
-		point[axis] = bend->place[axis] + bend->out[axis] * VR_ROPE_OFF;
-	/* (off the corner, but into nothing else there) */
-	if (vr_bend_clear(ray, a, point) && vr_bend_clear(ray, point, b))
-		memcpy(bend->place, point, sizeof(point));
-	else if (!vr_bend_clear(ray, a, bend->place) || !vr_bend_clear(ray, bend->place, b))
+	if (!vr_bend_off(bend, a, b, back, ray, &two))
 		return 0;
+	vr_bend_about(bend, &in, &other, along, two);
 	*seen = clear;
 	return 1;
+}
+
+/* the corner of a thing that came to a rope which lay still: as the thing sees
+it, the rope came. 0: none of one that moves */
+static int vr_bend_came(float const from[3], float const to[3], vr_rope_ray ray, struct vr_rope_bend *bend)
+{
+	struct vr_rope_met met;
+	float from_was[3], to_was[3], seen;
+	int axis, ticks;
+
+	if (!ray(from, to, &met) || !(vr_bend_dot(met.moved, met.moved) > 0.0f))
+		return 0;
+	/* (a little further back than it went, where it also turned) */
+	for (ticks = 1; ticks <= VR_ROPE_CAME; ticks *= 2)
+	{
+		for (axis = 0; axis < 3; axis++)
+		{
+			from_was[axis] = from[axis] + met.moved[axis] * ticks;
+			to_was[axis] = to[axis] + met.moved[axis] * ticks;
+		}
+		if (vr_bend_find(from_was, from, to_was, to, ray, bend, &seen))
+			return 1;
+	}
+	return 0;
 }
 
 static void vr_bend_insert(struct vr_rope_path *path, int at, struct vr_rope_bend const *bend)
@@ -172,6 +264,12 @@ static void vr_bend_insert(struct vr_rope_path *path, int at, struct vr_rope_ben
 	memmove(&path->bends[at + 1], &path->bends[at], (path->count - at) * sizeof(*bend));
 	path->bends[at] = *bend;
 	path->count++;
+}
+
+void vr_rope_path_drop(struct vr_rope_path *path, int index)
+{
+	path->count--;
+	memmove(&path->bends[index], &path->bends[index + 1], (path->count - index) * sizeof(path->bends[0]));
 }
 
 /* the bends that the rope no longer bends about */
@@ -195,8 +293,7 @@ static void vr_bend_straighten(struct vr_rope_path *path, float const claw[3], f
 		vr_bend_cross(to, on, turn);
 		if (vr_bend_dot(turn, bend->edge) < 0.0f && vr_bend_clear(ray, before, after))
 		{
-			path->count--;
-			memmove(&path->bends[index], &path->bends[index + 1], (path->count - index) * sizeof(*bend));
+			vr_rope_path_drop(path, index);
 			/* (the one before it may have become straight with it) */
 			index = index ? index - 1 : 0;
 		}
@@ -219,11 +316,12 @@ float const *vr_rope_path_pivot(struct vr_rope_path const *path)
 	return path->count ? path->bends[path->count - 1].place : path->claw;
 }
 
-void vr_rope_path_tick(struct vr_rope_path *path, float const claw[3], float const body[3], vr_rope_ray ray)
+/* a step of a tick */
+static void vr_bend_step(struct vr_rope_path *path, float const claw[3], float const body[3], vr_rope_ray ray)
 {
 	struct vr_rope_bend bend;
 	float from[3], to[3], seen;
-	int corner, index;
+	int corner;
 
 	/* the claw's end, on something that moves: about the first bend */
 	if (path->count)
@@ -256,19 +354,57 @@ void vr_rope_path_tick(struct vr_rope_path *path, float const claw[3], float con
 				memcpy(path->claw, claw, sizeof(path->claw));
 			break;
 		}
-		if (corner == VR_ROPE_CORNERS || path->count >= VR_ROPE_BENDS ||
-			!vr_bend_find(straight ? path->claw : pivot, pivot, to, body, ray, &bend, &seen))
+		if (corner == VR_ROPE_CORNERS || path->count >= VR_ROPE_BENDS)
+			break;
+		if (!vr_bend_find(straight ? path->claw : pivot, pivot, to, body, ray, &bend, &seen))
 		{
 			/* (no corner to lie on: through it, as from where it was clear) */
-			break;
+			if (!vr_bend_came(pivot, body, ray, &bend))
+				break;
+			seen = 1.0f;
 		}
 		vr_bend_between(to, body, seen, to);
 		if (straight)
 			vr_bend_between(path->claw, claw, seen, path->claw);
-		vr_bend_insert(path, path->count, &bend);
+		if (!straight && vr_bend_far(bend.place, pivot) < VR_ROPE_SAME &&
+			vr_bend_clear(ray, path->count > 1 ? path->bends[path->count - 2].place : claw, bend.place))
+		{
+			path->bends[path->count - 1] = bend;
+		}
+		else
+		{
+			vr_bend_insert(path, path->count, &bend);
+		}
 		memcpy(path->body, to, sizeof(path->body));
 	}
 	vr_bend_straighten(path, claw, body, ray);
+}
+
+void vr_rope_path_tick(struct vr_rope_path *path, float const claw[3], float const body[3], vr_rope_ray ray)
+{
+	struct vr_rope_bend bend;
+	float claw_was[3], body_was[3], at[3], to[3], far = vr_bend_far(path->claw, claw), most = vr_bend_far(path->body, body);
+	int index, step, steps;
+
+	/* (what came between two bends that lay still) */
+	for (index = 0; index < path->count && path->count < VR_ROPE_BENDS; index++)
+	{
+		float const *before = index ? path->bends[index - 1].place : path->claw;
+
+		if (!vr_bend_clear(ray, before, path->bends[index].place) && vr_bend_came(before, path->bends[index].place, ray, &bend))
+			vr_bend_insert(path, index++, &bend);
+	}
+	memcpy(claw_was, path->claw, sizeof(claw_was));
+	memcpy(body_was, path->body, sizeof(body_was));
+	most = far > most ? far : most;
+	steps = most < VR_ROPE_STEP * VR_ROPE_STEPS ? 1 + (int)(most / VR_ROPE_STEP) : VR_ROPE_STEPS;
+	for (step = 1; step < steps; step++)
+	{
+		vr_bend_between(claw_was, claw, (float)step / (float)steps, at);
+		vr_bend_between(body_was, body, (float)step / (float)steps, to);
+		vr_bend_step(path, at, to, ray);
+	}
+	vr_bend_step(path, claw, body, ray);
 	path->wrapped = path->count ? vr_bend_far(claw, path->bends[0].place) : 0.0f;
 	for (index = 1; index < path->count; index++)
 		path->wrapped += vr_bend_far(path->bends[index - 1].place, path->bends[index].place);

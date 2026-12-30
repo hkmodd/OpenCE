@@ -33,7 +33,7 @@ claw's middle while it rests there */
 #define VR_HOOK_PARTS 16
 #define VR_HOOK_LINES 2
 /* a cable in straight pieces, between its bends */
-#define VR_HOOK_STRANDS (VR_HOOK_LINES * 6)
+#define VR_HOOK_STRANDS (VR_HOOK_LINES * 21)
 
 struct vr_hook_part
 {

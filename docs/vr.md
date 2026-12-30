@@ -579,10 +579,19 @@ What sets the size the world is seen at, each measured or derived:
   the legs hold 5 m/s a second for 7 ticks, then more and more, up to the
   game's own 29 after 7 others; from 22 m/s, 13 m in a second. The stick pulled
   back, they hold at once. A jump with no hook before it is the game's, to the last bit.
-  The rope bends round the level's corners (`vr_rope_bend.c`, no game in it;
-  not round objects): when a tick's movement puts the level between the body
-  and what it hangs from, the corner is found between the last clear way and
-  this one, and the rope lies 3 cm off it, up to five corners. The swing is
+  The rope bends round the corners of the level and of what stands in it
+  (`vr_rope_bend.c`, no game in it): when a tick's movement puts one between
+  the body and what it hangs from, the corner is found between the last clear
+  way and this one, and the rope lies 3 cm off it, up to twenty corners (a turn
+  round a boulder of many faces). A tick is swept in steps of 15 cm, or a fast swing
+  would be past a thin trunk by its end. What stands in the level is scenery,
+  the doors and lifts that do not move, and vehicles slower than half a metre a
+  second; a tree's leaves, solid in its collision model as its wood is, let the
+  rope through. A bend on a vehicle that rolls goes with it, and slips off one
+  faster than 1.5 m/s, off a door that begins to move and off what is destroyed.
+  A cart that rolls into a rope that hangs still pushes it: the corner is looked
+  for as the cart sees it, to which the rope came. The vehicle that the claw
+  holds never bends its own rope. The swing is
   about the last, with the rope that is left. It comes off a corner once it
   would bend the other way, 3 cm further than where it met it, so that it
   never does both by turns. Drawn in, the body goes round the corner outside
@@ -597,7 +606,7 @@ What sets the size the world is seen at, each measured or derived:
   (`network_vr_hook.c`; `port/linux/NETCODE.md` has its bounds).
   Everyone else in that game, flat or in a headset, sees the launchers on the
   forearms of the headsets' players, and their claws and cables round their
-  corners (`vr_hook_draw_others`; not on Android or the web). The claw flies on
+  corners, five at most (`vr_hook_draw_others`; not on Android or the web). The claw flies on
   between its machine's words, and moves with what it bit as that is drawn.
 - **A foe's vehicle taken** (`vr.board_foes`; `vr_board.c`). A Ghost or a
   Banshee with a foe at its controls: a bare hand closed on it, or the hook's

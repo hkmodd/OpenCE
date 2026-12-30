@@ -9,11 +9,21 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["corner", "close", "still", "over", "arm-kept", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "reach", "again", "falls",
+CASES = ["corner", "close", "trunk", "boulder", "things", "still", "over", "arm-kept", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "reach", "again", "falls",
          "sling", "slide", "hop", "leap", "chain", "stops", "own", "fuzz"]
 CONTROLS = {
-    "straight": ("path->count >= VR_ROPE_BENDS ||\n", "1 ||\n", "corner"),
+    "straight": ("corner == VR_ROPE_CORNERS || path->count >= VR_ROPE_BENDS)", "1)", "corner"),
     "stays-bent": ("vr_bend_dot(turn, bend->edge) < 0.0f && ", "0 && ", "corner"),
+    "by-the-trunk": ("#define VR_ROPE_STEPS 8", "#define VR_ROPE_STEPS 1", "trunk"),
+    "in-the-leaves": ("if (!vr_hook_parts(collision.material_type))", "if (1)", "trunk"),
+    "five-bends": ("#define VR_ROPE_BENDS 20", "#define VR_ROPE_BENDS 5", "trunk"),
+    "seen-one-way": ("\t\tif (vr_bend_clear(ray, pivot, body))\n\t\t{", "\t\tstruct vr_rope_met met;\n\n\t\tif (!ray(pivot, body, &met))\n\t\t{", "boulder"),
+    "by-its-edge": ("\t\tin = other;\n\t\ttwo = 0;", "\t\treturn 0;", "boulder"),
+    "left-behind": ("\t\tif (bend->rides)\n\t\t{\n\t\t\tmatrix4x3_transform_point(node, (", "\t\tif (0)\n\t\t{\n\t\t\tmatrix4x3_transform_point(node, (", "things"),
+    "dragged-off": ("magnitude3d(&object->object.translational_velocity) < fastest", "1", "things"),
+    "on-the-door": ("device_get(object_index)->device.position_velocity == 0.0f", "TRUE", "things"),
+    "rolled-through": ("if (!vr_bend_came(pivot, body, ray, &bend))", "if (1)", "things"),
+    "its-own-hull": ("line->bite.object_index != object_index) &&", "1) &&", "things"),
     "trembles": ("vr_bend_dot(turn, bend->edge) < 0.0f && ", "", "still"),
     "on-the-corner": ("#define VR_ROPE_OFF 0.01f", "#define VR_ROPE_OFF 0.0f", "still"),
     "whole-again": ("line->rope.length + wrapped - line->path.wrapped", "line->rope.length", "corner"),

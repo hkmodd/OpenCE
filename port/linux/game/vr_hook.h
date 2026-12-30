@@ -65,9 +65,9 @@ struct vr_hook_shown
 };
 void vr_hook_shown_get(int hand, struct vr_hook_shown *shown);
 /* a hand's cable as anyone who sees the player draws it: where its claw is, and
-the way there from the hand, the bends round the level's corners first and the
+the way there from the hand, the bends round the corners it met first and the
 claw last. A plain structure, the same between frames till a tick changes it */
-#define VR_HOOK_CABLE_POINTS 6
+#define VR_HOOK_CABLE_POINTS 21
 enum
 {
 	_vr_hook_cable_none,

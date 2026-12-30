@@ -108,7 +108,8 @@ static real normalize2d(real_vector2d *v)
 #define square_root(a) sqrtf(a)
 #define _real_epsilon 0.0001f
 
-/* ---------- the world: boxes of the level's, and one that moves (an object) */
+/* ---------- the world: boxes of the level's, one that moves (an object), and
+things that stand in it: each a box in a box of leaves, or none */
 
 #define BOXES 12
 #define BODY 1
@@ -118,15 +119,24 @@ static struct box boxes[BOXES], mover = { { -0.5f, -0.5f, -0.3f }, { 0.5f, 0.5f,
 static int box_count;
 static real_matrix4x3 mover_matrix;
 static int mover_there;
+#define THINGS 4
+#define THING 10
+struct thing { struct box solid, leaves; int leafy, out; real_matrix4x3 matrix; };
+static struct thing things[THINGS];
+static int thing_count;
 
 enum { _collision_test_front_facing_surfaces_bit, _collision_test_ignore_invisible_surfaces_bit = 3,
     _collision_test_structure_bit = 5, _collision_test_media_bit, _collision_test_objects_bit,
+    _collision_test_objects_first_type_bit, _collision_test_objects_vehicles_bit, _collision_test_objects_scenery_bit = 14,
+    _collision_test_objects_machines_bit,
     _collision_test_objects_projectiles_bit = 13, _collision_test_objects_all_types_flags = 0xFFF00,
     _collision_test_for_projectiles_flags = 0x1000E9, _collision_test_for_bipeds_living_flags = 0x20C3A0 };
+enum { _material_snow = 3, _material_wood, _material_water = 28, _material_leaves };
 enum { _collision_result_structure = 2, _collision_result_object = 3 };
 struct location { long leaf; short cluster; };
 struct collision_result { short type; real t; real_point3d point; real_plane3d plane; long object_index; short node_index;
-    short material_index; };
+    short material_type, material_index; };
+static short thing_type(int index);
 
 /* the way into a box through its outside, as the level's one-sided surfaces are */
 static int box_ray(struct box const *box, real const *from, real const *way, real *t, real normal[3])
@@ -189,6 +199,27 @@ static boolean collision_test_vector(unsigned long flags, real_point3d const *fr
             found = 1;
         }
     }
+    for (index = 0; index < thing_count && TEST_FLAG(flags, _collision_test_objects_bit); index++)
+    {
+        real_point3d local;
+        int leaves;
+
+        if (things[index].out || !TEST_FLAG(flags, _collision_test_objects_first_type_bit + thing_type(index)))
+            continue;
+        vector_from_points3d(&things[index].matrix.position, from, (real_vector3d *)&local);
+        for (leaves = 0; leaves <= things[index].leafy; leaves++)
+        {
+            if (box_ray(leaves ? &things[index].leaves : &things[index].solid, local.n, way->n, &t, normal) && t < hit->t)
+            {
+                hit->t = t;
+                hit->type = _collision_result_object;
+                hit->object_index = THING + index;
+                hit->material_type = leaves ? _material_leaves : _material_wood;
+                memcpy(hit->plane.n.n, normal, sizeof(normal));
+                found = 1;
+            }
+        }
+    }
     if (found)
         point_from_line3d(from, way, hit->t, &hit->point);
     return found;
@@ -212,7 +243,8 @@ static boolean collision_test_pill(unsigned long flags, real_point3d const *p, r
 
 /* ---------- objects, and what the hook asks of the game */
 
-enum { _object_type_biped, _object_type_vehicle, _object_type_weapon, _object_type_equipment };
+enum { _object_type_biped, _object_type_vehicle, _object_type_weapon, _object_type_equipment, _object_type_scenery = 6,
+    _object_type_machine };
 enum { _object_mask_biped = 1, _object_mask_weapon = 4, _object_mask_equipment = 8 };
 enum { _object_invisible_bit, _object_dead_bit = 2, _item_does_not_accelerate_bit = 0 };
 struct object_fields { unsigned long flags, damage_flags; short type; long parent_object_index, owner_player_index;
@@ -221,20 +253,26 @@ struct object_datum { long definition_index; struct object_fields object; };
 struct item_datum { long definition_index; struct object_fields object; struct { unsigned long flags; } item; };
 struct unit_fields { unsigned long control_flags; long player_index, swarm_actor_index, actor_index; real body_stun;
     struct { short state; } animation; };
+struct device_datum { long definition_index; struct object_fields object; struct { real position_velocity; } device; };
 struct biped_datum { long definition_index; struct object_fields object; struct unit_fields unit;
     struct { unsigned long flags; char landing, jump_recovery_timer; long support_surface_index; } biped; };
 struct object_iterator { long index; };
 struct sound_location { real_point3d position; real_vector3d forward; struct location game_location; };
 static struct biped_datum body_object;
 static struct item_datum mover_object;
+static struct device_datum thing_objects[THINGS];
+static short thing_type(int index) { return thing_objects[index].object.type; }
 static int seated, dead, film, input_off, brought;
 static long now_time, bsp_index;
 static unsigned long hook_ended[2];
 #define object_try_and_get(index) ((index) == BODY ? (struct object_datum *)&body_object : \
-    (index) == MOVER && mover_there ? (struct object_datum *)&mover_object : NULL)
+    (index) == MOVER && mover_there ? (struct object_datum *)&mover_object : \
+    (index) >= THING && (index) < THING + thing_count && !things[(index) - THING].out ? \
+    (struct object_datum *)&thing_objects[(index) - THING] : NULL)
+#define device_get(index) (&thing_objects[(index) - THING])
 #define object_get(index) object_try_and_get(index)
 #define object_try_and_get_and_verify_type(index, mask) object_try_and_get(index)
-#define object_get_node_matrix(index, node) ((void)(index), (void)(node), &mover_matrix)
+#define object_get_node_matrix(index, node) ((void)(node), (index) >= THING ? &things[(index) - THING].matrix : &mover_matrix)
 #define item_get(index) ((struct item_datum *)object_get(index))
 static int pushed;
 #define item_accelerate(index, push, detonates) ((void)(push), pushed++)
@@ -356,13 +394,36 @@ static void box_add(real x0, real y0, real z0, real x1, real y1, real z1)
     box->low[0] = x0 * METRE; box->low[1] = y0 * METRE; box->low[2] = z0 * METRE;
     box->high[0] = x1 * METRE; box->high[1] = y1 * METRE; box->high[2] = z1 * METRE;
 }
+/* a thing about a place (metres), so wide each way, with so much of leaves about it */
+static int thing_add(short type, real x, real y, real z, real wide, real deep, real high, real leaves)
+{
+    struct thing *thing = &things[thing_count];
+    real half[3];
+    int k;
+
+    half[0] = 0.5f * wide * METRE; half[1] = 0.5f * deep * METRE; half[2] = 0.5f * high * METRE;
+    memset(thing, 0, sizeof(*thing));
+    memset(&thing_objects[thing_count], 0, sizeof(thing_objects[0]));
+    set_real_vector3d((real_vector3d *)&thing->matrix.position, x * METRE, y * METRE, z * METRE);
+    for (k = 0; k < 3; k++)
+    {
+        thing->solid.low[k] = -half[k];
+        thing->solid.high[k] = half[k];
+        thing->leaves.low[k] = -half[k] - leaves * METRE;
+        thing->leaves.high[k] = half[k] + leaves * METRE;
+    }
+    thing->leafy = leaves > 0;
+    thing_objects[thing_count].object.type = type;
+    thing_objects[thing_count].object.parent_object_index = NONE;
+    return thing_count++;
+}
 static void world(void)
 {
     static struct game_globals_falling_damage falling;
 
     falling.runtime_minimum_damage_velocity = 0.147f;
     game_globals.falling_damage.address = &falling;
-    box_count = mover_there = seated = dead = film = input_off = 0;
+    box_count = thing_count = mover_there = seated = dead = film = input_off = 0;
     memset(&body, 0, sizeof(body));
     memset(&hands, 0, sizeof(hands));
     memset(input, 0, sizeof(input));
@@ -469,6 +530,14 @@ static void tick(void)
 
     now_time++;
     point_from_line3d(&mover_matrix.position, (real_vector3d *)&mover_way, 1, &mover_matrix.position);
+    mover_object.object.translational_velocity = *(real_vector3d *)&mover_way;
+    {
+        int index;
+
+        for (index = 0; index < thing_count; index++)
+            point_from_line3d(&things[index].matrix.position, &thing_objects[index].object.translational_velocity, 1,
+                &things[index].matrix.position);
+    }
     if (seated)
         return;
     memset(&body.air_frame_velocity, 0, sizeof(body.air_frame_velocity));
@@ -575,6 +644,74 @@ static real chance(void)
 }
 static real within(real low, real high) { return low + (high - low) * chance(); }
 
+/* a boulder: a convex body of many faces about the origin */
+#define FACES 220
+static real rock_faces[FACES][4];
+static int rock_count;
+static void rock_make(void)
+{
+    int k;
+
+    for (k = 0; k < rock_count; k++)
+    {
+        real z = 1 - 2 * (k + 0.5f) / rock_count, turn = k * 2.3999632f, flat = sqrtf(1 - z * z);
+
+        rock_faces[k][0] = flat * cosf(turn);
+        rock_faces[k][1] = flat * sinf(turn);
+        rock_faces[k][2] = z;
+        rock_faces[k][3] = METRE * within(1.8f, 2.0f);
+    }
+}
+/* the engine's numbers are no better than this a few hundred metres from the middle of a level: another error for each
+ray, the same for the same one */
+static real rock_error(float const from[3], float const to[3], int face)
+{
+    unsigned long hash = 2166136261u + face, bits;
+    int k;
+
+    for (k = 0; k < 6; k++)
+    {
+        memcpy(&bits, k < 3 ? &from[k] : &to[k - 3], sizeof(bits));
+        hash = (hash ^ bits) * 16777619u;
+        hash ^= hash >> 15;
+    }
+    return 2e-5f * ((hash >> 8 & 0xffff) / 32767.5f - 1);
+}
+static int rock_ray(float const from[3], float const to[3], struct vr_rope_met *met)
+{
+    real in = -1, out = 1e9f, next = -1;
+    int k, face = -1;
+
+    for (k = 0; k < rock_count; k++)
+    {
+        real *f = rock_faces[k], at = f[0] * from[0] + f[1] * from[1] + f[2] * from[2] - f[3] + rock_error(from, to, k);
+        real way = f[0] * (to[0] - from[0]) + f[1] * (to[1] - from[1]) + f[2] * (to[2] - from[2]);
+
+        if (way == 0)
+        {
+            if (at > 0)
+                return 0;
+        }
+        else if (way < 0 && -at / way > in)
+            next = in, in = -at / way, face = k;
+        else if (way < 0)
+            next = MAX(next, -at / way);
+        else if (way > 0)
+            out = MIN(out, -at / way);
+    }
+    /* (and it does not see a face hit by its edge, which the same ray the other way may) */
+    if (face < 0 || in < 0 || in > 1 || in >= out || in - next < 2e-3f)
+        return 0;
+    memset(met, 0, sizeof(*met));
+    met->thing = VR_ROPE_LEVEL;
+    for (k = 0; k < 3; k++)
+    {
+        met->point[k] = from[k] + (to[k] - from[k]) * in;
+        met->normal[k] = rock_faces[face][k];
+    }
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     char const *case_name = argc > 1 ? argv[1] : "";
@@ -646,6 +783,212 @@ int main(int argc, char **argv)
         }
         CHECK(least < 1.4f * METRE, "it was caught so near (%.2f m)", least / METRE);
     }
+    CASE("trunk")
+    {
+        /* swung fast by a trunk 30 cm thick, in leaves: caught by the wood and by no leaf, though a tick goes by it whole */
+        int leaves, met[2] = { 0, 0 };
+
+        for (k = 0; k < 12; k++)
+        {
+            leaves = k & 1;
+            world();
+            box_add(-10, -10, 20, 10, 10, 22);
+            thing_add(_object_type_scenery, 2, 0, 9, 0.3f, 0.3f, 6, leaves ? 1.5f : 0);
+            if (leaves == 1)
+                things[0].solid = (struct box){ { 9, 9, 9 }, { 9.1f, 9.1f, 9.1f } };
+            stand(-6, -9, 7);
+            fire(1, 0, 0, 20);
+            CHECK(holds(1), "it bites");
+            set_real_vector3d(&body.velocity, 0, 26 * SPEED, 0);
+            body.position.x = 3 * METRE;
+            body.position.y = (-9 + 0.07f * k) * METRE;
+            body.position.z = 3 * METRE;
+            vr_hook.chest = body.position;
+            vr_hook.line[1].laid = 0;
+            vr_hook.line[1].rope.length = 0;
+            hands.hand[1].place = body.position;
+            met[leaves] = 0;
+            for (index = 0; index < 40; index++)
+            {
+                play(1);
+                met[leaves] = MAX(met[leaves], vr_hook.line[1].path.count);
+            }
+            CHECK(leaves || met[0] >= 1, "%d: the trunk catches it", k);
+            CHECK(!leaves || met[1] == 0, "%d: leaves do not (%d)", k, met[1]);
+        }
+        /* and a bend for each of its edges as one goes round it: more than the network is told of */
+        {
+            struct vr_rope_path path;
+            struct network_vr_hook told;
+            struct vr_hook_cable cable;
+            real_point3d claw = { { -4 * METRE, 0, 0 } }, at;
+            real most = 0;
+
+            world();
+            thing_add(_object_type_scenery, 0, 0, 0, 0.6f, 0.6f, 20, 0);
+            at.x = -4 * METRE; at.y = -4 * METRE; at.z = 0;
+            vr_rope_path_begin(&path, claw.n, at.n);
+            for (index = 0; index <= 700; index++)
+            {
+                real angle = 3.926991f + index * 0.0174533f;
+
+                at.x = 5.6f * METRE * cosf(angle);
+                at.y = 5.6f * METRE * sinf(angle);
+                vr_rope_path_tick(&path, claw.n, at.n, vr_hook_between);
+                most = MAX(most, path.count);
+            }
+            CHECK(path.count >= 7 && path.count <= VR_ROPE_BENDS, "nearly twice round it (%d)", path.count);
+            CHECK(path.wrapped < 9 * METRE, "close about it (%f)", path.wrapped / METRE);
+            vr_hook.line[1].path = path;
+            vr_hook.line[1].laid = 1;
+            vr_hook.line[1].state = _vr_hook_holds;
+            vr_hook.line[1].bite.kind = _vr_hook_level;
+            vr_hook.line[1].bite.point = claw;
+            hands.hand[1].place = at;
+            vr_hook.hands = hands;
+            CHECK(vr_hook_cable(1, &cable) && cable.point_count == path.count + 1, "all of it seen (%d)", cable.point_count);
+            vr_hook_told(1, &told);
+            CHECK(told.bend_count == NETWORK_VR_HOOK_BENDS, "and told in short (%d)", told.bend_count);
+            for (; index >= 0; index--)
+            {
+                real angle = 3.926991f + index * 0.0174533f;
+
+                at.x = 5.6f * METRE * cosf(angle);
+                at.y = 5.6f * METRE * sinf(angle);
+                vr_rope_path_tick(&path, claw.n, at.n, vr_hook_between);
+            }
+            CHECK(path.count == 0, "and off it again, all the way back (%d)", path.count);
+        }
+    }
+    CASE("boulder")
+    {
+        /* most of a turn round one of 220 faces, or of few and wide, at three heights, by many boulders: never through it */
+        int rock, height, through = 0, most = 0, left = 0, inside = 0;
+
+        for (rock = 0; rock < 120; rock++)
+        {
+            random_state = rock * 7919 + 1;
+            rock_count = rock < 40 ? FACES : 12 + rock % 20;
+            rock_make();
+            for (height = -1; height < 2; height++)
+            {
+                real_point3d claw = { { -5 * METRE, 0, height * 0.9f * METRE } }, at = { { 0, 0, height * -0.4f * METRE } };
+                struct vr_rope_path path;
+                struct vr_rope_met met;
+
+                for (index = 0; index <= 1100; index++)
+                {
+                    real angle = 3.4f + 0.0065f * (index <= 550 ? index : 1100 - index);
+
+                    at.x = 5 * METRE * cosf(angle);
+                    at.y = 5 * METRE * sinf(angle);
+                    if (!index)
+                        vr_rope_path_begin(&path, claw.n, at.n);
+                    vr_rope_path_tick(&path, claw.n, at.n, rock_ray);
+                    through += rock_ray(vr_rope_path_pivot(&path), at.n, &met);
+                    most = MAX(most, path.count);
+                    for (k = 0; k < path.count; k++)
+                    {
+                        real over = -1;
+                        int f;
+
+                        for (f = 0; f < rock_count; f++)
+                            over = MAX(over, dot_product3d((real_vector3d *)rock_faces[f], (real_vector3d *)path.bends[k].place) - rock_faces[f][3]);
+                        inside += over < 0;
+                    }
+                }
+                left += path.count;
+            }
+        }
+        CHECK(most >= 5, "it lies on many (%d)", most);
+        CHECK(most < VR_ROPE_BENDS, "and has room for all (%d)", most);
+        CHECK(inside == 0, "no bend is in it (%d)", inside);
+        CHECK(through == 0, "never through (%d)", through);
+        CHECK(left == 0, "and comes off again (%d)", left);
+    }
+    CASE("things")
+    {
+        /* hung from a beam, over the edge of what stands there; then that goes */
+        static struct { short type; real speed, door; int bends, stays; } const kinds[] =
+        {
+            /* a crate; a cart that stands, rolls slowly, drives off */
+            { _object_type_scenery, 0, 0, 1, 1 }, { _object_type_vehicle, 0, 0, 1, 1 }, { _object_type_vehicle, 0.4f, 0, 1, 1 },
+            { _object_type_vehicle, 6, 0, 1, 0 },
+            /* a door that stands, and one that begins to move */
+            { _object_type_machine, 0, 0, 1, 1 }, { _object_type_machine, 0, 0.1f, 1, 0 },
+        };
+        int kind;
+
+        for (kind = 0; kind < 6; kind++)
+        {
+            struct vr_rope_path *path = &vr_hook.line[1].path;
+            real_point3d was;
+            real rope;
+
+            world();
+            box_add(-10, -10, 20, 10, 10, 22);
+            thing_add(kinds[kind].type, 3.8f, 0, 12.5f, 6, 6, 1, 0);
+            stand(-9, 0, 9);
+            body.velocity.i = 2 * SPEED;
+            fire(1, 0, 0, 20);
+            for (index = 0; index < 200 && !path->count; index++)
+                play(1);
+            CHECK(path->count == kinds[kind].bends && path->bends[0].thing == THING, "%d: it lies on it (%d)", kind, path->count);
+            rope = whole(1);
+            was = *(real_point3d *)path->bends[0].place;
+            thing_objects[0].object.translational_velocity.j = kinds[kind].speed * SPEED;
+            thing_objects[0].device.position_velocity = kinds[kind].door;
+            play(3);
+            CHECK(path->count == kinds[kind].stays, "%d: then (%d)", kind, path->count);
+            CHECK(fabsf(whole(1) - rope) < 0.02f, "%d: as long as it was (%f, %f)", kind, whole(1), rope);
+            if (path->count)
+                CHECK(fabsf(path->bends[0].place[1] - was.y - 3 * kinds[kind].speed * SPEED) < 0.001f, "%d: it goes along (%f)", kind,
+                    (path->bends[0].place[1] - was.y) / METRE);
+            things[0].out = 1;
+            play(2);
+            CHECK(path->count == 0 && holds(1), "%d: off what is gone", kind);
+        }
+        /* a cart rolls slowly to a rope that hangs still: it lies on that; a fast one goes through */
+        for (kind = 0; kind < 2; kind++)
+        {
+            struct vr_rope_path path;
+            real_point3d claw = { { 0, 0, 5 * METRE } }, at = { { 0, 0, -5 * METRE } };
+            int most = 0;
+
+            world();
+            thing_add(_object_type_vehicle, 0, 2.2f, 0, 4, 4, 2, 0);
+            thing_objects[0].object.translational_velocity.j = kind ? -8 * SPEED : -0.4f * SPEED;
+            vr_rope_path_begin(&vr_hook.line[1].path, claw.n, at.n);
+            vr_hook.lays = 1;
+            for (index = 0; index < 60; index++)
+            {
+                things[0].matrix.position.y += thing_objects[0].object.translational_velocity.j;
+                vr_hook_ride(&vr_hook.line[1]);
+                vr_rope_path_tick(&vr_hook.line[1].path, claw.n, at.n, vr_hook_between);
+                vr_hook_ride(&vr_hook.line[1]);
+                path = vr_hook.line[1].path;
+                most = MAX(most, path.count);
+            }
+            CHECK(kind ? !most : path.count == 2, "%d: about it (%d)", kind, path.count);
+            if (!kind)
+                CHECK(path.bends[0].place[1] < -0.55f * METRE && path.bends[0].place[1] > -0.75f * METRE, "pushed so far (%f)",
+                    path.bends[0].place[1] / METRE);
+        }
+        /* and the hull of what its claw holds is not in its way */
+        world();
+        thing_add(_object_type_vehicle, 0, 0, 3, 4, 4, 2, 0);
+        vr_hook.line[1].bite.kind = _vr_hook_object;
+        vr_hook.line[1].bite.object_index = THING;
+        vr_hook.lays = 1;
+        {
+            float const from[3] = { -9 * METRE, 0, 3 * METRE }, to[3] = { 9 * METRE, 0, 3 * METRE };
+            struct vr_rope_met met;
+
+            CHECK(!vr_hook_between(from, to, &met), "through what it holds");
+            vr_hook.line[1].bite.kind = _vr_hook_level;
+            CHECK(vr_hook_between(from, to, &met) && met.thing == THING, "and not through another");
+        }
+    }
     CASE("still")
     {
         /* hung a hair from where the rope would touch the corner, rocked by that hair */
@@ -676,6 +1019,8 @@ int main(int argc, char **argv)
     CASE("over")
     {
         /* drawn in under a floor's edge that the rope bends over: up, over, and on to the claw */
+        int hauled = 0;
+
         world();
         box_add(-20, -10, -1, 20, 10, 0);
         box_add(3, -10, 0, 20, 10, 8);
@@ -691,7 +1036,9 @@ int main(int argc, char **argv)
         {
             play(1);
             k += vr_hook.vault > 0;
+            hauled += vr_hook.vault > 0 && vr_hook.line[1].path.count;
         }
+        CHECK(hauled > 3, "by the edge that the rope lies on (%d ticks)", hauled);
         CHECK(k > 3 && k < 40, "over the edge in one curve (%d ticks)", k);
         CHECK(body.position.x > 9 * METRE && body.position.z > 8 * METRE, "by the claw (%f %f)", body.position.x / METRE,
             body.position.z / METRE);
@@ -1328,6 +1675,16 @@ int main(int argc, char **argv)
 
                 box_add(x, y, z, x + within(0.6f, 12), y + within(0.6f, 12), z + within(0.6f, 14));
             }
+            /* (and three of four halls have trees, crates and carts in them) */
+            for (k = 0; k < seed % 4; k++)
+            {
+                real wide = within(0.3f, 3), high = within(2, 20);
+                int thing = thing_add(k == 2 ? _object_type_vehicle : _object_type_scenery, within(-25, 25), within(-25, 25), high / 2,
+                    wide, wide, high, k == 1 ? within(0.5f, 2) : 0);
+
+                if (k == 2)
+                    thing_objects[thing].object.translational_velocity.i = within(-0.4f, 0.4f) * SPEED;
+            }
             mover_there = seed % 3 == 0;
             mover_matrix.position.x = within(-30, 30) * METRE;
             mover_matrix.position.y = within(-30, 30) * METRE;
@@ -1405,10 +1762,10 @@ int main(int argc, char **argv)
                     moved |= line->bite.kind != _vr_hook_level;
                     bends += line->path.count > 0;
                     {
-                        float at[3], normal[3];
+                        struct vr_rope_met met;
 
                         through += line->path.count < VR_ROPE_BENDS && vr_hook.vault <= 0 && line->bite.kind == _vr_hook_level &&
-                            vr_hook_between(line->path.count ? line->rope.anchor : line->path.claw, chest.n, at, normal);
+                            (vr_hook.lays = hand, vr_hook_between(line->path.count ? line->rope.anchor : line->path.claw, chest.n, &met));
                     }
                     most = MAX(most, line->path.count);
                     if (rope[hand] > 0 && !moved && flying && !line->rope.reel)

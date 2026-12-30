@@ -35,6 +35,7 @@ has it, whose host checks what it bites and does what it does to others
 #include "vr_sling.h"
 #include "vr_input.h"
 #include "cutscene/cinematics.h"
+#include "devices/devices.h"
 #include "game/game.h"
 #include "game/game_allegiance.h"
 #include "game/game_globals.h"
@@ -89,6 +90,14 @@ teleporter took them */
 #define VR_HOOK_BODY_JUMP 1.0f
 /* a claw that went less than this in a tick (world units) is still */
 #define VR_HOOK_CARRIED 0.0005f
+/* a rope lies on a vehicle that is no faster than this, and slips off one faster
+than that (world units a tick: half a metre and a metre and a half a second) */
+#define VR_HOOK_LIES 0.0055f
+#define VR_HOOK_SLIPS 0.0165f
+/* so many leaves, and the like, a rope goes through between two of its bends;
+and on from each by this much (world units) */
+#define VR_HOOK_LEAVES 16
+#define VR_HOOK_LEAF 0.002f
 /* a fall is harmless till the player has stood so many ticks */
 #define VR_HOOK_SOFT_TICKS 30
 /* a ledge: how far over and under what the claw bit it is looked for, and
@@ -208,7 +217,7 @@ struct vr_hook_line
 	unsigned long shots;
 	real out, away, back;
 	struct vr_rope rope;
-	/* its way round the level's corners (none, before the body's first tick) */
+	/* its way round the corners it met (none, before the body's first tick) */
 	boolean laid;
 	/* (and where what it holds was the tick before) */
 	real_point3d held;
@@ -245,6 +254,8 @@ static struct
 	real metre;
 	short structure_bsp_index;
 	struct vr_hook_line line[VR_HAND_COUNT];
+	/* the line whose rope is being laid */
+	int lays;
 	struct vr_hook_hands hands;
 	/* it flies by the hook till it lands; falls do no harm for so long */
 	boolean flying;
@@ -453,26 +464,135 @@ static boolean vr_hook_seek(
 	return found;
 }
 
-/* what a rope lies on: what stops a shot in the level */
+/* whether a line's rope lies on a thing: on scenery, a door or a lift that
+stands, and a vehicle no faster than `fastest`. Not on the vehicle that its own
+claw holds, whose hull it would be caught on as the player is drawn to it, nor
+on the player's */
+static boolean vr_hook_lies_on(
+	struct vr_hook_line const *line,
+	long object_index,
+	real fastest)
+{
+	struct object_datum const *object = object_try_and_get(object_index);
+	struct object_datum const *unit = object_try_and_get(vr_hook.unit_index);
+
+	if (!object || TEST_FLAG(object->object.flags, _object_invisible_bit))
+		return FALSE;
+	switch (object->object.type)
+	{
+	case _object_type_scenery:
+		return TRUE;
+	case _object_type_machine:
+		return device_get(object_index)->device.position_velocity == 0.0f;
+	case _object_type_vehicle:
+		return (line->bite.kind < _vr_hook_object || line->bite.object_index != object_index) &&
+			(!unit || unit->object.parent_object_index != object_index) &&
+			magnitude3d(&object->object.translational_velocity) < fastest;
+	}
+	return FALSE;
+}
+
+/* a rope goes through it: a tree's leaves, and those under snow (whose rocks are
+stone). A bridge of light is solid */
+static boolean vr_hook_parts(
+	short material_type)
+{
+	return material_type == _material_leaves || material_type == _material_snow || material_type == _material_water;
+}
+
+/* what a rope lies on: what stops a shot in the level, and the wood, stone and
+metal of what stands in it */
 static int vr_hook_between(
 	float const from[3],
 	float const to[3],
-	float point[3],
-	float normal[3])
+	struct vr_rope_met *met)
 {
+	unsigned long flags = FLAG(_collision_test_structure_bit) | FLAG(_collision_test_front_facing_surfaces_bit) |
+		FLAG(_collision_test_ignore_invisible_surfaces_bit) | FLAG(_collision_test_objects_bit) |
+		FLAG(_collision_test_objects_scenery_bit) | FLAG(_collision_test_objects_machines_bit) |
+		FLAG(_collision_test_objects_vehicles_bit);
+	real_point3d place = *(real_point3d const *)from;
 	struct collision_result collision;
 	real_vector3d way;
+	short leaf;
 
-	vector_from_points3d((real_point3d const *)from, (real_point3d const *)to, &way);
-	if (!collision_test_vector(FLAG(_collision_test_structure_bit) | FLAG(_collision_test_front_facing_surfaces_bit) |
-		FLAG(_collision_test_ignore_invisible_surfaces_bit), (real_point3d const *)from, &way, vr_hook.unit_index,
-		&collision) || collision.material_index == NONE)
+	for (leaf = 0; leaf < VR_HOOK_LEAVES; leaf++)
 	{
-		return FALSE;
+		real length;
+
+		vector_from_points3d(&place, (real_point3d const *)to, &way);
+		if (!collision_test_vector(flags, &place, &way, vr_hook.unit_index, &collision))
+			return FALSE;
+		if (collision.type != _collision_result_object)
+		{
+			if (collision.material_index == NONE)
+				return FALSE;
+			met->thing = VR_ROPE_LEVEL;
+			break;
+		}
+		if (!vr_hook_lies_on(&vr_hook.line[vr_hook.lays], collision.object_index, VR_HOOK_LIES))
+		{
+			/* (and past all of its kind: another is hardly behind it) */
+			flags &= ~FLAG(object_get(collision.object_index)->object.type + _collision_test_objects_first_type_bit);
+			continue;
+		}
+		if (!vr_hook_parts(collision.material_type))
+		{
+			met->thing = collision.object_index;
+			break;
+		}
+		length = magnitude3d(&way);
+		if (!(length * (1.0f - collision.t) > VR_HOOK_LEAF))
+			return FALSE;
+		point_from_line3d(&collision.point, &way, VR_HOOK_LEAF / length, &place);
 	}
-	*(real_point3d *)point = collision.point;
-	*(real_vector3d *)normal = collision.plane.n;
+	if (leaf >= VR_HOOK_LEAVES)
+		return FALSE;
+	met->part = 0;
+	*(real_vector3d *)met->moved = *global_zero_vector3d;
+	if (collision.type == _collision_result_object)
+	{
+		met->part = MAX(collision.node_index, 0);
+		*(real_vector3d *)met->moved = object_get(collision.object_index)->object.translational_velocity;
+	}
+	*(real_point3d *)met->point = collision.point;
+	*(real_vector3d *)met->normal = collision.plane.n;
 	return TRUE;
+}
+
+/* the bends of a line's rope on things that move go with them; off those that
+are gone, or too fast, it slips */
+static void vr_hook_ride(
+	struct vr_hook_line *line)
+{
+	int index, k;
+
+	for (index = line->path.count - 1; index >= 0; index--)
+	{
+		struct vr_rope_bend *bend = &line->path.bends[index];
+		float *const directions[3] = { bend->out, bend->edge, bend->wall };
+		real_matrix4x3 const *node;
+
+		if (bend->thing == VR_ROPE_LEVEL)
+			continue;
+		if (!vr_hook_lies_on(line, bend->thing, VR_HOOK_SLIPS))
+		{
+			vr_rope_path_drop(&line->path, index);
+			continue;
+		}
+		node = object_get_node_matrix(bend->thing, (short)bend->part);
+		if (bend->rides)
+		{
+			matrix4x3_transform_point(node, (real_point3d const *)bend->ridden[0], (real_point3d *)bend->place);
+			for (k = 0; k < 3; k++)
+				matrix4x3_transform_normal(node, (real_vector3d const *)bend->ridden[k + 1], (real_vector3d *)directions[k]);
+			continue;
+		}
+		matrix4x3_inverse_transform_point(node, (real_point3d const *)bend->place, (real_point3d *)bend->ridden[0]);
+		for (k = 0; k < 3; k++)
+			matrix4x3_inverse_transform_normal(node, (real_vector3d const *)directions[k], (real_vector3d *)bend->ridden[k + 1]);
+		bend->rides = TRUE;
+	}
 }
 
 /* the claw's end of the rope: just off what it bit */
@@ -498,7 +618,10 @@ static void vr_hook_lay(
 
 	vr_hook_claw_end(&line->bite, &claw);
 	carried = distance3d(&claw, (real_point3d const *)line->path.claw) > VR_HOOK_CARRIED;
+	vr_hook.lays = hand;
+	vr_hook_ride(line);
 	vr_rope_path_tick(&line->path, claw.n, chest->n, vr_hook_between);
+	vr_hook_ride(line);
 	if (line->path.count != bent)
 	{
 		platform_log("vr hook: the rope bends round %d corners at %.2f %.2f %.2f", line->path.count, chest->x, chest->y,
@@ -1012,6 +1135,35 @@ void vr_hook_refused(
 	}
 }
 
+/* the bends that the network has no room for are left out: those that the cable
+goes round the least */
+static void vr_hook_fewer_bends(
+	real_point3d const *from,
+	struct vr_hook_cable *cable)
+{
+	while (cable->point_count - 1 > NETWORK_VR_HOOK_BENDS)
+	{
+		real least = REAL_MAX;
+		short index, out = 0;
+
+		for (index = 0; index < cable->point_count - 1; index++)
+		{
+			real_point3d const *before = index ? &cable->points[index - 1] : from;
+			real round = distance3d(before, &cable->points[index]) + distance3d(&cable->points[index], &cable->points[index + 1]) -
+				distance3d(before, &cable->points[index + 1]);
+
+			if (round < least)
+			{
+				least = round;
+				out = index;
+			}
+		}
+		for (index = out; index < cable->point_count - 1; index++)
+			cable->points[index] = cable->points[index + 1];
+		cable->point_count--;
+	}
+}
+
 /* what the host is told of a hand's hook (its kinds are the network's) */
 static void vr_hook_told(
 	int hand,
@@ -1041,8 +1193,9 @@ static void vr_hook_told(
 		hook->node_index = line->bite.node_index;
 		hook->claw = line->bite.local;
 	}
+	vr_hook_fewer_bends(&vr_hook.hands.hand[hand].place, &cable);
 	/* (the cable's last place is the claw's) */
-	for (bend = 0; bend < cable.point_count - 1 && bend < NETWORK_VR_HOOK_BENDS; bend++)
+	for (bend = 0; bend < cable.point_count - 1; bend++)
 		hook->bends[hook->bend_count++] = cable.points[bend];
 }
 
@@ -1270,7 +1423,18 @@ boolean vr_hook_cable_from(
 	if (line->state == _vr_hook_holds)
 		vr_hook_bite_place(&line->bite);
 	for (index = line->state == _vr_hook_flies || !line->laid ? 0 : (short)line->path.count; index > 0; index--)
-		cable->points[cable->point_count++] = *(real_point3d const *)line->path.bends[index - 1].place;
+	{
+		struct vr_rope_bend const *bend = &line->path.bends[index - 1];
+		real_point3d *point = &cable->points[cable->point_count++];
+
+		*point = *(real_point3d const *)bend->place;
+		/* (where the thing it lies on is in this picture) */
+		if (bend->rides && object_try_and_get(bend->thing))
+		{
+			matrix4x3_transform_point(object_get_node_matrix(bend->thing, (short)bend->part), (real_point3d const *)bend->ridden[0],
+				point);
+		}
+	}
 	cable->points[cable->point_count++] = line->bite.point;
 	if (line->state == _vr_hook_holds)
 		return TRUE;
