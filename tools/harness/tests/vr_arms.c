@@ -579,6 +579,18 @@ int main(int argc, char **argv)
         weapon.held = TRUE;
         magazine_frame(matrices, &weapon, &pose, 0, FALSE);
         CHECK(!vr_magazine_hold() && !vr_magazine_drawn() && matrices[magazine].scale == 1.0f, "a magazine held out of nothing");
+        {
+            /* a shotgun not pumped was in the hand before it: its pump holds this one's trigger no more */
+            struct vr_magazine_reload told;
+
+            vr_magazine.pump_active = vr_magazine.pump_by_hand = vr_magazine.shells_active = TRUE;
+            vr_magazine.shells.unpumped = vr_magazine.shells.spent = 1;
+            vr_magazine_reload(&told);
+            CHECK(told.unpumped && told.pump_by_hand, "a shotgun's");
+            magazine_frame(matrices, &weapon, &pose, 0, FALSE);
+            vr_magazine_reload(&told);
+            CHECK(!told.unpumped && !told.pump_by_hand && !told.spent && !told.steps && told.unheld, "a shotgun's pump, on another");
+        }
         weapon.held = FALSE;
         weapon.reloads++;
         magazine_frame(matrices, &weapon, &pose, 0, FALSE);

@@ -1029,6 +1029,12 @@ unsigned long vr_magazine_weapon(
 	{
 		vr_magazine.held = FALSE;
 		vr_magazine.by_hand = NONE;
+		/* (nothing of a shotgun's, in the hand before it: its pump would hold
+		this one's trigger) */
+		vr_magazine.shells_active = vr_magazine.pump_active = vr_magazine.resting = FALSE;
+		vr_magazine.pump_by_hand = FALSE;
+		vr_magazine.shells_weapon = NONE;
+		vr_shells_reset(&vr_magazine.shells);
 		vr_magazine_tossed(matrices, frame);
 		return 0;
 	}

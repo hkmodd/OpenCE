@@ -2702,8 +2702,10 @@ static void trigger_create_projectiles(
 						it already (port/linux/game/vr_shot.c): the line from the camera went
 						through the player's own body, and moved the shot onto that, up to 40 cm
 						off the barrel's line. An other hand's, another player's too, starts
-						at that hand: the holder's body is not in its way. */
-						if (!mcc_ray && !vr_render_shot_from_hand(owner_object_index))
+						at that hand: the holder's body is not in its way. One that cannot be
+						aimed left from the weapon's marker all the same. */
+						if (!mcc_ray && (!vr_render_shot_from_hand(owner_object_index) ||
+							TEST_FLAG(trigger_definition->flags, _weapon_trigger_projectiles_cannot_be_aimed_bit)))
 						{
 							object_force_inside_bsp_ignoring(projectile_object_index, &camera_position,
 								other_hand ? owner_object_index : NONE);

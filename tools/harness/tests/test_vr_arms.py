@@ -56,6 +56,9 @@ CONTROLS = {
     "bolt-still": (("!vr_magazine.of_magazine[index] && (parent == vr_magazine.gun || part[parent])", "0"), "magazine-in"),
     "by-hand-for-ever": (("(!frame->reloading && (vr_magazine.begun || vr_magazine.waited > VR_MAGAZINE_WAIT))", "0"), "magazine-in"),
     "by-hand-never-given-up": (("(!frame->reloading && (vr_magazine.begun || vr_magazine.waited > VR_MAGAZINE_WAIT))", "(!frame->reloading && vr_magazine.begun)"), "magazine-in"),
+    "pump-of-another": (("		vr_magazine.shells_active = vr_magazine.pump_active = vr_magazine.resting = FALSE;\n"
+                         "		vr_magazine.pump_by_hand = FALSE;\n		vr_magazine.shells_weapon = NONE;\n"
+                         "		vr_shells_reset(&vr_magazine.shells);\n		vr_magazine_tossed", "		vr_magazine_tossed"), "magazine-none"),
     "shells-by-hand": (("if (brought && !frame->one_round && ", "if (brought && "), "magazine-none"),
     "tube-gone": (("index < count && !vr_magazine.one_round; index++", "index < count; index++"), "magazine-none"),
     "shell-hand-not-kept": (("vr_magazine.near = vr_magazine.held || vr_magazine.shell_brought;", ";"), "magazine-none"),
