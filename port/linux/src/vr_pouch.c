@@ -14,7 +14,9 @@ plate for the eyes that look down over it. In three hours of a player's hands
 farther out (0.47 to 0.66 m under the neck), the weapons over the shoulders
 higher (0.14 m under it, and up), the weapon's own parts, its fore-end and the
 hook farther ahead (0.2 m and more), and not one grip closed on the chest: it is
-the one place in reach that nothing used. A real hand finds it unseen, as it
+the one place in reach that nothing used. A controller held to a chest has its
+grip 0.15 to 0.18 m before the neck, so that the place ends at 0.21: five of those
+grips, in three hours, closed between there and 0.17. A real hand finds it unseen, as it
 is on the body.
 
 It is measured from the neck, not the eyes: a head bent to look at the chest
@@ -43,8 +45,8 @@ VR_POUCH_ALONG ahead */
 #define VR_POUCH_BELOW_NEAR 0.15f
 #define VR_POUCH_BELOW_FAR 0.42f
 #define VR_POUCH_BEHIND 0.06f
-#define VR_POUCH_AHEAD 0.17f
-#define VR_POUCH_AHEAD_LAID 0.23f
+#define VR_POUCH_AHEAD 0.21f
+#define VR_POUCH_AHEAD_LAID 0.25f
 #define VR_POUCH_ACROSS 0.2f
 #define VR_POUCH_ALONG 0.35f
 /* a hand closes on the grenade in the other from this near (metres) */

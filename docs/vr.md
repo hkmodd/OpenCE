@@ -469,10 +469,11 @@ What sets the size the world is seen at, each measured or derived:
   breastplate, two to a side at most, as many as the player has of the kind
   chosen, or of the other when there are none of it: the count is seen
   there. An empty hand that closes its grip at its own side of the chest takes
-  one, the left hand at the left, the right one at the right, each its own: two at once, one in each hand, with no weapon out; with a
-  weapon, the free hand. The place is 5 to 27 cm to the side of the neck, 15
-  to 42 cm under it and to 17 cm before it, from the head: in the 187 minutes
-  of a player's evening it was found by, none of his 1,658 grips closed there
+  one, the left hand at the left, the right one at the right, each its own: two
+  at once, one in each hand, with no weapon out; with a weapon, the free hand.
+  The place is 5 to 27 cm to the side of the neck, 15 to 42 cm under it and to
+  21 cm before it, from the head: in the 187 minutes of a player's evening it
+  was found by, five of his 1,658 grips closed there
   (a magazine is taken 47 to 66 cm below the neck, the weapon's fore-end and
   the hook's aim are 20 cm ahead of it at least, the shoulders are over it).
   A light touch is felt as an empty hand comes to it slowly. The grenade is

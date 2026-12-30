@@ -410,6 +410,12 @@ int main(int argc, char **argv)
             frames(2);
             CHECK(!input.grenade_held[LEFT], "place %d: none taken", index);
         }
+        /* a controller held to the chest, its grip 0.18 m before the neck */
+        start(2, 0);
+        place(LEFT, -0.14f, -0.38f, -0.09f);
+        hold(LEFT, VR_BUTTON_GRIP);
+        frames(2);
+        CHECK(input.grenade_held[LEFT], "held to the chest: one taken");
         /* and from the head turned away and bent down, the chest is where the body has it */
         for (index = 0; index < 2; index++)
         {
