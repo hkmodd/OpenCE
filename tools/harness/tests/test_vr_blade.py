@@ -7,7 +7,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
-CASES = ["strokes", "touches", "wrist", "lost", "pass", "whole", "many", "heard"]
+CASES = ["strokes", "touches", "wrist", "lost", "pass", "whole", "many", "heard", "across"]
 CONTROLS = {
     "no-thrust": ("return slash > thrust ? slash : thrust;", "return thrust > 1 ? thrust : slash;", "strokes"),
     "both-ways": ("thrust = vr_blade_share(ahead,", "thrust = vr_blade_share(fabsf(ahead),", "strokes"),
@@ -20,6 +20,10 @@ CONTROLS = {
     "in-parts": ("(whole || more < VR_BLADE_STEP)", "(more < VR_BLADE_STEP)", "whole"),
     "one-body": ("place = index;", "place = 0;", "many"),
     "one-frame": ("blade->heard += (speed - blade->heard) *", "blade->heard += 0.01f * (speed - blade->heard) *", "heard"),
+    "any-way": ("#define VR_BLADE_ALONG 0.587f", "#define VR_BLADE_ALONG 1.1f", "across"),
+    "anywhere": ("#define VR_BLADE_MEETS 0.4f", "#define VR_BLADE_MEETS 4.0f", "across"),
+    "endless": ("on = on < 0.0f ? 0.0f : on > 1.0f ? 1.0f : on;", "", "across"),
+    "behind-too": ("if (along < 0.0f || along > 1.0f)", "if (0)", "across"),
 }
 
 

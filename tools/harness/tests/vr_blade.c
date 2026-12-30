@@ -110,5 +110,22 @@ int main(int argc, char **argv)
         move(4, 0, -8, 0.15f, 90, 0.6f);
         CHECK(blade.heard > 6 && blade.still == 0, "a stroke is heard (%f)", blade.heard);
     }
+    CASE("across")
+    {
+        /* a foe's middle 1.6 m ahead of the player's, the hand between them */
+        static float const foe[3] = { 0, 1.2f, -1.6f }, player[3] = { 0, 1.0f, 0 };
+        float where[3];
+#define ACROSS(hx, hy, hz, px, py, pz) \
+    vr_blade_across(foe, player, (float[3]){ hx, hy, hz }, (float[3]){ px, py, pz }, where)
+
+        CHECK(ACROSS(0.4f, 1.1f, -0.5f, -0.6f, 1.2f, -0.5f), "held level across it");
+        CHECK(fabsf(where[0]) < 0.05f && fabsf(where[2] + 0.5f) < 0.05f, "met where they cross (%f %f)", where[0], where[2]);
+        CHECK(ACROSS(0.2f, 0.7f, -0.5f, 0.2f, 1.7f, -0.6f), "and upright, a little to the side");
+        CHECK(!ACROSS(0.25f, 1.0f, -0.4f, -0.15f, 1.15f, -1.3f), "pointed at the foe it guards nothing");
+        CHECK(!ACROSS(0.8f, 0.7f, -0.5f, 0.8f, 1.7f, -0.5f), "nor held out to the side");
+        CHECK(!ACROSS(0.6f, 1.1f, -0.5f, 1.6f, 1.1f, -0.5f), "nor pointed away from it");
+        CHECK(!ACROSS(0.4f, 1.1f, 0.4f, -0.6f, 1.1f, 0.4f), "nor behind the player");
+        CHECK(!vr_blade_across(foe, foe, player, where, where), "nor with no way at all");
+    }
     return 0;
 }

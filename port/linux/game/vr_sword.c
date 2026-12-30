@@ -113,6 +113,8 @@ time than this (seconds), and the mark's size */
 #define VR_SWORD_MARK 0.045f
 #define VR_SWORD_SPARKS 0.07f
 #define VR_SWORD_BURN 0.3f
+/* two swords meet with the bodies' middles no further apart than this (metres) */
+#define VR_SWORD_DUEL 3.5f
 /* a lunge: a foe's feet no higher or lower than this (metres); the floor is
 looked for this far apart on the way, and is one no deeper than this under the
 feet */
@@ -401,6 +403,20 @@ static boolean vr_sword_lunge_strikes(
 	return TRUE;
 }
 
+static void vr_sword_sparks(
+	real_point3d const *place,
+	real_vector3d const *way,
+	real loud)
+{
+	static char const *marker = "";
+	long sparks = tag_loaded('effe', "weapons\\plasma rifle\\effects\\charged bolt sparks");
+	real_vector3d out = *way;
+
+	if (sparks != NONE && normalize3d(&out) > 0.0f)
+		effect_new_unattached_from_markers(sparks, NONE, NULL, 1, &marker, place, &out, 0.5f, 0.5f, NULL, NULL, FALSE);
+	vr_sword_sound("sound\\sfx\\weapons\\plasma rifle\\sparks_plasma", place, loud);
+}
+
 /* a burnt line and its sparks where the blade is in something solid */
 static void vr_sword_burns(
 	struct vr_sword *sword,
@@ -408,27 +424,20 @@ static void vr_sword_burns(
 	short edge,
 	struct collision_result const *collision)
 {
-	static char const *marker = "";
 	long decal = tag_loaded('deca', "effects\\decals\\bullet holes\\plasma blue burn");
-	long sparks = tag_loaded('effe', "weapons\\plasma rifle\\effects\\charged bolt sparks");
-	real_vector3d against, out = collision->plane.n;
+	real_vector3d against;
 
 	if (distance3d(&collision->point, &sword->marked[edge]) < VR_SWORD_MARK * VR_SWORD_METRE)
 		return;
 	sword->marked[edge] = collision->point;
-	scale_vector3d(&out, -1.0f, &against);
+	scale_vector3d(&collision->plane.n, -1.0f, &against);
 	if (decal != NONE)
 		decal_new_from_collision(decal, collision, &against, VR_SWORD_BURN, FALSE, NONE, NULL);
 	if (sword->sparks > 0.0f)
 		return;
 	sword->sparks = VR_SWORD_SPARKS;
 	vr_haptic(hand, 0.35f, 0.04f);
-	if (sparks != NONE)
-	{
-		effect_new_unattached_from_markers(sparks, NONE, NULL, 1, &marker, &collision->point, &out, 0.5f, 0.5f, NULL,
-			NULL, FALSE);
-	}
-	vr_sword_sound("sound\\sfx\\weapons\\plasma rifle\\sparks_plasma", &collision->point, 0.6f);
+	vr_sword_sparks(&collision->point, &collision->plane.n, 0.6f);
 }
 
 /* what an edge goes through, there */
@@ -971,6 +980,65 @@ void vr_sword_biped_prepare(
 	physics->movement_desired.k = 0.0f;
 	physics->acceleration_maximum = REAL_MAX;
 	physics->airborne_acceleration_maximum = REAL_MAX;
+}
+
+int vr_sword_turns(
+	long unit_index)
+{
+	struct unit_datum const *foe = unit_try_and_get(unit_index);
+	long weapon_index = foe && foe->unit.current_weapon_index != NONE ?
+		foe->unit.weapon_object_indices[foe->unit.current_weapon_index] : NONE;
+	int hand;
+
+	/* (in another's co-op the host deals the blow, and knows no blade) */
+	if (network_game_distributed_client() || weapon_index == NONE || foe->object.type != _object_type_biped ||
+		!energy_sword_stays(weapon_index))
+	{
+		return FALSE;
+	}
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		struct vr_sword *sword = &vr_swords.hands[hand];
+		struct unit_datum const *unit;
+		real_point3d from, to, held, point, at;
+		real_vector3d away;
+		int axis;
+
+		/* (`was`: this frame's, once it is lit) */
+		if (sword->weapon_index == NONE || !sword->was_valid)
+			continue;
+		unit = unit_try_and_get(object_get_ultimate_parent(sword->weapon_index));
+		if (!unit || unit == foe || !game_team_is_enemy(unit->object.owner_team_index, foe->object.owner_team_index))
+			continue;
+		vector_from_points3d(&unit->object.bounding_sphere_center, &foe->object.bounding_sphere_center, &away);
+		if (magnitude3d(&away) > VR_SWORD_DUEL * VR_SWORD_METRE)
+			continue;
+		point_from_line3d(&sword->was.position, &sword->was.forward, vr_sword_edges[0][1][0] * VR_SWORD_METRE, &point);
+		for (axis = 0; axis < 3; axis++)
+		{
+			from.n[axis] = foe->object.bounding_sphere_center.n[axis] / VR_SWORD_METRE;
+			to.n[axis] = unit->object.bounding_sphere_center.n[axis] / VR_SWORD_METRE;
+			held.n[axis] = sword->was.position.n[axis] / VR_SWORD_METRE;
+			point.n[axis] /= VR_SWORD_METRE;
+		}
+		if (!vr_blade_across(from.n, to.n, held.n, point.n, at.n))
+			continue;
+		for (axis = 0; axis < 3; axis++)
+			at.n[axis] *= VR_SWORD_METRE;
+		/* (both feel it: the arm, and the foe a step back) */
+		vr_haptic(hand, 1.0f, 0.18f);
+		vr_sword_sparks(&at, &away, 1.0f);
+		vr_sword_sound("sound\\sfx\\weapons\\plasma rifle\\plasmahit", &at, 1.0f);
+		if (foe->object.parent_object_index == NONE && normalize3d(&away) > 0.0f)
+		{
+			scale_vector3d(&away, VR_SWORD_SENDS * object_definition_get(foe->definition_index)->object.acceleration_scale,
+				&away);
+			biped_accelerate(unit_index, &away);
+		}
+		platform_log("vr: the %s hand's sword turns %08lx's", hand == VR_HAND_LEFT ? "left" : "right", unit_index);
+		return TRUE;
+	}
+	return FALSE;
 }
 
 boolean vr_sword_held(

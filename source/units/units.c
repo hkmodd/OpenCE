@@ -9115,6 +9115,14 @@ void unit_cause_melee_damage(
 			}
 		}
 
+		/* port: an Elite's sword on a headset's player's, held across it
+		(port/linux/game/vr_sword.c) */
+		if (vr_sword_turns(unit_index))
+		{
+			unit->unit.melee_attack_state = 0;
+			return;
+		}
+
 		{
 			struct damage_data damage_data;
 

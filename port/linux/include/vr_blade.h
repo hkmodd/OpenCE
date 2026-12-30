@@ -47,5 +47,8 @@ float vr_blade_cut(struct vr_blade const *blade, float reach);
 now (0: none). One pass through a body is one wound, as hard as the fastest it
 was; `whole`: only a whole blow is dealt */
 float vr_blade_wounds(struct vr_blade *blade, long object, float cut, int whole);
+/* a blow from one body's middle to another's meets a blade held across its
+way, from its hand to its point (metres): 1, and where on the blade */
+int vr_blade_across(float const from[3], float const to[3], float const hand[3], float const point[3], float at[3]);
 
 #endif

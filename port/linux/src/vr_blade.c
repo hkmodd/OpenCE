@@ -40,6 +40,10 @@ with the hand still */
 #define VR_BLADE_APART 0.15f
 /* a wound is made no deeper by less than this, but to a whole one */
 #define VR_BLADE_STEP 0.15f
+/* a blade held across a blow is within 40 cm of its way, and 40 degrees or
+more off it (the cosine, squared) */
+#define VR_BLADE_MEETS 0.4f
+#define VR_BLADE_ALONG 0.587f
 /* how fast what is heard follows the blade (seconds), and what is still */
 #define VR_BLADE_HEARD_RISES 0.03f
 #define VR_BLADE_HEARD_FALLS 0.12f
@@ -180,6 +184,45 @@ float vr_blade_wounds(struct vr_blade *blade, long object, float cut, int whole)
 		return 0.0f;
 	wound->dealt = cut;
 	return more;
+}
+
+int vr_blade_across(float const from[3], float const to[3], float const hand[3], float const point[3], float at[3])
+{
+	float way[3], blade[3], apart[3], a = 0.0f, b = 0.0f, c = 0.0f, d = 0.0f, e = 0.0f, on, along, off = 0.0f, angle;
+	int axis;
+
+	for (axis = 0; axis < 3; axis++)
+	{
+		way[axis] = to[axis] - from[axis];
+		blade[axis] = point[axis] - hand[axis];
+		apart[axis] = from[axis] - hand[axis];
+		a += way[axis] * way[axis];
+		b += way[axis] * blade[axis];
+		c += blade[axis] * blade[axis];
+		d += way[axis] * apart[axis];
+		e += blade[axis] * apart[axis];
+	}
+	if (!(a > 0.0001f) || !(c > 0.0001f))
+		return 0;
+	/* (held along the way it stops nothing) */
+	angle = b * b / (a * c);
+	if (angle > VR_BLADE_ALONG)
+		return 0;
+	/* (where the two lines pass nearest; between the two bodies, and on the
+	blade) */
+	along = (b * e - c * d) / (a * c - b * b);
+	on = (a * e - b * d) / (a * c - b * b);
+	if (along < 0.0f || along > 1.0f)
+		return 0;
+	on = on < 0.0f ? 0.0f : on > 1.0f ? 1.0f : on;
+	for (axis = 0; axis < 3; axis++)
+	{
+		float between = from[axis] + way[axis] * along - (hand[axis] + blade[axis] * on);
+
+		at[axis] = hand[axis] + blade[axis] * on;
+		off += between * between;
+	}
+	return off < VR_BLADE_MEETS * VR_BLADE_MEETS;
 }
 
 #endif
