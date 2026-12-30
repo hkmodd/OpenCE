@@ -43,6 +43,8 @@ static struct sound_datum *checked_sound(long i) {
 #define channel_queue_sound_from(...) ((void)queues++)
 /* coop_sound_sync.c's: no co-op client's sounds here */
 #define coop_sound_sync_take_offset(...) 0
+/* vr_reload_sound.c's: nor a reload by hand */
+#define vr_reload_sound_piece(...) FALSE
 #define update_potentially_audible_looping_sound(...) (abort(), (long)NONE)
 #define sound_start_fade(...) abort()
 static void sound_stop(long i) {

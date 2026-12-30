@@ -1311,8 +1311,13 @@ static void sound_channel_summary_build(
 				summary->like_definition_channels[
 					summary->like_definition_count++] = channel_index;
 
+				/* port: the steps of a reload by hand come as the hand makes
+				them: each is heard, beside the one before it (a weapon's
+				reload has one channel, for half a second at least) */
 				if (sound->source_identifier != NONE &&
-					sound->source_identifier == other_sound->source_identifier)
+					sound->source_identifier == other_sound->source_identifier &&
+					!vr_reload_sound_piece(sound_index) &&
+					summary->like_source_count < summary->maximum_source_instance_count)
 				{
 					match_assert(
 						"c:\\halo\\SOURCE\\sound\\sound_manager.c",

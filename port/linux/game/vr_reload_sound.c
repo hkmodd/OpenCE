@@ -268,6 +268,19 @@ void vr_reload_sound_play(
 	vr_reload_sound.pending[index].step = step;
 }
 
+int vr_reload_sound_piece(
+	long sound_index)
+{
+	short index;
+
+	for (index = 0; vr_reload_sound.used && index < VR_RELOAD_SOUND_PENDING; index++)
+	{
+		if (vr_reload_sound.pending[index].sound_index == sound_index)
+			return TRUE;
+	}
+	return FALSE;
+}
+
 void vr_reload_sound_take(
 	long sound_index,
 	long definition_index,

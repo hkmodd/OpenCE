@@ -921,7 +921,11 @@ What sets the size the world is seen at, each measured or derived:
   which is reckoned with. A sound in another format than Xbox ADPCM is
   heard whole at the first step. The shotgun's sounds have little silence in
   them, so theirs are cut by their peaks: the loudest about the end of each
-  stroke, from the quietest of the 50 ms before it.
+  stroke, from the quietest of the 50 ms before it. Each has a channel of
+  its own (`vr_reload_sound_piece`): the game has one for a weapon's reload,
+  which no other sound of it may cut in its first half second, so the blow
+  20 to 60 ms after the magazine was in was mostly lost, and one of the
+  pump's three. `tools/harness/tests/test_vr_reload_channels.py`.
 - The empty weapon (`vr.empty_reload`): the game reloads a weapon by itself
   as it runs out, which would leave the gesture nothing to do. With `"hand"`
   it does not (`network_vr_reload_waits`, asked in `weapon_update`), for a

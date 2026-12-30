@@ -396,6 +396,7 @@ int vr_render_reload_ahead(long weapon_index);
 /* sound_manager.c: the bytes of the permutation that a sound just starting
 plays, if it is such a step's */
 struct sound_permutation;
+int vr_reload_sound_piece(long sound_index); /* ... and whether it is one, not begun yet */
 void vr_reload_sound_take(long sound_index, long definition_index, struct sound_permutation const *permutation, long *from,
 	long *to);
 /* vr_input.c: the player has a grenade of the kind chosen */
@@ -689,6 +690,7 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_player_reload_ends(weapon_index, elapsed, whole) ((void)(weapon_index), (void)(elapsed), (void)(whole), 0)
 #define vr_player_shell_waits(weapon_index) ((void)(weapon_index), 0)
 #define vr_player_shell_loaded(weapon_index) ((void)(weapon_index), 0)
+#define vr_reload_sound_piece(sound_index) 0
 #define vr_render_dropped(index, matrices) ((void)(index), (void)(matrices), NONE)
 #define vr_render_empty_hands(matrices) ((void)(matrices), 0)
 #define vr_render_grab_reach(hand) 0
