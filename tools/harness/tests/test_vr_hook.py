@@ -82,7 +82,7 @@ CONTROLS = {
     "turned-by-the-stick": ("sine = (real)sin(hands->heading - line->heading);", "sine = 0;", "steer-in"),
     "hidden-by-another": ("if (ignored == vr_hook.unit_index)", "if (0)", "things"),
     "carried-off": ("object_get_velocities(object_index, &velocity, NULL);", "velocity = object->object.translational_velocity;", "things"),
-    "on-a-platform": (" &&\n\t\t\tmachine_definition_get(object->definition_index)->machine.type != VR_HOOK_PLATFORM;", ";", "things"),
+    "again-and-again": ("line->moved = bend->thing;", "line->moved = NONE;", "things"),
     "lost-in-the-leaves": ("if (leaf == VR_HOOK_LEAVES - 1)", "if (0)", "things"),
     "put-elsewhere": ("if (distance3d(&was, (real_point3d const *)bend->place) > VR_HOOK_SLIPS)", "if (was.x > 1e9f)", "things"),
     "steers-off": ("if (!hands->steers || !line->rope.reel", "if (!line->rope.reel", "steer"),

@@ -273,9 +273,6 @@ static unsigned long hook_ended[2];
 #define object_get(index) object_try_and_get(index)
 /* (a thing's with what carries it) */
 static void object_get_velocities(long index, real_vector3d *velocity, real_vector3d *angular);
-struct machine_definition { struct { short type; } machine; };
-static struct machine_definition machine_kind;
-#define machine_definition_get(index) ((void)(index), &machine_kind)
 #define object_try_and_get_and_verify_type(index, mask) object_try_and_get(index)
 #define object_get_node_matrix(index, node) ((void)(node), (index) >= THING ? &things[(index) - THING].matrix : &mover_matrix)
 #define item_get(index) ((struct item_datum *)object_get(index))
@@ -449,7 +446,6 @@ static void world(void)
     memset(trigger, 0, sizeof(trigger));
     memset(stick, 0, sizeof(stick));
     jumps = 0;
-    machine_kind.machine.type = 0;
     memset(&body_object, 0, sizeof(body_object));
     memset(&mover_object, 0, sizeof(mover_object));
     memset(&mover_way, 0, sizeof(mover_way));
@@ -1014,12 +1010,6 @@ int main(int argc, char **argv)
             CHECK(vr_hook_between(from, to, &met) && met.thing == THING, "nor what drives before it");
             thing_objects[0].object.parent_object_index = THING + 1;
             CHECK(!vr_hook_between(from, to, &met), "nor on what is carried off");
-            /* a platform says that it stands */
-            world();
-            thing_add(_object_type_machine, 0, 0, 3, 4, 4, 2, 0);
-            CHECK(vr_hook_between(from, to, &met), "a door");
-            machine_kind.machine.type = 2;
-            CHECK(!vr_hook_between(from, to, &met), "a platform");
             /* more leaves than it looks through, and the wall behind them */
             world();
             for (index = 0; index < 18; index++)
@@ -1046,6 +1036,12 @@ int main(int argc, char **argv)
             CHECK(!vr_hook.line[1].path.count && fabsf(whole(1) - rope) < 0.2f * METRE, "off it (%d, %.2f, not %.2f m)",
                 vr_hook.line[1].path.count, whole(1) / METRE, rope / METRE);
             CHECK(magnitude3d(&body.velocity) < speed + 3 * SPEED, "and no yank (%.1f m/s)", magnitude3d(&body.velocity) / SPEED);
+            /* (one that says it stands, a platform or a turret, and moves on: not on it again) */
+            CHECK(!vr_hook_lies_on(&vr_hook.line[1], THING, VR_HOOK_LIES), "nor on it again");
+            trigger[1] = grip[1] = 0;
+            play(20);
+            fire(1, 0, 0, 20);
+            CHECK(holds(1) && vr_hook_lies_on(&vr_hook.line[1], THING, VR_HOOK_LIES), "but by the next throw");
         }
     }
     CASE("still")

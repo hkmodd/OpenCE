@@ -42,7 +42,6 @@ has it, whose host checks what it bites and does what it does to others
 #include "game/players.h"
 #include "items/items.h"
 #include "objects/objects.h"
-#include "devices/device_definitions.h"
 #include "physics/collision_bsp_definitions.h"
 #include "physics/collisions.h"
 #include "scenario/scenario.h"
@@ -104,8 +103,6 @@ teleporter took them */
 than that (world units a tick: half a metre and a metre and a half a second) */
 #define VR_HOOK_LIES 0.0055f
 #define VR_HOOK_SLIPS 0.0165f
-/* (_machine_type_platform, device_machines.c) */
-#define VR_HOOK_PLATFORM 2
 /* so many leaves, and the like, a rope goes through between two of its bends;
 and on from each by this much (world units) */
 #define VR_HOOK_LEAVES 16
@@ -234,6 +231,8 @@ struct vr_hook_line
 	/* (and where what it holds was the tick before) */
 	real_point3d held;
 	struct vr_rope_path path;
+	/* a thing that moved from under the rope: it lies on that no more */
+	long moved;
 	/* the ground it bit slings the body past it; not any more: the stick was
 	pulled back, or something is in the way */
 	struct vr_sling sling;
@@ -483,8 +482,9 @@ static boolean vr_hook_seek(
 }
 
 /* whether a line's rope lies on a thing: on scenery, a door or a lift that
-stands (a platform never does, and says that it is still), and a vehicle no
-faster than `fastest`, by itself or with what carries it. Not on the vehicle that its own
+stands, and a vehicle no faster than `fastest`, by itself or with what carries
+it; on none that moved from under it, though it said that it stands (a turret, a
+platform). Not on the vehicle that its own
 claw holds, whose hull it would be caught on as the player is drawn to it, nor
 on the player's */
 static boolean vr_hook_lies_on(
@@ -496,7 +496,7 @@ static boolean vr_hook_lies_on(
 	struct object_datum const *unit = object_try_and_get(vr_hook.unit_index);
 	real_vector3d velocity;
 
-	if (!object || TEST_FLAG(object->object.flags, _object_invisible_bit))
+	if (!object || object_index == line->moved || TEST_FLAG(object->object.flags, _object_invisible_bit))
 		return FALSE;
 	object_get_velocities(object_index, &velocity, NULL);
 	switch (object->object.type)
@@ -504,8 +504,7 @@ static boolean vr_hook_lies_on(
 	case _object_type_scenery:
 		return magnitude3d(&velocity) < fastest;
 	case _object_type_machine:
-		return device_get(object_index)->device.position_velocity == 0.0f &&
-			machine_definition_get(object->definition_index)->machine.type != VR_HOOK_PLATFORM;
+		return device_get(object_index)->device.position_velocity == 0.0f;
 	case _object_type_vehicle:
 		return (line->bite.kind < _vr_hook_object || line->bite.object_index != object_index) &&
 			(!unit || unit->object.parent_object_index != object_index) &&
@@ -620,6 +619,7 @@ static void vr_hook_ride(
 			would jump with it) */
 			if (distance3d(&was, (real_point3d const *)bend->place) > VR_HOOK_SLIPS)
 			{
+				line->moved = bend->thing;
 				vr_rope_path_drop(&line->path, index);
 				continue;
 			}
@@ -764,6 +764,7 @@ static void vr_hook_bites(
 	line->from_head_valid = FALSE;
 	line->play = line->pulled = 0.0f;
 	line->steers = FALSE;
+	line->moved = NONE;
 	line->stuck = 0;
 	line->nearest = REAL_MAX;
 	line->clicked = 0.0f;
