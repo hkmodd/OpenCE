@@ -739,6 +739,9 @@ boolean unit_add_equipment_to_inventory(
 /* port: the melee damage of a unit with no weapon (units.c) */
 long unit_unarmed_melee_damage(
 	long unit_index);
+/* port: a headset's player's closed fist's (NONE: none) */
+long unit_fist_melee_damage(
+	void);
 boolean unit_add_weapon_to_inventory(
 	long unit_index,
 	long weapon_index,

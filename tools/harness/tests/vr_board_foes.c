@@ -1221,8 +1221,7 @@ static void guest(void)
     /* on, open and thrown at once, from where they stood: they are not there yet */
     world(5); hands.unit_index = NONE; stand(-60, -800, 40); exited = ai_told = 0; seated_at = NONE;
     CHECK(says(_network_vr_board_on, 0, 1, 0) && says(_network_vr_board_open, 0, 1, 0), "taken"); says(_network_vr_board_throw, 0, 1, 9);
-    tick(); CHECK(!exited, "thrown from afar"); ticks(40); CHECK(!exited, "nor later");
-    says(_network_vr_board_throw, 0, 1, 9); tick(); CHECK(exited == 1, "but from their place");
+    tick(); CHECK(!exited, "thrown from afar"); ticks(40); CHECK(exited == 1, "but from their place, the word kept");
     /* the tick may find it over: they were told that it began, and are told that it ended */
     world(5); hands.unit_index = NONE; stand(-60, -160, 40); told.count = 0; says(_network_vr_board_on, 0, 1, 0);
     CHECK(told.count == 1 && told.what == _network_vr_board_on, "told at once"); there[VEHICLE] = 0; tick();

@@ -9203,6 +9203,18 @@ long unit_unarmed_melee_damage(
 		weapon_definition_get(weapon_definition_index)->weapon.melee_attack_damage.index : NONE;
 }
 
+/* port: a headset's player's closed fist's (NONE: none): the assault rifle's
+blow, as unit_unarmed_melee_damage has it. Not the biped's own: the cyborg's
+kills whatever it meets */
+long unit_fist_melee_damage(
+	void)
+{
+	long weapon_definition_index = unarmed_melee_weapon_definition_index();
+
+	return weapon_definition_index!=NONE ?
+		weapon_definition_get(weapon_definition_index)->weapon.melee_attack_damage.index : NONE;
+}
+
 void unit_cause_player_melee_damage(
 	long unit_index)
 {
@@ -9437,6 +9449,15 @@ void unit_cause_player_melee_damage(
 				melee_response_effect_index =
 					weapon_definition_get(weapon_definition_index)->weapon.melee_attack_response.index;
 			}
+		}
+
+		/* port: a headset's player's fist is a fist, whatever the other hand
+		carries (the flag and an energy sword kill at a touch), but an Infection
+		zombie's its skull */
+		if (vr_player_punch_lands(unit_index) && infection_melee_multiplier(unit_index)==1.0f &&
+			unit_fist_melee_damage()!=NONE)
+		{
+			melee_damage_effect_index = unit_fist_melee_damage();
 		}
 
 		/* port: a headset's player's fist in another's game: its host deals it

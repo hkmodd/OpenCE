@@ -26,6 +26,9 @@ static short game_connection(void){return connection;}
 static boolean network_vr_server(void){return vr_rules;}
 #define distributed_object_index_valid(index) ((index) != NONE && (index) >> 16)
 static real infection_melee_multiplier(long unit_index){(void)unit_index;return infected;}
+static boolean infection_unit_is_zombie(long unit_index){(void)unit_index;return infected != 1.0f;}
+static boolean hull;
+static boolean infection_melee_rider_visible(long unit_index,long object_index,real_vector3d const *way){(void)unit_index;(void)object_index;(void)way;return !hull;}
 static boolean game_team_is_enemy(short a, short b){return a!=b;}
 static char said[256];
 #include <stdarg.h>
@@ -84,7 +87,8 @@ static struct { struct { struct { long index; } melee_attack_damage; } weapon; }
 static struct { struct { struct { long index; } melee_damage; } unit; } unit_definition = { { { 78 } } };
 #define weapon_definition_get(i) ((void)(i), &weapon_definition)
 #define unit_definition_get(i) ((void)(i), &unit_definition)
-#define unit_unarmed_melee_damage(unit) (79)
+#define unit_unarmed_melee_damage(unit) (78)
+#define unit_fist_melee_damage() (79)
 static struct { struct { real acceleration_scale; } object; } object_definition = { { 0.5f } };
 #define object_definition_get(i) ((void)(i), &object_definition)
 /* what is dealt */
@@ -171,7 +175,7 @@ static void world(void)
    poses[i].flags=FLAG(_network_vr_pose_left_hand_bit)|FLAG(_network_vr_pose_right_hand_bit);things[i].object.forward.i=1.0f;
   }
  }
- connection=_game_connection_network_server;now=100;vr_rules=TRUE;infected=1.0f;sword=second=FALSE;
+ connection=_game_connection_network_server;now=100;vr_rules=TRUE;infected=1.0f;hull=FALSE;sword=second=FALSE;
  blows=shoves=doors=throws=sends=sent=dies_at=panes=traces=0;glass=unseen=grate=FALSE;hurt=0.0f;said[0]=0;
  network_vr_blow_reset();
 }
@@ -231,12 +235,15 @@ int main(int argc,char **argv)
   CHECK(blows==1 && throws==1 && thrown_foe && !sends && !dealing,"one blow, and the foe thrown: %s",said);
   CHECK(fabsf(hurt-vr_fist_damage(vr_fist_strength(7.0f)))<0.05f && fabsf(thrown.i-7.0f)<0.05f,"as hard as it was fast: %f",hurt);
   CHECK(ridden==1 && fabsf(ridden_blows-hurt)<0.001f,"and told to their ride: %d",ridden);
-  CHECK(last.definition==77 && last.scale==0.0f && last.owner_object_index==OBJECT(1) && last.owner_player_index==((0x1234L<<16)|1) &&
+  CHECK(last.definition==79 && last.scale==0.0f && last.owner_object_index==OBJECT(1) && last.owner_player_index==((0x1234L<<16)|1) &&
    last.material_type==30 && last.direction.i>0.0f,"its player's, by what they hold, where it met the foe");
   /* at another player who lives: a part of what they have; at a zombie's hand: by its skull */
   world();ridden_blows=0.0f;things[3].unit.player_index=(0x1234L<<16)|2;tell(fist(3,7.0f));CHECK(blows==1 && hurt==1.5f && ridden_blows==1.5f,"a player: %f",hurt);
   world();things[3].unit.player_index=(0x1234L<<16)|2;tell(fist(3,2.5f));CHECK(blows==1 && hurt<1.0f && hurt>0.7f,"by its speed: %f",hurt);
-  world();things[3].unit.player_index=(0x1234L<<16)|2;infected=20.0f;tell(fist(3,7.0f));CHECK(hurt==30.0f,"a zombie's: %f",hurt);
+  world();things[3].unit.player_index=(0x1234L<<16)|2;infected=20.0f;tell(fist(3,7.0f));CHECK(hurt==30.0f && last.definition==77,"a zombie's, its skull's: %f",hurt);
+  world();things[3].object.parent_object_index=OBJECT(4);infected=20.0f;hull=TRUE;tell(fist(3,7.0f));REFUSED("a rider behind the hull");
+  world();things[3].object.parent_object_index=OBJECT(4);hull=TRUE;tell(fist(3,7.0f));CHECK(blows==1,"(who is none is not asked)");
+  things[3].object.parent_object_index=NONE;
   world();tell(fist(3,3.0f));CHECK(blows==1 && hurt<vr_fist_damage(1.0f),"a soft one hurts less: %f",hurt);
   /* by its player's own speed ahead, as the host's own fist is */
   world();things[1].object.translational_velocity.i=2.25f/60.0f;tell(fist(3,7.0f));CHECK(fabsf(last.scale-0.5f)<0.001f,"half the run: %f",last.scale);
@@ -325,6 +332,9 @@ int main(int argc,char **argv)
   /* a brisk pair of arms is never short of it: five whole strokes a second */
   world();sword=TRUE;for (i=0;i<50;i++) { now+=6;tell(blade(1.0f)); }
   CHECK(hurt==50.0f,"all of them: %f",hurt);
+  /* nor of fists at a player, who pays for what is dealt */
+  world();things[3].unit.player_index=(0x1234L<<16)|2;for (i=0;i<50;i++) { now+=6;tell(fist(3,7.0f)); }
+  CHECK(blows==50,"all of those too: %d",blows);
  }
  CASE("untrusted") {
   struct network_vr_blow blow=fist(3,7.0f);struct distributed_vr_blow entry=told(&blow),bad;

@@ -389,6 +389,8 @@ int main(int argc,char **argv)
   physics.landing_velocity=1.0f;network_vr_hook_biped_land(&physics);CHECK(physics.landing_velocity<5.0f/30.0f,"no harm off a vehicle: %f",physics.landing_velocity);
   for (i=0;i<NETWORK_VR_HOOK_SOFT_TICKS;i++) network_vr_hook_biped_land(&physics);
   physics.landing_velocity=1.0f;network_vr_hook_biped_land(&physics);CHECK(physics.landing_velocity==1.0f,"for a second");
+  network_vr_hook_lands_softly(OBJECT(1));network_vr_hook_forget(1);
+  physics.landing_velocity=1.0f;network_vr_hook_biped_land(&physics);CHECK(physics.landing_velocity==1.0f,"not after a seat");
   world();hook=on_wall(1.0f);tell(&hook,0);CHECK(network_vr_hook_held(OBJECT(1),0)==NONE,"a wall is no thing held");
   world();hook=on_thing(3,_network_vr_hook_object);tell(&hook,0);CHECK(network_vr_hook_held(OBJECT(1),0)==OBJECT(3) && network_vr_hook_held(OBJECT(1),1)==NONE,"the vehicle at the rope's end");
   world();hook=on_wall(1.0f);tell(&hook,0);network_vr_hook_flying(1,OBJECT(1),&hangs);physics.landing_velocity=0.0f;

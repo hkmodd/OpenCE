@@ -112,6 +112,12 @@ int vr_player_punch_point(
 	return TRUE;
 }
 
+int vr_player_punch_lands(
+	long unit_index)
+{
+	return vr_punch.lands && vr_render_punching_unit(unit_index);
+}
+
 float vr_player_punch_damage(
 	long unit_index,
 	long object_index)

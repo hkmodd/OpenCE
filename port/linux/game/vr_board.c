@@ -1051,7 +1051,8 @@ static void vr_board_fights(
 	if (driver_index != NONE && driver_index == vr_board->driver_index)
 	{
 		struct unit_datum const *driver = unit_get(driver_index);
-		boolean off = vr_board->thrown;
+		/* (another's waits for them to come to their place: this machine's copy may be on the way yet) */
+		boolean off = vr_board->thrown && (vr_board == vr_board_own || vr_board->reached);
 
 		if (vr_board->struck && !off)
 		{
@@ -1708,8 +1709,7 @@ boolean vr_board_guest(
 				vr_board_open("open by their hand");
 			break;
 		case _network_vr_board_throw:
-			/* (from their place on it: not on the way there) */
-			vr_board->thrown = vr_board->open && vr_board->reached;
+			vr_board->thrown = vr_board->open;
 			vr_board->throw_way = word->way;
 			vr_board->throw_speed = magnitude3d(&word->way) / VR_BOARD_SPEED;
 			break;

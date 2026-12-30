@@ -1223,7 +1223,9 @@ What sets the size the world is seen at, each measured or derived:
   thrusts are 3 to 4.5 in the middle and 9 at most), with no wait but its
   drawing back: two fists strike as fast as the arms go, and a fist waits for
   no melee either: it met nothing for the half second after a slap. It hurts 0.7 to 3
-  times the game's blow, and the body goes the way the arm went, a little
+  times the assault rifle's blow (whatever the other hand carries: the flag or
+  an energy sword kills at a touch, and so does the cyborg's own blow with no
+  weapon; an Infection zombie's is its skull's), and the body goes the way the arm went, a little
   over it, as a blast sends it (`biped_accelerate`), by the weight of its tag:
   at 6 m/s a grunt goes 14 m and 2 m high, an elite 4 m, its shield gone. A
   body in the air so bowls over the foes it runs into and takes a wall, or

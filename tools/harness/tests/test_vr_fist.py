@@ -65,6 +65,14 @@ def test_whose_game_it_is():
     assert "|| vr_rules_active())" in body and "game_engine_running" not in body
 
 
+def test_a_fist_is_a_fist():
+    """whatever the other hand carries, but a zombie's (the host's own: units.c; a guest's: network_vr_blow.c)"""
+    melee = function(read("source/units/units.c").replace("\r\n", "\n"), "unit_cause_player_melee_damage")
+    at = melee.index("if (vr_player_punch_lands(unit_index) && infection_melee_multiplier(unit_index)==1.0f")
+    assert melee.index("melee_damage_effect_index = unit_definition->unit.melee_damage.index") < at
+    assert at < melee.index("damage_data_new(&damage_data, melee_damage_effect_index)")
+
+
 @pytest.mark.parametrize("fault", [None, ("&& !vr_input_fist(hand)", ""), ("player_melee_ticks && !vr_input_fist(hand)", "player_melee_ticks && 0")])
 def test_a_fist_waits_for_no_melee(fault):
     code = function(read("port/linux/game/vr_view.c").replace("\r\n", "\n"), "vr_melee_update")

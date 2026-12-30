@@ -186,7 +186,8 @@ static long network_vr_blow_sword(
 	return weapon_index != NONE && energy_sword_is(weapon_index) ? weapon_index : NONE;
 }
 
-/* the damage of the unit's blow, as units.c's melee has it (NONE: none) */
+/* the damage of the unit's blow, as units.c's melee has it (NONE: none): a fist
+is a fist, whatever the other hand carries, but an Infection zombie's its skull */
 static long network_vr_blow_damage(
 	long unit_index,
 	boolean blade)
@@ -194,9 +195,9 @@ static long network_vr_blow_damage(
 	struct unit_datum *unit = unit_get(unit_index);
 	long weapon_index = blade ? network_vr_blow_sword(unit_index) :
 		unit_inventory_get_weapon(unit_index, unit->unit.current_weapon_index);
-	long damage_index = NONE;
+	long damage_index = blade || infection_melee_multiplier(unit_index) != 1.0f ? NONE : unit_fist_melee_damage();
 
-	if (weapon_index != NONE)
+	if (damage_index == NONE && weapon_index != NONE)
 		damage_index = weapon_definition_get(weapon_get(weapon_index)->definition_index)->weapon.melee_attack_damage.index;
 	if (damage_index == NONE && !blade)
 		damage_index = unit_definition_get(unit->definition_index)->unit.melee_damage.index;
@@ -224,6 +225,14 @@ static real network_vr_blow_scale(
 			player_information->run_forward_speed;
 	}
 	return PIN(scale, 0.0f, 1.0f);
+}
+
+static boolean network_vr_blow_at_player(
+	long object_index)
+{
+	struct unit_datum const *unit = object_index == NONE ? NULL : unit_try_and_get(object_index);
+
+	return unit && unit->unit.player_index != NONE;
 }
 
 /* the pane at the point, seen from the head (FALSE: none) */
@@ -310,6 +319,13 @@ static char const *network_vr_blow_refused(
 	{
 		return "through a wall";
 	}
+	/* (an Infection zombie's at a rider: not through the hull, network_damage.c) */
+	if (!pane && infection_unit_is_zombie(unit_index) && object->object.type == _object_type_biped &&
+		object->object.parent_object_index != NONE &&
+		!infection_melee_rider_visible(unit_index, blow->object_index, &ray))
+	{
+		return "a rider behind the hull";
+	}
 	if (pane && !network_vr_blow_pane(unit_index, head, point, &collision))
 		return "no glass";
 	return NULL;
@@ -374,8 +390,6 @@ static void network_vr_blow_deals(
 	if (!blow->blade)
 	{
 		damage.scale = network_vr_blow_scale(unit_index);
-		if (object->object.type == _object_type_biped && ((struct unit_datum *)object)->unit.player_index != NONE)
-			blows = vr_fist_on_player(blows);
 		/* (an Infection zombie's skull's, as units.c's) */
 		blows *= infection_melee_multiplier(unit_index);
 	}
@@ -497,6 +511,8 @@ void network_vr_blow_handle(
 	blows = blow.blade ? blow.share : vr_fist_damage(vr_fist_strength(speed / NETWORK_VR_BLOW_METRE));
 	refused = !(speed > 0.0f) || !(blows > 0.0f) ? "no blow" :
 		network_vr_blow_refused(player->unit_index, &blow, &head, &point);
+	if (!refused && !blow.blade && network_vr_blow_at_player(blow.object_index))
+		blows = vr_fist_on_player(blows);
 	if (!refused && !network_vr_blow_paid(entry.player_index, blows))
 		refused = "too many";
 	/* (one line a second of those refused) */

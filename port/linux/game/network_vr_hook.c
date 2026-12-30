@@ -596,6 +596,7 @@ void network_vr_hook_forget(
 	}
 	network_vr_hooks[player_index].soft = 0;
 	network_vr_hooks[player_index].unit_index = NONE;
+	network_vr_hooks[player_index].falls = 0;
 }
 
 boolean network_vr_hook_served(
@@ -822,7 +823,9 @@ boolean network_vr_hook_flying(
 	*hangs = FALSE;
 	if (!network_vr_hook_any || player_index < 0 || player_index >= MAXIMUM_TRACKED_PLAYERS)
 		return FALSE;
-	if (!network_vr_hook_rules() || !network_vr_hook_biped(unit_index))
+	if (!network_vr_hook_rules())
+		return FALSE;
+	if (!network_vr_hook_biped(unit_index))
 	{
 		network_vr_hook_forget(player_index);
 		return FALSE;

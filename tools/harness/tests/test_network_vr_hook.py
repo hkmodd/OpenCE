@@ -97,6 +97,8 @@ def test_case(case):
     (('if (normalize3d(&to) < NETWORK_VR_HOOK_ITEM_NEAR)', 'if (normalize3d(&to) < 0.0f)'), 'item'),
     (('if (!item || item->object.parent_object_index != NONE ||', 'if (!item ||'), 'item'),
     (('network_vr_hooks[player_index].soft--;', ';'), 'land'),
+    (('network_vr_hooks[player_index].falls--;', ';'), 'land'),
+    (('	network_vr_hooks[player_index].falls = 0;\n', ''), 'land'),
     (('physics->landing_velocity = most;', ';'), 'land'),
     (('network_vr_hook_words[hand]--;', 'continue;'), 'send'),
     (('time == network_vr_hook_sent_time ||', ''), 'send'),
