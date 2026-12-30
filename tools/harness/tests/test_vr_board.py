@@ -35,6 +35,11 @@ def test_case(case):
     (('unit_index != vr_view.unit_index', '0'), 'whose'),
     (('network_game_distributed_client()', '0'), 'whose'),
     (('vr_board_hand_empty(hand) ?', '1 ?'), 'whose'),
+    (('vr_input_grenade_held(hand) ||', ''), 'whose'),
+    (('vr_input_catch_held(hand) ||', ''), 'whose'),
+    (('|| vr_input_helmet()->held[hand])', ')'), 'whose'),
+    (('&& !vr_input_magazine_held(NULL)', ''), 'whose'),
+    (('&& !vr_weapon_hands();', ';'), 'whose'),
 ])
 def test_negative_control(fault, case):
     status, output = run(build('vr_board', generated(fault)), case)

@@ -24,6 +24,8 @@ static int object_force_inside_bsp_ignoring(long object_index, real_point3d cons
 	ignored = ignore;
 	return ++moved;
 }
+enum { _weapon_trigger_projectiles_cannot_be_aimed_bit = 3 };
+static struct { unsigned long flags; } trigger, *trigger_definition = &trigger;
 static void placed(long owner_object_index, int inside_bsp, int mcc_ray, int other_hand)
 {
 	long projectile_object_index = 1;
@@ -172,6 +174,11 @@ int main(int argc, char **argv)
 		CHECK(moved == 2 && ignored == NONE, "another's does not");
 		placed(8, 1, 0, 1);
 		CHECK(moved == 3 && ignored == 8, "another's second weapon's, but for their own body");
+		trigger.flags = FLAG(_weapon_trigger_projectiles_cannot_be_aimed_bit);
+		placed(7, 1, 0, 0);
+		CHECK(moved == 4, "one that no hand aims leaves from the weapon's marker, kept in the map");
+		placed(7, 1, 1, 0);
+		CHECK(moved == 4, "nor a map's own ray");
 	}
 	return 0;
 }

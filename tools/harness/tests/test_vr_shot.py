@@ -37,7 +37,8 @@ def test_case(case):
     (('seen = middle;', 'length = middle;'), 'pillar'),
     (('vr_shot_along(eyes, way, clear, origin);\n\t\treturn;', ''), 'hidden'),
     (('length = length > 0.0f ? length : 0.0f;', 'length = 0.0f;'), 'wall'),
-    ((' && !vr_render_shot_from_hand(owner_object_index)', ''), 'game'),
+    (('(!vr_render_shot_from_hand(owner_object_index) ||', '(1 ||'), 'game'),
+    (('TEST_FLAG(trigger_definition->flags, _weapon_trigger_projectiles_cannot_be_aimed_bit)', '!trigger_definition'), 'game'),
     # (the holder's body in the way of the shot from their other hand)
     (('other_hand ? owner_object_index : NONE', 'NONE'), 'game'),
     (('other_hand ? owner_object_index : NONE', 'owner_object_index'), 'game'),

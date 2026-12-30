@@ -20,6 +20,13 @@ static real vr_player_metre = 1.0f;
 seats' handholds (seat 9: none) */
 static boolean gestures, client;
 static int physical, holding, off_holding;
+static int in_hand[VR_HAND_COUNT], magazine, on_weapon;
+static struct { int held[VR_HAND_COUNT]; } helmet;
+static int vr_input_grenade_held(int hand){return in_hand[hand] == 1;}
+static int vr_input_catch_held(int hand){return in_hand[hand] == 2;}
+#define vr_input_helmet() (&helmet)
+static int vr_input_magazine_held(int *hand){(void)hand;return magazine;}
+static int vr_weapon_hands(void){return on_weapon;}
 static real_point3d handholds[3];
 static boolean config_boolean(char const *name){(void)name;return gestures;}
 static boolean network_game_distributed_client(void){return client;}
@@ -151,6 +158,24 @@ int main(int argc, char **argv)
 		CHECK(vr_board_distance(5, 7, 0, 0.8f) == 0.8f, "the main hand with its weapon");
 		holding = 0;
 		CHECK(vr_board_distance(5, 7, 0, 0.8f) < 0.01f, "the main hand empty");
+		for (in_hand[VR_HAND_RIGHT] = 1; in_hand[VR_HAND_RIGHT] <= 2; in_hand[VR_HAND_RIGHT]++)
+			CHECK(vr_board_distance(5, 7, 0, 0.8f) == 0.8f, "a grenade in it: %d", in_hand[VR_HAND_RIGHT]);
+		in_hand[VR_HAND_RIGHT] = 0;
+		helmet.held[VR_HAND_RIGHT] = 1;
+		CHECK(vr_board_distance(5, 7, 0, 0.8f) == 0.8f, "the helmet in it");
+		helmet.held[VR_HAND_RIGHT] = 0;
+		/* the other hand with no weapon of its own */
+		holding = 1;
+		off_holding = 0;
+		vr_view.grips[VR_HAND_LEFT].position = at(0.6f, 0.0f, 0.0f);
+		vr_view.grips[VR_HAND_RIGHT].position = at(0.3f, 0.2f, -0.4f);
+		CHECK(vr_board_distance(5, 7, 0, 0.8f) < 0.01f, "the other hand empty");
+		magazine = 1;
+		CHECK(vr_board_distance(5, 7, 0, 0.8f) == 0.8f, "a magazine in it");
+		magazine = 0;
+		on_weapon = 1;
+		CHECK(vr_board_distance(5, 7, 0, 0.8f) == 0.8f, "it holds the main hand's weapon");
+		on_weapon = 0;
 	}
 	return 0;
 }
