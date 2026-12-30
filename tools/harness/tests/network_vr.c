@@ -926,11 +926,22 @@ int main(int argc,char **argv)
   CHECK(!network_vr_grenade_throw(1,&origin,&velocity),"another player's throw not taken");
   now+=NETWORK_VR_THROW_TICKS;
   CHECK(network_vr_grenade_throw(0,&origin,&velocity),"the throw at NETWORK_VR_THROW_TICKS old taken");
-  /* the speed between the game's least and most */
-  vector_set(&hand,0.01f,0.0f,0.0f);
+  /* a slow throw's speed: in proportion */
+  vector_set(&hand,0.0176f,0.0f,0.0f);
   network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   velocity=game_velocity;network_vr_grenade_throw(0,&origin,&velocity);
-  CHECK(fabsf(velocity.i-0.5f*NETWORK_VR_THROW_LEAST)<1e-5f,"a slow hand's: the least: %f",velocity.i);
+  CHECK(fabsf(velocity.i-0.5f*0.0176f/NETWORK_VR_THROW_FULL)<1e-5f,
+   "a slow hand's, in proportion: %f",velocity.i);
+  /* slower than any throw: it falls from the hand, as the hand moved; also from one that is still */
+  vector_set(&hand,0.0f,0.004f,0.0f);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
+  velocity=game_velocity;
+  CHECK(network_vr_grenade_throw(0,&origin,&velocity) && fabsf(velocity.j-0.004f)<1e-6f && velocity.i==0.0f,"let fall: %f %f",
+   velocity.i,velocity.j);
+  vector_set(&hand,0.0f,0.0f,0.0f);
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
+  velocity=game_velocity;
+  CHECK(network_vr_grenade_throw(0,&origin,&velocity) && velocity.i==0.0f && velocity.j==0.0f,"from a hand held still");
   vector_set(&hand,0.0f,0.0f,9.0f);
   network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
   vector_set(&velocity,0.2f,0.0f,0.0f);network_vr_grenade_throw(0,&origin,&velocity);
@@ -1020,10 +1031,42 @@ int main(int argc,char **argv)
   CHECK(!network_vr_throw_waits(0),"not longer");
   network_vr_throw(distributed_player_from_byte(0),&hand,&offset,1);
   CHECK(network_vr_throw_waits(0) && network_vr_throw_type(0,&type) && type==1,"its kind: %d",type);
-  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
-  CHECK(!network_vr_throw_waits(0),"two in one tick: the second waits its turn");
   now+=NETWORK_VR_THROW_APART;
-  CHECK(network_vr_throw_waits(0),"then leaves");
+  {
+   /* two hands let go together: both leave this tick, each its own kind, way and place; a third waits its turn */
+   real_vector3d other,beside,velocity;
+   real_point3d origin;
+   network_vr_reset();
+   unit_data[0].unit.grenade_counts[0]=2;
+   vector_set(&other,0.03f,0.0f,0.0f);vector_set(&beside,0.0f,-0.2f,0.0f);
+   network_vr_throw(distributed_player_from_byte(0),&hand,&offset,1);
+   network_vr_throw(distributed_player_from_byte(0),&other,&beside,0);
+   CHECK(network_vr_throw_waits(0) && network_vr_throw_type(0,&type) && type==1,"the first hand's: %d",type);
+   vector_set(&velocity,0.5f,0.0f,0.0f);origin.x=origin.y=origin.z=0.0f;
+   CHECK(network_vr_grenade_throw(0,&origin,&velocity) && velocity.i==0.0f && velocity.j>0.1f,"its way: %f %f",velocity.i,velocity.j);
+   CHECK(network_vr_throw_waits(0) && network_vr_throw_type(0,&type) && type==0,"and the other's, in the same tick: %d",type);
+   vector_set(&velocity,0.5f,0.0f,0.0f);
+   CHECK(network_vr_grenade_throw(0,&origin,&velocity) && velocity.i>0.1f && velocity.j==0.0f,"its own way: %f %f",velocity.i,velocity.j);
+   CHECK(!network_vr_throw_waits(0),"no third");
+   network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
+   CHECK(!network_vr_throw_waits(0),"a third in the same tick waits its turn");
+   now+=NETWORK_VR_THROW_APART;
+   CHECK(network_vr_throw_waits(0),"then leaves");
+   /* the last one of a kind in both hands' word: one leaves, and the other does not make the count less than none */
+   network_vr_reset();
+   network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
+   network_vr_throw(distributed_player_from_byte(0),&other,&beside,1);
+   unit_data[0].unit.grenade_counts[0]=0;unit_data[0].unit.grenade_counts[1]=1;
+   CHECK(network_vr_throw_waits(0) && !network_vr_throw_type(0,&type),"none of the first's kind");
+   CHECK(network_vr_throw_waits(0) && network_vr_throw_type(0,&type) && type==1,"the other's leaves all the same");
+   /* one that could not leave in its time does not hold up the other hand's */
+   network_vr_reset();
+   network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
+   now+=NETWORK_VR_THROW_WAIT;
+   network_vr_throw(distributed_player_from_byte(0),&other,&beside,1);
+   now++;
+   CHECK(network_vr_throw_waits(0) && network_vr_throw_type(0,&type) && type==1,"the one in time: %d",type);
+  }
   network_vr_reset();
   CHECK(!network_vr_throw_waits(0),"a new game: none");
   network_vr_throw(distributed_player_from_byte(0),&hand,&offset,NUMBER_OF_UNIT_GRENADE_TYPES);
@@ -1038,6 +1081,11 @@ int main(int argc,char **argv)
   entry.player_index=1;
   network_vr_handle_throw(2,&entry,1,TRUE);
   CHECK(relayed_throws==2 && network_vr_throw_waits(1),"a client's told on, and waits here");
+  entry.type=0;
+  network_vr_handle_throw(2,&entry,1,TRUE);
+  CHECK(relayed_throws==3 && ((struct distributed_vr_throw_message *)last_message)->entry.type==0,
+   "its other hand's, in the same tick: told on as it is");
+  relayed_throws=2;
   entry.type=9;
   network_vr_handle_throw(2,&entry,1,TRUE);
   CHECK(relayed_throws==2,"one of no kind not told on");

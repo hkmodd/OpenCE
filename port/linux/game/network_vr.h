@@ -76,13 +76,13 @@ game's going on may take it in, and its speed: the game's own throw's for a hand
 throw, NETWORK_VR_THROW_FULL (world units a tick: 4 m/s, a player's in the
 headset being 2.8 to 4.2; the game's
 throw, 30 m/s by the world's metres, is no hand's), a softer or a harder
-one's in proportion, between NETWORK_VR_THROW_LEAST and
-NETWORK_VR_THROW_MOST of the game's */
+one's in proportion, up to NETWORK_VR_THROW_MOST of the game's; slower than NETWORK_VR_THROW_FALLS (1.6
+m/s, no throw: vr_input.c's least is 1.8) it falls from the hand */
 #define NETWORK_VR_THROW_WAIT 10
 #define NETWORK_VR_THROW_APART 8
 #define NETWORK_VR_THROW_TICKS 30
 #define NETWORK_VR_THROW_FULL 0.0437f
-#define NETWORK_VR_THROW_LEAST 0.4f
+#define NETWORK_VR_THROW_FALLS 0.0175f
 #define NETWORK_VR_THROW_MOST 1.25f
 /* a weapon taken from the ground by a hand: no further than this from the
 posed hand along its length (world units: 0.6 m, the headset's 0.25 m with
@@ -171,7 +171,7 @@ by itself, in a VR server's on this machine and, told, on the host, which
 checks it and tells the other machines; nothing on another server */
 void network_vr_throw(long player, real_vector3d const *velocity, real_vector3d const *offset, short type);
 /* (units.c) a throw with the arm waits for the unit's player, to leave the
-hand now; and its kind, FALSE (and it waits no more) if the player has none
+hand now (one a hand, which may both leave in one tick); and its kind, FALSE (and it waits no more) if the player has none
 of it to throw (another's player on a client: the host says so) */
 boolean network_vr_throw_waits(long unit_index);
 boolean network_vr_throw_type(long unit_index, short *type);

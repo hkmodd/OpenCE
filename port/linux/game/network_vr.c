@@ -81,17 +81,22 @@ static boolean network_vr_any_pose = FALSE;
 static long network_vr_drop_times[MAXIMUM_TRACKED_PLAYERS];
 /* each player's weapon last taken with the hand: the tick (NONE: none) */
 static long network_vr_grab_times[MAXIMUM_TRACKED_PLAYERS];
-/* each player's grenade last thrown with the arm: the tick it was taken at
-(NONE: none waits), the tick the last one left the hand (NONE: none), its
-kind, the hand's velocity (world units a tick) and its place from the eyes
-(world units) */
-static struct
+/* each player's grenades thrown with the arms, one a hand, the older first:
+the tick each was taken at (NONE: none waits), its kind, the hand's velocity
+(world units a tick) and its place from the eyes (world units); and the ticks
+the last ones left the hands, the older first (NONE: none) */
+#define NETWORK_VR_THROWS 2
+struct network_vr_thrown
 {
 	long time;
-	long thrown_time;
 	short type;
 	real_vector3d velocity;
 	real_vector3d offset;
+};
+static struct
+{
+	struct network_vr_thrown waiting[NETWORK_VR_THROWS];
+	long thrown_times[NETWORK_VR_THROWS];
 } network_vr_throws[MAXIMUM_TRACKED_PLAYERS];
 
 void network_vr_reset(void)
@@ -103,7 +108,8 @@ void network_vr_reset(void)
 		network_vr_poses[index].time = NONE;
 		network_vr_drop_times[index] = NONE;
 		network_vr_grab_times[index] = NONE;
-		network_vr_throws[index].time = network_vr_throws[index].thrown_time = NONE;
+		network_vr_throws[index].waiting[0].time = network_vr_throws[index].waiting[1].time = NONE;
+		network_vr_throws[index].thrown_times[0] = network_vr_throws[index].thrown_times[1] = NONE;
 	}
 	network_vr_sent_time = NONE;
 	network_vr_any_pose = FALSE;
@@ -547,6 +553,13 @@ word network_vr_throw_entry_size(void)
 	return (word)sizeof(struct distributed_vr_throw);
 }
 
+/* the oldest throw waiting goes: thrown, or too late */
+static void network_vr_throw_done(short player_index)
+{
+	network_vr_throws[player_index].waiting[0] = network_vr_throws[player_index].waiting[1];
+	network_vr_throws[player_index].waiting[1].time = NONE;
+}
+
 /* the throw kept for the player's unit: its place no further than a hand's
 reach (a part not a number, past any throw or of no kind: none) */
 static boolean network_vr_throw_take(short player_index, real_vector3d const *velocity, real_vector3d const *offset,
@@ -554,21 +567,26 @@ static boolean network_vr_throw_take(short player_index, real_vector3d const *ve
 {
 	real speed = (real)sqrt(velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k);
 	real reach = (real)sqrt(offset->i * offset->i + offset->j * offset->j + offset->k * offset->k);
+	struct network_vr_thrown *thrown;
 
 	if (player_index < 0 || player_index >= MAXIMUM_TRACKED_PLAYERS || !(speed <= 1e3f) || !(reach <= 1e3f) ||
 		type < 0 || type >= NUMBER_OF_UNIT_GRENADE_TYPES)
 	{
 		return FALSE;
 	}
-	network_vr_throws[player_index].type = type;
-	network_vr_throws[player_index].velocity = *velocity;
-	network_vr_throws[player_index].offset = *offset;
+	/* (behind the other hand's; that one gone if it is too old, or both hands
+	have one waiting) */
+	thrown = network_vr_throws[player_index].waiting;
+	if (thrown[0].time != NONE && (thrown[1].time != NONE || game_time_get() - thrown[0].time > NETWORK_VR_THROW_WAIT))
+		network_vr_throw_done(player_index);
+	if (thrown[0].time != NONE)
+		thrown++;
+	thrown->type = type;
+	thrown->velocity = *velocity;
+	thrown->offset = *offset;
 	if (reach > NETWORK_VR_HAND_REACH)
-	{
-		scale_vector3d(&network_vr_throws[player_index].offset, NETWORK_VR_HAND_REACH / reach,
-			&network_vr_throws[player_index].offset);
-	}
-	network_vr_throws[player_index].time = game_time_get();
+		scale_vector3d(&thrown->offset, NETWORK_VR_HAND_REACH / reach, &thrown->offset);
+	thrown->time = game_time_get();
 	return TRUE;
 }
 
@@ -582,13 +600,15 @@ static void network_vr_throw_pack(short player_index, real_vector3d const *veloc
 	distributed_vector_pack(offset, NETWORK_VR_VELOCITY_SCALE, &message->entry.offset);
 }
 
-/* (the host) to its clients: the one it came from has thrown it already */
+/* (the host) the last one kept, to its clients: the one it came from has
+thrown it already */
 static void network_vr_throw_relay(short player_index)
 {
+	struct network_vr_thrown const *thrown =
+		&network_vr_throws[player_index].waiting[network_vr_throws[player_index].waiting[1].time != NONE];
 	struct distributed_vr_throw_message message;
 
-	network_vr_throw_pack(player_index, &network_vr_throws[player_index].velocity,
-		&network_vr_throws[player_index].offset, network_vr_throws[player_index].type, &message);
+	network_vr_throw_pack(player_index, &thrown->velocity, &thrown->offset, thrown->type, &message);
 	distributed_send(&message, _distributed_message_vr_thrown, 1, sizeof(message), _distributed_to_clients_reliably);
 }
 
@@ -664,8 +684,8 @@ static short network_vr_thrower(long unit_index)
 	if (!unit || unit->unit.player_index == NONE)
 		return NONE;
 	player_index = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index);
-	return player_index >= 0 && player_index < MAXIMUM_TRACKED_PLAYERS && network_vr_throws[player_index].time != NONE ?
-		player_index : NONE;
+	return player_index >= 0 && player_index < MAXIMUM_TRACKED_PLAYERS &&
+		network_vr_throws[player_index].waiting[0].time != NONE ? player_index : NONE;
 }
 
 boolean network_vr_throw_waits(long unit_index)
@@ -673,10 +693,21 @@ boolean network_vr_throw_waits(long unit_index)
 	short player_index = network_vr_thrower(unit_index);
 	long now = game_time_get();
 
-	return player_index != NONE && now >= network_vr_throws[player_index].time &&
-		now - network_vr_throws[player_index].time <= NETWORK_VR_THROW_WAIT &&
-		(network_vr_throws[player_index].thrown_time == NONE || now < network_vr_throws[player_index].thrown_time ||
-			now - network_vr_throws[player_index].thrown_time >= NETWORK_VR_THROW_APART);
+	long time, last;
+
+	if (player_index == NONE)
+		return FALSE;
+	/* (one that could not leave in its time does not hold the other's up) */
+	if (network_vr_throws[player_index].waiting[1].time != NONE &&
+		now - network_vr_throws[player_index].waiting[0].time > NETWORK_VR_THROW_WAIT)
+	{
+		network_vr_throw_done(player_index);
+	}
+	/* (one a hand: two may leave together, and no third for a while) */
+	time = network_vr_throws[player_index].waiting[0].time;
+	last = network_vr_throws[player_index].thrown_times[0];
+	return now >= time && now - time <= NETWORK_VR_THROW_WAIT &&
+		(last == NONE || now < last || now - last >= NETWORK_VR_THROW_APART);
 }
 
 boolean network_vr_throw_type(long unit_index, short *type)
@@ -686,16 +717,17 @@ boolean network_vr_throw_type(long unit_index, short *type)
 
 	if (player_index == NONE)
 		return FALSE;
-	*type = network_vr_throws[player_index].type;
+	*type = network_vr_throws[player_index].waiting[0].type;
 	/* (another's on a client: the host has counted it, and its count may be
 	here before its word) */
 	if (unit->unit.grenade_counts[*type] <= 0 && (game_connection() != _game_connection_network_client ||
 		distributed_player_is_local(unit->unit.player_index)))
 	{
-		network_vr_throws[player_index].time = NONE;
+		network_vr_throw_done(player_index);
 		return FALSE;
 	}
-	network_vr_throws[player_index].thrown_time = game_time_get();
+	network_vr_throws[player_index].thrown_times[0] = network_vr_throws[player_index].thrown_times[1];
+	network_vr_throws[player_index].thrown_times[1] = game_time_get();
 	return TRUE;
 }
 
@@ -710,17 +742,19 @@ boolean network_vr_grenade_throw(long unit_index, real_point3d *origin, real_vec
 
 	if (player_index == NONE)
 		return FALSE;
-	age = game_time_get() - network_vr_throws[player_index].time;
-	thrown = network_vr_throws[player_index].velocity;
-	offset = network_vr_throws[player_index].offset;
-	network_vr_throws[player_index].time = NONE;
+	age = game_time_get() - network_vr_throws[player_index].waiting[0].time;
+	thrown = network_vr_throws[player_index].waiting[0].velocity;
+	offset = network_vr_throws[player_index].waiting[0].offset;
+	network_vr_throw_done(player_index);
 	game_speed = (real)sqrt(velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k);
 	speed = (real)sqrt(thrown.i * thrown.i + thrown.j * thrown.j + thrown.k * thrown.k);
-	if (age < 0 || age > NETWORK_VR_THROW_TICKS || !(game_speed > 0.0f) || !(speed > 1e-4f))
+	if (age < 0 || age > NETWORK_VR_THROW_TICKS || !(game_speed > 0.0f) || !(speed >= 0.0f))
 		return FALSE;
 	/* (the game's own for a firm throw, a softer or a harder one's in
-	proportion, between the least and the most) */
-	scale = PIN(speed / NETWORK_VR_THROW_FULL, NETWORK_VR_THROW_LEAST, NETWORK_VR_THROW_MOST) * game_speed / speed;
+	proportion, up to the most; let fall, no throw: as the
+	hand moved) */
+	scale = speed < NETWORK_VR_THROW_FALLS ? 1.0f :
+		MIN(speed / NETWORK_VR_THROW_FULL, NETWORK_VR_THROW_MOST) * game_speed / speed;
 	scale_vector3d(&thrown, scale, velocity);
 	/* (from the hand, unless a wall stands between it and the eyes) */
 	unit_get_camera_position(unit_index, &eyes);

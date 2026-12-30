@@ -6062,6 +6062,11 @@ boolean unit_update(
 				if (network_vr_throw_waits(unit_index))
 				{
 					unit_throw_grenade_by_hand(unit_index);
+					/* port: and the other hand's, let go with it */
+					if (network_vr_throw_waits(unit_index))
+					{
+						unit_throw_grenade_by_hand(unit_index);
+					}
 				}
 				else if (throw_grenade)
 				{
