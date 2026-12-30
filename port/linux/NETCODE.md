@@ -633,7 +633,7 @@ the listing stamp's fifth); a VR build joins it only at its own VR revision,
 and shows it as "VR" before the gametype. Its game's settings say so too (a
 bit of the game's port switches, `_network_game_port_vr_rules_bit`, 5, which
 other builds leave alone): every machine plays its headsets' players by its
-rules. VR revision 16 (its messages numbered after the kill feed's 114), in a
+rules. VR revision 17 (its messages numbered after the kill feed's 114), in a
 VR server's game: each headset's player's machine sends its head and hands,
 from its unit, to the host once a tick (distributed message 115,
 `network_vr.c`, unreliably), which takes a pose only of the sending
@@ -749,6 +749,33 @@ the game deals a melee (a fist by its player's own speed ahead too), throws the
 body (`vr_flung.c`), shoves the vehicle, opens the door or breaks the glass,
 and the clients see that as they see all else. All of it is in every build: an
 Android or web host of a VR server, which has no headset, does it for its guests.
+
+A headset's player on a foe's vehicle (`vr.board_foes`; since revision 17,
+`network_vr_board.c`, the ride itself `vr_board.c`), in a VR server's game: each
+machine has the player on its own copy of the vehicle, since two copies of one
+that flies at 20 m/s are metres apart. A client's own player's ride is that
+machine's to begin and to end: it tells the host (distributed message 124, over
+its stream, 16 bytes: the player; the word; its value; which ride of the
+player's it is, a byte's worth; the vehicle; a velocity in 16384ths) that the
+player is on, and on which side, that the canopy is open, which way and how fast
+the driver is thrown, and that the player is off, with what velocity. The host
+takes the first only of the machine's own player, alive, on foot and posed, at a
+Ghost or a Banshee with a foe at its controls, no further from the ride's place
+than the hook brings one (3.4 m) and 5 m more, and the others only of that
+ride; 20 words a second are looked at. A ride that it does not take it answers
+as ended. While it has one, it takes no position of the player's from their
+machine; a throw needs an open canopy and has a hand's speed at most; off, the
+player has the vehicle's velocity and 12 m/s more at most, and lands without
+harm, as off the hook. The blows on the driver are the fist's own message (123),
+and the host counts them. It throws the driver off and seats the player in the
+same tick, and tells every client of each change (message 125, the same entry):
+who is on what and on which side, again every three seconds for who joined
+since; who is off; and who has the seat. A client corrects no rider by the
+host's positions, nor its own player for a second after they came off. A client
+that hears nothing of its ride for three seconds ends it, and one whose vehicle
+has nobody in it for two. A host with no headset in its build (Android, the web)
+answers every ride as ended, and such a client leaves a rider where the host has
+them.
 
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the

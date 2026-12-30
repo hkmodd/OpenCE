@@ -89,6 +89,7 @@ machine (their datum identifiers need not be).
 #include "network_host_policy.h"
 #include "network_vr.h"
 #include "network_vr_blow.h"
+#include "network_vr_board.h"
 #include "vr_flung.h"
 #include "network_vr_hook.h"
 #include "vr_hook.h"
@@ -3781,7 +3782,9 @@ static void distributed_apply_predictions(
 			/* (of the unit it has now: not one of a life before; and not
 			from a co-op client still loading the host's BSP, whose player
 			falls there with no floor under it) */
-			boolean eligible = unit_index != NONE && unit_index == state->unit_index &&
+			/* (nor of one on a foe's vehicle: they are on this machine's copy of
+			it) */
+			boolean eligible = unit_index != NONE && unit_index == state->unit_index && !vr_board_rides(unit_index, NONE) &&
 				unit_get(unit_index)->unit.player_index != NONE &&
 				network_coop_player_has_structure_bsp(unit_get(unit_index)->unit.player_index);
 
@@ -3801,6 +3804,18 @@ static void distributed_apply_predictions(
 				distributed_host_speeds[player_index].top_height = object->object.position.z;
 		}
 	}
+}
+
+/* (a client) nothing that its player's unit did until now is held against it */
+static void distributed_own_positions_forget(
+	short local_player_index)
+{
+	short index;
+
+	if (local_player_index < 0 || local_player_index >= MAXIMUM_LOCAL_PLAYERS)
+		return;
+	for (index = 0; index < OWN_POSITION_TICKS; index++)
+		distributed_own_positions[local_player_index][index].time = NONE;
 }
 
 /* (a client) the host's word on a player's unit */
@@ -3922,7 +3937,10 @@ static void distributed_handle_unit_state(
 	{
 		real_point3d before = object_get(unit_index)->object.position;
 
-		if (local)
+		/* (on a foe's vehicle, each machine has the player on its own copy) */
+		if (vr_board_settles(unit_index))
+			distributed_own_positions_forget(local ? player->local_player_index : NONE);
+		else if (local)
 			distributed_correct_own_unit(player, unit_index, state);
 		else
 		{
@@ -5120,6 +5138,7 @@ void network_distributed_new_game(
 	network_host_policy_reset();
 	network_vr_reset();
 	network_vr_blow_reset();
+	network_vr_board_reset();
 	vr_flung_reset();
 	network_vr_hook_reset();
 	network_votekick_new_game();
@@ -6336,6 +6355,8 @@ void network_distributed_handle_message(
 	case _distributed_message_vr_hook_up:
 	case _distributed_message_vr_hook_down: entry_size = network_vr_hook_entry_size(); break;
 	case _distributed_message_vr_blow: entry_size = network_vr_blow_entry_size(); break;
+	case _distributed_message_vr_board_up:
+	case _distributed_message_vr_board_down: entry_size = network_vr_board_entry_size(); break;
 	case _distributed_message_player_inputs: entry_size = sizeof(struct distributed_player_input); break;
 	case _distributed_message_relayed_actions: entry_size = DISTRIBUTED_RELAYED_ACTION_MINIMUM_SIZE; break;
 	case _distributed_message_game_state:
@@ -6376,6 +6397,8 @@ void network_distributed_handle_message(
 	case _distributed_message_vr_hook_up:
 	case _distributed_message_vr_hook_down:
 	case _distributed_message_vr_blow:
+	case _distributed_message_vr_board_up:
+	case _distributed_message_vr_board_down:
 		if (header.count < 1)
 			return;
 		break;
@@ -6414,6 +6437,7 @@ void network_distributed_handle_message(
 	case _distributed_message_vr_grab:
 	case _distributed_message_vr_hook_up:
 	case _distributed_message_vr_blow:
+	case _distributed_message_vr_board_up:
 		if (machine_index == NONE || game_connection() != _game_connection_network_server)
 			return;
 		/* (heard from: the latency meter's connection problem) */
@@ -6529,6 +6553,12 @@ void network_distributed_handle_message(
 		break;
 	case _distributed_message_vr_blow:
 		network_vr_blow_handle(machine_index, entries, header.count, distributed_handling_stream_message);
+		break;
+	case _distributed_message_vr_board_up:
+		network_vr_board_handle_up(machine_index, entries, header.count, distributed_handling_stream_message);
+		break;
+	case _distributed_message_vr_board_down:
+		network_vr_board_handle_down(entries, header.count, !network_connection_last_read_was_unreliable());
 		break;
 	case _distributed_message_coop_device_groups:
 		network_coop_handle_device_groups(entries, header.count);

@@ -291,7 +291,7 @@ static boolean network_vr_body_pose(
 	vr_feet_hold((short)DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index), unit_index, game_time_get(),
 		render_interpolation_fraction(), &target.origin, soles, steps.moving > 0.5f && !steps.rides, target.foot_shift);
 	/* (on a foe's vehicle: vr_board.c) */
-	if (own && vr_board_legs(unit_index, &target.hips.x, (float (*)[3])target.feet, (float (*)[3])target.knees,
+	if (vr_board_legs(unit_index, &target.hips.x, (float (*)[3])target.feet, (float (*)[3])target.knees,
 		&target.legs_forward.i))
 	{
 		target.astride = TRUE;

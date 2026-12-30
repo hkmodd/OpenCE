@@ -117,5 +117,10 @@ boolean network_vr_hook_flying(short player_index, long unit_index, boolean *han
 before its movement, and as it lands */
 void network_vr_hook_biped_prepare(struct biped_physics *physics);
 void network_vr_hook_biped_land(struct biped_physics *physics);
+/* (the host) a client's player's unit comes off a vehicle in the air (vr_board.c):
+as off the rope, whether or not this game has the hook */
+void network_vr_hook_lands_softly(long unit_index);
+/* (the host) what a client's player's claw holds, in that hand; or NONE */
+long network_vr_hook_held(long unit_index, short hand);
 
 #endif

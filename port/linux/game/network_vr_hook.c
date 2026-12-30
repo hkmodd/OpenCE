@@ -780,6 +780,33 @@ boolean network_vr_hook_place(
 	return TRUE;
 }
 
+void network_vr_hook_lands_softly(
+	long unit_index)
+{
+	short player_index;
+
+	/* (though no rope was ever thrown) */
+	network_vr_hook_any = TRUE;
+	player_index = network_vr_hook_player(unit_index);
+	if (player_index == NONE)
+		return;
+	network_vr_hooks[player_index].unit_index = unit_index;
+	network_vr_hooks[player_index].soft = NETWORK_VR_HOOK_SOFT_TICKS;
+}
+
+long network_vr_hook_held(
+	long unit_index,
+	short hand)
+{
+	short player_index = network_vr_hook_player(unit_index);
+	struct network_vr_hook const *hook;
+
+	if (player_index == NONE || !network_vr_hook_holding(player_index, hand))
+		return NONE;
+	hook = &network_vr_hooks[player_index].lines[hand].hook;
+	return hook->kind == _network_vr_hook_object || hook->kind == _network_vr_hook_foe ? hook->object_index : NONE;
+}
+
 boolean network_vr_hook_flying(
 	short player_index,
 	long unit_index,
@@ -791,13 +818,14 @@ boolean network_vr_hook_flying(
 	*hangs = FALSE;
 	if (!network_vr_hook_any || player_index < 0 || player_index >= MAXIMUM_TRACKED_PLAYERS)
 		return FALSE;
-	if (!network_vr_hook_rules() || !network_vr_hook_biped(unit_index))
+	if (!network_vr_hook_biped(unit_index))
 	{
 		network_vr_hook_forget(player_index);
 		return FALSE;
 	}
 	object = object_get(unit_index);
-	for (hand = 0; hand < 2; hand++)
+	/* (with no hook in this game, one may yet come off a vehicle in the air) */
+	for (hand = 0; hand < 2 && network_vr_hook_rules(); hand++)
 	{
 		struct network_vr_hook_line *line = &network_vr_hooks[player_index].lines[hand];
 		real_point3d claw;

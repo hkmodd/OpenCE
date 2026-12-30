@@ -729,8 +729,7 @@ static const struct config_setting config_settings[] =
 		"canopy open or tear it up by its rim, then beat the driver off, or take\n"
 		"hold of him and throw him, and the seat is yours. A jump leaps off, and\n"
 		"so do both hands that hold on, opened together. In a game of this\n"
-		"machine alone, and for the host's own player on a VR server; for no\n"
-		"player who joined one." },
+		"machine alone, and on a VR server." },
 	{ "vr.hook", _config_boolean, "false", "HALO_VR_HOOK", _environment_value, _platform_desktop,
 		"With display.vr and vr.gestures, a grappling hook: close an empty hand on\n"
 		"nothing and point, a green mark shows what it reaches (50 m); its trigger\n"

@@ -1855,7 +1855,7 @@ void objects_update_passes(
 	long rider_index;
 	short i;
 	/* (nothing rides while it is off: whether it is on cannot change inside the loop) */
-	boolean riding = vehicle_riding_enabled() || vr_board_riding();
+	boolean riding = vehicle_riding_enabled() || vr_board_anyone();
 
 	object_header = (struct object_header_datum *)object_header_data->data;
 	for (i = 0; i<object_header_data->count; ++object_header)

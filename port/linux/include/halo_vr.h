@@ -555,8 +555,14 @@ movement, as the hook's: what of the collision's flags holds for it */
 int vr_board_allowed(void);
 void vr_board_tick(void);
 int vr_board_rides(long unit_index, long vehicle_index);
+/* (vehicle_riding_bipeds.c: that vehicle neither pushes nor hurts them: on it,
+just off it, or on a rope from it) */
 int vr_board_apart(long biped_index, long vehicle_index);
 int vr_board_riding(void);
+/* (objects.c's passes) any player on any machine does; (network_distributed.c)
+that unit does, or has just come off: no word of where it is holds for it */
+int vr_board_anyone(void);
+int vr_board_settles(long unit_index);
 int vr_board_target(long unit_index, long object_index);
 int vr_board_meets(long unit_index, union real_point3d const *point, union real_vector3d const *vector,
 	struct collision_result *collision);
@@ -834,6 +840,8 @@ void network_vr_hook_biped_land(struct biped_physics *physics);
 #define vr_board_rides(unit_index, vehicle_index) ((void)(unit_index), (void)(vehicle_index), 0)
 #define vr_board_apart(biped_index, vehicle_index) ((void)(biped_index), (void)(vehicle_index), 0)
 #define vr_board_riding() 0
+#define vr_board_anyone() 0
+#define vr_board_settles(unit_index) ((void)(unit_index), 0)
 #define vr_board_target(unit_index, object_index) ((void)(unit_index), (void)(object_index), 0)
 #define vr_board_meets(unit_index, point, vector, collision) 0
 #define vr_board_struck(unit_index, object_index, strength) ((void)0)

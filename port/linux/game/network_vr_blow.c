@@ -389,6 +389,8 @@ static void network_vr_blow_deals(
 		object_cause_damage(&damage, blow->object_index, NONE, NONE, NONE, NULL);
 	}
 	network_damage_vr_dealing(FALSE);
+	/* (the driver of what they ride: vr_board.c) */
+	vr_board_struck(unit_index, blow->object_index, blows);
 	if (!object_try_and_get(blow->object_index))
 		return;
 	if (!blow->blade)

@@ -653,16 +653,17 @@ What sets the size the world is seen at, each measured or derived:
   could only wreck it, which grenades do. A foe on a gun that stands is hit
   there by any blow that reaches him, past the gun, and is off when he is dead;
   getting on the gun is the seats' own way. No foe drives a Warthog.
-  In a game of this machine alone, and for the host's own player on a VR server.
-  A client's player rides nothing yet. It would take: a message to the host,
-  that a hand or the hook is on this vehicle, on this side, checked by the
-  posed hand and the distance as `network_vr_hook.c` checks a bite; in the
-  player's state the vehicle ridden and the side, so that every machine puts
-  the biped at its place itself (positions sent would lag 20 m/s by metres)
-  and draws its legs; the canopy's opening; the blow on the driver, which the
-  melee's message carries already; the pull, with its speed, bounded; and the
-  host's word on who is off and who is seated, which the seats' messages
-  carry. That is a new network version.
+  Whoever hangs on the hook's rope from a vehicle is not run over by it
+  (`vr_board_roped`): a Banshee's wing met the player four metres from its
+  flank, before the ride began, and killed them.
+  In a game of this machine alone, and on a VR server for every headset's
+  player. There a client's player's hands are its machine's, and the driver and
+  the seat the host's (`network_vr_board.c`; port/linux/NETCODE.md).
+  With two copies of the game on one machine, a guest held on a Banshee at 20
+  m/s stayed within 0.2 m of the same place of it on both for 13 seconds, tore
+  its canopy, beat the driver off with one fist or threw him by hand, had the
+  seat on both, and, leaping off at 20 m/s, flew the same arc on both, a tick
+  apart, and landed at 22 m/s unhurt. Not tried between two houses.
 - **The others' fingers.** On a VR server a hand that holds no weapon is seen
   by everyone as its player holds it, within 25 m: open, a fist, a finger
   pointed, a thumb up (`network_vr_hands.c`). The body's own hands are fists with no

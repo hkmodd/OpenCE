@@ -96,6 +96,9 @@ static struct damage_data last;
 static real_vector3d shoved, thrown;
 static boolean thrown_foe;
 void network_damage_vr_dealing(boolean on){dealing=on;}
+static int ridden;static real ridden_blows;
+/* (after its damage: a driver whom it killed is off by that) */
+static void vr_board_struck(long unit, long object, real strength){(void)unit;CHECK(!dealing && blows && object==OBJECT(3),"once dealt");ridden++;ridden_blows+=strength;}
 static void object_cause_damage(struct damage_data *damage, long object, short a, short b, short c, void *d)
 {
  (void)a;(void)b;(void)c;(void)d;
@@ -227,6 +230,7 @@ int main(int argc,char **argv)
   tell(fist(3,7.0f));
   CHECK(blows==1 && throws==1 && thrown_foe && !sends && !dealing,"one blow, and the foe thrown: %s",said);
   CHECK(fabsf(hurt-vr_fist_damage(vr_fist_strength(7.0f)))<0.05f && fabsf(thrown.i-7.0f)<0.05f,"as hard as it was fast: %f",hurt);
+  CHECK(ridden==1 && fabsf(ridden_blows-hurt)<0.001f,"and told to their ride: %d",ridden);
   CHECK(last.definition==77 && last.scale==0.0f && last.owner_object_index==OBJECT(1) && last.owner_player_index==((0x1234L<<16)|1) &&
    last.material_type==30 && last.direction.i>0.0f,"its player's, by what they hold, where it met the foe");
   world();tell(fist(3,3.0f));CHECK(blows==1 && hurt<vr_fist_damage(1.0f),"a soft one hurts less: %f",hurt);

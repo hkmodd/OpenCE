@@ -38,6 +38,12 @@ game's camera has them, and how far the vehicle has turned since the last frame
 (radians, to the left); FALSE: as the game has them. Once a frame, the objects
 as they are drawn */
 boolean vr_board_view(real_point3d const *base, real seconds, real_point3d *eyes, real *turned);
+struct network_vr_board;
+/* (network_vr_board.c: the host) a word of another machine on its player's
+ride; FALSE: they have none like it here */
+boolean vr_board_guest(short player_index, long unit_index, struct network_vr_board const *word);
+/* (a client) the host's word on a player's ride: this machine's own, or another's */
+void vr_board_told(short player_index, long unit_index, boolean own, struct network_vr_board const *word);
 
 #endif
 #endif

@@ -54,6 +54,7 @@ def test_case(case):
     (('\n\t{\n\t\tdamage.material_type = collision.material_type;\n', '\n\t{\n'), 'fist'),
     (('left > 0.0f && object_try_and_get(blow->object_index)', 'left > 0.0f'), 'blade'),
     (('else if (blows >= 1.0f)', 'else'), 'blade'),
+    (('\tvr_board_struck(unit_index, blow->object_index, blows);\n', ''), 'fist'),
     (('left -= blow->blade ? 1.0f : left', 'left -= left'), 'blade'),
     (('weapon_index = dual_wield_weapon(unit_index);', 'weapon_index = NONE;'), 'blade'),
     (('return "no sword";', ';'), 'blade'),

@@ -232,6 +232,11 @@ enum
 	(network_vr_blow.c): what it struck, where and how hard, from the player's
 	machine to the host, reliably, which checks it and deals it */
 	_distributed_message_vr_blow = 123,
+	/* a headset's player on a foe's vehicle in a VR server's game
+	(network_vr_board.c): the player's machine's words of the ride to the host,
+	reliably, which checks them; and the host's to every client */
+	_distributed_message_vr_board_up = 124,
+	_distributed_message_vr_board_down = 125,
 
 	NUMBER_OF_DISTRIBUTED_MESSAGES
 };

@@ -24,6 +24,9 @@ struct tag_block { long count; void *address; };
 #define _pi 3.14159265f
 #define TICKS_PER_SECOND 30
 #define square_root(a) sqrtf(a)
+#define NUMBEROF(array) (sizeof(array) / sizeof(*(array)))
+#define MAXIMUM_TRACKED_PLAYERS 16
+#define magnitude_squared3d(v) dot(v, v)
 enum { VR_HAND_LEFT, VR_HAND_RIGHT, VR_HAND_COUNT };
 
 /* ---------- the engine's maths */
@@ -280,9 +283,32 @@ static boolean unit_enter_seat(long index, long vehicle, short seat)
     return TRUE;
 }
 #define vr_hook_holds(hand) hook_at[hand]
+static long guest_hook = NONE;
+#define network_vr_hook_held(index, hand) ((index) == PLAYER && (hand) == 1 ? guest_hook : NONE)
 #define vr_hook_holds_level(hand) (hook_level[hand])
 #define vr_hook_release() (released++, hook_at[0] = hook_at[1] = NONE)
 #define vr_hook_soften(index) (softened++)
+/* the network: what is said, and who is told */
+enum { _game_connection_local, _game_connection_network_client, _game_connection_network_server };
+static int connection;
+#define game_connection() connection
+static struct { int count, what, value, ride; long vehicle; real_vector3d way; } sent, told;
+static int soft_landings, set_seat = NONE;
+#define network_vr_hook_lands_softly(index) (soft_landings++)
+#define network_objects_set_seat(index, vehicle, seat) (set_seat = (seat))
+static void network_vr_board_send(long unit, short what, long vehicle, short value, byte ride, real_vector3d const *way)
+{
+    CHECK(unit == PLAYER && client, "a client's own player alone");
+    sent.count++; sent.what = what; sent.vehicle = vehicle; sent.value = value; sent.ride = ride;
+    sent.way = way ? *way : zero3d;
+}
+static void network_vr_board_tell(long unit, short what, long vehicle, short value, byte ride)
+{
+    CHECK(unit == PLAYER, "whose");
+    if (connection != _game_connection_network_server)
+        return;
+    told.count++; told.what = what; told.vehicle = vehicle; told.value = value; told.ride = ride;
+}
 static char last_log[300];
 static void platform_log(char const *format, ...)
 {
@@ -511,15 +537,16 @@ static void where(void)
 {
     int kind;
 
-    for (kind = 0; kind < 6; kind++)
+    for (kind = 0; kind < 7; kind++)
     {
         world(4);
-        setting = kind != 0; film = kind == 1; client = kind == 2; alone = kind != 3 && kind != 4; rules = kind == 4;
+        setting = kind != 0; film = kind == 1; client = kind == 2 || kind == 6; alone = kind < 2 || kind == 5; rules = kind == 4 || kind == 6;
         input_off = kind == 5;
         stand(-190, 0, 0);
         hand_at(0, -120, 0, 215, 0); frame(); hand_at(0, -120, 0, 215, 1); frame();
-        CHECK(vr_board_riding() == (kind == 4), "off, a film, another's game, an ordinary server, a VR server, no control: %d", kind);
-        CHECK(vr_board_target(PLAYER, PILOT) == (kind == 4), "nor is a blow another's: %d", kind);
+        CHECK(vr_board_riding() == (kind == 4 || kind == 6),
+            "off, a film, another's game, an ordinary server, a VR server, no control, another's VR server: %d", kind);
+        CHECK(vr_board_target(PLAYER, PILOT) == (kind == 4 || kind == 6), "nor is a blow another's: %d", kind);
         setting = 1; film = client = rules = input_off = 0; alone = 1;
     }
 }
@@ -531,12 +558,17 @@ static void by_hook(void)
     hooked(-1);
     CHECK(vr_board_rides(PLAYER, VEHICLE) && !vr_board_rides(PLAYER, 3) && !vr_board_rides(PILOT, NONE), "whose ride");
     CHECK(fabsf(things[PLAYER].object.translational_velocity.i - 20 * SPEED) < 1e-4f, "with it");
-    /* and too far off, the rope goes on pulling */
+    /* and too far off, the rope goes on pulling; its wing does not run them over */
     world(5);
     stand(-60, -700, 40);
     frame();
+    ticks(60);
+    CHECK(!vr_board_apart(PLAYER, VEHICLE), "a vehicle in the way does");
+    hook_at[0] = PILOT;
+    CHECK(vr_board_apart(PLAYER, VEHICLE) && !vr_board_apart(PILOT, VEHICLE), "by its driver");
     hook_at[0] = VEHICLE;
     ticks(3);
+    CHECK(vr_board_apart(PLAYER, VEHICLE) && !vr_board_apart(PLAYER, PILOT), "by itself");
     CHECK(!vr_board_riding() && hook_at[0] == VEHICLE, "from too far");
 }
 
@@ -895,7 +927,7 @@ static void ends(void)
             CHECK(fabsf(things[PLAYER].object.translational_velocity.i) < SPEED, "nothing of the ride is left");
         CHECK(softened == (kind == 0 || kind == 1 || kind == 2 || kind == 4 || kind == 5), "a fall from it is soft: %d", kind);
         if (kind == 4)
-            CHECK(!vr_board.seen && vr_board.glide == 0.0f, "after the film the eyes come from the ride's place");
+            CHECK(!vr_board->seen && vr_board->glide == 0.0f, "after the film the eyes come from the ride's place");
         film = 0; hook_at[1] = NONE; hands.unit_index = PLAYER;
     }
     /* a checkpoint of this very tick, as a restore that the clock does not show: all of it is over */
@@ -903,9 +935,9 @@ static void ends(void)
     released = 0;
     hooked(1);
     frame();
-    CHECK(vr_board_riding() && vr_board.seen, "on it");
+    CHECK(vr_board_riding() && vr_board->seen, "on it");
     vr_board_checkpoint();
-    CHECK(!vr_board_riding() && !vr_board.seen && vr_board.glide == 0.0f && !vr_board.leaves, "told of it");
+    CHECK(!vr_board_riding() && !vr_board->seen && vr_board->glide == 0.0f && !vr_board->leaves, "told of it");
     frame();
     CHECK(!vr_board_riding(), "and over");
 }
@@ -1089,6 +1121,144 @@ static void legs(void)
     }
 }
 
+/* a client's own player: the hands are here, the vehicle and its driver the host's */
+static void asks(void)
+{
+    struct network_vr_board word = { 0 };
+    int step, rides;
+
+    client = 1; connection = _game_connection_network_client; alone = 0; rules = 1;
+    world(5);
+    sent.count = 0;
+    hooked(-1);
+    CHECK(sent.count == 1 && sent.what == _network_vr_board_on && sent.vehicle == VEHICLE && sent.value == 0, "told: the right side");
+    rides = sent.ride;
+    vr_board_struck(PLAYER, VEHICLE, 2);
+    CHECK(sent.what == _network_vr_board_open && !opened_canopy && vr_board->open, "its canopy is the host's to open");
+    vr_board_struck(PLAYER, PILOT, 4); tick();
+    CHECK(!exited && vr_board_riding(), "nor is he beaten off here");
+    vr_board->thrown = TRUE; vr_board->throw_way.i = 0; vr_board->throw_way.j = 3; vr_board->throw_speed = 8; tick();
+    CHECK(!exited && sent.what == _network_vr_board_throw && fabsf(sent.way.j / SPEED - 8) < 0.01f && sent.ride == rides, "nor thrown");
+    word.what = _network_vr_board_on; word.vehicle_index = VEHICLE; word.count = (byte)rides;
+    vr_board_told(0, PLAYER, TRUE, &word);
+    /* he is off, there: a while to be seated in */
+    things[PILOT].object.parent_object_index = NONE; things[VEHICLE].unit.driver_object_index = NONE;
+    ticks(50);
+    CHECK(vr_board_riding() && seated_at == NONE, "the seat is the host's to give");
+    word.what = _network_vr_board_seat; word.count = (byte)(rides - 1); word.value = 1;
+    vr_board_told(0, PLAYER, TRUE, &word);
+    CHECK(vr_board_riding() && set_seat == NONE, "a word of another ride");
+    word.count = (byte)rides; step = sent.count;
+    vr_board_told(0, PLAYER, TRUE, &word);
+    CHECK(!vr_board_riding() && set_seat == 1 && sent.count == step, "the host seats them");
+    /* off by a leap, told how fast; and no word of the host's holds for a while */
+    things[PLAYER].object.parent_object_index = NONE; things[PILOT].object.parent_object_index = VEHICLE;
+    things[VEHICLE].unit.driver_object_index = PILOT; released = 0;
+    ticks(60); hooked(1);
+    CHECK(sent.value == 1 && sent.ride == ((rides + 1) & 255), "the left side, another ride: %d", sent.ride);
+    things[PLAYER].unit.control_flags = FLAG(_unit_control_jump_bit); tick(); things[PLAYER].unit.control_flags = 0;
+    CHECK(!vr_board_riding() && sent.what == _network_vr_board_off && sent.way.k > 4.9f * SPEED && sent.way.j > 2 * SPEED, "off");
+    CHECK(vr_board_settles(PLAYER) && !vr_board_rides(PLAYER, NONE), "where they are is theirs yet");
+    ticks(40);
+    CHECK(!vr_board_settles(PLAYER), "and then the host's");
+    /* a host that says nothing, and one that says no */
+    world(5); released = 0; hooked(1); ticks(100);
+    CHECK(!vr_board_riding(), "not for ever: %s", last_log);
+    world(5); released = 0; hooked(1);
+    word.what = _network_vr_board_off; word.count = (byte)sent.ride;
+    vr_board_told(0, PLAYER, TRUE, &word);
+    CHECK(!vr_board_riding(), "refused");
+}
+
+/* the same on the host: another machine's player, by its words */
+static boolean says(short what, short value, byte ride, real speed)
+{
+    struct network_vr_board word;
+
+    word.what = what; word.value = value; word.count = ride; word.vehicle_index = VEHICLE;
+    word.way.i = word.way.k = 0; word.way.j = speed * SPEED;
+    return vr_board_guest(3, PLAYER, &word);
+}
+static void guest_on(void)
+{
+    world(5);
+    hands.unit_index = NONE; released = 0; exited = ai_told = 0; seated_at = NONE; opened_canopy = 0; told.count = 0; soft_landings = 0;
+    stand(-60, -160, 40);
+    CHECK(says(_network_vr_board_on, 0, 9, 0), "taken: %s", last_log);
+    tick();
+    CHECK(told.count == 1 && told.what == _network_vr_board_on && told.ride == 9 && !told.value && !released, "and everybody told, once");
+}
+static void guest(void)
+{
+    float hips[3], feet[2][3], knees[2][3], forward[3];
+    int step;
+
+    connection = _game_connection_network_server; alone = 0; rules = 1;
+    guest_on();
+    ticks(25);
+    CHECK(told.count == 1, "no more of it");
+    ticks(90);
+    CHECK(told.count == 2 && told.what == _network_vr_board_on && told.ride == 9, "but to who came later: %d", told.count);
+    CHECK(vr_board_rides(PLAYER, VEHICLE) && !vr_board_riding() && vr_board_anyone(), "theirs, not this machine's");
+    CHECK(vr_board_legs(PLAYER, hips, feet, knees, forward) && (hips[1] - root.position.y) < -60 * CM, "on the right side");
+    CHECK(distance3d(&things[PLAYER].object.position, &vr_boards[4].wanted) < 5 * CM, "held there");
+    /* no word of another ride; no throw before it is open */
+    CHECK(!says(_network_vr_board_throw, 0, 8, 7), "of another ride");
+    says(_network_vr_board_throw, 0, 9, 7); tick(); CHECK(!exited, "through a shut canopy");
+    CHECK(says(_network_vr_board_open, 0, 9, 0) && opened_canopy == 1, "opened");
+    says(_network_vr_board_open, 0, 9, 0); CHECK(opened_canopy == 1, "once");
+    says(_network_vr_board_throw, 0, 9, 7); tick();
+    CHECK(exited == 1 && seated_at == 0 && things[PILOT].object.translational_velocity.j > 5 * SPEED, "thrown their way, and they are seated");
+    CHECK(told.what == _network_vr_board_seat && !told.value && told.ride == 9, "and told so");
+    step = told.count; tick(); CHECK(told.count == step, "once");
+    /* beaten: by the blows that the host deals for them */
+    guest_on(); vr_board_struck(PLAYER, PILOT, 3); tick(); CHECK(!exited, "his shield holds");
+    vr_board_struck(PLAYER, PILOT, 1); tick(); CHECK(exited == 1 && seated_at == 0, "beaten off");
+    guest_on(); vr_board_struck(PLAYER, VEHICLE, 9); CHECK(!opened_canopy, "a canopy opens by their word alone");
+    /* off by their word, no faster than one can */
+    guest_on(); things[VEHICLE].object.translational_velocity.i = 0; says(_network_vr_board_off, 0, 9, 5); tick();
+    CHECK(told.what == _network_vr_board_off && soft_landings == 1 && fabsf(things[PLAYER].object.translational_velocity.j / SPEED - 5) < 0.1f,
+        "off at their speed: %f", things[PLAYER].object.translational_velocity.j / SPEED);
+    CHECK(vr_board_apart(PLAYER, VEHICLE), "and not run over");
+    guest_on(); says(_network_vr_board_off, 0, 9, 90); tick();
+    CHECK(fabsf(things[PLAYER].object.translational_velocity.j / SPEED) < 0.1f, "but not at any");
+    /* what ends it here is told */
+    guest_on(); turn_vehicle(0, 0, 3); tick(); CHECK(told.what == _network_vr_board_off && !vr_board_rides(PLAYER, NONE), "turned over");
+    guest_on(); film = 1; tick(); film = 0; CHECK(told.what == _network_vr_board_off, "a film");
+    guest_on(); SET_FLAG(things[PLAYER].object.damage_flags, _object_dead_bit, TRUE); tick(); CHECK(told.what == _network_vr_board_off, "dead");
+    /* on their rope, before they are on */
+    world(5); hands.unit_index = NONE; stand(-60, -700, 40); ticks(60);
+    CHECK(!vr_board_apart(PLAYER, VEHICLE), "run over"); guest_hook = VEHICLE;
+    CHECK(vr_board_apart(PLAYER, VEHICLE), "their rope's"); guest_hook = NONE;
+    /* back at a checkpoint, their machine is told that they are on nothing */
+    guest_on(); now_time -= 30; tick(); CHECK(told.what == _network_vr_board_off && !vr_board_rides(PLAYER, NONE), "a checkpoint");
+    /* refused */
+    world(5); stand(-60, -160, 40); things[PILOT].object.owner_team_index = 1; CHECK(!says(_network_vr_board_on, 0, 1, 0), "a friend's");
+    world(5); stand(-60, -1100, 40); CHECK(!says(_network_vr_board_on, 0, 1, 0), "from afar");
+    world(5); stand(-60, -700, 40); CHECK(says(_network_vr_board_on, 0, 1, 0), "a vehicle flies on in the word's way");
+    world(1); stand(-60, -160, 40); CHECK(!says(_network_vr_board_on, 0, 1, 0), "a tank");
+    CHECK(!says(_network_vr_board_off, 0, 1, 0) && !vr_board_anyone(), "nor off what they are not on");
+}
+
+/* and on a third machine: a body on a vehicle, no more */
+static void others(void)
+{
+    struct network_vr_board word = { _network_vr_board_on, 1, 4, VEHICLE };
+    float hips[3], feet[2][3], knees[2][3], forward[3];
+
+    client = 1; connection = _game_connection_network_client; alone = 0; rules = 1;
+    world(5); hands.unit_index = NONE; stand(-60, 160, 40); sent.count = 0;
+    vr_board_told(6, PLAYER, FALSE, &word);
+    ticks(25);
+    CHECK(vr_board_settles(PLAYER) && vr_board_legs(PLAYER, hips, feet, knees, forward) && hips[1] - root.position.y > 60 * CM, "on it");
+    vr_board_struck(PLAYER, PILOT, 9); tick();
+    CHECK(!exited && !sent.count, "nothing of the fight is decided here");
+    word.what = _network_vr_board_off; vr_board_told(6, PLAYER, FALSE, &word);
+    CHECK(!vr_board_settles(PLAYER) && !vr_board_anyone(), "off, and where the host has them at once");
+    word.what = _network_vr_board_on; vr_board_told(6, PLAYER, FALSE, &word); there[VEHICLE] = 0; tick();
+    CHECK(!vr_board_anyone(), "it is no more");
+}
+
 /* many a play by chance: whatever comes, it ends, and nobody is in two places */
 static void fuzz(void)
 {
@@ -1131,7 +1301,8 @@ int main(int count, char **arguments)
         { "hand", on_by_hand }, { "where", where }, { "hook", by_hook }, { "canopy", canopy }, { "beaten", beaten },
         { "killed", killed }, { "tough", tough }, { "grabbed", grabbed }, { "steady", steady }, { "leap", leap },
         { "opened", opened }, { "ends", ends }, { "apart", apart }, { "leaves", leaves }, { "swept", swept }, { "view", view },
-        { "steers", steers }, { "jabbed", jabbed }, { "shot", shot }, { "outward", outward }, { "arms", arms }, { "legs", legs }, { "fuzz", fuzz },
+        { "steers", steers }, { "jabbed", jabbed }, { "shot", shot }, { "outward", outward }, { "arms", arms }, { "legs", legs },
+        { "asks", asks }, { "guest", guest }, { "others", others }, { "fuzz", fuzz },
     };
     size_t index;
 
