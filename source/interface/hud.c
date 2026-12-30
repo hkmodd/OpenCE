@@ -1537,13 +1537,14 @@ void hud_draw_screen(
 		mcc_hud_view_begin(player->unit_index);
 
 		if ((!game_engine_running() || game_engine_display_team_indicators()) &&
+			!vr_render_helmet_off() && /* port: the HUD is the helmet's (vr_helmet.c) */
 			!cinematic_in_progress())
 		{
 			hud_draw_players();
 		}
 
 		/* port: players' names above their heads, in multiplayer and network co-op */
-		if ((game_engine_running() || network_coop_active()) && !cinematic_in_progress())
+		if ((game_engine_running() || network_coop_active()) && !cinematic_in_progress() && !vr_render_helmet_off())
 			hud_draw_player_names();
 		/* port: who a dead network co-op player is watching */
 		if (player->unit_index == NONE && coop_spectating() && !cinematic_in_progress())
@@ -1554,7 +1555,7 @@ void hud_draw_screen(
 
 		/* port: the match clock, in multiplayer */
 		if (game_engine_running() && !cinematic_in_progress() &&
-			hud_scripted_globals->show_hud &&
+			hud_scripted_globals->show_hud && !vr_render_helmet_off() &&
 			vr_render_hud_fixed()) /* port: not when a headset's visor has it */
 		{
 			hud_draw_match_timer();
@@ -1566,7 +1567,7 @@ void hud_draw_screen(
 			motion_sensor_tick();
 		}
 
-		if (hud_scripted_globals->show_hud)
+		if (hud_scripted_globals->show_hud && !vr_render_helmet_off()) /* port: as above */
 		{
 			if (perspective != _director_perspective_neutral &&
 				perspective != _director_perspective_scripted &&

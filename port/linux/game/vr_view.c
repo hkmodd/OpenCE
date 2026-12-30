@@ -59,6 +59,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_magazine.h"
 #include "vr_dropped.h"
 #include "vr_grenades.h"
+#include "vr_helmet_view.h"
 #include "vr_reload.h"
 #include "vr_reload_sound.h"
 #include "vr_shells.h"
@@ -5543,6 +5544,19 @@ short vr_render_windows(
 		vr_view.body_forward.j = body[1];
 		vr_view.body_forward.k = body[2];
 	}
+	/* (the helmet off the head, where the hands have it) */
+	{
+		struct vr_pose const *off = &vr_input_helmet()->pose;
+		struct render_camera seen = player.rasterizer_camera;
+		real_matrix4x3 pose;
+		int axis;
+
+		for (axis = 0; axis < 3; axis++)
+			offset[axis] = head[axis] + off->position[axis] - frame->head.position[axis];
+		vr_camera_from_pose(&seen, off, offset, &anchor, heading);
+		matrix4x3_from_point_and_vectors(&pose, &seen.position, &seen.forward, &seen.up);
+		vr_helmet_view_frame(vr_view.unit_index, &pose);
+	}
 	for (hand_index = 0; hand_index < VR_HAND_COUNT; hand_index++)
 	{
 		struct vr_hand const *grip = &frame->hand[hand_index];
@@ -7058,8 +7072,12 @@ void vr_render_hud_begin(
 
 	vr_view.visor_drawn = FALSE;
 	halo_vr_clear_transparent();
-	if (player_index == NONE || player_get(player_index)->unit_index == NONE || !hud_scripted_globals->show_hud)
+	/* (off with the helmet, once its power is gone: vr_openxr.c shuts it) */
+	if (player_index == NONE || player_get(player_index)->unit_index == NONE || !hud_scripted_globals->show_hud ||
+		vr_input_hud_power() <= 0.0f)
+	{
 		return;
+	}
 	if (vr_wants_visor())
 	{
 		vr_view.drawing_visor = TRUE;

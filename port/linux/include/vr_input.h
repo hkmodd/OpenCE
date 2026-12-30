@@ -22,6 +22,7 @@ frame and of its own state alone, for the harness.
 #include "vr_whip.h"
 #include "vr_hook_hand.h"
 #include "vr_pouch.h"
+#include "vr_helmet.h"
 
 #ifndef HALO_GLES
 
@@ -258,6 +259,9 @@ struct vr_input_settings
 	/* a hand closed on nothing fires the grappling hook (vr.hook, where the
 	game lets it: vr_hook.c) */
 	int hook;
+	/* the helmet comes off by both hands (vr.helmet, and the body has one:
+	vr_view.c) */
+	int helmet;
 	/* the grenades left of the kind chosen, that kind, and the ones of the
 	other (vr_view.c) */
 	int grenades;
@@ -467,6 +471,8 @@ struct vr_input
 	ones thrown where the weapon points, both hands on it */
 	int grenade_held[VR_HAND_COUNT];
 	struct vr_pouch pouch;
+	/* the helmet, on the head or off it (vr_helmet.c) */
+	struct vr_helmet helmet;
 	/* they hang on the chest: a hand could take one there */
 	int grenades_worn;
 	unsigned long grenades_taken;
@@ -816,6 +822,10 @@ unsigned long vr_input_grenades_back(int hand, int *type);
 /* ... whether the hand's came from the other one; and whether the hands take
 them from the chest at all (vr_pouch.c) */
 int vr_input_grenade_passed(int hand);
+/* vr_view.c, vr_openxr.c: the helmet, and the power the HUD has, 0 (the
+helmet is off) to 1 */
+struct vr_helmet const *vr_input_helmet(void);
+float vr_input_hud_power(void);
 int vr_input_grenades_worn(void);
 /* the free hand holds a magazine, and how many it has brought to a weapon
 (unless NULL), for vr_view.c */

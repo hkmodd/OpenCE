@@ -714,8 +714,8 @@ SCREENS["vr_setup/comfort"] = {
     ],
 }
 SCREENS["vr_setup/body"] = {
-    "screen": "vr_body_settings_screen", "header": _vr_header, "spacing": 25,
-    "help_top": 354, "help_height": 54,
+    "screen": "vr_body_settings_screen", "header": _vr_header, "spacing": 23,
+    "help_top": 356, "help_height": 54,
     "categories": [("GESTURES:", "vr_setup/gestures",
                     "The punch, the grip, the holsters, the reload and\nthe grenades by hand.", "vr"),
                    ("BUTTONS:", "vr_setup/buttons",
@@ -738,6 +738,8 @@ SCREENS["vr_setup/body"] = {
          "Hands and weapons stop at walls and at\neach other, not going through them.", "vr"),
         ("SHOULDER STOCK:", "vr.stock", ON_OFF,
          "A long weapon in both hands, near your shoulder,\nrests against it: your hands' tremor stays out.", "vr"),
+        ("HELMET:", "vr.helmet", [("COMES OFF", "true"), ("STAYS ON", "false")],
+         "COMES OFF: no weapon out, close both hands at the\nsides of your head and lift. The HUD goes with it.", "vr"),
         ("HANDS:", "vr.hands", [("PHYSICAL", "physical"), ("GAME", "game")],
          "PHYSICAL: hold the weapon by the grip, let go\nto put it back. GAME: always in the hand.", "vr"),
         ("ZOOM BY EYE:", "vr.scope_auto", [("ON", "on"), ("SNIPER", "scope"), ("OFF", "off")],
@@ -771,7 +773,7 @@ SCREENS["vr_setup/gestures"] = {
         ("HOOK:", "vr.hook", ON_OFF,
          "Close an empty hand and point: its trigger fires a\ngrappling hook. In a campaign and on VR servers.", "vr"),
         ("GRENADES:", "vr.throw_gesture", [("THROWN", "true"), ("BUTTON", "false")],
-         "THROWN: take one at your chest by the grip, or by the\ntrigger, and throw it. BUTTON: the trigger throws at once.", "vr"),
+         "THROWN: take one at your chest by the grip, or by the\ntrigger. BUTTON: the trigger throws at once.", "vr"),
     ],
 }
 SCREENS["vr_setup/buttons"] = {

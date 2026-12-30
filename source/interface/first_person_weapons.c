@@ -600,6 +600,49 @@ static void first_person_weapon_draw_grenades(
 	return;
 }
 
+/* port: the helmet a headset's player has taken off: the dark inside of it,
+then the shell (port/linux/game/vr_helmet_view.c) */
+static void first_person_weapon_draw_helmet(
+	long unit_index)
+{
+	static real const functions[4]= { 1.0f, 1.0f, 1.0f, 1.0f };
+	struct real_matrix4x3 matrices[MAXIMUM_NODES_PER_MODEL];
+	int before;
+	long model_index= vr_render_helmet(unit_index, matrices, &before);
+	struct render_model_effect model_effect;
+	struct render_lighting unlit;
+	short pass;
+
+	if (model_index==NONE)
+	{
+		return;
+	}
+	model_effect.modifier_shader= NULL;
+	model_effect.type= _render_model_effect_type_none;
+	csmemset(&unlit, 0, sizeof(unlit));
+	for (pass= 0; pass<2; pass++)
+	{
+		vr_render_helmet_inside(!pass);
+		render_model(
+			model_index,
+			FLT_MAX, /* (at its finest: the biped's model has levels of detail) */
+			matrices,
+			NULL,
+			unit_get(unit_index)->object.outgoing_change_colors,
+			functions,
+			pass ? object_get_cached_render_lighting(unit_index, FLT_MAX) : &unlit,
+			&render.camera.position,
+			0.0f,
+			&model_effect,
+			unit_index,
+			0,
+			before ? FLAG(_render_model_first_person_bit) : 0);
+	}
+	vr_render_helmet_inside(FALSE);
+
+	return;
+}
+
 /* port: the magazines a headset's player let fall: in the world, not before
 it as what the hands hold (port/linux/game/vr_dropped.c) */
 static void first_person_weapon_draw_dropped(
@@ -779,6 +822,7 @@ static void first_person_weapon_draw_weapon(
 			if (unit_index!=NONE && index<FIRST_PERSON_WEAPON_OTHER_HAND)
 			{
 				first_person_weapon_draw_grenades(unit_index);
+				first_person_weapon_draw_helmet(unit_index);
 				first_person_weapon_draw_dropped(unit_index);
 			}
 		}

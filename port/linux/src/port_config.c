@@ -706,6 +706,12 @@ static const struct config_setting config_settings[] =
 		"brings a weapon to your hand. Falls after it do no harm. In a game of\n"
 		"this machine alone (a campaign), and on VR servers that have it\n"
 		"(network.vr_hook)." },
+	{ "vr.helmet", _config_boolean, "true", "HALO_VR_HELMET", _environment_value, _platform_desktop,
+		"With display.vr, vr.gestures and vr.hands \"physical\", the helmet comes\n"
+		"off: with no weapon in your hands, close both at the sides of your head\n"
+		"and lift. The HUD goes dark with it. Look at it, turn it, hang it at your\n"
+		"hip; lower it over your head and the HUD is back. Let go of elsewhere, it\n"
+		"goes back on by itself. Only you see it off." },
 	{ "vr.throw_gesture", _config_boolean, "true", "HALO_VR_THROW_GESTURE", _environment_value, _platform_desktop,
 		"With display.vr, a grenade is thrown with the arm. An empty hand's\n"
 		"grip closed at its side of your chest, where they hang, takes one\n"

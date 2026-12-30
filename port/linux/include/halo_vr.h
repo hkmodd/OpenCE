@@ -408,6 +408,17 @@ none by that index), its nodes in the world, its shaders' functions, and
 whether it is drawn before the world, as what the hands hold is */
 #define VR_RENDER_GRENADES 8
 long vr_render_grenade(short index, struct real_matrix4x3 *matrices, float functions[4], int *before);
+/* the helmet off the head (vr_helmet_view.c). vr_input.c: the player has one
+to take off. first_person_weapons.c: its model (NONE: it is on the head) and
+nodes, and whether it is before the world as the hands are (as near the eyes);
+and its back faces drawn, the dark inside of it, or no more. hud.c,
+vr_view.c: it is off, and the HUD with it */
+int vr_render_helmet_known(void);
+long vr_render_helmet(long unit_index, struct real_matrix4x3 *matrices, int *before);
+void vr_render_helmet_inside(int drawing);
+int vr_render_helmet_off(void);
+/* network_vr_body.c: the player's own body posed: its head without it */
+void vr_helmet_bare(long unit_index, short head, struct real_matrix4x3 *nodes);
 /* whether a reload `elapsed` ticks old, of `whole`, ends now: the headset's
 player has done it by hand, in a campaign of this machine's alone */
 int vr_player_reload_ends(long weapon_index, short elapsed, short whole);
@@ -712,6 +723,10 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_reload_sound_piece(sound_index) 0
 #define vr_reload_sound_take(sound_index, definition_index, permutation, from, to) ((void)0)
 #define VR_RENDER_GRENADES 0
+#define vr_render_helmet(unit_index, matrices, before) ((void)(unit_index), (void)(matrices), *(before) = 0, NONE)
+#define vr_render_helmet_inside(drawing) ((void)0)
+#define vr_render_helmet_off() 0
+#define vr_helmet_bare(unit_index, head, nodes) ((void)(unit_index), (void)(head), (void)(nodes))
 #define vr_render_grenade(index, matrices, functions, before) \
 	((void)(index), (void)(matrices), (void)(functions), (void)(before), NONE)
 #define VR_RENDER_DROPPED 0

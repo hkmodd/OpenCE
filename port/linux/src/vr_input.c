@@ -811,6 +811,7 @@ static void vr_grenade_grips(struct vr_input *input, struct vr_frame const *fram
 		/* (not a hand at work on the weapon, however near the chest that is
 		held) */
 		now.free[hand] = can && !input->hook[hand].out && !input->grabbing[hand] && !input->pull_closed[hand] &&
+			!vr_helmet_grip(&input->helmet, hand) &&
 			(hand == main_index ? !input->holding : !input->off_holding && input->hold == VR_HELD_ONE &&
 				!input->supporting && !input->magazine && !(settings->reload & (VR_RELOAD_NEAR | VR_RELOAD_BEGUN)));
 	}
@@ -827,11 +828,12 @@ static void vr_grenade_grips(struct vr_input *input, struct vr_frame const *fram
 	}
 }
 
-/* the hand's grip holds a grenade, or has just given one away: it is for
-nothing else till it opens */
+/* the hand's grip holds a grenade or the helmet, or has just given one away:
+it is for nothing else till it opens */
 static int vr_grip_taken(struct vr_input const *input, int hand)
 {
-	return input->grenade_held[hand] == VR_GRENADE_GRIP || input->pouch.hand[hand].spent;
+	return input->grenade_held[hand] == VR_GRENADE_GRIP || input->pouch.hand[hand].spent ||
+		vr_helmet_grip(&input->helmet, hand);
 }
 
 /* the hand let go of its grenade, by its button (`bindings`' throw_grenade)
@@ -855,7 +857,7 @@ static int vr_thrown(struct vr_input *input, struct vr_frame const *frame, struc
 			pressed |= (hand->buttons & ~input->held[index] & vr_control_buttons[control]) != 0;
 		}
 	}
-	if (pressed && !input->grenade_held[index])
+	if (pressed && !input->grenade_held[index] && !vr_helmet_grip(&input->helmet, index))
 	{
 		struct vr_pouch_now now;
 
@@ -974,6 +976,41 @@ static void vr_head_tapped(struct vr_input *input)
 {
 	if (input->light_wait <= 0.0f)
 		input->tap_seconds = VR_PRESS_SECONDS;
+}
+
+/* once a frame, before the grips do anything else: the helmet (vr_helmet.c) */
+static void vr_helmet_grips(struct vr_input *input, struct vr_frame const *frame,
+	struct vr_input_settings const *settings, float seconds)
+{
+	int main_index = input->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT, hand, alone;
+	struct vr_helmet_now now;
+
+	memset(&now, 0, sizeof(now));
+	now.can = settings->helmet && settings->physical && settings->gestures && settings->walking && !settings->handles;
+	now.toggle = settings->grip_toggle;
+	now.hips = settings->hip_holsters;
+	now.unarmed = !input->holding && !input->off_holding && !input->grenade_held[VR_HAND_LEFT] &&
+		!input->grenade_held[VR_HAND_RIGHT];
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		now.closed[hand] = (frame->hand[hand].buttons & VR_BUTTON_GRIP) != 0;
+		now.pressed[hand] = now.closed[hand] && !(input->held[hand] & VR_BUTTON_GRIP);
+		now.free[hand] = !input->hook[hand].out && !input->grabbing[hand] && !input->pull_closed[hand] &&
+			!input->grenade_held[hand] && !input->pouch.hand[hand].spent &&
+			(hand == main_index ? !input->holding : !input->off_holding && !input->magazine);
+	}
+	alone = vr_helmet_update(&input->helmet, frame, &now, seconds);
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		/* (a grip that waited there for the other hand is a press now: a tap,
+		if it has opened since) */
+		if ((alone & (1 << hand)) && now.closed[hand])
+			input->held[hand] &= ~VR_BUTTON_GRIP;
+		else if ((alone & (1 << hand)) && vr_at_head(frame, &frame->hand[hand]))
+			vr_head_tapped(input);
+		if (vr_helmet_grip(&input->helmet, hand))
+			input->punch_calm = VR_PUNCH_CALM;
+	}
 }
 
 /* how far from a trackpad's centre its click is a face button's, of 1 */
@@ -2083,6 +2120,8 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		input->places_recentres = frame->recentres;
 	}
 	vr_hand_velocities(input, frame, menus ? 0.0f : seconds);
+	if (!menus)
+		vr_helmet_grips(input, frame, settings, seconds);
 	vr_grenade_grips(input, frame, settings, menus, seconds);
 	vr_two_hands(input, frame, settings, menus, seconds);
 	if (input->physical && !menus)
@@ -3060,7 +3099,7 @@ static unsigned char vr_input_bindings[VR_ROLE_COUNT][VR_CONTROL_COUNT];
 static unsigned long vr_input_bindings_read_at;
 static int vr_input_bindings_valid;
 static unsigned long vr_input_swaps, vr_input_throws, vr_input_aimed_throws, vr_input_grenades;
-static unsigned long vr_input_touches, vr_input_triggers;
+static unsigned long vr_input_touches, vr_input_triggers, vr_input_helmet_offs, vr_input_helmet_ons, vr_input_helmet_moves;
 /* the weapon is held with both hands (vr_view.c) */
 static int vr_input_held_hands;
 /* the vibration: the kicks of the weapon in hand's shots and of the other
@@ -3120,6 +3159,7 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->can_reload[VR_ROLE_OFF] = vr_render_can_reload(VR_ROLE_OFF);
 	settings->reload = vr_render_reload(&settings->reload_presses);
 	settings->hip_holsters = !strcmp(config_string("vr.holsters"), "hips");
+	settings->helmet = config_boolean("vr.helmet") && vr_render_helmet_known();
 	settings->grenades = vr_render_grenades(&settings->grenade_type, &settings->grenades_other);
 	settings->talk_gesture = settings->gestures && !strcmp(config_string("audio.voice_chat"), "push_to_talk");
 	settings->move_turn = vr_input_move_turn;
@@ -3304,6 +3344,24 @@ int vr_input_gamepad(struct vr_pad *pad, int menus)
 		vr_haptic(vr_input_state.grenade_hand, 0.25f, 0.03f);
 		platform_log("vr: a grenade in the %s hand, %s", vr_input_state.grenade_hand == VR_HAND_LEFT ? "left" : "right",
 			vr_input_state.grenade_held[vr_input_state.grenade_hand] == VR_GRENADE_GRIP ? "by its grip" : "by the button");
+	}
+	/* (the helmet off or on: felt in the hands on it) */
+	if (vr_input_state.helmet.offs != vr_input_helmet_offs || vr_input_state.helmet.ons != vr_input_helmet_ons ||
+		vr_input_state.helmet.moves != vr_input_helmet_moves)
+	{
+		int moved = vr_input_state.helmet.offs == vr_input_helmet_offs && vr_input_state.helmet.ons == vr_input_helmet_ons;
+		int hand;
+
+		if (!moved)
+			platform_log("vr: the helmet %s", vr_input_state.helmet.offs != vr_input_helmet_offs ? "off" : "on");
+		vr_input_helmet_offs = vr_input_state.helmet.offs;
+		vr_input_helmet_ons = vr_input_state.helmet.ons;
+		vr_input_helmet_moves = vr_input_state.helmet.moves;
+		for (hand = 0; hand < VR_HAND_COUNT; hand++)
+		{
+			if (vr_helmet_grip(&vr_input_state.helmet, hand))
+				vr_haptic(hand, moved ? 0.25f : 0.6f, moved ? 0.03f : 0.06f);
+		}
 	}
 	/* (the grenades at the chest touched, lightly; one's trigger pulled) */
 	if (vr_input_state.pouch.touches != vr_input_touches)
@@ -3524,7 +3582,7 @@ int vr_input_weapon_held(void)
 
 int vr_input_at_weapon(int hand)
 {
-	/* (nor is one that holds a grenade offered any) */
+	/* (nor is one that holds a grenade or the helmet offered any) */
 	if (vr_grip_taken(&vr_input_state, hand))
 		return 1;
 	return vr_input_state.off_on_weapon && hand == (vr_input_state.left_handed ? VR_HAND_RIGHT : VR_HAND_LEFT);
@@ -3583,6 +3641,16 @@ int vr_input_grenade(int hand, int *type, int *live, float *seconds)
 	*live = vr_input_state.pouch.hand[hand].live;
 	*seconds = vr_input_state.pouch.hand[hand].seconds;
 	return vr_input_grenade_held(hand);
+}
+
+struct vr_helmet const *vr_input_helmet(void)
+{
+	return &vr_input_state.helmet;
+}
+
+float vr_input_hud_power(void)
+{
+	return !vr_active() || !vr_input_state.helmet.powered ? 1.0f : vr_input_state.helmet.power;
 }
 
 int vr_input_grenade_passed(int hand)

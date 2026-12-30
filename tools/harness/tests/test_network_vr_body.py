@@ -38,6 +38,8 @@ def test_case(case):
     (('network_vr_body_own.unit_index != NONE || network_vr_poses_kept()', 'network_vr_poses_kept()'), 'own'),
     (('\t\tfor (index = 0; index < NETWORK_VR_BODY_OBJECTS; index++)\n\t\t\tnetwork_vr_body_objects[index].frame = NONE;', '\t\t;'), 'own'),
     (('from.scale = to.scale = 1.0f;', ''), 'own'),
+    (('\t\tvr_helmet_bare(unit_index, bones->head, posed->nodes);\n', ''), 'own'),
+    (('\tif (own)\n\t{\n\t\tvr_helmet_bare(unit_index, bones->head, posed->nodes);\n', '\tvr_helmet_bare(unit_index, bones->head, posed->nodes);\n\tif (own)\n\t{\n'), 'other'),
     (('unit->object.parent_object_index == NONE &&\n', '1 &&\n'), 'own'),
     (('_vr_body_left + _vr_body_right - side : side', 'side : side'), 'held'),
     (('_vr_body_left + _vr_body_right - side : side', '_vr_body_left : side'), 'held'),

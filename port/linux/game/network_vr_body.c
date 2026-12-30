@@ -35,6 +35,7 @@ poses it. */
 #include "vr_body.h"
 #include "vr_gait.h"
 #include "vr_feet.h"
+#include "halo_vr.h"
 #include <math.h>
 
 /* port/linux/game/render_interpolation.c */
@@ -293,6 +294,7 @@ static boolean network_vr_body_pose(
 		return FALSE;
 	if (own)
 	{
+		vr_helmet_bare(unit_index, bones->head, posed->nodes);
 		network_vr_body_own.target = target;
 		network_vr_body_own.target_valid = TRUE;
 	}

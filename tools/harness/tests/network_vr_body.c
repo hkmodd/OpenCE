@@ -97,6 +97,10 @@ void vr_feet_hold(short player, long unit_index, long now, real part, real_point
 real_matrix4x3 *render_interpolation_object_node_matrices(long object_index);
 #include "vr_gait.h"
 static struct vr_gait_steps steps_of;
+/* the helmet off the head of this machine's player (vr_helmet_view.c) */
+static int bare, bare_others;
+void vr_helmet_bare(long unit_index, short head, real_matrix4x3 *nodes)
+{ if (unit_index != OWN) bare_others++; else if (bare) nodes[head].scale *= 0.5f; }
 void vr_gait_drawn(long unit_index, struct vr_gait_steps *steps) { *steps = steps_of; }
 /* (a weapon's origin on its root) */
 static int origins;
@@ -157,6 +161,9 @@ int main(int count, char **arguments)
 		CHECK(render_interpolation_object_node_matrices(OWN) == nodes_of[OWN], "this machine's player's as the game's");
 		network_vr_body_own_set(OWN, &pose, &ahead, 0.558f, 0.01f);
 		CHECK(network_vr_bodies(), "a headset's player's body with no network");
+		bare = 1;
+		CHECK(fabsf(render_interpolation_object_node_matrices(OWN)[0].scale - 0.45f) < 1e-4f, "its helmet off: a smaller head");
+		bare = 0; posed_count = 0; network_vr_body_own_set(OWN, &pose, &ahead, 0.558f, 0.01f);
 		nodes = render_interpolation_object_node_matrices(OWN);
 		CHECK(is(&nodes[0].position, 0.02f, 0, 0.62f) && fabsf(nodes[0].scale - 0.9f) < 1e-4f, "the head at the eyes, as tall as the player");
 		nodes = render_interpolation_object_node_matrices(OWN_WEAPON);
@@ -220,6 +227,7 @@ int main(int count, char **arguments)
 		sent_valid = poses_kept = TRUE; stance_of = 0.4f;
 		nodes = render_interpolation_object_node_matrices(OTHER);
 		CHECK(is(&nodes[0].position, 10.02f, 0, 0.62f), "another's body from the pose sent");
+		CHECK(!bare_others, "whose head keeps its helmet");
 		CHECK(posed_by.legs_turn == 0.0f && fabsf(atan2f(posed_by.legs_forward.j, posed_by.legs_forward.i) + 0.4f) < 1e-3f,
 			"its legs where the game's animation has them, its stance its own");
 		CHECK(fabsf(posed_by.forward.i - 1.0f) < 1e-4f, "its body as the game has it face");

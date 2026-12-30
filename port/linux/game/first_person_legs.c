@@ -79,8 +79,10 @@ it sank into a funnel) */
 #define FIRST_PERSON_LEGS_LID_UP 0.01f
 
 static real_matrix4x3 first_person_legs_matrices[FIRST_PERSON_LEGS_MAXIMUM_NODES];
-/* a headset's body's chest among them, as posed this frame (NONE: not yet) */
+/* a headset's body's chest and hips among them, as posed this frame (NONE:
+not yet) */
 static short first_person_legs_chest_node = NONE;
+static short first_person_legs_hips_node = NONE;
 static boolean first_person_legs_enabled(
 	void)
 {
@@ -486,13 +488,15 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 			struct model_node)->name, "spine1"))
 		{
 			first_person_legs_chest_node = index;
+			first_person_legs_hips_node = pelvis;
 		}
 	}
 	return first_person_legs_matrices;
 }
 
-/* the chest of a headset's player's own body as it is drawn this frame, for
-what hangs on it (vr_grenades.c), which is drawn before it; FALSE: it is not */
+/* the chest and the hips of a headset's player's own body as it is drawn this
+frame, for what hangs on them (vr_grenades.c, vr_helmet_view.c), which is drawn
+before it; FALSE: it is not */
 static boolean first_person_legs_posed(
 	long object_index)
 {
@@ -514,5 +518,15 @@ boolean first_person_legs_chest(
 	if (!first_person_legs_posed(object_index))
 		return FALSE;
 	*chest = first_person_legs_matrices[first_person_legs_chest_node];
+	return TRUE;
+}
+
+boolean first_person_legs_hips(
+	long object_index,
+	real_matrix4x3 *hips)
+{
+	if (!first_person_legs_posed(object_index))
+		return FALSE;
+	*hips = first_person_legs_matrices[first_person_legs_hips_node];
 	return TRUE;
 }

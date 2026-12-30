@@ -3933,7 +3933,8 @@ static int vr_reticle_layer(int reticle, XrCompositionLayerQuad *quad)
 	GLuint image;
 	int axis;
 
-	if (!vr.reticle_placed[reticle] || vr_input_menus())
+	/* (the crosshairs are the HUD's, which the helmet takes along) */
+	if (!vr.reticle_placed[reticle] || vr_input_menus() || vr_input_hud_power() < 1.0f)
 		return 0;
 	for (axis = 0; axis < 3; axis++)
 		offset[axis] = vr.frame.head.position[axis] - vr.reticle_position[reticle][axis];
@@ -4311,7 +4312,9 @@ static void vr_visor_layer(XrCompositionLayerQuad *quad)
 	quad->pose.orientation.w = 1.0f;
 	quad->pose.position.z = -VR_VISOR_DISTANCE;
 	quad->size.width = vr.visor_shape.across * 2.0f * VR_VISOR_DISTANCE;
-	quad->size.height = vr.visor_shape.along * 2.0f * VR_VISOR_DISTANCE;
+	/* (a helmet taken off, or put on again: its picture shuts to a line, or
+	opens from one: vr_helmet.c) */
+	quad->size.height = vr.visor_shape.along * 2.0f * VR_VISOR_DISTANCE * vr_input_hud_power();
 }
 
 /* a panel's pose: the HUD's ahead of the head (VIEW space, so that it

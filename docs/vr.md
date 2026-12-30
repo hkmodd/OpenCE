@@ -482,9 +482,29 @@ What sets the size the world is seen at, each measured or derived:
   trigger of the hand that holds it makes it live (its light, a pulse), and
   again safe: a live one falls from a hand that only opens. The button's grenade
   comes to the hand from the chest too, in a tenth of a second, wherever the
-  hand is. A hand at a reload, on the weapon, with a magazine or the hook
-  takes none. On another's server one at a time is held, and
+  hand is. A hand at a reload, on the weapon, with a magazine, the hook or
+  the helmet takes none. On another's server one at a time is held, and
   the game throws it, as before.
+- The helmet (`vr.helmet`; `vr_helmet.c`, `vr_helmet_view.c`). With both hands
+  empty, both grips closed at the sides of the head within 0.35 s of each
+  other and lifted 9 cm from it: the helmet is off, in the hands. The visor's
+  HUD, its crosshairs and marks go dark with it in a quarter of a second (the
+  pause menu stays). It is the biped's own model's, the part on its head's
+  node, drawn in the armour's colour with its visor; the shell has no inside, so its
+  back faces are drawn first, black. It is held where the hands took it:
+  by both, or one, and given from one to the other. Over the head
+  again, upright and facing ahead, it is on, and the HUD starts a
+  quarter of a second later. Let go at a hip it hangs there, on the body, the
+  HUD still dark, until a hand takes it while no weapon is out (weapons kept
+  at the hips leave no room for it); let go anywhere else it goes back on by
+  itself. A seat, a death, a scene, a new level, the setting: on at once. So
+  nothing leaves a player without his HUD but his own hands. A lone grip there waits
+  0.35 s for the other and is then the press it was. Played over the same
+  evening's 973,807 frames as if no weapon were ever in his hands, it never
+  came off: he settled the headset with both hands more than 25
+  times, but never with the grips closed. The body's shadow has a head of a
+  man's size while it is off (the model has none under it). Only the player
+  sees it off. A model that is not the cyborg's has no helmet to take.
 - The grappling hook (`vr.hook`; off by default). A hand that holds nothing,
   closed for 0.08 s, aims it; its trigger then is the hook's
   (`vr_hook_hand.c`), and the open hand's is the grenade's as before. What
