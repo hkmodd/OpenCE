@@ -32,14 +32,14 @@ def generated(fault=None):
                       function(distributed, 'distributed_vector_pack'),
                       function(distributed, 'distributed_vector_unpack'),
                       inline(math, 'vector_from_points3d'), inline(math, 'magnitude_squared3d'),
-                      inline(math, 'distance_squared3d'), fist,
+                      inline(math, 'distance_squared3d'), inline(math, 'dot_product3d'), fist,
                       source[source.index('/* ---------- constants */'):]])
     if fault:
         code = mutated(code, *fault)
     return (('enums.inc', enums), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['wire', 'fist', 'blade', 'refused', 'purse', 'untrusted'])
+@pytest.mark.parametrize('case', ['wire', 'fist', 'blade', 'refused', 'glass', 'flood', 'purse', 'untrusted'])
 def test_case(case):
     status, output = run(build('network_vr_blow', generated()), case)
     assert status == 0, output
@@ -47,11 +47,11 @@ def test_case(case):
 
 @pytest.mark.parametrize('fault,case', [
     (('if (speed > NETWORK_VR_BLOW_FASTEST && !blow->blade)', 'if (0)'), 'wire'),
-    (('vr_rules_active() && !game_engine_running()', '!game_engine_running()'), 'wire'),
-    (('vr_rules_active() && !game_engine_running()', 'vr_rules_active()'), 'wire'),
+    (('network_vr_server() && !game_engine_running()', '!game_engine_running()'), 'wire'),
+    (('network_vr_server() && !game_engine_running()', 'network_vr_server()'), 'wire'),
     (('game_connection() == _game_connection_network_client &&', ''), 'wire'),
     (('\tif (!object_try_and_get(blow->object_index))\n\t\treturn;\n', ''), 'fist'),
-    (('\t\tdamage.material_type = collision.material_type;\n', ''), 'fist'),
+    (('\n\t{\n\t\tdamage.material_type = collision.material_type;\n', '\n\t{\n'), 'fist'),
     (('left > 0.0f && object_try_and_get(blow->object_index)', 'left > 0.0f'), 'blade'),
     (('else if (blows >= 1.0f)', 'else'), 'blade'),
     (('left -= blow->blade ? 1.0f : left', 'left -= left'), 'blade'),
@@ -64,6 +64,20 @@ def test_case(case):
     (('object->object.parent_object_index != NONE && object->object.type != _object_type_biped',
       'object->object.parent_object_index != NONE'), 'refused'),
     (('return "not on it";', ';'), 'refused'),
+    (('return "no hand";', ';'), 'refused'),
+    (('!(blow->blade && blow->share > 1.0f) &&', ''), 'blade'),
+    (('if (!blow->blade)\n\t\tdamage.scale', 'if (0)\n\t\tdamage.scale'), 'fist'),
+    (('biped.airborne_ticks > 15', 'biped.airborne_ticks > 99'), 'fist'),
+    (('PIN(scale, 0.0f, 1.0f)', 'scale'), 'fist'),
+    (('return "no glass";', ';'), 'glass'),
+    (('object_get_origin(pane ? unit_index : blow->object_index, &origin);', 'if (!pane) object_get_origin(blow->object_index, &origin);'), 'glass'),
+    ((' | FLAG(_collision_test_ignore_breakable_surfaces_bit))', ')'), 'glass'),
+    ((' | FLAG(_collision_test_ignore_invisible_surfaces_bit)', ''), 'glass'),
+    (('<= NETWORK_VR_BLOW_NEAR * NETWORK_VR_BLOW_NEAR;', '<= 9.0f;'), 'glass'),
+    (('if (refused && network_vr_blow_purses[entry.player_index].refusals++)', 'if (0)'), 'flood'),
+    (('tries >= NETWORK_VR_BLOW_TRIES', 'tries >= 9999'), 'flood'),
+    (('network_vr_blow_purses[player_index].tries = 0;', ''), 'flood'),
+    (('!pane && distributed_object_index_valid(blow->object_index)', '!pane'), 'untrusted'),
     (('return "out of reach";', ';'), 'refused'),
     (('blow->blade ? NETWORK_VR_BLOW_BLADE : NETWORK_VR_BLOW_FIST', 'NETWORK_VR_BLOW_FIST'), 'refused'),
     (('blow->blade ? NETWORK_VR_BLOW_BLADE : NETWORK_VR_BLOW_FIST', 'NETWORK_VR_BLOW_BLADE'), 'refused'),
@@ -83,6 +97,16 @@ def test_case(case):
 def test_negative_control(fault, case):
     status, output = run(build('network_vr_blow', generated(fault)), case)
     assert status == CHECK_FAILED, output
+
+
+def test_a_host_with_no_headset_deals_them():
+    """An Android or web host of a VR server: its rules are the game's own bit, and the bodies fly there too."""
+    source = read('port/linux/game/network_vr_blow.c')
+    assert 'network_vr_server() &&' in source and 'vr_rules_active' not in source
+    headset = read('port/linux/include/halo_vr.h')
+    for name in ('network_vr_server', 'vr_flung_by_fist', 'vr_flung_by_blade', 'vr_flung_tick'):
+        assert name not in headset, name
+    assert 'HALO_GLES' not in read('port/linux/game/vr_flung.c')
 
 
 def test_a_client_deals_nothing_beside_what_it_tells():

@@ -13,6 +13,14 @@ it; the macros at the end stand in for the hooks there.
 #ifndef HALO_VR_H
 #define HALO_VR_H
 
+/* (in every build: the host of a VR server is told of its guests' hands) */
+enum
+{
+	VR_HAND_LEFT,
+	VR_HAND_RIGHT,
+	VR_HAND_COUNT
+};
+
 #ifndef HALO_GLES
 
 #include "vr_math.h"
@@ -61,13 +69,6 @@ enum
 	VR_BUTTON_MENU = 1 << 3,
 	VR_BUTTON_TRIGGER = 1 << 4,
 	VR_BUTTON_GRIP = 1 << 5,
-};
-
-enum
-{
-	VR_HAND_LEFT,
-	VR_HAND_RIGHT,
-	VR_HAND_COUNT
 };
 
 /* a controller in the frame (vr_frame.hand) */
@@ -515,11 +516,9 @@ void vr_player_punched(long unit_index, long object_index, long damage_index);
 /* (units.c) the fist's blow is another machine's to deal, which is told of it:
 what it strikes (NONE: no object); FALSE, it is dealt here */
 int vr_player_punch_told(long unit_index, long object_index);
-/* a body that a unit's fist sends off (`velocity`, metres a second), and one
-that a whole blow of its blade does, the way it went */
-void vr_punch_throws_body(long unit_index, long object_index, long damage_index, union real_vector3d const *velocity,
-	int foe);
-void vr_sword_sends(long object_index, union real_vector3d const *way);
+/* (a guest's) the cuts that wait to be whole ones are told to the host now, as
+the sword leaves the hand (vr_sword.c) */
+void vr_sword_lets_go(long unit_index);
 /* a game of this machine alone */
 int vr_render_alone(void);
 /* the grappling hook may be fired here now (vr_hook.c; vr_render_alone, or a
@@ -859,8 +858,7 @@ void network_vr_hook_biped_land(struct biped_physics *physics);
 #define vr_player_punch_shove(unit_index) ((void)(unit_index), 1.0f)
 #define vr_player_punched(unit_index, object_index, damage_index) ((void)0)
 #define vr_player_punch_told(unit_index, object_index) ((void)(unit_index), (void)(object_index), 0)
-#define vr_punch_throws_body(unit_index, object_index, damage_index, velocity, foe) ((void)(velocity), (void)(foe))
-#define vr_sword_sends(object_index, way) ((void)(way))
+#define vr_sword_lets_go(unit_index) ((void)(unit_index))
 #define vr_render_shot_from_gun(unit_index) 0
 #define vr_render_off_hand_grip(unit_index, grip) 0
 #define vr_render_other_hand_muzzle(unit_index, origin, forward) 0

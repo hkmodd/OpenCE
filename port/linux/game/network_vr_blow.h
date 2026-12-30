@@ -15,8 +15,10 @@ struct network_vr_blow
 	/* the energy sword's, else a closed fist's */
 	boolean blade;
 	short hand;
+	/* (NONE: a pane of glass) */
 	long object_index;
-	/* what is struck, from the object's origin (the world's axes) */
+	/* what is struck, from the object's origin, or the player's unit's for a
+	pane (the world's axes) */
 	real_vector3d place;
 	/* a fist's velocity (world units a tick), or the way a blade went */
 	real_vector3d way;
@@ -33,9 +35,10 @@ player's posed head, nor from their hand (a fist's, a blade's): world units,
 #define NETWORK_VR_BLOW_BLADE 0.79f
 /* a player's blows, in the game's own: so many at once, and so many more a
 second (six of a fist's a second at half its strength: 11, for as long as an arm
-lasts) */
+lasts); and no more are looked at in a second than these */
 #define NETWORK_VR_BLOW_PURSE 8.0f
 #define NETWORK_VR_BLOW_EARNS 11.0f
+#define NETWORK_VR_BLOW_TRIES 40
 
 /* a new game */
 void network_vr_blow_reset(void);

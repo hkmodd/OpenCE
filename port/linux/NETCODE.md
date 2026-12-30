@@ -729,17 +729,24 @@ A headset's player's closed fist and energy sword (since revision 16,
 players: a client's report of a hit says what struck and where, not how hard, so
 its machine tells the host of the blow (distributed message 123, over its stream,
 20 bytes: the player; which hand, and whether a blade; a blade's share of its
-whole blow, in 64ths; the object; the place struck, from the object's origin; the
+whole blow, in 64ths; the object, or none for a pane of glass; the place struck,
+from the object's origin, or for a pane from the player's unit's; the
 fist's velocity, or the way the blade went), and reports no hit for it. The host
 takes it only for the machine's own player, alive, on foot and posed, at a biped,
-a vehicle or a door, no further than 0.2 world units out of its bounds, 1 from
-the posed head, and 0.46 from the posed hand (0.79 for a blade), with nothing of
-the level between it and the head, and for a blade only of one who holds the
-sword. How hard a fist is follows from its speed by the host's own reckoning
+a vehicle or a door, no further than 0.2 world units out of its bounds, or at a
+pane that it finds within 0.2 of the place, 1 from
+the posed head, and 0.46 from the posed hand (0.79 for a blade; a lunge, which
+carries the player there, is not asked for the hand), with nothing of
+the level between it and the head (a door aside; no pane counts, as the host's
+may be whole yet), and for a blade only of one who holds the
+sword: a guest who opens the hand tells of the last cuts first. How hard a fist is follows from its speed by the host's own reckoning
 (`vr_fist.c`, 14 m/s at most), and a blade is at most the lunge's two blows; a
-player has 8 of the game's blows at once and 11 more a second. The host deals it as
-the game deals a melee, throws the body, shoves the vehicle or opens the door,
-and the clients see that as they see all else.
+player has 8 of the game's blows at once and 11 more a second, and 40 messages a
+second are looked at. The host deals it as
+the game deals a melee (a fist by its player's own speed ahead too), throws the
+body (`vr_flung.c`), shoves the vehicle, opens the door or breaks the glass,
+and the clients see that as they see all else. All of it is in every build: an
+Android or web host of a VR server, which has no headset, does it for its guests.
 
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the

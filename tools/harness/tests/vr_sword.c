@@ -22,7 +22,7 @@ enum { VR_HAND_LEFT, VR_HAND_RIGHT, VR_HAND_COUNT };
 #define VR_SWORD_FAST 8.0f
 #define VR_SWORD_ROOM 0.12f
 #define VR_SWORD_THERE 0.7f
-#define VR_SWORD_SENDS 0.03f
+#define VR_FLUNG_BLADE 0.03f
 #define VR_SWORD_RIPE 2
 #define csmemset memset
 #define TICKS_PER_SECOND 30
@@ -108,6 +108,8 @@ static int vr_hook_flying(void) { return flying; }
 static int vr_board_riding(void) { return 0; }
 static void biped_accelerate(long index, real_vector3d const *by) { (void)index, (void)by; }
 static real deep;
+static int asks;
+#define network_vr_blow_asks() asks
 static void vr_sword_deals(long unit_index, struct vr_sword_cut const *cut) { (void)unit_index; dealt++; deep = cut->share; }
 static void vr_sword_lunge_arrives(struct object_datum const *target) { (void)target; }
 static real vr_sword_floor(struct biped_physics const *physics, real_vector3d const *way, real most)
@@ -134,6 +136,7 @@ static void vr_sword_sweeps(struct vr_sword_view const *view, struct vr_sword *s
 	if (vr_swords.cut_count < VR_SWORD_CUTS)
 	{
 		vr_swords.cuts[vr_swords.cut_count].share = 1.0f;
+		vr_swords.cuts[vr_swords.cut_count].time = now;
 		vr_swords.cuts[vr_swords.cut_count++].object_index = 2;
 	}
 	sword->was = *handle;
@@ -317,6 +320,20 @@ int main(int argc, char **argv)
 		CHECK(vr_swords.cut_count == 3, "two hands and two foes: three wounds");
 		vr_sword_checkpoint();
 		CHECK(!vr_swords.cut_count, "back at a saved game none waits");
+		/* its player got in a seat, or died, before it was dealt: no tick of
+		theirs for a while, and then no wound out of the past */
+		vr_sword_cuts_body(VR_HAND_RIGHT, 2, &met, 0.3f, &way);
+		now += 900;
+		for (frame = 0; frame < 6; frame++, now++)
+			vr_sword_tick(1);
+		CHECK(dealt == 2 && !vr_swords.cut_count, "a minute later it is none (%d)", dealt);
+		/* a guest opens the hand: the host is told while they have the sword */
+		vr_sword_cuts_body(VR_HAND_RIGHT, 2, &met, 0.3f, &way);
+		vr_sword_lets_go(1);
+		CHECK(dealt == 2 && vr_swords.cut_count == 1, "at home it waits as ever");
+		asks = 1;
+		vr_sword_lets_go(1);
+		CHECK(dealt == 3 && !vr_swords.cut_count, "told at once (%d)", dealt);
 	}
 	CASE("unseen")
 	{

@@ -42,13 +42,6 @@ def test_negative_control(control):
     assert status == CHECK_FAILED, output
 
 
-def test_what_a_thrown_body_does():
-    code = read("port/linux/game/vr_punch.c").replace("\r\n", "\n")
-    inc = function(code, "vr_punch_bowls") + "\n" + function(code, "vr_punch_crashes")
-    status, output = run(build("vr_punch_bodies", (("under_test.inc", inc),)), "all")
-    assert status == 0, output
-
-
 def test_a_hand_that_takes_hits_no_vehicle():
     body = function(read("port/linux/src/vr_input.c").replace("\r\n", "\n"), "vr_fists")
     assert "!settings->board_reach[hand] &&" in body and "!settings->grab_reach[hand])" in body

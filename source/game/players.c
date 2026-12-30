@@ -288,6 +288,7 @@ symbols in this file:
 #include "units/vehicle_definitions.h"
 #include "units/vehicles.h"
 #include "mcc_seats.h" /* port: port/linux/game/mcc_seats.c */
+#include "vr_flung.h" /* port: port/linux/game/vr_flung.c */
 
 /* network_game_globals.c's */
 boolean network_game_distributed_client(void);
@@ -5243,6 +5244,9 @@ void players_update_before_game(
 
 	/* port: a headset's player on a foe's vehicle (port/linux/game/vr_board.c) */
 	vr_board_tick();
+	/* port: the bodies that a headset's players' fists sent through the air
+	(port/linux/game/vr_flung.c) */
+	vr_flung_tick();
 
 	profile_exit(PLAYERS_UPDATE_BEFORE_GAME_PROFILE);
 

@@ -89,6 +89,7 @@ machine (their datum identifiers need not be).
 #include "network_host_policy.h"
 #include "network_vr.h"
 #include "network_vr_blow.h"
+#include "vr_flung.h"
 #include "network_vr_hook.h"
 #include "vr_hook.h"
 #include "halo_vr.h"
@@ -5041,11 +5042,13 @@ static void distributed_restore_checkpoint(void)
 	network_actors_new_game();
 	network_coop_reset_recovery();
 	/* (the checkpoint's clock comes back in the same tick: no hook finds out
-	by it, nor a ride on a foe's vehicle, nor a sword's lunge) */
+	by it, nor a ride on a foe's vehicle, nor a sword's lunge, nor the bodies in
+	the air of a fist) */
 	network_vr_hook_reset();
 	vr_hook_checkpoint();
 	vr_board_checkpoint();
 	vr_sword_checkpoint();
+	vr_flung_reset();
 }
 
 void network_distributed_reverted(void)
@@ -5117,6 +5120,7 @@ void network_distributed_new_game(
 	network_host_policy_reset();
 	network_vr_reset();
 	network_vr_blow_reset();
+	vr_flung_reset();
 	network_vr_hook_reset();
 	network_votekick_new_game();
 	network_afk_new_game();

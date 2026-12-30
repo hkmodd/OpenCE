@@ -244,8 +244,7 @@ static boolean network_vr_pose_take(short player_index, long time, struct networ
 	return TRUE;
 }
 
-/* the host's game is a VR server's */
-static boolean network_vr_server(void)
+boolean network_vr_server(void)
 {
 	struct network_game *game = network_game_get_game();
 
@@ -500,6 +499,8 @@ void network_vr_drop(long player, real_vector3d const *velocity, short slot)
 		csmemset(&message, 0, sizeof(message));
 		message.entry.player_index = (byte)player_index;
 		message.entry.slot = (byte)(slot + 1);
+		/* (before the host has it out of their hands) */
+		vr_sword_lets_go(distributed_player(player_index)->unit_index);
 		distributed_vector_pack(velocity, NETWORK_VR_VELOCITY_SCALE, &message.entry.velocity);
 		distributed_send(&message, _distributed_message_vr_drop, 1, sizeof(message), _distributed_to_host_reliably);
 	}

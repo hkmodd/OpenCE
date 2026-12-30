@@ -6,7 +6,8 @@ VR server's rules. The netcode's report of a hit (network_damage.c) says what
 struck and where, not how hard: a client's fist was the game's melee, with its
 wait, and its blade dealt whole blows alone. So that machine tells its host of
 the blow (reliably; what it does beside the harm, the sound, the glass, it does
-itself), and the host deals it to its own copy of what was struck.
+itself), and the host deals it to its own copy of what was struck, and breaks
+the same glass for everybody else.
 
 What a client says is not taken on trust. The player is that machine's, alive,
 on foot, and posed by a headset; the hand and the head are near what is struck,
@@ -21,6 +22,7 @@ Not against other players: there all strike as the game has it.
 #include "game/game.h"
 #include "game/game_allegiance.h"
 #include "game/game_engine.h"
+#include "game/game_globals.h"
 #include "game/players.h"
 #include "networking/network_game_globals.h"
 #include "networking/network_game_manager.h"
@@ -29,6 +31,7 @@ Not against other players: there all strike as the game has it.
 #include "network_vr_blow.h"
 #include "halo_vr.h"
 #include "vr_fist.h"
+#include "vr_flung.h"
 #include "energy_sword.h"
 #include "dual_wield.h"
 #include "devices/device_machines.h"
@@ -37,7 +40,9 @@ Not against other players: there all strike as the game has it.
 #include "objects/damage.h"
 #include "objects/object_definitions.h"
 #include "objects/objects.h"
+#include "physics/breakable_surfaces.h"
 #include "physics/collisions.h"
+#include "scenario/scenario.h"
 #include "units/bipeds.h"
 #include "units/unit_definitions.h"
 #include "units/units.h"
@@ -61,12 +66,23 @@ void platform_log(char const *format, ...);
 #define NETWORK_VR_BLOW_LUNGE 2.0f
 /* the game's melee shoves a vehicle so hard by its weight (units.c) */
 #define NETWORK_VR_BLOW_SHOVE 0.035f
+/* the level that stands in a blow's way: what a hand meets, and no pane, whole
+here or not */
+#define NETWORK_VR_BLOW_WALLS (FLAG(_collision_test_structure_bit) | \
+	FLAG(_collision_test_front_facing_surfaces_bit) | FLAG(_collision_test_ignore_invisible_surfaces_bit) | \
+	FLAG(_collision_test_ignore_two_sided_surfaces_bit) | FLAG(_collision_test_ignore_breakable_surfaces_bit))
 
 enum
 {
 	_network_vr_blow_right_bit,
 	_network_vr_blow_blade_bit,
 	NUMBER_OF_NETWORK_VR_BLOW_BITS
+};
+
+/* (units.c's, of a collision with the level) */
+enum
+{
+	_collision_result_breakable_surface_bit = 3
 };
 
 /* ---------- structures */
@@ -92,20 +108,43 @@ struct distributed_vr_blow_message
 
 /* ---------- globals */
 
-/* what each player has left to deal, and when that was reckoned (NONE: all) */
+/* what each player has left to deal, and when that was reckoned (NONE: all);
+the messages of theirs in this second of the game, and those refused */
 static struct
 {
 	long time;
 	real blows;
+	long second;
+	short tries;
+	short refusals;
 } network_vr_blow_purses[MAXIMUM_TRACKED_PLAYERS];
 
 /* ---------- private code */
 
-/* (a VR server's game that is not one against other players) */
+/* (a VR server's game that is not one against other players; the host may have
+no headset, nor its build any) */
 static boolean network_vr_blow_rules(
 	void)
 {
-	return vr_rules_active() && !game_engine_running();
+	return network_vr_server() && !game_engine_running();
+}
+
+/* (before anything is looked at: a flood costs the host nothing) */
+static boolean network_vr_blow_tried(
+	short player_index)
+{
+	long second = game_time_get() / TICKS_PER_SECOND;
+
+	if (network_vr_blow_purses[player_index].second != second)
+	{
+		network_vr_blow_purses[player_index].second = second;
+		network_vr_blow_purses[player_index].tries = 0;
+		network_vr_blow_purses[player_index].refusals = 0;
+	}
+	if (network_vr_blow_purses[player_index].tries >= NETWORK_VR_BLOW_TRIES)
+		return FALSE;
+	network_vr_blow_purses[player_index].tries++;
+	return TRUE;
 }
 
 static boolean network_vr_blow_paid(
@@ -163,6 +202,45 @@ static long network_vr_blow_damage(
 	return damage_index;
 }
 
+/* how much of the damage between its least and its most a fist deals: by how
+fast its player goes ahead, and all and more in a jump, as the game's melee has
+it (units.c), the host's own fist too */
+static real network_vr_blow_scale(
+	long unit_index)
+{
+	struct unit_datum *unit = unit_get(unit_index);
+	struct game_globals_player_information *player_information = TAG_BLOCK_GET_ELEMENT(
+		&scenario_get_game_globals()->player_information, 0, struct game_globals_player_information);
+	real scale = 1.0f;
+
+	if (biped_get(unit_index)->biped.airborne_ticks > 15)
+		return 1.5f;
+	if (player_information->run_forward_speed > 0.0f)
+	{
+		scale = dot_product3d(&unit->object.translational_velocity, &unit->object.forward) * (real)TICKS_PER_SECOND /
+			player_information->run_forward_speed;
+	}
+	return PIN(scale, 0.0f, 1.0f);
+}
+
+/* the pane at the point, seen from the head (FALSE: none) */
+static boolean network_vr_blow_pane(
+	long unit_index,
+	real_point3d const *head,
+	real_point3d const *point,
+	struct collision_result *collision)
+{
+	real_vector3d ray;
+
+	vector_from_points3d(head, point, &ray);
+	scale_vector3d(&ray, 1.25f, &ray);
+	return collision_test_vector(NETWORK_VR_BLOW_WALLS & ~FLAG(_collision_test_ignore_two_sided_surfaces_bit) &
+		~FLAG(_collision_test_ignore_breakable_surfaces_bit), head, &ray, unit_index, collision) &&
+		collision->type == _collision_result_structure &&
+		TEST_FLAG(collision->flags, _collision_result_breakable_surface_bit) &&
+		distance_squared3d(&collision->point, point) <= NETWORK_VR_BLOW_NEAR * NETWORK_VR_BLOW_NEAR;
+}
+
 /* why the host does not deal it (NULL: it does); from where, and to where */
 static char const *network_vr_blow_refused(
 	long unit_index,
@@ -171,8 +249,10 @@ static char const *network_vr_blow_refused(
 	real_point3d *point)
 {
 	struct unit_datum *unit = unit_try_and_get(unit_index);
-	struct object_datum *object = object_try_and_get_and_verify_type(blow->object_index,
-		_object_mask_biped | _object_mask_vehicle | _object_mask_machine);
+	boolean pane = blow->object_index == NONE;
+	struct object_datum *object = !pane && distributed_object_index_valid(blow->object_index) ?
+		object_try_and_get_and_verify_type(blow->object_index,
+		_object_mask_biped | _object_mask_vehicle | _object_mask_machine) : NULL;
 	struct network_vr_pose const *pose = unit ? network_vr_pose_get(unit->unit.player_index) : NULL;
 	real_point3d hand, origin;
 	real_vector3d ray;
@@ -184,32 +264,39 @@ static char const *network_vr_blow_refused(
 	if (!pose)
 		return "no pose";
 	/* (a driver is struck in the seat, and what rides somebody on them) */
-	if (!object || blow->object_index == unit_index ||
-		(object->object.parent_object_index != NONE && object->object.type != _object_type_biped))
+	if (!pane && (!object || blow->object_index == unit_index ||
+		(object->object.parent_object_index != NONE && object->object.type != _object_type_biped)))
 	{
 		return "no such thing";
 	}
 	if (blow->blade && network_vr_blow_sword(unit_index) == NONE)
 		return "no sword";
-	object_get_origin(blow->object_index, &origin);
+	object_get_origin(pane ? unit_index : blow->object_index, &origin);
 	point_from_line3d(&origin, &blow->place, 1.0f, point);
-	reach = object->object.bounding_sphere_radius + NETWORK_VR_BLOW_NEAR;
-	if (!(distance_squared3d(point, &object->object.bounding_sphere_center) <= reach * reach))
+	reach = pane ? 0.0f : object->object.bounding_sphere_radius + NETWORK_VR_BLOW_NEAR;
+	if (!pane && !(distance_squared3d(point, &object->object.bounding_sphere_center) <= reach * reach))
 		return "not on it";
+	/* (its place is known by its bit alone) */
+	if (!TEST_FLAG(pose->flags, _network_vr_pose_left_hand_bit + blow->hand))
+		return "no hand";
 	point_from_line3d(&unit->object.position, &pose->head, 1.0f, head);
 	point_from_line3d(&unit->object.position, &pose->hands[blow->hand], 1.0f, &hand);
 	reach = blow->blade ? NETWORK_VR_BLOW_BLADE : NETWORK_VR_BLOW_FIST;
+	/* (a lunge carries its player to the foe, whatever the hand does by then) */
 	if (!(distance_squared3d(point, head) <= NETWORK_VR_BLOW_REACH * NETWORK_VR_BLOW_REACH) ||
-		!(distance_squared3d(point, &hand) <= reach * reach))
+		(!(blow->blade && blow->share > 1.0f) && !(distance_squared3d(point, &hand) <= reach * reach)))
 	{
 		return "out of reach";
 	}
 	vector_from_points3d(head, point, &ray);
-	if (object->object.type != _object_type_machine && collision_test_vector(FLAG(_collision_test_structure_bit) |
-		FLAG(_collision_test_front_facing_surfaces_bit), head, &ray, unit_index, &collision))
+	/* (a door may stand in the level's own frame) */
+	if ((pane || object->object.type != _object_type_machine) &&
+		collision_test_vector(NETWORK_VR_BLOW_WALLS, head, &ray, unit_index, &collision))
 	{
 		return "through a wall";
 	}
+	if (pane && !network_vr_blow_pane(unit_index, head, point, &collision))
+		return "no glass";
 	return NULL;
 }
 
@@ -223,9 +310,8 @@ static void network_vr_blow_deals(
 	real blows)
 {
 	struct unit_datum *unit = unit_get(unit_index);
-	struct object_datum *object = object_get(blow->object_index);
-	real weight = object_definition_get(object->definition_index)->object.acceleration_scale;
-	boolean foe = game_team_is_enemy(unit->object.owner_team_index, object->object.owner_team_index) &&
+	struct object_datum *object = blow->object_index == NONE ? NULL : object_get(blow->object_index);
+	boolean foe = object && game_team_is_enemy(unit->object.owner_team_index, object->object.owner_team_index) &&
 		!TEST_FLAG(object->object.damage_flags, _object_dead_bit);
 	long damage_index = network_vr_blow_damage(unit_index, blow->blade);
 	struct damage_data damage;
@@ -233,7 +319,7 @@ static void network_vr_blow_deals(
 	real_vector3d ray, sent, metres;
 	real left;
 
-	switch (object->object.type)
+	switch (object ? object->object.type : NONE)
 	{
 	case _object_type_machine:
 		machine_try_to_open_with_damage(blow->object_index);
@@ -242,7 +328,8 @@ static void network_vr_blow_deals(
 		/* (a fist's by its strength, as vr_player_punch_shove has it) */
 		sent = blow->way;
 		normalize3d(&sent);
-		scale_vector3d(&sent, weight * NETWORK_VR_BLOW_SHOVE * (blow->blade ? 1.0f :
+		scale_vector3d(&sent, object_definition_get(object->definition_index)->object.acceleration_scale *
+			NETWORK_VR_BLOW_SHOVE * (blow->blade ? 1.0f :
 			vr_fist_shove(vr_fist_strength(magnitude3d(&blow->way) / NETWORK_VR_BLOW_METRE))), &sent);
 		vehicle_accelerate(blow->object_index, &sent);
 		return;
@@ -260,6 +347,17 @@ static void network_vr_blow_deals(
 	vector_from_points3d(head, point, &ray);
 	damage.direction = blow->blade ? blow->way : ray;
 	normalize3d(&damage.direction);
+	if (!object)
+	{
+		if (network_vr_blow_pane(unit_index, head, point, &collision))
+		{
+			damage.material_type = collision.material_type;
+			breakable_surface_damage(collision.breakable_surface_index, &damage, collision.surface_index);
+		}
+		return;
+	}
+	if (!blow->blade)
+		damage.scale = network_vr_blow_scale(unit_index);
 	/* (what it is struck on: a little past the point, which is its surface) */
 	scale_vector3d(&ray, 1.25f, &ray);
 	if (collision_test_vector(FLAG(_collision_test_front_facing_surfaces_bit) | _collision_test_objects_all_types_flags,
@@ -280,11 +378,11 @@ static void network_vr_blow_deals(
 	if (!blow->blade)
 	{
 		scale_vector3d(&blow->way, 1.0f / NETWORK_VR_BLOW_METRE, &metres);
-		vr_punch_throws_body(unit_index, blow->object_index, damage_index, &metres, foe);
+		vr_flung_by_fist(unit_index, blow->object_index, damage_index, &metres, foe);
 	}
 	else if (blows >= 1.0f)
 	{
-		vr_sword_sends(blow->object_index, &damage.direction);
+		vr_flung_by_blade(blow->object_index, &damage.direction);
 	}
 }
 
@@ -299,6 +397,7 @@ void network_vr_blow_reset(
 	{
 		network_vr_blow_purses[index].time = NONE;
 		network_vr_blow_purses[index].blows = 0.0f;
+		network_vr_blow_purses[index].second = NONE;
 	}
 }
 
@@ -323,7 +422,7 @@ void network_vr_blow_send(
 	real_vector3d way = blow->way;
 	real speed = magnitude3d(&way);
 
-	if (!network_vr_blow_asks() || !unit || unit->unit.player_index == NONE || blow->object_index == NONE)
+	if (!network_vr_blow_asks() || !unit || unit->unit.player_index == NONE)
 		return;
 	if (speed > NETWORK_VR_BLOW_FASTEST && !blow->blade)
 		scale_vector3d(&way, NETWORK_VR_BLOW_FASTEST / speed, &way);
@@ -361,7 +460,7 @@ void network_vr_blow_handle(
 		return;
 	}
 	player = distributed_player(entry.player_index);
-	if (!player)
+	if (!player || !network_vr_blow_tried(entry.player_index))
 		return;
 	blow.blade = TEST_FLAG(entry.flags, _network_vr_blow_blade_bit) != 0;
 	blow.hand = TEST_FLAG(entry.flags, _network_vr_blow_right_bit) ? VR_HAND_RIGHT : VR_HAND_LEFT;
@@ -377,6 +476,9 @@ void network_vr_blow_handle(
 		network_vr_blow_refused(player->unit_index, &blow, &head, &point);
 	if (!refused && !network_vr_blow_paid(entry.player_index, blows))
 		refused = "too many";
+	/* (one line a second of those refused) */
+	if (refused && network_vr_blow_purses[entry.player_index].refusals++)
+		return;
 	platform_log("network vr: player %d's %s, %.2f blows on %08lx%s%s", entry.player_index, blow.blade ? "sword" : "fist",
 		(double)blows, blow.object_index, refused ? ": refused, " : "", refused ? refused : "");
 	if (!refused)

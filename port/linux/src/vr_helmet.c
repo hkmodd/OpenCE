@@ -22,10 +22,9 @@ One hand's grip there waits that long for the other's, and is then the press it
 would have been (vr_input.c).
 */
 
-#include "vr_helmet.h"
-
 #ifndef HALO_GLES
 
+#include "vr_helmet.h"
 #include "vr_input.h"
 
 #include <math.h>

@@ -103,6 +103,9 @@ and 3 cm) */
 #define NETWORK_VR_LAID_ABOVE 0.01f
 
 void network_vr_reset(void);
+/* the game, this machine's or its host's, is a VR server's (network.vr_rules):
+in every build, one with no headset too */
+boolean network_vr_server(void);
 /* any player's pose was taken this game (none: no body to pose) */
 boolean network_vr_poses_kept(void);
 /* (a VR player's machine, once a tick) this machine's player's pose, of

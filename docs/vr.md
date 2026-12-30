@@ -1226,14 +1226,16 @@ What sets the size the world is seen at, each measured or derived:
   over it, as a blast sends it (`biped_accelerate`), by the weight of its tag:
   at 6 m/s a grunt goes 14 m and 2 m high, an elite 4 m, its shield gone. A
   body in the air so bowls over the foes it runs into and takes a wall, or
-  the ground, as hard as it meets it. A closed hand with a foe in reach
+  the ground, as hard as it meets it, whatever becomes of who sent it
+  (`port/linux/game/vr_flung.c`). A closed hand with a foe in reach
   shoots no hook and pulls no weapon. In another's co-op by the VR rules a
   fist is as hard: its machine tells the host of the blow and deals none
   itself, and the host deals it to its own world, so that the grunt flies on
   every screen (`network_vr_blow.c`; `port/linux/NETCODE.md` has what it
   checks). Against other players, and on a normal server, a punch is the
   melee above.
-  `tools/harness/tests/test_vr_fist.py`, `test_network_vr_blow.py`.
+  `tools/harness/tests/test_vr_fist.py`, `test_vr_flung.py`,
+  `test_network_vr_blow.py`.
   `tools/harness/tests/test_vr_melee.py`, `test_vr_input.py` ("touch",
   "board"), `test_network_vr.py` ("melee").
   What the hand only seems to do strikes nothing: a hand has gone 8 cm since

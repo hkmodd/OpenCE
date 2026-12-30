@@ -24,10 +24,11 @@ the ground to a blade's length of the foe, by the game's own movement, walls
 and all, and the blow is both blades'. Only the place moves: nothing here turns
 a view or an aim.
 
-This machine deals the damage as it deals its player's melee: a client's is
-told to the host as a melee blow is (network_damage.c), which checks it, so a
-client deals whole blows alone, as the host would take each for one, and none
-to a friend.
+This machine deals the damage as it deals its player's melee. By a VR server's
+rules a client's cuts are its host's to deal, told of each (network_vr_blow.c);
+on any other server they are told as a melee blow is (network_damage.c), which
+is checked, so there a client deals whole blows alone, as the host would take
+each for one. To a friend it deals none.
 */
 
 #ifndef HALO_GLES
@@ -38,6 +39,7 @@ to a friend.
 #include "energy_sword.h"
 #include "network_vr_blow.h"
 #include "vr_blade.h"
+#include "vr_flung.h"
 #include "vr_hook.h"
 #include "vr_lunge.h"
 #include "vr_input.h"
@@ -105,12 +107,10 @@ this (metres), nor are there more; past this it is no movement of an arm's */
 /* the cuts that wait for the tick */
 #define VR_SWORD_CUTS 16
 /* a whole blow's push of a vehicle, of the game's melee's (0.035 of the
-vehicle's acceleration scale), and of a body it kills or cuts (world units a
-tick: 2.5 m/s) */
+vehicle's acceleration scale) */
 #define VR_SWORD_SHOVE 0.035f
 /* a cut that is no whole blow is dealt once it grew no deeper for so many ticks */
 #define VR_SWORD_RIPE 2
-#define VR_SWORD_SENDS (2.5f * VR_SWORD_METRE / 30.0f)
 /* of the sword's blow, what a friend has: a melee's 40 to 60 of its 151 */
 #define VR_SWORD_FRIEND 0.33f
 /* the marks in what is solid: this far apart (metres), sparks no closer in
@@ -159,8 +159,9 @@ struct vr_sword_cut
 	real share;
 	/* how many times over */
 	short blows;
-	/* the ticks since it was made deeper */
+	/* the ticks since it was made deeper, and the game's clock then */
 	short quiet;
+	long time;
 	real_point3d point;
 	real_vector3d way;
 	int hand;
@@ -384,6 +385,7 @@ static struct vr_sword_cut *vr_sword_cut_new(
 	cut->way = *way;
 	cut->hand = hand;
 	cut->weapon_index = vr_swords.hands[hand].weapon_index;
+	cut->time = game_time_get();
 	return cut;
 }
 
@@ -411,6 +413,7 @@ static void vr_sword_cuts_body(
 			cut->point = collision->point;
 			cut->way = *way;
 			cut->quiet = 0;
+			cut->time = game_time_get();
 			return;
 		}
 	}
@@ -612,23 +615,6 @@ static void vr_sword_sweeps(
 	sword->was_valid = TRUE;
 }
 
-void vr_sword_sends(
-	long object_index,
-	real_vector3d const *way)
-{
-	struct object_datum *object = object_try_and_get(object_index);
-	real_vector3d sent;
-
-	if (!object || object->object.type != _object_type_biped || object->object.parent_object_index != NONE ||
-		((struct unit_datum *)object)->unit.player_index != NONE)
-	{
-		return;
-	}
-	/* (biped_accelerate gives the living half) */
-	scale_vector3d(way, VR_SWORD_SENDS * object_definition_get(object->definition_index)->object.acceleration_scale, &sent);
-	biped_accelerate(object_index, &sent);
-}
-
 /* the cut told to the host, whose it is to deal: TRUE */
 static boolean vr_sword_told(
 	long unit_index,
@@ -643,7 +629,8 @@ static boolean vr_sword_told(
 	blow.blade = TRUE;
 	blow.hand = (short)cut->hand;
 	blow.object_index = cut->object_index;
-	object_get_origin(cut->object_index, &origin);
+	/* (glass, by its place alone) */
+	object_get_origin(cut->object_index == NONE ? unit_index : cut->object_index, &origin);
 	vector_from_points3d(&origin, &cut->point, &blow.place);
 	blow.way = cut->way;
 	blow.share = cut->share * cut->blows;
@@ -681,6 +668,7 @@ static void vr_sword_deals(
 	if (cut->glass)
 	{
 		breakable_surface_damage(cut->breakable_surface_index, &damage, cut->surface_index);
+		(void)vr_sword_told(unit_index, cut);
 		return;
 	}
 	switch (object->object.type)
@@ -700,7 +688,7 @@ static void vr_sword_deals(
 		object = object_try_and_get(cut->object_index);
 		/* (it goes the way of the stroke) */
 		if (cut->share >= 1.0f && !network_game_distributed_client())
-			vr_sword_sends(cut->object_index, &cut->way);
+			vr_flung_by_blade(cut->object_index, &cut->way);
 		platform_log("vr: the %s hand's sword %s %08lx, %.2f of a blow%s", cut->hand == VR_HAND_LEFT ? "left" : "right",
 			cut->blows > 1 ? "lunges at" : "cuts", cut->object_index, (double)cut->share * cut->blows,
 			!dead && object && TEST_FLAG(object->object.damage_flags, _object_dead_bit) ? ": dead" : "");
@@ -1072,12 +1060,27 @@ void vr_sword_tick(
 	{
 		struct vr_sword_cut cut = vr_swords.cuts[index];
 
+		/* (its player died, or was in a seat, since: no blow of now) */
+		if (vr_swords.time - cut.time > VR_SWORD_RIPE + 2)
+			continue;
 		/* (a part of a blow waits to be the whole of its pass) */
 		if (cut.share < 1.0f && ++cut.quiet <= VR_SWORD_RIPE)
 			vr_swords.cuts[vr_swords.cut_count++] = cut;
 		else
 			vr_sword_deals(unit_index, &cut);
 	}
+}
+
+void vr_sword_lets_go(
+	long unit_index)
+{
+	short index;
+
+	if (!network_vr_blow_asks() || !unit_try_and_get(unit_index))
+		return;
+	for (index = 0; index < vr_swords.cut_count; index++)
+		vr_sword_deals(unit_index, &vr_swords.cuts[index]);
+	vr_swords.cut_count = 0;
 }
 
 void vr_sword_biped_prepare(
@@ -1210,7 +1213,7 @@ int vr_sword_turns(
 		vr_sword_sound("sound\\sfx\\weapons\\plasma rifle\\plasmahit", &at, 1.0f);
 		if (foe->object.parent_object_index == NONE && normalize3d(&away) > 0.0f)
 		{
-			scale_vector3d(&away, VR_SWORD_SENDS * object_definition_get(foe->definition_index)->object.acceleration_scale,
+			scale_vector3d(&away, VR_FLUNG_BLADE * object_definition_get(foe->definition_index)->object.acceleration_scale,
 				&away);
 			biped_accelerate(unit_index, &away);
 		}

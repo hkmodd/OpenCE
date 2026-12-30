@@ -22,7 +22,8 @@ static long now = 100;
 static boolean vr_rules = TRUE, versus;
 static long game_time_get(void){return now;}
 static short game_connection(void){return connection;}
-static boolean vr_rules_active(void){return vr_rules;}
+static boolean network_vr_server(void){return vr_rules;}
+#define distributed_object_index_valid(index) ((index) != NONE && (index) >> 16)
 static boolean game_engine_running(void){return versus;}
 static boolean game_team_is_enemy(short a, short b){return a!=b;}
 static char said[256];
@@ -46,9 +47,9 @@ enum { _object_type_biped, _object_type_vehicle, _object_type_weapon, _object_ty
 enum { _object_dead_bit };
 enum { _damage_area_of_effect_bit };
 struct object_header { short type; long parent_object_index; word damage_flags; short owner_team_index; long location; real_point3d position;
- real_point3d bounding_sphere_center; real bounding_sphere_radius; };
+ real_point3d bounding_sphere_center; real bounding_sphere_radius; real_vector3d translational_velocity, forward; };
 struct object_datum { long definition_index; struct object_header object; };
-struct unit_datum { long definition_index; struct object_header object; struct { long player_index; short current_weapon_index; } unit; };
+struct unit_datum { long definition_index; struct object_header object; struct { long player_index; short current_weapon_index; } unit; struct { short airborne_ticks; } biped; };
 #define weapon_datum object_datum
 #define OBJECT(i) ((0x2222L << 16) | (i))
 static struct unit_datum things[7];
@@ -56,10 +57,11 @@ static boolean gone[7];
 static struct player_datum { long unit_index; } player_data[3];
 static struct player_datum *distributed_player(short player){return player >= 0 && player < 3 ? &player_data[player] : NULL;}
 static void *object_try_and_get(long index){short i=(short)DATUM_INDEX_TO_ABSOLUTE_INDEX(index);
- return index != NONE && (index >> 16) == 0x2222 && i >= 0 && i < 7 && !gone[i] ? (void *)&things[i] : NULL;}
+ return index != NONE && ((index >> 16) == 0x2222 || !(index >> 16)) && i >= 0 && i < 7 && !gone[i] ? (void *)&things[i] : NULL;}
 static void *there(long index){void *object=object_try_and_get(index);CHECK(object,"object %lx asked for, and gone",index);return object;}
 #define object_get(i) ((struct object_datum *)there(i))
 #define unit_get(i) ((struct unit_datum *)there(i))
+#define biped_get(i) unit_get(i)
 #define weapon_get(i) ((struct weapon_datum *)there(i))
 #define unit_try_and_get(i) ((struct unit_datum *)object_try_and_get(i))
 static void *object_try_and_get_and_verify_type(long index, unsigned long types)
@@ -67,6 +69,10 @@ static void *object_try_and_get_and_verify_type(long index, unsigned long types)
  struct object_datum *object = object_try_and_get(index);
  return object && TEST_FLAG(types,object->object.type) ? object : NULL;
 }
+struct game_globals_player_information { real run_forward_speed; };
+static struct { struct game_globals_player_information player_information; } globals = { { 2.25f } };
+#define scenario_get_game_globals() (&globals)
+#define TAG_BLOCK_GET_ELEMENT(block, index, type) (block)
 static void object_get_origin(long index, real_point3d *at){*at=object_get(index)->object.position;}
 /* weapons: the sword 40, else the rifle */
 static boolean sword, second;
@@ -82,8 +88,8 @@ static struct { struct { real acceleration_scale; } object; } object_definition 
 #define object_definition_get(i) ((void)(i), &object_definition)
 /* what is dealt */
 struct damage_data { long definition; unsigned long flags; long location, owner_object_index, owner_player_index; short owner_team_index, material_type;
- real_point3d origin, epicenter; real_vector3d direction; real multiplier; };
-static void damage_data_new(struct damage_data *damage, long index){memset(damage,0,sizeof(*damage));damage->definition=index;damage->material_type=NONE;damage->multiplier=1.0f;}
+ real_point3d origin, epicenter; real_vector3d direction; real multiplier, scale; };
+static void damage_data_new(struct damage_data *damage, long index){memset(damage,0,sizeof(*damage));damage->definition=index;damage->material_type=NONE;damage->multiplier=damage->scale=1.0f;}
 static int blows, shoves, doors, throws, sends, dealing, dies_at;
 static real hurt;
 static struct damage_data last;
@@ -99,11 +105,13 @@ static void object_cause_damage(struct damage_data *damage, long object, short a
 }
 static void vehicle_accelerate(long object, real_vector3d const *by){(void)object;shoves++;shoved=*by;}
 static void machine_try_to_open_with_damage(long object){(void)object;doors++;}
-static void vr_punch_throws_body(long unit, long object, long damage, real_vector3d const *punch, boolean foe)
+static void vr_flung_by_fist(long unit, long object, long damage, real_vector3d const *punch, boolean foe)
 {
  (void)unit;(void)object;(void)damage;throws++;thrown=*punch;thrown_foe=foe;
 }
-static void vr_sword_sends(long object, real_vector3d const *way){(void)object;(void)way;sends++;}
+static void vr_flung_by_blade(long object, real_vector3d const *way){(void)object;(void)way;sends++;}
+static int panes;static short broken;
+static void breakable_surface_damage(short pane, struct damage_data *damage, long surface){CHECK(surface==9 && damage->material_type==31,"the pane's own");panes++;broken=pane;}
 static real_point3d *point_from_line3d(real_point3d const *p, real_vector3d const *v, real t, real_point3d *result)
 {
  result->x=v->i*t+p->x;result->y=v->j*t+p->y;result->z=v->k*t+p->z;return result;
@@ -114,14 +122,23 @@ static real_vector3d *scale_vector3d(real_vector3d const *a, real c, real_vector
 }
 static real magnitude3d(real_vector3d const *v){return (real)sqrt(v->i*v->i+v->j*v->j+v->k*v->k);}
 static real normalize3d(real_vector3d *v){real l=magnitude3d(v);if(l>0.0f){v->i/=l;v->j/=l;v->k/=l;}return l;}
-enum { _collision_result_object = 3 };
+enum { _collision_result_structure = 2, _collision_result_object = 3 };
 #define _collision_test_objects_all_types_flags 0x10000UL
-struct collision_result { short type, material_type; long object_index; };
+struct collision_result { short type, material_type; long object_index; word flags; real_point3d point; long surface_index; short breakable_surface_index; };
+/* a wall at x 5, no pane at 0.4 (whole here or not) unless asked for; and what nobody sees at 0.3 */
+static int traces;static boolean glass, unseen;
 static boolean collision_test_vector(unsigned long flags, real_point3d const *p, real_vector3d const *v, long ignored, struct collision_result *result)
 {
- (void)ignored;result->type=NONE;
+ real reached=p->x+v->i;
+ (void)ignored;result->type=NONE;traces++;
  if (flags & _collision_test_objects_all_types_flags) { result->type=_collision_result_object;result->object_index=OBJECT(3);result->material_type=30;return TRUE; }
- return p->x < 5.0f && p->x + v->i >= 5.0f;
+ result->type=_collision_result_structure;result->flags=0;result->point=*p;
+ if (unseen && p->x<0.3f && reached>=0.3f && !TEST_FLAG(flags,_collision_test_ignore_invisible_surfaces_bit)) return TRUE;
+ if (glass && p->x<0.4f && reached>=0.4f && !TEST_FLAG(flags,_collision_test_ignore_breakable_surfaces_bit))
+ {
+  result->flags=FLAG(3);result->point.x=0.4f;result->surface_index=9;result->breakable_surface_index=4;result->material_type=31;return TRUE;
+ }
+ return p->x < 5.0f && reached >= 5.0f;
 }
 static struct network_vr_pose poses[3];static boolean posed[3];
 static struct network_vr_pose const *network_vr_pose_get(long player)
@@ -146,10 +163,11 @@ static void world(void)
   {
    things[i].unit.player_index=(0x1234L<<16)|i;player_data[i].unit_index=OBJECT(i);
    posed[i]=TRUE;poses[i].head.k=0.2f;poses[i].hands[0].i=poses[i].hands[1].i=0.2f;
+   poses[i].flags=FLAG(_network_vr_pose_left_hand_bit)|FLAG(_network_vr_pose_right_hand_bit);things[i].object.forward.i=1.0f;
   }
  }
  connection=_game_connection_network_server;now=100;vr_rules=TRUE;versus=sword=second=FALSE;
- blows=shoves=doors=throws=sends=sent=dies_at=0;hurt=0.0f;said[0]=0;
+ blows=shoves=doors=throws=sends=sent=dies_at=panes=traces=0;glass=unseen=FALSE;hurt=0.0f;said[0]=0;
  network_vr_blow_reset();
 }
 #define METRE (1.0f / (3.048f * 30.0f))
@@ -179,7 +197,7 @@ static void tell(struct network_vr_blow blow)
  struct distributed_vr_blow entry=told(&blow);
  network_vr_blow_handle(2,&entry,1,TRUE);
 }
-#define REFUSED(why) CHECK(!blows && !shoves && !doors && !throws && !sends && strstr(said,why),"refused (%s): %s",why,said)
+#define REFUSED(why) CHECK(!panes && !blows && !shoves && !doors && !throws && !sends && strstr(said,why),"refused (%s): %s",why,said)
 
 int main(int argc,char **argv)
 {
@@ -208,9 +226,14 @@ int main(int argc,char **argv)
   tell(fist(3,7.0f));
   CHECK(blows==1 && throws==1 && thrown_foe && !sends && !dealing,"one blow, and the foe thrown: %s",said);
   CHECK(fabsf(hurt-vr_fist_damage(vr_fist_strength(7.0f)))<0.05f && fabsf(thrown.i-7.0f)<0.05f,"as hard as it was fast: %f",hurt);
-  CHECK(last.definition==77 && last.owner_object_index==OBJECT(1) && last.owner_player_index==((0x1234L<<16)|1) &&
+  CHECK(last.definition==77 && last.scale==0.0f && last.owner_object_index==OBJECT(1) && last.owner_player_index==((0x1234L<<16)|1) &&
    last.material_type==30 && last.direction.i>0.0f,"its player's, by what they hold, where it met the foe");
   world();tell(fist(3,3.0f));CHECK(blows==1 && hurt<vr_fist_damage(1.0f),"a soft one hurts less: %f",hurt);
+  /* by its player's own speed ahead, as the host's own fist is */
+  world();things[1].object.translational_velocity.i=2.25f/60.0f;tell(fist(3,7.0f));CHECK(fabsf(last.scale-0.5f)<0.001f,"half the run: %f",last.scale);
+  world();things[1].object.translational_velocity.i=-1.0f;tell(fist(3,7.0f));CHECK(last.scale==0.0f,"backwards: %f",last.scale);
+  world();things[1].object.translational_velocity.i=1.0f;tell(fist(3,7.0f));CHECK(last.scale==1.0f,"faster than a run: %f",last.scale);
+  world();things[1].biped.airborne_ticks=16;tell(fist(3,7.0f));CHECK(last.scale==1.5f,"in a jump: %f",last.scale);
   world();tell(fist(4,7.0f));CHECK(shoves==1 && !blows && shoved.i>0.0f,"a vehicle is shoved");
   world();tell(fist(5,7.0f));CHECK(doors==1 && !blows,"a door opens");
   world();dies_at=1;tell(fist(3,7.0f));CHECK(blows==1 && !throws,"what is gone by it is thrown no more");
@@ -218,12 +241,14 @@ int main(int argc,char **argv)
  CASE("blade") {
   tell(blade(1.0f));REFUSED("no sword");
   world();sword=TRUE;tell(blade(1.0f));
-  CHECK(blows==1 && hurt==1.0f && sends==1 && !throws && last.direction.j==1.0f,"a whole blow, the way of the stroke: %s",said);
+  CHECK(blows==1 && hurt==1.0f && last.scale==1.0f && sends==1 && !throws && last.direction.j==1.0f,"a whole blow, the way of the stroke: %s",said);
   world();sword=TRUE;tell(blade(0.5f));CHECK(blows==1 && hurt==0.5f && !sends,"half a one, and nobody is sent");
   world();sword=TRUE;tell(blade(2.0f));CHECK(blows==2 && hurt==2.0f && sends==1,"the lunge: two");
   world();sword=TRUE;dies_at=1;tell(blade(2.0f));CHECK(blows==1 && !sends,"the second not at what is gone");
   world();second=TRUE;tell(blade(1.0f));CHECK(blows==1,"the other hand's sword");
   world();sword=TRUE;tell(blade(0.0f));REFUSED("no blow");
+  /* carried to the foe, the hand well behind by then */
+  world();sword=TRUE;poses[1].hands[1].i=-0.5f;tell(blade(2.0f));CHECK(blows==2,"the lunge's, wherever the hand is: %s",said);
  }
  CASE("refused") {
   struct network_vr_blow blow=fist(3,7.0f);
@@ -241,17 +266,41 @@ int main(int argc,char **argv)
   world();blow=fist(3,7.0f);poses[1].hands[0].i=-0.2f;tell(blow);REFUSED("out of reach");
   world();blow=blade(1.0f);sword=TRUE;poses[1].hands[1].i=-0.2f;tell(blow);CHECK(blows==1,"a blade is longer");
   world();sword=TRUE;poses[1].hands[1].i=-0.5f;tell(blow);REFUSED("out of reach");
+  world();blow=fist(3,7.0f);poses[1].flags=FLAG(_network_vr_pose_right_hand_bit);tell(blow);REFUSED("no hand");
   world();blow=fist(3,7.0f);poses[1].head.i=-0.7f;tell(blow);REFUSED("out of reach");
   world();things[1].object.position.x=4.7f;things[3].object.position.x=things[3].object.bounding_sphere_center.x=5.2f;tell(blow);REFUSED("through a wall");
+ }
+ CASE("glass") {
+  struct network_vr_blow blow=fist(3,7.0f);
+  /* a pane at 0.4, struck from 0: for everybody */
+  blow.object_index=NONE;blow.place.i=0.4f;blow.place.k=0.2f;glass=TRUE;tell(blow);
+  CHECK(panes==1 && broken==4 && !blows && !throws,"the pane breaks: %s",said);
+  world();blow.blade=TRUE;blow.share=1.0f;blow.hand=VR_HAND_RIGHT;glass=sword=TRUE;tell(blow);CHECK(panes==1 && !sends,"a blade's: %s",said);
+  world();blow=fist(3,7.0f);blow.object_index=NONE;blow.place.i=0.4f;blow.place.k=0.1f;tell(blow);REFUSED("no glass");
+  world();glass=TRUE;blow.place.i=0.62f;tell(blow);REFUSED("no glass");
+  world();glass=TRUE;blow.place.i=0.9f;tell(blow);REFUSED("out of reach");
+  /* the host's pane is whole yet where the guest's broke: no wall */
+  world();glass=TRUE;tell(fist(3,7.0f));CHECK(blows==1,"through a pane: %s",said);
+  world();unseen=TRUE;tell(fist(3,7.0f));CHECK(blows==1,"through what no hand meets: %s",said);
+ }
+ CASE("flood") {
+  int i,lines=0;
+  for (i=0;i<500;i++) { said[0]=0;tell(fist(1,7.0f));lines+=said[0]!=0; }
+  CHECK(lines==1,"one line of a flood: %d",lines);
+  world();things[3].object.position.x=things[3].object.bounding_sphere_center.x=5.2f;things[1].object.position.x=4.7f;
+  for (i=0;i<500;i++) tell(fist(3,7.0f));
+  CHECK(traces==NETWORK_VR_BLOW_TRIES,"nor is the level asked for all of it: %d",traces);
+  things[3].object.position.x=things[3].object.bounding_sphere_center.x=0.5f;things[1].object.position.x=0.0f;
+  tell(fist(3,7.0f));CHECK(!blows,"no more in this second");
+  now+=TICKS_PER_SECOND;tell(fist(3,7.0f));CHECK(blows==1,"in the next one: %s",said);
  }
  CASE("purse") {
   int i;
   sword=TRUE;
-  for (i=0;i<40;i++) tell(blade(2.0f));
+  for (i=0;i<30;i++) tell(blade(2.0f));
   CHECK(hurt==NETWORK_VR_BLOW_PURSE,"a flood of them deals no more than two arms at once: %f",hurt);
-  CHECK(strstr(said,"too many"),"%s",said);
   now+=TICKS_PER_SECOND;hurt=0.0f;
-  for (i=0;i<40;i++) tell(blade(1.0f));
+  for (i=0;i<30;i++) tell(blade(1.0f));
   CHECK(hurt==8.0f,"a second on, the purse is full again: %f",hurt);
   now+=3;hurt=0.0f;for (i=0;i<9;i++) tell(blade(1.0f));
   CHECK(hurt==1.0f,"a tenth of one: %f",hurt);
@@ -268,6 +317,7 @@ int main(int argc,char **argv)
   network_vr_blow_handle(2,&entry,1,FALSE);CHECK(!blows,"not reliably");
   bad=entry;bad.player_index=200;network_vr_blow_handle(2,&bad,1,TRUE);CHECK(!blows,"no player");
   bad=entry;bad.flags=4;network_vr_blow_handle(2,&bad,1,TRUE);CHECK(!blows,"a flag that is none");
+  bad=entry;bad.object_index=3;network_vr_blow_handle(2,&bad,1,TRUE);CHECK(!blows,"an index with no salt");
   bad=entry;bad.object_index=0x7fff7fff;network_vr_blow_handle(2,&bad,1,TRUE);CHECK(!blows,"no object");
   versus=TRUE;network_vr_blow_handle(2,&entry,1,TRUE);CHECK(!blows,"against other players");versus=FALSE;
   vr_rules=FALSE;network_vr_blow_handle(2,&entry,1,TRUE);CHECK(!blows,"on a normal server");vr_rules=TRUE;
