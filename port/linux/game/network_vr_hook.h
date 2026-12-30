@@ -44,11 +44,10 @@ enum
 /* the cable's bends between the hand and the claw, the hand's end first */
 #define NETWORK_VR_HOOK_BENDS 5
 
-/* how far from the hand a claw may bite (world units: the hook's 25 m, more
-by a player's own smaller world (vr.world_scale), and what they fly while the
-claw does), and how far the player may be from one that holds (45 m of rope,
-so too) */
-#define NETWORK_VR_HOOK_REACH 12.0f
+/* how far from the hand a claw may bite (world units: the hook's 50 m, and what
+its player flies while the claw does), and how far the player may be from one
+that holds (60 m of rope: no more than a bend's place in a word goes) */
+#define NETWORK_VR_HOOK_REACH 20.5f
 #define NETWORK_VR_HOOK_LONGEST 20.5f
 /* the fastest the rope takes a player, across, up or down (world units a
 tick: vr_rope.h's VR_ROPE_FASTEST, 30 m/s, and a tick's gravity) */

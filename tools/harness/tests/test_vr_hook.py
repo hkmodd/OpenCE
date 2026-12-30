@@ -9,14 +9,14 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, mutated, read, run, structure  # noqa: E402
 
-CASES = ["corner", "still", "over", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "again", "falls", "fuzz"]
+CASES = ["corner", "close", "still", "over", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "reach", "again", "falls", "fuzz"]
 CONTROLS = {
     "straight": ("path->count >= VR_ROPE_BENDS ||\n", "1 ||\n", "corner"),
     "stays-bent": ("vr_bend_dot(turn, bend->edge) < 0.0f && ", "0 && ", "corner"),
     "trembles": ("vr_bend_dot(turn, bend->edge) < 0.0f && ", "", "still"),
     "on-the-corner": ("#define VR_ROPE_OFF 0.01f", "#define VR_ROPE_OFF 0.0f", "still"),
     "whole-again": ("line->rope.length + wrapped - line->path.wrapped", "line->rope.length", "corner"),
-    "longer": ("line->path.count > bent || !carried ? ", "0 && carried ? ", "fuzz"),
+    "longer": ("line->path.count > bent || !carried ? ", "0 && carried ? ", "close"),
     "held-at-it": ("if (rope->bent)", "if (0)", "round"),
     "no-ledge": ("if (!bend->ledge)", "if (1)", "over"),
     "arm-stuck": ("(line->rope.bent && line->pulled > 0.0f", "(0 && line->pulled > 0.0f", "over"),
@@ -28,7 +28,9 @@ CONTROLS = {
     "soft-ride": ("if (!vr_hook_biped())\n\t\t{", "if (0)\n\t\t{", "seat"),
     "hard-film": ("if (!vr_hook_biped())\n\t\t{", "if (1)\n\t\t{", "seat"),
     "yanked": ("distance3d(&chest, &vr_hook.chest) > VR_HOOK_BODY_JUMP", "0", "teleported"),
-    "endless-item": ("away > VR_HOOK_LONGEST || (object", "(object", "item"),
+    "small-world": ("MIN(VR_HOOK_REACH * hands->metre, VR_HOOK_REACH_WORLD)", "VR_HOOK_REACH * hands->metre", "reach"),
+    "far-items": ("MIN(VR_HOOK_ITEM_REACH * hands->metre, met + 0.3f)", "MIN(reach, met + 0.3f)", "reach"),
+    "endless-item": ("away > vr_hook_longest() / vr_hook.metre || (object", "(object", "item"),
     "shot-lost": ("fires = line->shots != input->shots && line->state == _vr_hook_none;",
                   "fires = line->shots != input->shots && line->state == _vr_hook_none; line->shots = input->shots;", "again"),
     "falls-to-death": ("physics->new_velocity.k = -VR_ROPE_FASTEST;", "", "falls"),

@@ -112,18 +112,19 @@ def constant(text, name):
 
 
 def test_the_hosts_bounds_are_the_hooks():
-    """the host's reach, length and speed leave the hook its own, and no more than a player's smaller world and a
-    flight of the claw's length take"""
+    """the host's reach, length and speed leave the hook its own, and no more than what its player flies while the claw
+    does; and a word has room for the bends of the longest rope"""
     hook = read('port/linux/game/vr_hook.c')
     rope = read('port/linux/include/vr_rope.h')
     network = read('port/linux/game/network_vr_hook.h')
     metre = constant(rope, 'VR_ROPE_METRE')
-    largest = metre / constant(read('port/linux/game/vr_math.c') + read('port/linux/include/vr_math.h'),
-                               'VR_WORLD_SCALE_LEAST')
     speed = constant(rope, 'VR_ROPE_FASTEST') * metre / 30.0
-    reach = constant(hook, 'VR_HOOK_REACH')
-    flight = speed * 30.0 * reach / constant(hook, 'VR_HOOK_CLAW')
-    assert reach * largest <= constant(network, 'NETWORK_VR_HOOK_REACH') <= reach * largest + flight
-    assert constant(hook, 'VR_HOOK_LONGEST') * largest <= constant(network, 'NETWORK_VR_HOOK_LONGEST')
+    reach, longest = constant(hook, 'VR_HOOK_REACH_WORLD'), constant(hook, 'VR_HOOK_LONGEST_WORLD')
+    flight = speed * 30.0 * constant(hook, 'VR_HOOK_REACH') / constant(hook, 'VR_HOOK_CLAW')
+    assert constant(hook, 'VR_HOOK_REACH') * metre <= reach and constant(hook, 'VR_HOOK_LONGEST') * metre <= longest
+    assert reach + 0.99 * flight <= constant(network, 'NETWORK_VR_HOOK_REACH') <= reach + 1.01 * flight
+    assert longest <= constant(network, 'NETWORK_VR_HOOK_LONGEST')
+    bend = constant(read('port/linux/game/network_vr_hook.c'), 'NETWORK_VR_HOOK_BEND_SCALE')
+    assert longest <= 32767 / bend
     assert speed + constant(rope, 'VR_ROPE_GRAVITY') <= constant(network, 'NETWORK_VR_HOOK_SPEED') <= 1.05 * speed
     assert constant(hook, 'VR_HOOK_SOFT_TICKS') == constant(network, 'NETWORK_VR_HOOK_SOFT_TICKS')

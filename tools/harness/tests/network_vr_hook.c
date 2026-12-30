@@ -292,7 +292,7 @@ int main(int argc,char **argv)
   world();posed[1]=FALSE;tell(&hook,0);CHECK(!holds(0),"no pose");
   world();things[1].object.object.damage_flags=FLAG(_object_dead_bit);tell(&hook,0);CHECK(!holds(0),"the dead");
   world();things[1].object.object.parent_object_index=OBJECT(3);tell(&hook,0);CHECK(!holds(0),"in a seat");
-  world();things[1].object.object.position.x=-9.0f;tell(&hook,0);CHECK(!holds(0),"further than it reaches");
+  world();things[1].object.object.position.x=4.5f-NETWORK_VR_HOOK_REACH;tell(&hook,0);CHECK(!holds(0),"further than it reaches");
   /* behind the wall */
   world();hook=on_thing(3,_network_vr_hook_object);
   tell(&hook,0);CHECK(holds(0),"a vehicle this side of it");

@@ -472,6 +472,8 @@ What sets the size the world is seen at, each measured or derived:
   (0.18 s) goes when it is there. Loose rope is taken in at 4 m/s, so that flying past the
   anchor ends in a swing and not in a fall. A tick that would cross the level
   ends where it began, and going back to a checkpoint lets go.
+  The claw reaches 50 m (an item 25 m, or what lies about the ground aimed at
+  from afar would come instead), and a rope gets no longer than 60 m.
   The rope bends round the level's corners (`vr_rope_bend.c`, no game in it;
   not round objects): when a tick's movement puts the level between the body
   and what it hangs from, the corner is found between the last clear way and

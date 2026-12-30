@@ -53,10 +53,14 @@ has it, whose host checks what it bites and does what it does to others
 /* ---------- constants */
 
 /* metres: how far it reaches, how far the claw flies in a second, and how
-much further than it reaches a rope may slip */
-#define VR_HOOK_REACH 25.0f
+much further than it reaches a rope may slip. In a small world's many metres
+(vr.world_scale) no further than so many world units: a VR server's host takes
+no more, nor do its words have room for them (network_vr_hook.h) */
+#define VR_HOOK_REACH 50.0f
 #define VR_HOOK_CLAW 137.0f
-#define VR_HOOK_LONGEST 45.0f
+#define VR_HOOK_LONGEST 60.0f
+#define VR_HOOK_REACH_WORLD 16.9f
+#define VR_HOOK_LONGEST_WORLD 20.0f
 /* the claw goes back so (seconds), and is ready again at once */
 #define VR_HOOK_BACK 0.18f
 /* the player's end of the rope is over the lower end of their body's pill
@@ -96,6 +100,9 @@ nearer for so many ticks, something is in the way: over that */
 /* items: aimed at within this much of the line (its tangent), they come this
 fast (metres a second), and a weapon is the hand's from so near (metres) */
 #define VR_HOOK_ITEM_BESIDE 0.045f
+/* no further than this (metres): the ground a player aims at from afar has
+weapons lying about it */
+#define VR_HOOK_ITEM_REACH 25.0f
 #define VR_HOOK_ITEM_SPEED 16.0f
 #define VR_HOOK_ITEM_NEAR 4.5f
 
@@ -254,6 +261,13 @@ static void vr_hook_sound(
 	unattached_impulse_sound_new(index, &location, vr_hook_sounds[sound].loud);
 }
 
+/* the longest a rope gets (world units) */
+static real vr_hook_longest(
+	void)
+{
+	return MIN(VR_HOOK_LONGEST * vr_hook.metre, VR_HOOK_LONGEST_WORLD);
+}
+
 /* where what it bit is now; FALSE: gone */
 static boolean vr_hook_bite_place(
 	struct vr_hook_bite *bite)
@@ -324,12 +338,12 @@ static boolean vr_hook_seek(
 	struct object_iterator iterator;
 	unsigned long flags = (_collision_test_for_projectiles_flags | _collision_test_objects_all_types_flags) &
 		~FLAG(_collision_test_media_bit) & ~FLAG(_collision_test_objects_projectiles_bit);
-	real reach = VR_HOOK_REACH * hands->metre, met = reach, best = VR_HOOK_ITEM_BESIDE;
+	real reach = MIN(VR_HOOK_REACH * hands->metre, VR_HOOK_REACH_WORLD), met = reach, best = VR_HOOK_ITEM_BESIDE;
 	boolean found = FALSE;
 
 	csmemset(bite, 0, sizeof(*bite));
 	bite->object_index = NONE;
-	*metres = VR_HOOK_REACH;
+	*metres = reach / hands->metre;
 	/* (not from the other side of a wall that the hand is in) */
 	vector_from_points3d(&hands->head, from, &to_hand);
 	if (collision_test_vector(FLAG(_collision_test_structure_bit) | FLAG(_collision_test_front_facing_surfaces_bit),
@@ -374,7 +388,7 @@ static boolean vr_hook_seek(
 
 		vector_from_points3d(from, middle, &to);
 		along = dot_product3d(&to, aim);
-		if (along <= 0.0f || along > MIN(reach, met + 0.3f) || !vr_hook_item_loose(iterator.index))
+		if (along <= 0.0f || along > MIN(VR_HOOK_ITEM_REACH * hands->metre, met + 0.3f) || !vr_hook_item_loose(iterator.index))
 			continue;
 		beside.i = to.i - along * aim->i;
 		beside.j = to.j - along * aim->j;
@@ -654,7 +668,7 @@ static void vr_hook_item(
 
 	vector_from_points3d(&line->bite.point, chest, &to);
 	away = normalize3d(&to) / vr_hook.metre;
-	if (away < 1.0f || away > VR_HOOK_LONGEST || (object->object.type == _object_type_weapon && away < VR_HOOK_ITEM_NEAR &&
+	if (away < 1.0f || away > vr_hook_longest() / vr_hook.metre || (object->object.type == _object_type_weapon && away < VR_HOOK_ITEM_NEAR &&
 		vr_hook_brings(line->bite.object_index, hand)))
 	{
 		vr_hook_let_go(hand, TRUE);
@@ -891,7 +905,11 @@ static void vr_hook_hands_frame(
 				break;
 			line->out = line->away;
 			if (line->bite.kind == _vr_hook_nothing)
+			{
+				platform_log("vr hook: the %s hand's bites nothing in %.0f m", hand == VR_HAND_LEFT ? "left" : "right",
+					line->away);
 				vr_hook_let_go(hand, TRUE);
+			}
 			else
 				vr_hook_bites(hand);
 			break;
@@ -1089,7 +1107,7 @@ void vr_hook_biped_prepare(
 		vr_hook_lay(hand, &chest);
 		away = distance3d(&chest, (real_point3d const *)line->rope.anchor);
 		if (distance3d(&was, &line->bite.point) > VR_HOOK_ANCHOR_JUMP ||
-			away + line->path.wrapped > VR_HOOK_LONGEST * vr_hook.metre)
+			away + line->path.wrapped > vr_hook_longest())
 		{
 			vr_hook_let_go(hand, TRUE);
 			continue;

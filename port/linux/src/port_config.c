@@ -673,7 +673,7 @@ static const struct config_setting config_settings[] =
 		"campaign alone and on a VR server; on another, the game's own speed." },
 	{ "vr.hook", _config_boolean, "false", "HALO_VR_HOOK", _environment_value, _platform_desktop,
 		"With display.vr and vr.gestures, a grappling hook: close an empty hand on\n"
-		"nothing and point, a green mark shows what it reaches (25 m); its trigger\n"
+		"nothing and point, a green mark shows what it reaches (50 m); its trigger\n"
 		"fires it. The trigger held draws you in, or pull on the rope; let go of,\n"
 		"you hang and swing; open the hand and you fly on as fast as you were. It\n"
 		"gets you over a ledge, holds on to what moves, takes you to a foe and\n"

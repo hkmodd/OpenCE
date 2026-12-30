@@ -199,7 +199,8 @@ static unsigned long hook_ended[2];
 static int pushed;
 #define item_accelerate(index, push, detonates) ((void)(push), pushed++)
 #define object_iterator_new(iterator, mask, flags) ((iterator)->index = NONE)
-#define object_iterator_next(iterator) ((iterator)->index >= 0)
+#define object_iterator_next(iterator) ((iterator)->index == NONE && mover_there && \
+    mover_object.object.type >= _object_type_weapon && ((iterator)->index = MOVER))
 #define unit_can_use_weapon(unit, weapon) TRUE
 #define tag_loaded(group, name) ((void)(name), NONE)
 #define scenario_location_from_point(location, point) ((void)(point))
@@ -482,6 +483,29 @@ int main(int argc, char **argv)
         CHECK(least < 0.75f * rope, "the swing is about it (%f of %f)", least, rope);
         CHECK(changes >= 4 && changes < 60, "and off it, and on again: %d", changes);
     }
+    CASE("close")
+    {
+        /* a slab's edge that catches the rope a metre over the player: what is left of it is that metre, not the metre and a half
+        that a rope is drawn in to */
+        real rope, least = 1e9f;
+
+        world();
+        box_add(-10, -10, 20, 10, 10, 22);
+        box_add(0.8f, -10, 11, 6, 10, 11.6f);
+        stand(-6, 0, 11);
+        fire(1, 0, 0, 20);
+        CHECK(holds(1), "it bites");
+        play(1);
+        rope = whole(1);
+        for (index = 0; index < 200; index++)
+        {
+            play(1);
+            CHECK(whole(1) < rope + 0.02f, "tick %d: no longer (%f of %f)", index, whole(1), rope);
+            if (vr_hook.line[1].path.count)
+                least = MIN(least, vr_hook.line[1].rope.length);
+        }
+        CHECK(least < 1.4f * METRE, "it was caught so near (%.2f m)", least / METRE);
+    }
     CASE("still")
     {
         /* hung a hair from where the rope would touch the corner, rocked by that hair */
@@ -681,9 +705,43 @@ int main(int argc, char **argv)
             pushed = 0;
             play(1);
             CHECK(holds(1) && pushed == 1, "it comes");
-            mover_matrix.position.x = (index ? 50 : 40) * METRE;
+            mover_matrix.position.x = (index ? 62 : 55) * METRE;
             play(1);
-            CHECK(holds(1) == !index, "%s", index ? "too far: let go of" : "still held at 40 m");
+            CHECK(holds(1) == !index, "%s", index ? "too far: let go of" : "still held at 55 m");
+        }
+    }
+    CASE("reach")
+    {
+        /* the ground so many metres ahead: held to 50 m and no further; and in a world seen at 70%, where 50 of its metres
+        are 71, no further than a host takes */
+        static real const metres[3] = { 48, 52, 55 };
+
+        for (index = 0; index < 3; index++)
+        {
+            world();
+            stand(0, 0, 0);
+            airborne = 0;
+            box_add(-90, -90, -1, 90, 90, 0);
+            if (index == 2)
+                hands.metre = METRE / 0.7f;
+            fire(1, metres[index], 0, 0);
+            play(6);
+            CHECK(holds(1) == !index, "%.0f m", metres[index]);
+        }
+        /* a weapon by the line, so far off, is not what is aimed at */
+        for (index = 0; index < 2; index++)
+        {
+            world();
+            stand(0, 0, 0);
+            airborne = 0;
+            box_add(-90, -90, -1, 90, 90, 0);
+            mover_there = 1;
+            mover_object.object.type = _object_type_weapon;
+            mover_object.object.bounding_sphere_center = mover_matrix.position =
+                (real_point3d){ { (index ? 38 : 20) * METRE, (index ? 1.65f : 0.8f) * METRE, 0.2f * METRE } };
+            fire(1, index ? 40 : 21, 0, 0);
+            play(6);
+            CHECK(holds(1) && vr_hook.line[1].bite.kind == (index ? _vr_hook_level : _vr_hook_item), "%d: what it holds", index);
         }
     }
     CASE("again")
@@ -763,14 +821,13 @@ int main(int argc, char **argv)
     }
     CASE("fuzz")
     {
-        /* (the last: a rope that caught a corner within its last metre and a half once got longer by it) */
-        int plays = argc > 3 ? atoi(argv[3]) : 61, play_index, seed, through = 0, bends = 0, most = 0, held = 0, vaults = 0, both = 0;
+        int plays = argc > 3 ? atoi(argv[3]) : 60, play_index, seed, through = 0, bends = 0, most = 0, held = 0, vaults = 0, both = 0;
 
         for (play_index = argc > 3 ? atoi(argv[2]) : 0; play_index < plays; play_index++)
         {
             real rope[2] = { 0, 0 }, before;
 
-            seed = argc <= 3 && play_index == 60 ? 504 : play_index;
+            seed = play_index;
             random_state = seed * 7919;
             world();
             /* a hall, closed, with what stands and hangs in it */

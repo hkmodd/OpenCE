@@ -709,7 +709,7 @@ its way out; how loose the cable hangs; the hand's shots; the cable's bends, 5
 at most, from the claw; the object, its node and the face's normal; and the
 claw's place, in the world or in the node). The host takes a word of
 the machine's own player, newer than the last, one a tick; and a new bite only of a
-player alive and on foot, by a hand their pose has empty, within 12 world units of
+player alive and on foot, by a hand their pose has empty, within 20.5 world units of
 that hand, on something that is there (the level's face, or the object), with no
 wall between it and the hand or the eyes, 6 ticks after the hand's last. A
 bite it did not take in five words it gives back to that machine alone
