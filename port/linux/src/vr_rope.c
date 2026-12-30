@@ -43,6 +43,8 @@ tick at the end: a body that comes a little aside would else whirl about the
 anchor */
 #define VR_ROPE_NEAR (5.0f * VR_ROPE_METRE)
 #define VR_ROPE_STEADY 0.3f
+/* the arm turns the body no further from the rope's way than this (a sine: 44 degrees) */
+#define VR_ROPE_ASIDE 0.7f
 /* a body that is drawn against a wall, and so gets no nearer than this fast,
 rubs along it, by this part a tick: with no feet on the ground it would rock to
 and fro there, for as long as the launcher draws */
@@ -93,15 +95,47 @@ static void vr_rope_across(float const velocity[3], float const way[3], float ac
 }
 
 /* the rope drawn in by the launcher */
+/* the arm's steering: the velocity turned across the rope, as fast as it was,
+and never so far that the body does not come in */
+static void vr_rope_steer(struct vr_rope *rope, float velocity[3], float const way[3], float near)
+{
+	float across[3], steer[3], along = vr_rope_dot(velocity, way), speed = vr_rope_dot(velocity, velocity), most, was, now, part;
+	int axis;
+
+	vr_rope_across(rope->steer, way, steer);
+	part = sqrtf(vr_rope_dot(steer, steer));
+	most = VR_ROPE_ASIDE * sqrtf(speed);
+	if (!(part > 0.0f) || !(most > 0.0f))
+		return;
+	vr_rope_across(velocity, way, across);
+	was = sqrtf(vr_rope_dot(across, across));
+	/* (softer the nearer it is to that, and to the rope's end) */
+	now = vr_rope_dot(across, steer) / (part * most);
+	now = (1.0f - near) * (now < 0.0f ? 1.0f : now > 1.0f ? 0.0f : 1.0f - now);
+	for (axis = 0; axis < 3; axis++)
+		across[axis] += steer[axis] * now * VR_ROPE_STEER;
+	now = sqrtf(vr_rope_dot(across, across));
+	if (was > most)
+		most = was;
+	part = now > most ? most / now : 1.0f;
+	now *= part;
+	speed = speed > now * now ? sqrtf(speed - now * now) : 0.0f;
+	along = along < 0.0f ? -speed : speed;
+	for (axis = 0; axis < 3; axis++)
+		velocity[axis] = across[axis] * part + way[axis] * along;
+	rope->steered = 1;
+}
+
 static void vr_rope_draw(struct vr_rope *rope, float const place[3], float velocity[3], float const anchor[3], float away)
 {
 	float left = away > VR_ROPE_HOLD ? away - VR_ROPE_HOLD : 0.0f, half = 0.5f * VR_ROPE_BRAKE;
 	/* (what the brake, a tick at a time, still stops in what is left) */
 	float wanted = sqrtf(2.0f * VR_ROPE_BRAKE * left + half * half) - half, step, along;
-	float near = 1.0f - (away - VR_ROPE_HOLD) / VR_ROPE_NEAR, across[3], way[3], rubs = 0.0f;
+	float near = 1.0f - (away - VR_ROPE_HOLD) / VR_ROPE_NEAR, across[3], way[3], rubs = 0.0f, ends;
 	int axis;
 
 	memcpy(way, anchor, sizeof(way));
+	ends = near < 0.0f ? 0.0f : near > 1.0f ? 1.0f : near;
 	if (rope->bent)
 	{
 		float speed;
@@ -125,10 +159,18 @@ static void vr_rope_draw(struct vr_rope *rope, float const place[3], float veloc
 	vr_rope_across(velocity, way, across);
 	for (axis = 0; axis < 3; axis++)
 		velocity[axis] -= across[axis] * rubs;
+	vr_rope_steer(rope, velocity, way, ends);
 
 	/* (one that comes faster than it is drawn in is not held back by that) */
 	along = vr_rope_dot(velocity, way);
 	step = vr_sling_speed(along, rope->most);
+	if (rope->steered)
+	{
+		float left_over = step * step - (vr_rope_dot(velocity, velocity) - along * along);
+
+		left_over = left_over > 0.0f ? sqrtf(left_over) : 0.0f;
+		step = left_over > along ? left_over : along;
+	}
 	step = (wanted < step ? wanted : step) - along;
 	step = step > VR_ROPE_DRAW ? VR_ROPE_DRAW : step < -VR_ROPE_BRAKE ? -VR_ROPE_BRAKE : step;
 	for (axis = 0; axis < 3; axis++)
@@ -197,6 +239,7 @@ void vr_rope_tick(struct vr_rope *ropes, int count, float const place[3], float 
 		else
 		{
 			rope->gave = 0.0f;
+			rope->steered = 0;
 		}
 		if (rope->take > 0.0f)
 		{

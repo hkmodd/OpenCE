@@ -598,6 +598,17 @@ What sets the size the world is seen at, each measured or derived:
   it, or over it where it is a ledge's, and on to the claw. A corner holds the
   rope where it was met: it does not slide along the edge. `vr_hook_cable`
   gives a hand's cable with its bends to whoever draws it.
+  With `vr.hook_steer` (off by default) the arm that fired it steers while the
+  rope draws the body in (`vr_hook_steer`, `vr_rope_steer`). The hand is measured
+  from where it was as the draw began, up and to the right of the rope as that
+  was: against the rope as it is, a flight that curves would turn it further by
+  itself. An arm held still flies straight; from 20 cm up (all of it at 40) the
+  way bends up, from 35 cm aside (55) to that side, by at most 20 metres a
+  second a second and to 44 degrees off the rope, and not in the last 5 m. It
+  turns the speed and adds none: the rope then draws no more than what the way
+  across leaves. A jump of the hand, as a snap turn's, is no movement of it; a
+  hand not seen begins anew. Not on a claw in the ground (the sling), a foe, nor
+  a rope that hangs almost straight down.
   In a network game it is there on a VR server whose host has it
   (`network.vr_hook`: "auto", in a co-op campaign if the host's own `vr.hook` is
   on; a dedicated server's owner turns it on), and on no other. The player

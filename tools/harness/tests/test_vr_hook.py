@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["corner", "close", "trunk", "boulder", "things", "still", "over", "arm-kept", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "reach", "again", "falls",
+CASES = ["corner", "close", "trunk", "boulder", "things", "still", "over", "arm-kept", "steer", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "reach", "again", "falls",
          "sling", "slide", "hop", "leap", "chain", "stops", "own", "fuzz"]
 CONTROLS = {
     "straight": ("corner == VR_ROPE_CORNERS || path->count >= VR_ROPE_BENDS)", "1)", "corner"),
@@ -75,6 +75,11 @@ CONTROLS = {
     "into-the-wall": ("&over, &ray, physics->biped_index, &collision))\n\t{\n\t\tline->unslung = TRUE;",
                       "&over, &ray, physics->biped_index, &collision) && 0)\n\t{\n\t\tline->unslung = TRUE;", "stops"),
     "off-the-roof": ("magnitude3d((real_vector3d const *)line->rope.moved) > VR_HOOK_CARRIED ||", "", "stops"),
+    "steers-at-rest": ("#define VR_HOOK_ASIDE 0.35f", "#define VR_HOOK_ASIDE 0.0f", "steer"),
+    "steers-faster": ("\tif (rope->steered)\n", "\tif (0)\n", "steer"),
+    "steers-off": ("if (!hands->steers || !line->rope.reel", "if (!line->rope.reel", "steer"),
+    "steers-past": ("#define VR_ROPE_ASIDE 0.7f", "#define VR_ROPE_ASIDE 50.0f", "steer"),
+    "steers-by-a-turn": ("if (line->from_head_valid && magnitude3d(&step) < VR_HOOK_JUMP * hands->metre)", "if (line->from_head_valid)", "steer"),
     "energy": ("held[axis] *= sqrtf(wanted) / speed;", "held[axis] *= 1.05f * sqrtf(wanted) / speed;", "fuzz"),
 }
 

@@ -386,6 +386,8 @@ static struct vr_hook_hands hands;
 static int grip[2], trigger[2], grip_was[2], trigger_was[2], airborne, jumps;
 static real_point3d mover_way;
 static real stick[2], lowered;
+/* the hands' way from where they are at rest */
+static real_vector3d reached;
 
 static void box_add(real x0, real y0, real z0, real x1, real y1, real z1)
 {
@@ -476,6 +478,8 @@ static void frame(void)
     {
         hands.hand[hand].place = body.position;
         hands.hand[hand].place.z += 0.4f - lowered;
+        for (int axis = 0; axis < 3; axis++)
+            hands.hand[hand].place.n[axis] += reached.n[axis];
         vr_hook_hand_update(&input[hand], grip[hand], grip_was[hand], trigger[hand], trigger_was[hand], 1, 0,
             hook_ended[hand], hands.seconds);
         grip_was[hand] = grip[hand];
@@ -1082,6 +1086,65 @@ int main(int argc, char **argv)
         frame();
         CHECK(vr_hook.line[1].pulled > 0, "seen, the arm pulls");
         lowered = 0;
+    }
+    CASE("steer")
+    {
+        /* drawn 40 m along a hall, the arm moved half a second after the start: held still, a hand's breadth aside, raised,
+        aside to either side, both at once, and with the setting off; then a turn of the view in the middle */
+        static struct { real right, up; int on, leap; real rise_least, rise_most, side_least, side_most; } const arms[] =
+        {
+            { 0, 0, 1, 0, -0.05f, 0.05f, -0.05f, 0.05f }, { 0.3f, 0.17f, 1, 0, -0.05f, 0.05f, -0.05f, 0.05f },
+            { 0, 0.45f, 1, 0, 2, 12, -0.05f, 0.05f }, { 0.6f, 0, 1, 0, -0.05f, 0.05f, 2, 12 },
+            { -0.6f, 0, 1, 0, -0.05f, 0.05f, -12, -2 }, { 0.6f, 0.45f, 1, 0, 1, 12, 1, 12 },
+            { 0.6f, 0.45f, 0, 0, -0.05f, 0.05f, -0.05f, 0.05f }, { 0.6f, 0.45f, 1, 1, -0.05f, 0.05f, -0.05f, 0.05f },
+        };
+        real_point3d plain[45];
+        real most = 0;
+        int arm;
+
+        for (arm = 0; arm < 8; arm++)
+        {
+            real rise = 0, side = 0, fastest = 0;
+            int part;
+
+            world();
+            box_add(-60, -40, -1, 60, 40, 0);
+            box_add(40, -40, 0, 60, 40, 60);
+            stand(0, 0, 0);
+            body.position.z += 12 * METRE;
+            hands.steers = arms[arm].on;
+            fire(1, 40, 0, 13);
+            CHECK(holds(1), "%d: it bites", arm);
+            trigger[1] = 1;
+            for (index = 0; index < 150; index++)
+            {
+                for (part = 0; part < 3; part++)
+                {
+                    real t = arms[arm].leap ? index >= 10 : PIN((index * 3 + part - 30) / 18.0f, 0, 1);
+
+                    /* (it flies along x: its right is -y) */
+                    set_real_vector3d(&reached, 0, -arms[arm].right * t * METRE, arms[arm].up * t * METRE);
+                    frame();
+                }
+                tick();
+                if (!arm && index < 45)
+                    plain[index] = body.position;
+                if (index < 45 && (body.position.z - plain[index].z) / METRE > fabsf(rise))
+                    rise = (body.position.z - plain[index].z) / METRE;
+                if (fabsf(body.position.y / METRE) > fabsf(side))
+                    side = -body.position.y / METRE;
+                fastest = MAX(fastest, magnitude3d(&body.velocity));
+            }
+            most = arm ? most : fastest;
+            reached = *global_zero_vector3d;
+            CHECK(rise >= arms[arm].rise_least && rise <= arms[arm].rise_most, "%d: it rises %.2f m", arm, rise);
+            CHECK(side >= arms[arm].side_least && side <= arms[arm].side_most, "%d: it goes %.2f m aside", arm, side);
+            CHECK(fastest <= most * 1.001f, "%d: no faster (%.2f, not %.2f m/s)", arm, fastest / SPEED,
+                most / SPEED);
+            CHECK(holds(1) && whole(1) < 1.6f * METRE, "%d: and comes in to the claw (%.2f m of rope left)", arm, whole(1) / METRE);
+            if (logged)
+                printf("steer %d: %.2f m up, %.2f m aside, %.1f m/s\n", arm, rise, side, fastest / SPEED);
+        }
     }
     CASE("round")
     {

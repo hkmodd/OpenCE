@@ -17,6 +17,8 @@ struct vr_hook_hands
 	long unit_index;
 	/* the game's units a metre; the frame's length (seconds) */
 	real metre, seconds;
+	/* the arm steers the flight (vr.hook_steer) */
+	boolean steers;
 	real_point3d head;
 	struct
 	{

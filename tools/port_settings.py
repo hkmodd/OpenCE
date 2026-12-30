@@ -781,6 +781,8 @@ SCREENS["vr_setup/gestures"] = {
 SCREENS["vr_setup/senses"] = {
     "screen": "vr_senses_settings_screen", "header": _vr_header, "spacing": 27,
     "rows": [
+        ("HOOK STEERING:", "vr.hook_steer", [("BY THE ARM", "true"), ("OFF", "false")],
+         "BY THE ARM: as the hook draws you in, raise that hand to\nfly higher, move it aside to curve. No faster for it.", "vr"),
         ("FISTS:", "vr.fists", [("BY STRENGTH", "true"), ("MELEE", "false")],
          "BY STRENGTH: close an empty hand and punch, faster\nhits harder. In a campaign or on a VR server.", "vr"),
         ("ENERGY SWORD:", "vr.energy_sword", [("TO TAKE", "true"), ("AS THE GAME", "false")],

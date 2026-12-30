@@ -82,6 +82,15 @@ frame) */
 #define VR_HOOK_JUMP 0.12f
 /* how much of the rope a pull of the arm draws in, its own length times */
 #define VR_HOOK_ARM 3.0f
+/* the arm steers from so far up or aside, and wholly from so far (metres: an
+arm that is not meant to steer rises by up to the one and goes aside by up to
+the other, in most of an evening's flights) */
+#define VR_HOOK_RAISED 0.20f
+#define VR_HOOK_RAISED_ALL 0.40f
+#define VR_HOOK_ASIDE 0.35f
+#define VR_HOOK_ASIDE_ALL 0.55f
+/* a rope steeper than this has no side (a sine) */
+#define VR_HOOK_STEEP 0.94f
 /* what it holds may go this far in a tick (world units): further, it went
 elsewhere */
 #define VR_HOOK_ANCHOR_JUMP 1.0f
@@ -231,6 +240,11 @@ struct vr_hook_line
 	real_vector3d from_head;
 	boolean from_head_valid;
 	float play, pulled;
+	/* the arm's steering, since the rope began to draw: how far the hand went
+	up and to the right of the rope as that was (metres) */
+	boolean steers;
+	real_vector3d right;
+	real raised, aside;
 	short stuck;
 	real nearest;
 	/* the mark */
@@ -724,6 +738,7 @@ static void vr_hook_bites(
 	line->laid = FALSE;
 	line->from_head_valid = FALSE;
 	line->play = line->pulled = 0.0f;
+	line->steers = FALSE;
 	line->stuck = 0;
 	line->nearest = REAL_MAX;
 	line->clicked = 0.0f;
@@ -735,6 +750,47 @@ static void vr_hook_bites(
 	platform_log("vr hook: the %s hand's holds %s %08lx at %.1f m", hand == VR_HAND_LEFT ? "left" : "right",
 		line->bite.kind == _vr_hook_level ? "the level" : line->bite.kind == _vr_hook_foe ? "a foe" :
 		line->bite.kind == _vr_hook_item ? "an item" : "an object", line->bite.object_index, line->away);
+}
+
+/* the arm's steering of the body that a rope draws in: from where the hand was
+as that began, so that an arm held still flies straight to the claw. (Against
+the rope as it is now, a flight that curves would turn it further by itself.)
+`step`, the hand's way in the frame */
+static void vr_hook_steer(
+	struct vr_hook_hands const *hands,
+	struct vr_hook_line *line,
+	real_vector3d const *step,
+	real_vector3d const *along)
+{
+	real up, side;
+	int axis;
+
+	csmemset(line->rope.steer, 0, sizeof(line->rope.steer));
+	if (!hands->steers || !line->rope.reel || line->sling.on || line->bite.kind == _vr_hook_foe)
+	{
+		line->steers = FALSE;
+		return;
+	}
+	if (!line->steers)
+	{
+		/* (`along` is from the claw to the hand) */
+		if (fabsf(along->k) > VR_HOOK_STEEP)
+			return;
+		set_real_vector3d(&line->right, -along->j, along->i, 0.0f);
+		normalize3d(&line->right);
+		line->raised = line->aside = 0.0f;
+		line->steers = TRUE;
+		return;
+	}
+	line->raised += step->k / hands->metre;
+	line->aside += dot_product3d(step, &line->right) / hands->metre;
+	up = PIN((line->raised - VR_HOOK_RAISED) / (VR_HOOK_RAISED_ALL - VR_HOOK_RAISED), 0.0f, 1.0f);
+	side = PIN((fabsf(line->aside) - VR_HOOK_ASIDE) / (VR_HOOK_ASIDE_ALL - VR_HOOK_ASIDE), 0.0f, 1.0f);
+	if (line->aside < 0.0f)
+		side = -side;
+	for (axis = 0; axis < 3; axis++)
+		line->rope.steer[axis] = line->right.n[axis] * side / MAX(1.0f, sqrtf(up * up + side * side));
+	line->rope.steer[2] = up / MAX(1.0f, sqrtf(up * up + side * side));
 }
 
 /* the arm's pull on the rope: the hand's way from the head, so that neither
@@ -750,6 +806,8 @@ static void vr_hook_arm(
 	if (!hands->hand[hand].valid || hands->hand[hand].kept)
 	{
 		line->from_head_valid = FALSE;
+		line->steers = FALSE;
+		csmemset(line->rope.steer, 0, sizeof(line->rope.steer));
 		return;
 	}
 	vector_from_points3d(&hands->head, &hands->hand[hand].place, &from_head);
@@ -763,6 +821,7 @@ static void vr_hook_arm(
 		normalize3d(&along);
 		metres = vr_rope_play(&line->play, dot_product3d(&step, &along) / hands->metre);
 		line->pulled += metres * VR_HOOK_ARM * hands->metre;
+		vr_hook_steer(hands, line, &step, &along);
 	}
 	line->from_head = from_head;
 	line->from_head_valid = TRUE;

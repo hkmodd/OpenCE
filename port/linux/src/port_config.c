@@ -739,6 +739,11 @@ static const struct config_setting config_settings[] =
 		"brings a weapon to your hand. Falls after it do no harm. In a game of\n"
 		"this machine alone (a campaign), and on VR servers that have it\n"
 		"(network.vr_hook)." },
+	{ "vr.hook_steer", _config_boolean, "false", "HALO_VR_HOOK_STEER", _environment_value, _platform_desktop,
+		"With vr.hook, the arm that fired the hook steers as it draws you in. Held\n"
+		"still, you fly straight to the claw; raise the hand and the flight bends\n"
+		"up, move it aside and it bends to that side. You go no faster for it, and\n"
+		"always come in to the claw." },
 	{ "vr.helmet", _config_boolean, "true", "HALO_VR_HELMET", _environment_value, _platform_desktop,
 		"With display.vr, vr.gestures and vr.hands \"physical\", the helmet comes\n"
 		"off: with no weapon in your hands, close both at the sides of your head\n"
