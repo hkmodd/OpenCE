@@ -2522,6 +2522,8 @@ static void trigger_create_projectiles(
 		long projectile_definition_index;
 		short projectile_count;
 
+		/* port: a weapon in its holder's other hand (port/linux/game/dual_wield.c) */
+		boolean other_hand= FALSE;
 		/* port: MCC owns camera-relative placement and the pre-creation cover check. */
 		boolean mcc_ray = mcc_projectile_ray(weapon_index, owner_object_index, trigger_index, TRUE,
 			&origin, &forward, &velocity, &target_object_index);
@@ -2535,7 +2537,6 @@ static void trigger_create_projectiles(
 			long actor_index= unit->unit.actor_index;
 			boolean adjust_origin;
 			boolean use_aiming_vector;
-			boolean other_hand;
 
 			if (unit->unit.gunner_object_index!=NONE)
 			{
@@ -2700,9 +2701,13 @@ static void trigger_create_projectiles(
 						A shot from a headset's hand starts where nothing is between the eyes and
 						it already (port/linux/game/vr_shot.c): the line from the camera went
 						through the player's own body, and moved the shot onto that, up to 40 cm
-						off the barrel's line. */
+						off the barrel's line. An other hand's, another player's too, starts
+						at that hand: the holder's body is not in its way. */
 						if (!mcc_ray && !vr_render_shot_from_hand(owner_object_index))
-							object_force_inside_bsp(projectile_object_index, &camera_position);
+						{
+							object_force_inside_bsp_ignoring(projectile_object_index, &camera_position,
+								other_hand ? owner_object_index : NONE);
+						}
 					}
 					if (target_object_index!=NONE)
 					{

@@ -38,6 +38,9 @@ def test_case(case):
     (('vr_shot_along(eyes, way, clear, origin);\n\t\treturn;', ''), 'hidden'),
     (('length = length > 0.0f ? length : 0.0f;', 'length = 0.0f;'), 'wall'),
     ((' && !vr_render_shot_from_hand(owner_object_index)', ''), 'game'),
+    # (the holder's body in the way of the shot from their other hand)
+    (('other_hand ? owner_object_index : NONE', 'NONE'), 'game'),
+    (('other_hand ? owner_object_index : NONE', 'owner_object_index'), 'game'),
 ])
 def test_negative_control(fault, case):
     status, output = run(build('vr_shot', generated(fault)), case)

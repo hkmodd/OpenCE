@@ -7,6 +7,7 @@ trigger_create_projectiles that places the projectile). */
 #include "under_test.inc"
 
 static int from_hand, moved;
+static long ignored;
 static int vr_render_shot_from_hand(long unit_index)
 {
 	return from_hand && unit_index == 7;
@@ -16,13 +17,14 @@ static void unit_get_camera_position(long unit_index, real_point3d *position)
 	(void)unit_index;
 	memset(position, 0, sizeof(*position));
 }
-static int object_force_inside_bsp(long object_index, real_point3d const *point)
+static int object_force_inside_bsp_ignoring(long object_index, real_point3d const *point, long ignore)
 {
 	(void)object_index;
 	(void)point;
+	ignored = ignore;
 	return ++moved;
 }
-static void placed(long owner_object_index, int inside_bsp, int mcc_ray)
+static void placed(long owner_object_index, int inside_bsp, int mcc_ray, int other_hand)
 {
 	long projectile_object_index = 1;
 
@@ -160,13 +162,16 @@ int main(int argc, char **argv)
 		CHECK(origin[0] < 0.02f && origin[0] >= 0.0f, "on the eyes' side of the wall (%f)", origin[0]);
 	}
 	CASE("game") {
-		placed(7, 1, 0);
+		placed(7, 1, 0, 0);
 		CHECK(moved == 1, "any other shot is kept where the camera sees it, as ever");
+		CHECK(ignored == NONE, "whoever is between, its own body too");
 		from_hand = 1;
-		placed(7, 1, 0);
+		placed(7, 1, 0, 0);
 		CHECK(moved == 1, "a hand's stays on its barrel's line");
-		placed(8, 1, 0);
-		CHECK(moved == 2, "another's does not");
+		placed(8, 1, 0, 0);
+		CHECK(moved == 2 && ignored == NONE, "another's does not");
+		placed(8, 1, 0, 1);
+		CHECK(moved == 3 && ignored == 8, "another's second weapon's, but for their own body");
 	}
 	return 0;
 }
