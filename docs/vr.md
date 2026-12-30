@@ -1268,8 +1268,10 @@ What sets the size the world is seen at, each measured or derived:
   asked for a lunge 13,101 times, foe or no foe, and with the trigger 937
   (that evening's trigger fired guns). In another's co-op its speed is within
   what a host lets a player on foot go, and nothing new is sent.
-  An Elite's own blow with its sword is turned by a player's lit one held
-  across it: within 40 cm of the way from its middle to theirs, 40 degrees or
+  Off the ground there is none, and a foe that gets in a seat on the way ends
+  it.
+  An Elite's own blow with its sword, one that would reach the player, is
+  turned by a player's lit one held across it: within 40 cm of the way from its middle to theirs, 40 degrees or
   more off that way. Nobody is hurt, sparks fly where they meet, the hand
   jolts and the Elite is sent a step back (`vr_sword_turns`, from `units.c`).
   A blade pointed at the Elite guards nothing, and in another's co-op the host

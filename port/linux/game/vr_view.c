@@ -5729,8 +5729,9 @@ short vr_render_windows(
 		vr_comfort_none();
 		vr_input_weapon_hands(0);
 		network_vr_body_own_set(NONE, NULL, NULL, 0.0f, 0.0f);
-		/* (a menu, a film on its screen: no wind, no shield) */
+		/* (a menu, a film on its screen: no wind, no shield, no sword) */
 		vr_wind_reset();
+		vr_sword_unseen();
 		vr_shield_felt_reset(&vr_view.shield_felt);
 		return window_count;
 	}

@@ -42,6 +42,8 @@ void vr_sword_frame(struct vr_sword_view const *view);
 /* once a tick: what was cut since the last */
 void vr_sword_tick(long unit_index);
 void vr_sword_reset(void);
+/* no eyes are drawn (a menu, a film on its screen): no hand has one */
+void vr_sword_unseen(void);
 /* the hand holds one */
 boolean vr_sword_held(int hand);
 /* the nodes of one that a hand holds, where that hand has it (else `nodes`) */

@@ -530,8 +530,9 @@ void vr_sword_biped_prepare(struct biped_physics *physics);
 /* (network_distributed.c) back at a checkpoint: no lunge goes on */
 void vr_sword_checkpoint(void);
 /* (units.c) the unit's blow with an energy sword is turned by the player's own
-held across it, and hurts nobody */
-int vr_sword_turns(long unit_index);
+held across it, and hurts nobody: one at `target_object_index`, or (NONE) at
+all about `blow` that its damage effect reaches */
+int vr_sword_turns(long unit_index, long target_object_index, long damage_effect_index, union real_point3d const *blow);
 /* network_vr_hook.c: the host did not take what the hand's hook bit, in the
 shot of that count (a byte's worth): it lets go */
 void vr_hook_refused(int hand, int shots);
@@ -813,7 +814,7 @@ void network_vr_hook_biped_land(struct biped_physics *physics);
 #define vr_hook_biped_prepare(physics) network_vr_hook_biped_prepare(physics)
 #define vr_hook_biped_pull(physics) ((void)0)
 #define vr_sword_biped_prepare(physics) ((void)0)
-#define vr_sword_turns(unit_index) 0
+#define vr_sword_turns(unit_index, target_object_index, damage_effect_index, blow) 0
 #define vr_sword_checkpoint() ((void)0)
 #define vr_hook_biped_land(physics) network_vr_hook_biped_land(physics)
 #define vr_hook_refused(hand, shots) ((void)(hand), (void)(shots))
