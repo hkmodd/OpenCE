@@ -699,6 +699,12 @@ static const struct config_setting config_settings[] =
 		"controller's aim pose, its pointing ray), in degrees up (-45 to 45):\n"
 		"raise it if shots go lower than the hand seems to point, lower it if\n"
 		"they go higher." },
+	{ "vr.solid_hands", _config_boolean, "true", "HALO_VR_SOLID_HANDS", _environment_value, _platform_desktop,
+		"With display.vr, the hands and the weapons in them stop at walls,\n"
+		"scenery, vehicles and doors, and at each other, slide along them and\n"
+		"turn aside, while your own hands go on; they are with them again as\n"
+		"those come back. The shot goes where the drawn barrel points; a blow\n"
+		"and a reload are where your hands are. false, they go through." },
 	{ "vr.stock", _config_boolean, "true", "HALO_VR_STOCK", _environment_value, _platform_desktop,
 		"With display.vr, a long weapon held in both hands and brought to the\n"
 		"shoulder settles against it, as by its stock: the hands' tremor is left\n"

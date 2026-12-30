@@ -714,7 +714,7 @@ SCREENS["vr_setup/comfort"] = {
     ],
 }
 SCREENS["vr_setup/body"] = {
-    "screen": "vr_body_settings_screen", "header": _vr_header, "spacing": 27,
+    "screen": "vr_body_settings_screen", "header": _vr_header, "spacing": 25,
     "help_top": 354, "help_height": 54,
     "categories": [("GESTURES:", "vr_setup/gestures",
                     "The punch, the grip, the holsters, the reload and\nthe grenades by hand.", "vr"),
@@ -734,6 +734,8 @@ SCREENS["vr_setup/body"] = {
          "vr"),
         ("TRIM WEAPON:", "vr.trim", ON_OFF,
          "ON: your free hand's grip shifts the weapon in the\nother. With it, the trigger resets; alone, it ends.", "vr"),
+        ("SOLID HANDS:", "vr.solid_hands", ON_OFF,
+         "Hands and weapons stop at walls and at\neach other, not going through them.", "vr"),
         ("SHOULDER STOCK:", "vr.stock", ON_OFF,
          "A long weapon in both hands, near your shoulder,\nrests against it: your hands' tremor stays out.", "vr"),
         ("HANDS:", "vr.hands", [("PHYSICAL", "physical"), ("GAME", "game")],

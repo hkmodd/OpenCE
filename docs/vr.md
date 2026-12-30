@@ -612,6 +612,50 @@ What sets the size the world is seen at, each measured or derived:
   2 Hz from 0.181 to 0.129 (the trace is in whole millimetres, which alone
   make some of that), and his turns of 80 degrees a second and more are 0.7 ms
   late, those of 15 to 45 6 ms, those of 4 to 15 22 ms.
+- The hands and what they hold are solid (`vr.solid_hands`,
+  `vr_solid_world.c`, `vr_solid.c`): on foot, each stops at the level, the
+  scenery, the vehicles, the doors and the devices, and at the other hand,
+  while the player's own hand goes on. A hand and its weapon are up to five
+  rods with round ends: the fist, up to three about the weapon, fitted to its
+  first-person model as it rests in the hand (so a map's own weapons have
+  theirs), and for a bare hand its forearm, which only the other hand's weapon
+  meets. Each frame the held hand goes to the real one in steps shorter than
+  its thinnest rod or the way to what is nearest, and in each step takes the
+  move and the turn nearest to those wanted that no face or edge near it
+  forbids, a radian counted as 45 cm: a barrel pressed on a wall slides, turns
+  aside or goes back, and no speed takes it through. The faces and edges are
+  the game's own collision's, asked for in one sphere about the hands. A hand
+  that touches nothing is the player's, bit for bit.
+  - A hand begins in the open (a ray from the eyes to its ends), a long weapon
+    taken out before a wall straight up, from where it comes down. Held more
+    than 30 cm from the real hand (a post between them), it is let go to it if
+    that is in the open, over 0.12 s; in a wall it stays at the wall.
+  - Two weapons give way by half each; a bare hand gives way to a weapon,
+    which does not move for it. A snap turn or a teleport starts both over.
+  - Everything made of a drawn hand reads it from `vr_hand_aim`,
+    `vr_weapon_hand`, `vr_weapon_pointing` and `vr_solid_camera`
+    (`vr_view.c`): the weapon, its muzzle, shot, reticle and scope, the arms,
+    the grapple's launcher, the sounds' places, the pose that is sent. What a
+    hand does is where the player has it: the gestures read the real grips, a
+    blow the real weapon (`vr_solid_undone`), a reload the real palm in the
+    drawn weapon.
+  - Exempt: a seat, a cinematic, the weapon being placed (`vr.trim`), a hand
+    on a rope or a vehicle's handle; and of the pair, a free hand with a
+    magazine or a grenade, one that reloads or is by a part it would take, one
+    at the scope's lamp, both on one weapon.
+  - Not the bipeds (a hand strikes them), nor weapons and items, nor surfaces
+    that are not seen.
+  - A touch is felt, harder the faster and the harder the material, and
+    sliding is a faint grain; a weapon struck on something sounds as it does
+    falling, quietly.
+  - Played over a player's 187 minutes in a headset (the trace has no walls
+    and no aim: this is one hand and its weapon against the other, pointed 70
+    degrees down from the grip), the drawn hand left
+    the real one in 1.4% of the frames with a weapon and a free hand and 5% of
+    those with two weapons, by 3 cm at the median, 7 at the 95th percentile
+    and 21 at the most; before each of 1,500 gestures, by 9 cm at the most
+    but for blows. It costs 3 microseconds a frame with nothing near the hands
+    and about 20 with a rifle pressed on a wall or beside a tank.
 - The weapon stays as the hand holds it: `first_person_weapons.c` gives it
   no walking bob, no sway as the player moves or turns (the hand turns the
   player) and no idle posing; firing, reloading, throwing and meleeing keep
