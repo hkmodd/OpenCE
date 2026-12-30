@@ -59,6 +59,9 @@ struct vr_shells_hand
 	boolean empty, loading;
 	/* its trigger is held */
 	boolean trigger;
+	/* the pump is the player's to work (vr.pump): a shot was fired just now;
+	the pump is worked for them (one hand's whip, the reload's button) */
+	boolean manual, shot, worked;
 	/* the second hand holds it by the pump, how firmly (0 to 1); how far
 	apart the two hands are, and where each is in the room (metres) */
 	boolean on_pump;
@@ -94,6 +97,12 @@ struct vr_shells
 	real set_carried;
 	/* the weapon was empty as its first went in, and was not pumped since */
 	boolean due;
+	/* it does not fire before its pump has been back and home: it fired, or
+	was empty; and the case of the shot is in it yet */
+	boolean unpumped, spent;
+	/* how long the pump has gone by itself (seconds; 0: it does not); and the
+	game has loaded shells that no hand set */
+	real working, loads;
 
 	/* the pump: the hand works it; it was all the way back; how far back it
 	is (0 to 1) */

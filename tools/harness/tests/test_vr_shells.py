@@ -28,7 +28,8 @@ def generated(fault=None):
 
 
 @pytest.mark.parametrize('case', ['learn', 'learn-none', 'loaded', 'one-each', 'trigger', 'closed', 'full', 'button', 'soonest',
-                                  'pump', 'drift', 'aiming-hand', 'let-go', 'due'])
+                                  'pump', 'drift', 'aiming-hand', 'let-go', 'due', 'unpumped', 'half-pumped',
+                                  'pumped-by-itself', 'last-shell', 'game-loads', 'auto'])
 def test_case(case):
     status, output = run(build('vr_shells', generated()), case)
     assert status == 0, output
@@ -55,8 +56,17 @@ def test_case(case):
     (('VR_SHELLS_PULL_OWN * vr_shells_apart', '0.0f * vr_shells_apart'), 'aiming-hand'),
     (('hand->squeeze < VR_SHELLS_PULL_GRIP', 'FALSE'), 'drift'),
     (('if (shells->back && !(shells->pump > 0.0f))', 'if (FALSE)'), 'let-go'),
+    (('if (shells->unpumped)\n\t\treturn vr_shells_pump_due', 'if (FALSE)\n\t\treturn vr_shells_pump_due'), 'unpumped'),
+    (('shells->unpumped = shells->unpumped && !loaded;', ';'), 'unpumped'),
+    (('shells->unpumped = shells->unpumped && !loaded;', 'shells->unpumped = FALSE;'), 'last-shell'),
+    (('#define VR_SHELLS_DUE_CATCHES 0.6f', '#define VR_SHELLS_DUE_CATCHES 0.2f'), 'half-pumped'),
+    (('shells->unpumped && hand->worked', 'FALSE'), 'pumped-by-itself'),
+    (('shells->unpumped && hand->worked', 'hand->worked'), 'pumped-by-itself'),
+    (('#define VR_SHELLS_LOADS 0.15f', '#define VR_SHELLS_LOADS 0.0f'), 'game-loads'),
+    (('shells->loads > VR_SHELLS_LOADS', 'FALSE'), 'game-loads'),
+    (('|| !hand->manual)', '|| FALSE)'), 'auto'),
     (('shells->back = shells->due = FALSE;', 'shells->back = FALSE;'), 'due'),
-    (('if (hand->trigger)\n\t\tshells->due = FALSE;', ';'), 'due'),
+    (('if (hand->trigger && !shells->unpumped)\n\t\tshells->due = FALSE;', ';'), 'due'),
 ])
 def test_negative_control(fault, case):
     status, output = run(build('vr_shells', generated(fault)), case)

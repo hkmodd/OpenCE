@@ -114,6 +114,9 @@ struct animation *first_person_weapon_get_reload_animation(
 /* port: ... and the shotgun's, that works its pump (port/linux/game/vr_shells.c) */
 struct animation *first_person_weapon_get_pump_animation(
 	short local_player_index);
+struct animation *first_person_weapon_get_fire_animation(
+	short local_player_index,
+	short *frame_index);
 struct animation *first_person_weapon_get_melee_animation(
 	short local_player_index);
 struct animation_graph *first_person_weapon_get_animation_graph(

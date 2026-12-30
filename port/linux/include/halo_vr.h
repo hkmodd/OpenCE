@@ -412,6 +412,13 @@ the game is to load; and it has loaded a round, the last of those set
 (vr_shells.c) */
 int vr_player_shell_waits(long weapon_index);
 int vr_player_shell_loaded(long weapon_index);
+/* first_person_weapons.c: the player's hand works the pump of the weapon
+after its shot (vr.pump), not its animation; weapons.c: the part of the time
+between two shots that it waits, once that hand has; effects.c: the case of
+the shot is in the weapon till then */
+int vr_render_pump_by_hand(long weapon_index);
+float vr_player_fire_wait(long weapon_index);
+int vr_render_case_waits(long object_index);
 /* a magazine the headset's player let fall, the index-th: its model (NONE:
 none there) and that one's nodes in the world (vr_dropped.c) */
 #define VR_RENDER_DROPPED 8
@@ -683,14 +690,17 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_render_reload_ahead(weapon_index) 0
 #define vr_render_reload(presses) (*(presses) = 0, 0)
 #define vr_render_reload_heard(weapon_index) 0
+#define vr_reload_sound_piece(sound_index) 0
 #define vr_reload_sound_take(sound_index, definition_index, permutation, from, to) ((void)0)
 #define vr_render_grenades() 0
 #define vr_render_grenade_held(matrices) ((void)(matrices), NONE)
 #define VR_RENDER_DROPPED 0
 #define vr_player_reload_ends(weapon_index, elapsed, whole) ((void)(weapon_index), (void)(elapsed), (void)(whole), 0)
 #define vr_player_shell_waits(weapon_index) ((void)(weapon_index), 0)
+#define vr_render_pump_by_hand(weapon_index) ((void)(weapon_index), 0)
+#define vr_player_fire_wait(weapon_index) ((void)(weapon_index), 1.0f)
+#define vr_render_case_waits(object_index) ((void)(object_index), 0)
 #define vr_player_shell_loaded(weapon_index) ((void)(weapon_index), 0)
-#define vr_reload_sound_piece(sound_index) 0
 #define vr_render_dropped(index, matrices) ((void)(index), (void)(matrices), NONE)
 #define vr_render_empty_hands(matrices) ((void)(matrices), 0)
 #define vr_render_grab_reach(hand) 0

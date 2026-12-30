@@ -16,6 +16,7 @@ enum
 	VR_HINT_WHEEL,  /* at a wheel no hand holds */
 	VR_HINT_STICKS, /* at a Ghost's sticks no hand holds */
 	VR_HINT_GUN,    /* at a mounted gun no hand holds */
+	VR_HINT_PUMP,   /* a weapon fired whose pump no hand has worked */
 	VR_HINT_COUNT
 };
 

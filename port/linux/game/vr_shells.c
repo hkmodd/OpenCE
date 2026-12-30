@@ -23,9 +23,16 @@ Here the player's hand does that:
 
 The pump goes back and home with the second hand on it. The game needs none
 of it: it fires a round just loaded with no wait, whatever its animation
-shows, and works the pump itself after each shot. So this fires nothing and
-holds nothing back: it moves and is heard and felt, most of all after the
-shells of an empty weapon, where the game's animation pumps too. A pull is
+shows, and works the pump itself after each shot. With vr.pump "hand" that is
+the player's: the weapon does not fire again before the hand has had the pump
+back, which throws the case out, and home, after each shot and after the
+first shells of an empty weapon, where the game's animation pumps too
+(`unpumped`; vr_input.c keeps the trigger from the game, so any server takes
+it). There is one thing then that the hands can mean, so what begins a pull
+is the hand's way alone, however slow, and with the trigger held too. A whip
+of the hand that holds the weapon works it (vr_whip.c), and so does the
+reload's button. Otherwise it fires nothing and holds nothing back: it moves
+and is heard and felt. A pull is then
 one that the second hand makes, not the one that aims: two hands come nearer
 each other in play as fast as a pump goes back. In 52 minutes of a player's
 own hands (775 s with both on a weapon, no shotgun among them) that alone
@@ -77,6 +84,20 @@ this many times as far as the other; a pump let go of is home in this
 #define VR_SHELLS_PULL_SECONDS 0.5f
 #define VR_SHELLS_PULL_OWN 1.5f
 #define VR_SHELLS_PUMP_RETURNS 0.12f
+
+/* ... of a weapon that waits for it: the second hand goes this far before
+the pump goes with it (metres), and where it is counts as its rest again
+this fast (metres a second); it is back and home sooner, for a pull that is
+short; and worked by itself, it is back and home in this (seconds) */
+#define VR_SHELLS_SLACK 0.012f
+#define VR_SHELLS_SETTLES 0.04f
+#define VR_SHELLS_DUE_CATCHES 0.6f
+#define VR_SHELLS_DUE_HOME 0.35f
+#define VR_SHELLS_WORKS_BACK 0.12f
+#define VR_SHELLS_WORKS_HOME 0.26f
+/* the game that loads shells for so long with none set does it by itself
+(seconds: more than the tick in which the last is counted) */
+#define VR_SHELLS_LOADS 0.15f
 
 /* ---------- private code */
 
@@ -230,13 +251,90 @@ static void vr_shells_pump_returns(
 }
 
 static unsigned long vr_shells_pump_home(
-	struct vr_shells *shells)
+	struct vr_shells *shells,
+	boolean loaded)
 {
 	unsigned long result = 1UL << _vr_shells_pump_home_bit;
 
 	if (shells->due)
 		result |= 1UL << _vr_shells_chambered_bit;
 	shells->back = shells->due = FALSE;
+	/* (with no shell in it there is none to chamber: again, after the first) */
+	shells->unpumped = shells->unpumped && !loaded;
+	return result;
+}
+
+/* the pump of a weapon that waits for it: back as far as the second hand has
+gone toward the other since */
+static unsigned long vr_shells_pump_due(
+	struct vr_shells *shells,
+	struct vr_shells_hand const *hand,
+	real travel,
+	boolean loaded)
+{
+	unsigned long result = 0;
+	real rest = VR_SHELLS_SETTLES * hand->seconds;
+
+	if (shells->apart_last < 0.0f)
+		shells->apart_from = hand->apart;
+	shells->apart_last = hand->apart;
+	/* (farther out, or not on its way: from there) */
+	if (!shells->pumping)
+		shells->apart_from = MAX(hand->apart, shells->apart_from - rest);
+	if (hand->apart < shells->apart_from - VR_SHELLS_SLACK - travel)
+		shells->apart_from = hand->apart + VR_SHELLS_SLACK + travel;
+	shells->pump = PIN((shells->apart_from - VR_SHELLS_SLACK - hand->apart) / travel, 0.0f, 1.0f);
+	if (!shells->pumping && shells->pump > VR_SHELLS_PUMP_LOW)
+	{
+		shells->pumping = TRUE;
+		result |= 1UL << _vr_shells_pump_starts_bit;
+	}
+	if (!shells->back && shells->pump >= VR_SHELLS_DUE_CATCHES)
+	{
+		shells->back = TRUE;
+		shells->spent = FALSE;
+		result |= 1UL << _vr_shells_pump_back_bit;
+	}
+	else if (shells->back && shells->pump <= VR_SHELLS_DUE_HOME)
+	{
+		result |= vr_shells_pump_home(shells, loaded);
+		shells->pumping = FALSE;
+		/* (what is left of its way it goes by itself) */
+		shells->apart_from = hand->apart + VR_SHELLS_SLACK;
+	}
+	else if (!shells->back && shells->pump <= 0.0f)
+		shells->pumping = FALSE;
+	return result;
+}
+
+/* the pump worked with no hand on it */
+static unsigned long vr_shells_pump_works(
+	struct vr_shells *shells,
+	real seconds,
+	boolean loaded)
+{
+	unsigned long result = 0;
+
+	shells->working += seconds;
+	shells->pumping = FALSE;
+	shells->apart_last = -1.0f;
+	if (shells->working < VR_SHELLS_WORKS_BACK)
+	{
+		shells->pump = MAX(shells->pump, shells->working / VR_SHELLS_WORKS_BACK);
+		return 0;
+	}
+	if (!shells->back)
+	{
+		shells->back = TRUE;
+		shells->spent = FALSE;
+		result |= 1UL << _vr_shells_pump_back_bit;
+	}
+	shells->pump = PIN((VR_SHELLS_WORKS_HOME - shells->working) / (VR_SHELLS_WORKS_HOME - VR_SHELLS_WORKS_BACK), 0.0f, 1.0f);
+	if (shells->working >= VR_SHELLS_WORKS_HOME)
+	{
+		shells->working = 0.0f;
+		result |= vr_shells_pump_home(shells, loaded);
+	}
 	return result;
 }
 
@@ -248,7 +346,25 @@ static unsigned long vr_shells_pump(
 {
 	unsigned long result = 0;
 	real travel = script->travel / hand->metre, blend;
+	boolean loaded = !hand->empty || shells->set > 0;
 
+	if (!script->pump.count || !hand->manual)
+		shells->unpumped = shells->spent = FALSE;
+	else if (hand->shot)
+	{
+		shells->unpumped = shells->spent = TRUE;
+		shells->back = shells->pumping = FALSE;
+		shells->pump = shells->working = 0.0f;
+		shells->apart_last = -1.0f;
+	}
+	/* (the game reloads it by itself, and pumps) */
+	shells->loads = hand->loading && shells->set <= 0 ? shells->loads + hand->seconds : 0.0f;
+	if (shells->loads > VR_SHELLS_LOADS)
+		shells->unpumped = shells->spent = FALSE;
+	if (shells->unpumped && hand->worked && !(shells->working > 0.0f) && hand->seconds > 0.0f)
+		return vr_shells_pump_works(shells, hand->seconds, loaded) | 1UL << _vr_shells_pump_starts_bit;
+	if (shells->working > 0.0f)
+		return vr_shells_pump_works(shells, hand->seconds, loaded);
 	if (!hand->on_pump || !script->pump.count || !(travel > 0.0f) || !(hand->seconds > 0.0f))
 	{
 		/* (let go of, from all the way back too) */
@@ -256,9 +372,11 @@ static unsigned long vr_shells_pump(
 		shells->speed = 0.0f;
 		vr_shells_pump_returns(shells, hand->seconds);
 		if (shells->back && !(shells->pump > 0.0f))
-			result |= vr_shells_pump_home(shells);
+			result |= vr_shells_pump_home(shells, loaded);
 		return result;
 	}
+	if (shells->unpumped)
+		return vr_shells_pump_due(shells, hand, travel, loaded);
 	if (shells->apart_last >= 0.0f)
 	{
 		blend = MIN(hand->seconds / VR_SHELLS_SMOOTH, 1.0f);
@@ -290,7 +408,7 @@ static unsigned long vr_shells_pump(
 			shells->apart_from = hand->apart + travel;
 		if (shells->pump <= VR_SHELLS_PUMP_HOME)
 		{
-			result |= vr_shells_pump_home(shells);
+			result |= vr_shells_pump_home(shells, loaded);
 			shells->pumping = FALSE;
 		}
 	}
@@ -390,7 +508,7 @@ unsigned long vr_shells_update(
 	/* (what the hand set and the game cannot load after all) */
 	if (!hand->loading && shells->set > hand->room)
 		shells->set = hand->room;
-	if (hand->trigger)
+	if (hand->trigger && !shells->unpumped)
 		shells->due = FALSE;
 	if (!hand->closed || !hand->free)
 		shells->again = FALSE;
@@ -420,7 +538,10 @@ unsigned long vr_shells_update(
 				vr_shells_apart(&hand->shell, &step->place_to) < VR_SHELLS_SETS_SHELL * hand->metre)))
 	{
 		if (hand->empty && shells->set == 0)
+		{
 			shells->due = TRUE;
+			shells->unpumped = hand->manual && script->pump.count > 0;
+		}
 		shells->set++;
 		shells->set_carried = shells->carried;
 		shells->in_hand = FALSE;

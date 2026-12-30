@@ -1918,6 +1918,38 @@ int main(int argc, char **argv)
             "the left's whip reloads the left's (%lu)", input.whips[VR_HAND_LEFT]);
         TO(left, 0.0f, 300, -0.05f);
         STILL(60);
+        /* a shotgun fired, its pump the hand's: no shot till it was worked,
+        by one whip too, which reloads nothing and does with a full weapon */
+        input.off_holding = 0;
+        settings.can_reload[VR_ROLE_MAIN] = 0;
+        settings.reload = VR_RELOAD_PUMP;
+        pitch = 0.0f;
+        whips = input.whips[VR_HAND_RIGHT];
+        right->buttons = VR_BUTTON_GRIP | VR_BUTTON_TRIGGER;
+        right->trigger = 1.0f;
+        STILL(60);
+        CHECK(!pad.analog[VR_PAD_RIGHT_TRIGGER], "it does not fire");
+        WHIP(right);
+        CHECK(input.whips[VR_HAND_RIGHT] == whips + 1 && !input.reload[VR_ROLE_MAIN], "whipped: pumped, not reloaded (%lu)",
+            input.whips[VR_HAND_RIGHT] - whips);
+        right->buttons = VR_BUTTON_GRIP;
+        right->trigger = 0.0f;
+        /* pumped before the game's time between two shots is over: a pull is kept */
+        settings.reload = VR_RELOAD_WAITS;
+        STILL(5);
+        CHECK(!pad.analog[VR_PAD_RIGHT_TRIGGER], "none pulled");
+        right->buttons = VR_BUTTON_GRIP | VR_BUTTON_TRIGGER;
+        right->trigger = 1.0f;
+        STILL(3);
+        right->buttons = VR_BUTTON_GRIP;
+        right->trigger = 0.0f;
+        STILL(15);
+        CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 255, "kept till it is ready");
+        settings.reload = 0;
+        STILL(5);
+        CHECK(pad.analog[VR_PAD_RIGHT_TRIGGER] == 255, "and a moment more");
+        STILL(10);
+        CHECK(!pad.analog[VR_PAD_RIGHT_TRIGGER], "once");
         return 0;
 #undef TO
 #undef STILL

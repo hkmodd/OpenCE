@@ -1998,6 +1998,10 @@ static boolean weapon_trigger_can_fire_again(
 			required_ticks;
 	}
 
+	/* port: a headset's player whose hand worked the pump waits less, in a
+	game of their own (port/linux/game/vr_view.c) */
+	required_ticks*= vr_player_fire_wait(weapon_index);
+
 	ticks_since_fire = trigger->idle_ticks;
 	if ((real)ticks_since_fire + 1.0f >= required_ticks)
 		result = TRUE;

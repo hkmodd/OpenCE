@@ -313,6 +313,73 @@ int main(int argc, char **argv)
 		CHECK(!frames(3) && shells.pump > 0.0f, "on its way home by itself");
 		CHECK(frames(20) == BIT(pump_home) && shells.pump == 0.0f, "home, once");
 	}
+	/* it fired, and the player pumps it */
+	CASE("unpumped") {
+		start();
+		hand.manual = TRUE;
+		hand.on_pump = TRUE;
+		frames(5);
+		CHECK(!shells.unpumped, "ready as it is taken");
+		hand.shot = TRUE; frames(1); hand.shot = FALSE;
+		CHECK(shells.unpumped && shells.spent, "a shot, its case in it");
+		CHECK(!frames(200) && shells.unpumped, "and it stays so");
+		/* (slowly, the trigger held, with a slack grip: nothing else it could be) */
+		hand.trigger = TRUE; hand.squeeze = 0.6f;
+		CHECK(pull(0.10f, 0, 60) == (BIT(pump_starts) | BIT(pump_back)), "back");
+		CHECK(shells.unpumped && !shells.spent, "the case thrown out, not ready yet");
+		CHECK(pull(-0.09f, 0, 60) == BIT(pump_home) && !shells.unpumped, "home and ready");
+		frames(30);
+		CHECK(shells.pump == 0.0f, "at rest %.2f", shells.pump);
+		CHECK(pull(0.12f, 0, 90) == 0, "... where it stays, the trigger held");
+	}
+	CASE("half-pumped") {
+		start();
+		hand.manual = TRUE; hand.on_pump = TRUE; frames(5);
+		hand.shot = TRUE; frames(1); hand.shot = FALSE;
+		pull(0.05f, 0, 10); pull(-0.05f, 0, 10);
+		CHECK(shells.unpumped && shells.spent && !shells.back, "not all the way");
+		pull(0.11f, 0, 12);
+		hand.on_pump = FALSE;
+		CHECK((frames(30) & BIT(pump_home)) && !shells.unpumped, "let go of when back: home by itself");
+	}
+	CASE("pumped-by-itself") {
+		start();
+		frames(1);
+		hand.manual = TRUE; hand.shot = TRUE; frames(1); hand.shot = FALSE;
+		hand.worked = TRUE; bits = frames(1); hand.worked = FALSE;
+		CHECK(bits == BIT(pump_starts), "a whip or the button starts it (%lx)", bits);
+		bits = frames(11);
+		CHECK(bits == BIT(pump_back) && !shells.spent && shells.unpumped, "back by itself (%lx)", bits);
+		bits = frames(16);
+		CHECK(bits == BIT(pump_home) && !shells.unpumped && shells.pump == 0.0f, "and home (%lx)", bits);
+		hand.worked = TRUE; CHECK(!frames(40), "a weapon that is ready has none to work");
+	}
+	CASE("last-shell") {
+		start();
+		hand.manual = TRUE; hand.on_pump = TRUE; frames(5);
+		hand.empty = TRUE; hand.shot = TRUE; frames(1); hand.shot = FALSE;
+		pull(0.11f, 0, 12); pull(-0.11f, 0, 12);
+		CHECK(!shells.spent && shells.unpumped, "nothing in it to be ready with");
+		hand.on_pump = FALSE; frames(5);
+		shell_in(); hand.closed = hand.taken = FALSE; frames(1);
+		CHECK(shells.unpumped, "a shell in the tube");
+		hand.on_pump = TRUE; frames(5); pull(0.11f, 0, 12);
+		CHECK(pull(-0.11f, 0, 12) == (BIT(pump_home) | BIT(chambered)) && !shells.unpumped, "chambered");
+	}
+	CASE("game-loads") {
+		start();
+		hand.manual = TRUE; hand.shot = TRUE; frames(1); hand.shot = FALSE;
+		hand.loading = TRUE; frames(6);
+		CHECK(shells.unpumped, "the tick in which the last by hand is counted");
+		frames(30);
+		CHECK(!shells.unpumped, "the game's own reload pumps");
+	}
+	CASE("auto") {
+		start();
+		hand.on_pump = TRUE; frames(5);
+		hand.shot = TRUE; frames(1); hand.shot = FALSE;
+		CHECK(!shells.unpumped && !shells.spent, "the game's own pump");
+	}
 	CASE("due") {
 		start();
 		hand.empty = TRUE;

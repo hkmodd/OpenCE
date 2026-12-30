@@ -299,6 +299,10 @@ more than twice it: one frame's jump is no flick */
 #define VR_PULL_SPEED 1.0f
 #define VR_PULL_LEAST 0.04f
 #define VR_PULL_TURN 5.0f
+/* a pull of the trigger, the pump just worked and the weapon not ready yet,
+is one for so long at most, and for so long once it is (seconds) */
+#define VR_FIRE_KEPT 0.5f
+#define VR_FIRE_READY 0.1f
 /* no whip reloads this long after a blow of either hand, nor after a weapon
 came into a hand or left it (seconds) */
 #define VR_WHIP_STRUCK 0.8f
@@ -1706,7 +1710,7 @@ static void vr_reload_whips(struct vr_input *input, struct vr_frame const *frame
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
 		struct vr_hand const *state = &frame->hand[hand];
-		int role = hand == main_index ? VR_ROLE_MAIN : VR_ROLE_OFF;
+		int role = hand == main_index ? VR_ROLE_MAIN : VR_ROLE_OFF, pumps;
 
 		if (!state->tracked)
 		{
@@ -1714,8 +1718,16 @@ static void vr_reload_whips(struct vr_input *input, struct vr_frame const *frame
 			continue;
 		}
 		if (!vr_whip_update(&input->whip[hand], state->aim.orientation,
-			vr_distance(input->hand_moving[hand], still) * seconds, settings->can_reload[role] == VR_RELOAD_EMPTY, seconds))
+			vr_distance(input->hand_moving[hand], still) * seconds, settings->can_reload[role] == VR_RELOAD_EMPTY ||
+			(role == VR_ROLE_MAIN && (settings->reload & VR_RELOAD_PUMP)), seconds))
 		{
+			continue;
+		}
+		/* (a pump is worked by it, whatever is in the weapon) */
+		pumps = role == VR_ROLE_MAIN && (settings->reload & VR_RELOAD_PUMP);
+		if (pumps && input->holding && !input->fore && !input->run.running && !walks && !(input->whip_calm > 0.0f))
+		{
+			input->whips[hand]++;
 			continue;
 		}
 		/* (with one weapon, only one that has no magazine for the other hand
@@ -2193,8 +2205,15 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 
 				/* (a weapon whose magazine is out does not fire, nor one with
 				no hand on its handle) */
+				if (hand_bindings[hand][control] == VR_BIND_ACTION && (pressed & ~input->held[hand]))
+					input->action_presses++;
+				if (hand == main_index && hand_bindings[hand][control] == VR_BIND_FIRE && input->holding &&
+					(settings->reload & VR_RELOAD_WAITS) && (pressed & ~input->held[hand]))
+				{
+					input->fire_kept = VR_FIRE_KEPT;
+				}
 				if (hand == main_index && hand_bindings[hand][control] == VR_BIND_FIRE &&
-					((settings->reload & VR_RELOAD_DRY) || input->fore))
+					((settings->reload & (VR_RELOAD_DRY | VR_RELOAD_PUMP)) || input->fore))
 				{
 					hand_bindings[hand][control] = VR_BIND_NONE;
 				}
@@ -2211,6 +2230,15 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 						input->crouch_on = !input->crouch_on;
 				}
 			}
+		}
+		if (settings->reload & (VR_RELOAD_DRY | VR_RELOAD_PUMP) || !input->holding)
+			input->fire_kept = 0.0f;
+		if (input->fire_kept > 0.0f)
+		{
+			vr_bind(pad, VR_BIND_FIRE, 1.0f);
+			input->fire_kept -= seconds;
+			if (!(settings->reload & VR_RELOAD_WAITS) && input->fire_kept > VR_FIRE_READY)
+				input->fire_kept = VR_FIRE_READY;
 		}
 		if (!settings->crouch_toggle || !settings->walking)
 			input->crouch_on = 0;
@@ -3401,6 +3429,11 @@ int vr_input_acting(void)
 unsigned long vr_input_whipped(int hand)
 {
 	return vr_input_state.whips[hand];
+}
+
+unsigned long vr_input_action_presses(void)
+{
+	return vr_input_state.action_presses;
 }
 
 int vr_input_move_hand(void)

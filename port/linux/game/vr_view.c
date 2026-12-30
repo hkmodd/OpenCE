@@ -930,6 +930,12 @@ static struct
 	often the hands have begun one, and the trigger as it was */
 	boolean reload_steps, reload_trigger;
 	unsigned long reload_presses;
+	/* the pump is the hand's to work (vr.pump); the presses of the reload's
+	button seen, and how long since the weapon that is pumped so fired */
+	boolean pump_by_hand;
+	unsigned long pump_presses;
+	real pump_seconds;
+	short pump_frame;
 	/* the whips seen of each hand (vr_input_whipped) */
 	unsigned long whips[VR_HAND_COUNT];
 	boolean hints_on, reload_by_hand, reload_waits, hip_holsters;
@@ -961,6 +967,7 @@ static void vr_settings_read(
 	vr_view.hints_on = config_boolean("vr.hints");
 	vr_view.reload_by_hand = config_boolean("vr.reload_gesture");
 	vr_view.reload_steps = strcmp(config_string("vr.reload_steps"), "simple") != 0;
+	vr_view.pump_by_hand = strcmp(config_string("vr.pump"), "auto") != 0;
 	vr_view.scope_auto = strcmp(config_string("vr.scope_auto"), "off") != 0;
 	vr_view.scope_auto_sights = strcmp(config_string("vr.scope_auto"), "scope") != 0;
 	vr_view.reload_waits = strcmp(config_string("vr.empty_reload"), "game") != 0;
@@ -6764,6 +6771,13 @@ static void vr_magazine_update(
 	frame.shells = frame.one_round && game_connection() != _game_connection_network_client;
 	frame.pump = first_person_weapon_get_pump_animation(render.local_player_index);
 	frame.pump_seconds = vr_animation_frame_seconds(definition, graph, frame.pump);
+	frame.fire = first_person_weapon_get_fire_animation(render.local_player_index, &frame.fire_frame);
+	frame.pump_by_hand = vr_view.pump_by_hand;
+	frame.pump_worked = vr_input_action_presses() != vr_view.pump_presses;
+	vr_view.pump_presses = vr_input_action_presses();
+	vr_view.pump_seconds = frame.fire_frame != NONE && (vr_view.pump_frame == NONE || frame.fire_frame < vr_view.pump_frame) ?
+		0.0f : vr_view.pump_seconds + vr_frame_get()->display_period;
+	vr_view.pump_frame = frame.fire_frame;
 	frame.idle = first_person_weapon_idle(render.local_player_index);
 	frame.reloading = first_person_weapon_off_hand_busy(render.local_player_index);
 	frame.held = vr_input_magazine_held(&frame.reloads);
@@ -7074,6 +7088,28 @@ static boolean vr_weapon_low(
 	return magazine && magazine->rounds_loaded * 4 <= most;
 }
 
+/* the click of a trigger that the game is not told of (a shotgun's own) */
+#define VR_DRY_SOUND "sound\\sfx\\weapons\\pistol\\dryfire"
+
+/* the weapon in hand waits for its pump, and its trigger was pulled: it
+clicks, and the hand feels it */
+static boolean vr_trigger_unpumped(
+	int hand)
+{
+	struct vr_magazine_reload reload;
+	long sound;
+
+	vr_magazine_reload(&reload);
+	if (hand != vr_view.main_hand || !reload.unpumped || !vr_render_pump_by_hand(vr_held_weapon()))
+		return FALSE;
+	sound = tag_loaded('snd!', VR_DRY_SOUND);
+	if (sound != NONE)
+		vr_sound_unplaced(vr_held_weapon(), sound, 1.0f);
+	vr_haptic(hand, 0.5f, 0.03f);
+	platform_log("vr: the trigger pulled on a weapon not pumped");
+	return TRUE;
+}
+
 /* the trigger of an empty weapon that waits for its magazine was pulled: the
 hand feels it click */
 static boolean vr_trigger_dry(
@@ -7088,16 +7124,22 @@ static boolean vr_trigger_dry(
 	{
 		int role = hand == vr_view.main_hand ? VR_ROLE_MAIN : VR_ROLE_OFF;
 		boolean held = frame->hand[hand].tracked && (frame->hand[hand].buttons & VR_BUTTON_TRIGGER) != 0;
-		boolean pulled = held && !vr_view.trigger_held[hand];
+		boolean pulled = held && !vr_view.trigger_held[hand], unpumped;
 		struct weapon_magazine const *magazine;
 
 		vr_view.trigger_held[hand] = held;
+		unpumped = pulled && vr_trigger_unpumped(hand);
+		magazine = pulled ? vr_weapon_magazine(role == VR_ROLE_MAIN ? vr_held_weapon() :
+			dual_wield_weapon(vr_view.unit_index), &most) : NULL;
+		/* (with nothing in it, shells come first) */
+		if (unpumped && magazine && magazine->rounds_loaded > 0)
+			vr_hints_remind(&vr_view.hints, VR_HINT_PUMP);
 		if (!pulled || !vr_render_reload_waits(vr_view.unit_index) || !vr_render_can_reload(role))
 			continue;
-		magazine = vr_weapon_magazine(role == VR_ROLE_MAIN ? vr_held_weapon() : dual_wield_weapon(vr_view.unit_index), &most);
 		if (magazine && magazine->rounds_loaded == 0)
 		{
-			vr_haptic(hand, 0.3f, 0.02f);
+			if (!unpumped)
+				vr_haptic(hand, 0.3f, 0.02f);
 			platform_log("vr: the %s hand's trigger pulled on an empty weapon", hand == VR_HAND_LEFT ? "left" : "right");
 			dry = TRUE;
 		}
@@ -7120,6 +7162,7 @@ static void vr_hints_tell(
 		L"Steer by hand: hold the wheel with your grips",
 		L"Drive by hand: hold the two sticks with your grips",
 		L"Aim by hand: hold the gun's two handles with your grips",
+		L"Pump it: pull the fore-end back, then push it home",
 	};
 	long unit_index = player_control_get_unit_index(local_player_index);
 	struct unit_datum *unit = unit_try_and_get(unit_index);
@@ -7128,6 +7171,8 @@ static void vr_hints_tell(
 	unsigned long transfers;
 	float trigger;
 	int side, hint;
+	short most;
+	struct weapon_magazine const *magazine;
 	boolean two, dry = vr_trigger_dry();
 
 	if (!vr_view.hints_on || !unit)
@@ -7158,6 +7203,10 @@ static void vr_hints_tell(
 			if (dry)
 				vr_hints_remind(&vr_view.hints, hint);
 		}
+		vr_magazine_reload(&reload);
+		magazine = reload.unpumped && !two ? vr_weapon_magazine(vr_held_weapon(), &most) : NULL;
+		if (magazine && magazine->rounds_loaded > 0)
+			wanted |= 1u << VR_HINT_PUMP;
 	}
 	hint = vr_hints_update(&vr_view.hints, wanted, seconds);
 	if (hint != VR_HINT_NONE)
@@ -8106,6 +8155,58 @@ int vr_render_can_reload(
 	return magazine->rounds_loaded > 0 ? TRUE : VR_RELOAD_EMPTY;
 }
 
+/* the pump worked by hand: the next shot comes after this part of the game's
+time between two, in a game of the player's own */
+#define VR_PUMP_SOONEST 0.75f
+
+float vr_player_fire_wait(
+	long weapon_index)
+{
+	struct vr_magazine_reload reload;
+
+	if (!vr_view.stereo || weapon_index != vr_held_weapon() || game_connection() != _game_connection_local ||
+		game_engine_running())
+	{
+		return 1.0f;
+	}
+	vr_magazine_reload(&reload);
+	return reload.pump_by_hand && !reload.unpumped ? VR_PUMP_SOONEST : 1.0f;
+}
+
+int vr_render_pump_by_hand(
+	long weapon_index)
+{
+	struct vr_magazine_reload reload;
+
+	if (!vr_view.stereo || !vr_view.weapon_in_hand || vr_view.bare || weapon_index != vr_held_weapon())
+		return FALSE;
+	vr_magazine_reload(&reload);
+	return reload.pump_by_hand;
+}
+
+int vr_render_case_waits(
+	long object_index)
+{
+	struct vr_magazine_reload reload;
+
+	if (!vr_render_pump_by_hand(object_index))
+		return FALSE;
+	vr_magazine_reload(&reload);
+	return reload.spent;
+}
+
+/* the time between two shots of the weapon in hand, and two ticks (seconds) */
+static real vr_weapon_shot_seconds(
+	void)
+{
+	struct weapon_datum *weapon = weapon_try_and_get(vr_held_weapon());
+	struct weapon_definition *definition = weapon ? weapon_definition_get(weapon->definition_index) : NULL;
+	real rate = definition && definition->weapon.triggers.count > 0 ?
+		TAG_BLOCK_GET_ELEMENT(&definition->weapon.triggers, 0, struct weapon_trigger_definition)->initial_rate_of_fire : 0.0f;
+
+	return rate > 0.1f ? vr_player_fire_wait(vr_held_weapon()) / rate + 2.0f / TICKS_PER_SECOND : 0.0f;
+}
+
 int vr_render_reload(
 	unsigned long *presses)
 {
@@ -8116,7 +8217,8 @@ int vr_render_reload(
 	if (!vr_view.stereo || !vr_view.weapon_in_hand || vr_view.bare || !vr_view.reload_by_hand)
 		return 0;
 	vr_magazine_reload(&reload);
-	whipped = reload.unheld ? VR_RELOAD_WHIPPED : 0;
+	whipped = (reload.unheld ? VR_RELOAD_WHIPPED : 0) | (reload.unpumped ? VR_RELOAD_PUMP : 0) |
+		(reload.pump_by_hand && !reload.unpumped && vr_view.pump_seconds < vr_weapon_shot_seconds() ? VR_RELOAD_WAITS : 0);
 	/* (a shell brought, which the game loads) */
 	if (!vr_view.reload_steps)
 		return whipped | (reload.near ? VR_RELOAD_NEAR : 0);

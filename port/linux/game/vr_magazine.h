@@ -37,6 +37,12 @@ struct vr_magazine_frame
 	short room;
 	struct animation *pump;
 	real pump_seconds;
+	/* the player's hand works that after each shot (vr.pump), or has it worked
+	(the reload's button); its shot's animation, and which frame of that it
+	is in (NONE: it does not fire) */
+	boolean pump_by_hand, pump_worked;
+	struct animation *fire;
+	short fire_frame;
 	/* the second hand holds it, how firmly (0 to 1); its trigger is held; the
 	two hands' places in the room (metres: the weapon's, the other) */
 	boolean on_pump, trigger_held;
@@ -78,6 +84,10 @@ struct vr_magazine_reload
 	boolean begun, fed, dry;
 	/* the hand has done all of it */
 	boolean done;
+	/* it fires again only once its pump was worked; the case of its last shot
+	is in it yet; its pump is the player's, the game's is neither seen nor
+	heard */
+	boolean unpumped, spent, pump_by_hand;
 	short step;
 };
 

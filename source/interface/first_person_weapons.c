@@ -1050,6 +1050,21 @@ struct animation *first_person_weapon_get_pump_animation(
 	return first_person_weapon_get_animation(local_player_index, _first_person_weapon_animation_shotgun_exit_empty);
 }
 
+/* port: the animation of its shot, and the frame of it that it is in (NONE: it
+does not fire), for the headset's player whose hand works the pump after it
+(port/linux/game/vr_magazine.c) */
+struct animation *first_person_weapon_get_fire_animation(
+	short local_player_index,
+	short *frame_index)
+{
+	struct first_person_weapon *first_person_weapon= first_person_weapon_get(local_player_index);
+
+	*frame_index= first_person_weapon->visible && first_person_weapon->state==_first_person_weapon_state_primary_fire ?
+		first_person_weapon->state_animation.frame_index : NONE;
+
+	return first_person_weapon_get_animation(local_player_index, _first_person_weapon_animation_primary_fire);
+}
+
 /* port: ... and strikes in: the way the headset's player strikes with it
 (port/linux/game/vr_melee.c) */
 struct animation *first_person_weapon_get_melee_animation(
@@ -2475,6 +2490,13 @@ static void first_person_weapon_update(
 				first_person_weapon->current_sound_index= NONE;
 				first_person_weapon->current_sound_state= NONE;
 			}
+		}
+
+		/* port: nor the pump that a headset's hand works after the shot */
+		if (first_person_weapon->state==_first_person_weapon_state_primary_fire &&
+			vr_render_pump_by_hand(first_person_weapon->weapon_index))
+		{
+			sound_definition_index= NONE;
 		}
 
 		/* port: the local player's (the index may be the other hand's) */

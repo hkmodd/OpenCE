@@ -649,6 +649,11 @@ static const struct config_setting config_settings[] =
 		"The game reloads from the first step on, and what is left out the weapon\n"
 		"does by itself; the shotgun takes a shell at a time. \"simple\": a\n"
 		"magazine from the hip brought to the weapon." },
+	{ "vr.pump", _config_string, "\"hand\"", "HALO_VR_PUMP", _environment_value, _platform_desktop,
+		"With vr.reload_steps \"chief\", the shotgun's pump. \"hand\": it fires\n"
+		"again once the player has pulled its fore-end back and pushed it home\n"
+		"(or whipped it with one hand, or pressed the reload button). \"auto\":\n"
+		"it pumps by itself, as on a screen." },
 	{ "vr.scope_auto", _config_string, "\"on\"", "HALO_VR_SCOPE_AUTO", _environment_value, _platform_desktop,
 		"A weapon held to the eye zooms by itself, and stops when it is lowered;\n"
 		"the zoom's button then goes round its levels. \"on\": the sniper rifle by\n"

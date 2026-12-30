@@ -165,6 +165,7 @@ symbols in this file:
 #include "objects/object_lights.h"
 #include "network_distributed.h" /* port: port/linux/game/network_damage.c */
 #include "muzzle_lighting.h" /* port: port/linux/game/muzzle_lighting.c */
+#include "halo_vr.h" /* port: port/linux/game/vr_view.c */
 #include "objects/objects.h"
 #include "saved games/game_state.h"
 #include "scenario/scenario.h"
@@ -2393,6 +2394,17 @@ static void effect_update(
 		if (TEST_FLAG(flags, _effect_stopped_bit) ||
 			iteration_index >= MAXIMUM_EFFECT_EVENTS_PER_UPDATE)
 		{
+			break;
+		}
+
+		/* port: the case of a shot leaves the weapon as the headset's hand
+		draws its pump back (port/linux/game/vr_shells.c) */
+		if (!TEST_FLAG(flags, _effect_in_duration_bit) &&
+			effect->event_duration > 0.0f &&
+			effect->object_index != NONE &&
+			vr_render_case_waits(effect->object_index))
+		{
+			effect->event_time = effect->event_duration;
 			break;
 		}
 

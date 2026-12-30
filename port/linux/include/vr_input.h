@@ -133,7 +133,12 @@ enum
 	VR_RELOAD_DRY = 16,
 	/* it has no magazine that a hand could be seen to hold (the needler, the
 	flamethrower): none is taken at the hip, a whip reloads it */
-	VR_RELOAD_WHIPPED = 32
+	VR_RELOAD_WHIPPED = 32,
+	/* its pump has to be worked before it fires (vr.pump): by the second
+	hand, a whip or the reload's button; it was, and the game's own time
+	between two shots is not over yet */
+	VR_RELOAD_PUMP = 64,
+	VR_RELOAD_WAITS = 128
 };
 /* `can_reload` of a weapon with nothing left in it */
 #define VR_RELOAD_EMPTY 2
@@ -545,6 +550,11 @@ struct vr_input
 	float whip_against, whip_calm;
 	int whip_held;
 	unsigned long whip_weapon, whip_strikes;
+	/* the presses of the main hand's action (the reload's button) so far; a
+	pull of the trigger while the weapon only waits is kept for so long yet
+	(seconds) */
+	unsigned long action_presses;
+	float fire_kept;
 	unsigned long whips[VR_HAND_COUNT];
 	/* this frame's reloads, each hand's own weapon's (vr_input_reload) */
 	int reload[VR_ROLE_COUNT];
@@ -792,6 +802,8 @@ it the game as the keyboard's action key) */
 int vr_input_acting(void);
 /* how many times a hand has whipped its weapon, with one in each */
 unsigned long vr_input_whipped(int hand);
+/* ... and the presses of the action so far, which reloads */
+unsigned long vr_input_action_presses(void);
 /* vr_view.c: the grenades thrown with the arm (vr.throw_gesture), how many,
 and the last's velocity (metres a second, LOCAL's axes), the place of the
 hand as it let go (LOCAL's) and the hand */

@@ -42,7 +42,7 @@ def test_the_messages_fit():
     view = read("port/linux/game/vr_view.c").replace("\r\n", "\n")
     texts = re.findall(r'L"([^"]*)"', view.split("texts[VR_HINT_COUNT] =", 1)[1].split("};", 1)[0])
     names = re.findall(r"^\tVR_HINT_(?!NONE|COUNT)\w+", read("port/linux/game/vr_hints.h"), re.M)
-    assert len(texts) == len(names) == 6
+    assert len(texts) == len(names) == 7
     assert all(0 < len(text) <= 62 for text in texts)
 
 

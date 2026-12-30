@@ -901,12 +901,26 @@ What sets the size the world is seen at, each measured or derived:
   the weapon only once it has opened or the loading is over: the animation
   turns the shotgun, and two hands on it would aim it across.
 - Its pump: the second hand on it pulls it back 10.4 cm and pushes it home,
-  the hand going with it, each end heard and felt. It is never needed: the
-  game chambers a round just loaded at once, whatever its animation shows,
-  and works the pump itself after each shot; a pump that had to be worked
-  would be slower than every other player's. After the shells of a weapon
-  that was empty, where the game's animation pumps too, its return is felt
-  the strongest. A pull is faster than 0.3 m/s, with a firm grip, done in
+  the hand going with it, each end heard and felt. After each shot it has to
+  be (`vr.pump`, "hand"): the game's animation of the shot kicks the weapon
+  and then works the pump from its frame 12 on, which is found in it
+  (`vr_magazine_fire_learn`), and from there the weapon rests in the hands
+  and the sound of that animation, the pump alone, is not started. The
+  trigger is kept from the game and clicks (`VR_RELOAD_PUMP`), so any server
+  takes it; the case waits in the weapon (`vr_render_case_waits`, the firing
+  effect's part half a second after the shot) and is thrown out as the pump
+  comes back. With the weapon waiting for it there is nothing else the pull
+  could be: it may be slow, short (0.6 of the way), or with the trigger held.
+  The hand that pumps soon waits for the game's own second between two shots;
+  a pull of the trigger in that time is kept till it is over, and in the
+  player's own campaign it is three quarters of it (`vr_player_fire_wait`).
+  A whip of the hand that holds the weapon works the pump too, back in 0.12 s
+  and home in 0.26, and so does the reload's button. A weapon that was empty
+  is pumped after its first shells. One put away unpumped comes back so. Of
+  27 shots of the recorded evening, his own movements after them, made with
+  no need of it, pumped 26, half of those within a second. With "auto" the game works the pump and
+  the hand's is never needed: it is then told from the hands' other
+  movements. A pull is faster than 0.3 m/s, with a firm grip, done in
   half a second, and by the second hand: 1.5 times as far as the aiming one
   goes. In 775 s of a player's two hands on his weapons, none of them a
   shotgun, the hands' distance alone would have pumped 29 times, this 12.
