@@ -18,6 +18,7 @@ frame and of its own state alone, for the harness.
 #include "vr_crouch.h"
 #include "vr_jump.h"
 #include "vr_run.h"
+#include "vr_whip.h"
 #include "vr_hook_hand.h"
 
 #ifndef HALO_GLES
@@ -129,8 +130,13 @@ enum
 	fire */
 	VR_RELOAD_BEGUN = 4,
 	VR_RELOAD_FED = 8,
-	VR_RELOAD_DRY = 16
+	VR_RELOAD_DRY = 16,
+	/* it has no magazine that a hand could be seen to hold (the needler, the
+	flamethrower): none is taken at the hip, a whip reloads it */
+	VR_RELOAD_WHIPPED = 32
 };
+/* `can_reload` of a weapon with nothing left in it */
+#define VR_RELOAD_EMPTY 2
 
 struct vr_input_settings
 {
@@ -145,7 +151,7 @@ struct vr_input_settings
 	unsigned char bindings[VR_ROLE_COUNT][VR_CONTROL_COUNT];
 	/* the free hand takes a magazine at the hip and brings it to the weapon
 	(vr.reload_gesture), and the weapon in the hand has one to take
-	(vr_view.c: not full, some left, not reloading) */
+	(vr_view.c: not full, some left, not reloading; VR_RELOAD_EMPTY as said) */
 	int reload_gesture;
 	int can_reload[VR_ROLE_COUNT];
 	/* its own steps (VR_RELOAD_), and how often the hands have begun them */
@@ -290,23 +296,6 @@ struct vr_input_settings
 	which the hand then holds; the switch button is the main hand's
 	exchange (vr_input_weapon_switches) and presses nothing */
 	int places;
-};
-
-/* a hand's turns about its own side to side (radians, up over 0), since it was
-last found: the last of them (a ring of `count` written; 0.9 s at 144 a
-second), when, and how far the hand had gone (metres); its last pointing,
-and the seconds before its next whip */
-#define VR_WHIP_TRACE 128
-struct vr_whip_place
-{
-	float angle, seconds, travel;
-};
-struct vr_whip
-{
-	struct vr_whip_place trace[VR_WHIP_TRACE];
-	int count;
-	float last[4];
-	float wait;
 };
 
 struct vr_input
@@ -549,8 +538,13 @@ struct vr_input
 	unsigned long magazines_taken, reloads;
 	/* the reloads the hands have begun on the weapon itself (the settings') */
 	unsigned long reload_presses;
-	/* each hand's turns of late, and the reloads by a whip so far */
+	/* each hand's turns of late, how much the two swing one against the other,
+	the hands' weapons and blows as they were, no whip for so long (seconds),
+	and the reloads by a whip so far */
 	struct vr_whip whip[VR_HAND_COUNT];
+	float whip_against, whip_calm;
+	int whip_held;
+	unsigned long whip_weapon, whip_strikes;
 	unsigned long whips[VR_HAND_COUNT];
 	/* this frame's reloads, each hand's own weapon's (vr_input_reload) */
 	int reload[VR_ROLE_COUNT];

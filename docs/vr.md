@@ -933,18 +933,31 @@ What sets the size the world is seen at, each measured or derived:
   pose for a while gets the game's reload, and so does everybody on a server
   that is not a VR server.
 - The reload of a weapon with one in each hand and no hand free
-  (`vr_reload_whips`): whipped, 12 degrees up at least and 25 down, ending 8
-  under where it rose from, at 340 degrees a second at its fastest and
-  stopped dead within 0.12 s of that. The turn is the hand's own about its
-  side to side, so a slanted whip counts, and must be the wrist's, 25
-  degrees to each 10 cm the hand goes (a runner's arm turns 16). Aiming goes
-  one way and slows gently; nothing reloads with the trigger held, during a
-  strike or with no round to load, and a weapon only lowered, tilted or
-  pointed at the floor never does (it did, till revision 11's package:
-  shooting down at a foe reloaded). The main hand's gives the reload action
+  (`vr_reload_whips`, `vr_whip.c`): whipped. What makes a whip is its stop.
+  In three hours of one player's play the wrist turned down at 650 to 2800
+  degrees a second for 55 to 170 ms, often slanted, with the arm at up to
+  5.8 m/s, and went from its fastest to a third of it in 11 to 55 ms; aiming
+  slows gently, a throw and a blow carry on. So: 600 degrees a second down
+  about the hand's side to side and 900 in all, down to a third within 55 ms
+  of nine tenths, the arm under 6 m/s; 500, 700 and 95 ms with nothing left in
+  the weapon, where a mistake costs nothing. Of the 37 whips he made with his
+  hands full in turn it finds 34 (the rule before it, 5), 20 to 45 ms after the
+  fastest; and in the 17 minutes he had a weapon in each hand 4 other strokes.
+  Nothing reloads with the trigger held, 0.8 s after a blow of either hand,
+  0.5 s after a weapon came into a hand, while the arms swing one against the
+  other or with no round to load. The main hand's gives the reload action
   alone (`xinput_sdl.c`), which boards and picks up nothing; the other
   hand's reloads its own weapon (`dual_wield_set_controls`), told to the
   others with the pose (VR revision 9).
+- A hand never holds what cannot be seen. A weapon whose animations show no
+  hand holding its magazine (`vr_magazine_learn`: the needler, the
+  flamethrower, a map's own weapon) has none at the hip, and one weapon alone
+  is then whipped too (`VR_RELOAD_WHIPPED`). That is the needler's own reload:
+  its animation has no part move but the needles, the hand tosses it up 47
+  degrees and snaps it down (`vr_magazine_toss_learn`). The whip has done
+  that, so the weapon rests in the hand, is heard at once from the snap on, and
+  its needles are back half a second after it, as long after it as in the
+  animation (`vr_render_reload_ahead`).
 - With a weapon in each hand each controller's upper button (the action's and
   the switch's, wherever they are bound) reloads its own hand's weapon and
   nothing else. The main hand's action is still the game's: it acts, or

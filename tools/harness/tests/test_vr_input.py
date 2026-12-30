@@ -63,19 +63,18 @@ CONTROLS = {
     "reload-not-brought": (("(apart < VR_SUPPORT_REACH || input->off_at_weapon))\n", "0)\n"), "reload"),
     "reload-no-press": (("input->reload[role] = input->reload_seconds[role] > 0.0f;", "input->reload[role] = 0;"), "reload"),
     "reload-never-ends": (("\t\t\t\tinput->reload_seconds[role] -= seconds;", "\t\t\t\t;"), "reload"),
-    "whip-one-weapon": (("!input->holding || !input->off_holding ||", ""), "whip"),
-    "whip-hardly-up": (("#define VR_WHIP_UP 0.209f", "#define VR_WHIP_UP 0.05f"), "whip"),
-    "whip-gently": (("#define VR_WHIP_SPEED 5.93f", "#define VR_WHIP_SPEED 2.0f"), "whip"),
-    "whip-a-look": (("#define VR_WHIP_TURN 0.15f", "#define VR_WHIP_TURN 1.0f"), "whip"),
-    "whip-to-where-it-was": (("AT(0).angle <= low - VR_WHIP_UNDER &&", ""), "whip"),
-    "whip-jump": (("place.angle += turn > most ? most : turn < -most ? -most : turn;", "place.angle += turn;"), "whip"),
-    "whip-arm": (("#define VR_WHIP_WRIST 4.36f", "#define VR_WHIP_WRIST 0.0f"), "whip"),
-    "whip-no-stop": (("if (fastest < VR_WHIP_SPEED || speed > fastest / 3.0f)", "if (fastest < VR_WHIP_SPEED || speed > fastest * 2.0f)"), "whip"),
-    "whip-full": (("!settings->reload_gesture || !settings->can_reload[role] ||", "!settings->reload_gesture ||"), "whip"),
-    "whip-setting-ignored": (("!settings->reload_gesture || !settings->can_reload[role] ||", "!settings->can_reload[role] ||"), "whip"),
-    "whip-firing": (("(state->buttons & VR_BUTTON_TRIGGER) || whip->wait", "whip->wait"), "whip"),
-    "whip-wrong-weapon": (("int role = hand == main_index ? VR_ROLE_MAIN : VR_ROLE_OFF;\n\t\tfloat inverse", "int role = VR_ROLE_MAIN;\n\t\tfloat inverse"), "whip"),
-    "whip-world": (("float const across[3] = { 1.0f, 0.0f, 0.0f }, still", "float const across[3] = { 0.0f, 0.0f, 1.0f }, still"), "whip"),
+    "whip-one-weapon": (("!(input->off_holding || (role == VR_ROLE_MAIN && (settings->reload & VR_RELOAD_WHIPPED))) ||", ""), "whip"),
+    "whip-needler-refused": (("!(input->off_holding || (role == VR_ROLE_MAIN && (settings->reload & VR_RELOAD_WHIPPED)))", "!input->off_holding"), "whip"),
+    "magazine-unseen": (("!(settings->reload & VR_RELOAD_WHIPPED) && !input->off_at_weapon", "!input->off_at_weapon"), "whip"),
+    "whip-weak-refused": (("settings->can_reload[role] == VR_RELOAD_EMPTY", "0"), "whip"),
+    "whip-weak-always": (("settings->can_reload[role] == VR_RELOAD_EMPTY", "1"), "whip"),
+    "whip-running-arms": ((" || walks ||", " ||"), "whip"),
+    "whip-after-a-blow": (("	if (input->strikes != input->whip_strikes)\n", "	if (0)\n"), "whip"),
+    "whip-as-drawn": (("settings->weapon != input->whip_weapon) &&", "0) &&"), "whip"),
+    "whip-full": (("!settings->reload_gesture || !settings->can_reload[role] || !input->holding ||", "!settings->reload_gesture || !input->holding ||"), "whip"),
+    "whip-setting-ignored": (("!settings->reload_gesture || !settings->can_reload[role] || !input->holding ||", "!settings->can_reload[role] || !input->holding ||"), "whip"),
+    "whip-firing": ((" || (state->buttons & VR_BUTTON_TRIGGER) ||\n			input->whip_calm", " ||\n			input->whip_calm"), "whip"),
+    "whip-wrong-weapon": (("int role = hand == main_index ? VR_ROLE_MAIN : VR_ROLE_OFF;\n\n		if (!state->tracked)", "int role = VR_ROLE_MAIN;\n\n		if (!state->tracked)"), "whip"),
     "button-across-own": (("[across ? !role : role]", "[role]"), "each"),
     "button-across-grenades": (("!across && action != VR_BIND_SWITCH_WEAPON", "action != VR_BIND_SWITCH_WEAPON"), "each"),
     "button-switches": (("action != VR_BIND_SWITCH_WEAPON && (action != VR_BIND_ACTION || role == VR_ROLE_MAIN))",
@@ -333,7 +332,7 @@ CONTROLS = {
     "magazine-unsure-for-ever": (("input->magazine_unsure += seconds;", ""), "reload"),
     "magazine-unsure-adds-up": (("	input->magazine_unsure = 0.0f;\n", ""), "reload"),
     "magazine-slack": (("return (input->magazine || (settings->reload", "return ((settings->reload"), "reload"),
-    "hold-slack-at-a-magazine": (("settings->can_reload[VR_ROLE_MAIN] && vr_at_magazine(frame, settings, off)))",
+    "hold-slack-at-a-magazine": (("settings->can_reload[VR_ROLE_MAIN] &&\n\t\t!(settings->reload & VR_RELOAD_WHIPPED) && vr_at_magazine(frame, settings, off)))",
                                   "0))"), "reload"),
     "hold-by-a-punch": (("if (pressed || passing < VR_HOLD_PASSING * VR_HOLD_PASSING)", "if (pressed || passing < 1e6f)"), "hold"),
     "hold-by-a-press-only": (("if (pressed || passing < VR_HOLD_PASSING * VR_HOLD_PASSING)", "if (pressed || passing < 0.0f)"), "hold"),
@@ -468,10 +467,12 @@ def generated(control=None):
         '#include "vr_jump.h"', read("port/linux/include/vr_jump.h")).replace(
         '#include "vr_crouch.h"', read("port/linux/include/vr_crouch.h")).replace(
         '#include "vr_run.h"', read("port/linux/include/vr_run.h")).replace(
+        '#include "vr_whip.h"', read("port/linux/include/vr_whip.h")).replace(
         '#include "vr_hook_hand.h"', read("port/linux/include/vr_hook_hand.h"))
     code += "\n" + read("port/linux/src/vr_input.c").replace('#include "vr_input.h"', "")
     code += "\n" + read("port/linux/game/vr_math.c").replace('#include "vr_math.h"', "")
     code += "\n" + read("port/linux/src/vr_run.c").replace('#include "vr_run.h"', "")
+    code += "\n" + read("port/linux/src/vr_whip.c").replace('#include "vr_whip.h"', "").replace('#include "vr_math.h"', "")
     code += "\n" + read("port/linux/src/vr_hook_hand.c").replace('#include "vr_hook_hand.h"', "")
     code += "\n" + read("port/linux/src/vr_jump.c").replace('#include "vr_jump.h"', "").replace('#include "vr_math.h"', "")
     code += "\n" + read("port/linux/src/vr_crouch.c").replace('#include "vr_crouch.h"', "")

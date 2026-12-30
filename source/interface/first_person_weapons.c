@@ -1849,6 +1849,9 @@ static void first_person_weapon_build_node_matrices(
 						short settle_ticks= weapon->weapon.magazines[0].original_time-
 							weapon->weapon.magazines[0].state_timer;
 
+						/* port: sooner in the hand of a headset's player, who
+						tossed it (port/linux/game/vr_magazine.c) */
+						settle_ticks+= vr_render_reload_ahead(first_person_weapon->weapon_index);
 						if (settle_ticks>=FIRST_PERSON_WEAPON_RELOAD_SETTLE_TICKS)
 						{
 							struct weapon_magazine_definition *magazine_definition= TAG_BLOCK_GET_ELEMENT(

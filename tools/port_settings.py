@@ -757,7 +757,7 @@ SCREENS["vr_setup/gestures"] = {
         ("HOLSTERS:", "vr.holsters", [("SHOULDERS", "shoulders"), ("HIPS", "hips")],
          "SHOULDERS: weapons over them, magazines at the hip.\nHIPS: weapons there, magazines over the shoulders.", "vr"),
         ("RELOAD:", "vr.reload_gesture", [("BY HAND", "true"), ("BUTTON", "false")],
-         "BY HAND: bring a magazine to the weapon; with one in\neach hand, whip it up and down. The button works too.", "vr"),
+         "BY HAND: bring a magazine to the weapon; the needler, or\none in each hand: whip it down. The button works too.", "vr"),
         ("RELOAD BY HAND:", "vr.reload_steps", [("AS THE CHIEF", "chief"), ("SIMPLE", "simple")],
          "AS THE CHIEF: pull, magazine out, a new one in, push,\nslap. SIMPLE: a magazine brought to the weapon does it.", "vr"),
         ("EMPTY WEAPON:", "vr.empty_reload", [("WAITS", "hand"), ("RELOADS", "game")],

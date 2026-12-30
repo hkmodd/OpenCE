@@ -44,6 +44,8 @@ struct vr_magazine_frame
 	real_point3d places[2];
 	/* it is idle; the game reloads it */
 	boolean idle, reloading;
+	/* the hand that holds it whipped it this frame, which reloads it */
+	boolean whipped;
 	/* the free hand holds a magazine, and how many it has brought to a
 	weapon so far (vr_input.c) */
 	boolean held;
@@ -67,6 +69,9 @@ struct vr_magazine_reload
 {
 	/* the weapon in hand has them */
 	boolean steps;
+	/* it has no magazine that its animations show a hand to hold: none is in
+	the player's either */
+	boolean unheld;
 	/* the free hand has a part or is by one it would take; it has one */
 	boolean near, part;
 	/* begun; the new magazine just went in; the weapon is not whole */
@@ -90,6 +95,8 @@ struct animation;
 struct vr_reload_script const *vr_magazine_script(struct animation const **animation, short *sounded);
 /* the game's sound of the reload is not heard, the hand's is */
 boolean vr_magazine_heard(void);
+/* the frames of the game's reload that a whip has already done (0: none) */
+short vr_magazine_ahead(void);
 /* a round loaded for one that the hand set (vr_shells.c); a shell waits for
 the game to load it; and is loaded by now, `elapsed` of `whole` ticks gone */
 boolean vr_magazine_shell_loaded(long weapon_index);

@@ -6767,6 +6767,8 @@ static void vr_magazine_update(
 	frame.idle = first_person_weapon_idle(render.local_player_index);
 	frame.reloading = first_person_weapon_off_hand_busy(render.local_player_index);
 	frame.held = vr_input_magazine_held(&frame.reloads);
+	frame.whipped = vr_input_whipped(vr_view.main_hand) != vr_view.whips[vr_view.main_hand];
+	vr_view.whips[vr_view.main_hand] = vr_input_whipped(vr_view.main_hand);
 	frame.seconds = vr_frame_get()->display_period;
 	frame.steps = vr_view.reload_steps && vr_view.reload_by_hand && vr_view.hands_physical;
 	magazine = vr_weapon_magazine(frame.weapon_index, &most);
@@ -6804,6 +6806,8 @@ static void vr_magazine_update(
 	vr_dropped_moves(_vr_dropped_main, graph, matrices, count, frame.seconds);
 	vr_reload_felt(graph, frame.weapon_index, bits & ((1UL << VR_MAGAZINE_SHELLS) - 1));
 	vr_shells_felt(graph, frame.weapon_index, bits >> VR_MAGAZINE_SHELLS);
+	if (frame.whipped)
+		vr_reload_heard(graph, frame.weapon_index);
 }
 
 real_matrix4x3 const *vr_render_magazine(
@@ -7112,13 +7116,14 @@ static void vr_hints_tell(
 	{
 		L"Take a weapon: grip over your shoulder",
 		L"Reload: grip at your hip, then bring it to the weapon",
-		L"Reload: each hand's upper button, or whip its weapon down",
+		L"Reload: the upper button, or whip the weapon sharply down",
 		L"Steer by hand: hold the wheel with your grips",
 		L"Drive by hand: hold the two sticks with your grips",
 		L"Aim by hand: hold the gun's two handles with your grips",
 	};
 	long unit_index = player_control_get_unit_index(local_player_index);
 	struct unit_datum *unit = unit_try_and_get(unit_index);
+	struct vr_magazine_reload reload;
 	unsigned int wanted = 0;
 	unsigned long transfers;
 	float trigger;
@@ -7146,9 +7151,12 @@ static void vr_hints_tell(
 		its trigger pulled: told now, and again) */
 		if (vr_view.reload_by_hand && (vr_weapon_low(VR_ROLE_MAIN) || (two && vr_weapon_low(VR_ROLE_OFF))))
 		{
-			wanted |= 1u << (two ? VR_HINT_RELOAD_TWO : VR_HINT_RELOAD);
+			/* (one weapon that has no magazine to bring: whipped too) */
+			vr_magazine_reload(&reload);
+			hint = two || reload.unheld ? VR_HINT_RELOAD_TWO : VR_HINT_RELOAD;
+			wanted |= 1u << hint;
 			if (dry)
-				vr_hints_remind(&vr_view.hints, two ? VR_HINT_RELOAD_TWO : VR_HINT_RELOAD);
+				vr_hints_remind(&vr_view.hints, hint);
 		}
 	}
 	hint = vr_hints_update(&vr_view.hints, wanted, seconds);
@@ -8093,22 +8101,26 @@ int vr_render_can_reload(
 	if (!vr_view.stereo || (role == VR_ROLE_MAIN && (!vr_view.weapon_in_hand || vr_view.bare)))
 		return FALSE;
 	magazine = vr_weapon_magazine(role == VR_ROLE_MAIN ? vr_held_weapon() : dual_wield_weapon(vr_view.unit_index), &most);
-	return magazine && magazine->rounds_total > 0 && magazine->state != _magazine_reloading && magazine->rounds_loaded < most;
+	if (!magazine || magazine->rounds_total <= 0 || magazine->state == _magazine_reloading || magazine->rounds_loaded >= most)
+		return FALSE;
+	return magazine->rounds_loaded > 0 ? TRUE : VR_RELOAD_EMPTY;
 }
 
 int vr_render_reload(
 	unsigned long *presses)
 {
 	struct vr_magazine_reload reload;
+	int whipped;
 
 	*presses = vr_view.reload_presses;
 	if (!vr_view.stereo || !vr_view.weapon_in_hand || vr_view.bare || !vr_view.reload_by_hand)
 		return 0;
 	vr_magazine_reload(&reload);
+	whipped = reload.unheld ? VR_RELOAD_WHIPPED : 0;
 	/* (a shell brought, which the game loads) */
 	if (!vr_view.reload_steps)
-		return reload.near ? VR_RELOAD_NEAR : 0;
-	return (reload.steps ? VR_RELOAD_HAS_STEPS : 0) | (reload.near ? VR_RELOAD_NEAR : 0) |
+		return whipped | (reload.near ? VR_RELOAD_NEAR : 0);
+	return whipped | (reload.steps ? VR_RELOAD_HAS_STEPS : 0) | (reload.near ? VR_RELOAD_NEAR : 0) |
 		(reload.begun ? VR_RELOAD_BEGUN : 0) | (reload.fed ? VR_RELOAD_FED : 0) | (reload.dry ? VR_RELOAD_DRY : 0);
 }
 
@@ -8117,6 +8129,12 @@ int vr_render_reload_heard(
 {
 	return vr_view.stereo && vr_view.weapon_in_hand && !vr_view.bare && weapon_index == vr_held_weapon() &&
 		vr_magazine_heard();
+}
+
+int vr_render_reload_ahead(
+	long weapon_index)
+{
+	return vr_render_reload_heard(weapon_index) ? vr_magazine_ahead() : 0;
 }
 
 int vr_render_grab_reach(

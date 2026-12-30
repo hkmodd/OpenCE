@@ -84,8 +84,10 @@ reloads it: the game's reload alone (vr_input_reload), which any server takes
 as a player's own, never its action, which by a vehicle would board it.
 
 With a weapon in each hand and none free, a weapon reloads in its own hand:
-whipped, a little up and sharply down to a dead stop (VR_WHIP_), as the game
-has it for a pistol. Each hand's whip reloads its own weapon alone, and so
+whipped, sharply down to a dead stop (vr_whip.c), as the game has it for a
+pistol and for the needler. One weapon alone is whipped too if it has no
+magazine a hand could hold (VR_RELOAD_WHIPPED), and nothing is taken at the
+hip for it. Each hand's whip reloads its own weapon alone, and so
 does each controller's upper button; the lower one of the hand the weapons
 are switched with, with no grenade to choose for hands that are full, the
 other hand's: X the right one's, by Y, which is the left one's.
@@ -297,34 +299,10 @@ more than twice it: one frame's jump is no flick */
 #define VR_PULL_SPEED 1.0f
 #define VR_PULL_LEAST 0.04f
 #define VR_PULL_TURN 5.0f
-/* a weapon whipped, up and sharply down (the reload), with one in each hand:
-turned up about the hand's own side to side by at least VR_WHIP_UP in the
-last VR_WHIP_RISE before its top, at the top (within VR_WHIP_NEAR of it) no
-longer than VR_WHIP_TURN, then down by at least VR_WHIP_DOWN, ending
-VR_WHIP_UNDER or more under where it rose from, all in VR_WHIP_SECONDS; at
-its fastest at least VR_WHIP_SPEED (more than the pistol's own reload has,
-three quarters of what a wrist alone can), and stopped (under a third of
-that) within VR_WHIP_SNAP: aiming slows gently (radians, seconds) */
-#define VR_WHIP_UP 0.209f
-#define VR_WHIP_RISE 0.40f
-#define VR_WHIP_NEAR 0.052f
-#define VR_WHIP_TURN 0.15f
-#define VR_WHIP_DOWN 0.436f
-#define VR_WHIP_UNDER 0.140f
-#define VR_WHIP_SECONDS 0.35f
-#define VR_WHIP_SPEED 5.93f
-#define VR_WHIP_SNAP 0.12f
-/* the speeds over this many frames, a frame's no more than this many times
-VR_WHIP_SPEED: one frame's jump is no whip */
-#define VR_WHIP_FRAMES 3
-#define VR_WHIP_JUMP 3.0f
-/* the wrist's turn, not the arm's swing: at least so much of it to each metre
-the hand goes (radians: 25 degrees to 10 cm; a runner's arm turns 16), the
-hand slower than this as it stops (metres a second); and before that hand's
-next, this long (seconds) */
-#define VR_WHIP_WRIST 4.36f
-#define VR_WHIP_STILL 2.0f
-#define VR_WHIP_WAIT 0.5f
+/* no whip reloads this long after a blow of either hand, nor after a weapon
+came into a hand or left it (seconds) */
+#define VR_WHIP_STRUCK 0.8f
+#define VR_WHIP_TAKEN 0.5f
 /* a real jump holds the jump button so long (seconds): three ticks */
 #define VR_JUMP_PRESS 0.1f
 /* running, a hand strikes from this speed (metres a second): the arms swing at
@@ -1034,7 +1012,7 @@ static void vr_magazine(struct vr_input *input, struct vr_frame const *frame,
 		}
 	}
 	else if ((off->buttons & ~input->held[off_index] & VR_BUTTON_GRIP) && apart > VR_SUPPORT_KEEP &&
-		!input->off_at_weapon && vr_at_magazine(frame, settings, off) &&
+		!(settings->reload & VR_RELOAD_WHIPPED) && !input->off_at_weapon && vr_at_magazine(frame, settings, off) &&
 		!settings->grab_reach[off_index] && !settings->board_reach[off_index] &&
 		!settings->pull_target[off_index])
 	{
@@ -1222,7 +1200,8 @@ static void vr_two_hands(struct vr_input *input, struct vr_frame const *frame,
 		return;
 	if (pressed && input->hold_was && input->hold_again > 0.0f &&
 		vr_distance(apart, input->hold_from) < VR_HOLD_NEAR && !(input->physical && settings->reload_gesture &&
-		settings->can_reload[VR_ROLE_MAIN] && vr_at_magazine(frame, settings, off)))
+		settings->can_reload[VR_ROLE_MAIN] &&
+		!(settings->reload & VR_RELOAD_WHIPPED) && vr_at_magazine(frame, settings, off)))
 	{
 		input->hold = input->hold_was;
 		return;
@@ -1704,102 +1683,50 @@ static void vr_pulls(struct vr_input *input, struct vr_frame const *frame, struc
 	}
 }
 
-/* whether the hand's turns of late are a whip that stops now; the trace's
-newest is `age` 0 */
-static int vr_whipped(struct vr_whip const *whip)
-{
-#define AT(age) whip->trace[(whip->count - 1 - (age)) % VR_WHIP_TRACE]
-	int kept = whip->count < VR_WHIP_TRACE ? whip->count : VR_WHIP_TRACE, age, top = 0, near_from, near_to;
-	float now, speed = 0.0f, fastest = 0.0f, low;
-
-	if (kept <= VR_WHIP_FRAMES)
-		return 0;
-	now = AT(0).seconds;
-	for (age = 0; age + VR_WHIP_FRAMES < kept && now - AT(age).seconds <= VR_WHIP_SNAP; age++)
-	{
-		float down = (AT(age + VR_WHIP_FRAMES).angle - AT(age).angle) /
-			(AT(age).seconds - AT(age + VR_WHIP_FRAMES).seconds);
-
-		if (!age)
-			speed = down;
-		if (down > fastest)
-			fastest = down;
-	}
-	if (fastest < VR_WHIP_SPEED || speed > fastest / 3.0f)
-		return 0;
-	for (age = 1; age < kept && now - AT(age).seconds <= VR_WHIP_SECONDS; age++)
-	{
-		if (AT(age).angle > AT(top).angle)
-			top = age;
-	}
-	for (near_to = top; near_to > 0 && AT(near_to - 1).angle > AT(top).angle - VR_WHIP_NEAR; near_to--)
-		;
-	for (near_from = top; near_from + 1 < kept && AT(near_from + 1).angle > AT(top).angle - VR_WHIP_NEAR; near_from++)
-		;
-	low = AT(top).angle;
-	for (age = top; age < kept && AT(top).seconds - AT(age).seconds <= VR_WHIP_RISE; age++)
-	{
-		if (AT(age).angle < low)
-			low = AT(age).angle;
-	}
-	return AT(near_to).seconds - AT(near_from).seconds <= VR_WHIP_TURN && AT(top).angle - low >= VR_WHIP_UP &&
-		AT(top).angle - AT(0).angle >= VR_WHIP_DOWN && AT(0).angle <= low - VR_WHIP_UNDER &&
-		AT(top).angle - AT(0).angle >= VR_WHIP_WRIST * (AT(0).travel - AT(top).travel);
-#undef AT
-}
-
 /* the reload in the weapon's own hand (the head of this file): a whip, each
 hand's its own weapon's */
 static void vr_reload_whips(struct vr_input *input, struct vr_frame const *frame,
 	struct vr_input_settings const *settings, float seconds)
 {
-	static float const across[3] = { 1.0f, 0.0f, 0.0f }, still[3] = { 0.0f, 0.0f, 0.0f };
+	static float const still[3] = { 0.0f, 0.0f, 0.0f };
 	int main_index = input->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT, hand;
+	int held = (input->holding != 0) | (input->off_holding ? 2 : 0);
+	int walks = vr_whip_arms_swing(&input->whip_against, input->hand_moving[VR_HAND_LEFT][1],
+		input->hand_moving[VR_HAND_RIGHT][1], seconds);
 
+	if (input->whip_calm > 0.0f)
+		input->whip_calm -= seconds;
+	if ((held != input->whip_held || settings->weapon != input->whip_weapon) && input->whip_calm < VR_WHIP_TAKEN)
+		input->whip_calm = VR_WHIP_TAKEN;
+	if (input->strikes != input->whip_strikes)
+		input->whip_calm = VR_WHIP_STRUCK;
+	input->whip_held = held;
+	input->whip_weapon = settings->weapon;
+	input->whip_strikes = input->strikes;
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
 		struct vr_hand const *state = &frame->hand[hand];
-		struct vr_whip *whip = &input->whip[hand];
-		struct vr_whip_place place, *next;
 		int role = hand == main_index ? VR_ROLE_MAIN : VR_ROLE_OFF;
-		float inverse[4], turned[4], turn, most = VR_WHIP_JUMP * VR_WHIP_SPEED * seconds;
 
-		if (whip->wait > 0.0f)
-			whip->wait -= seconds;
-		if (!state->tracked || !(seconds > 0.0f))
+		if (!state->tracked)
 		{
-			whip->count = 0;
+			vr_whip_lost(&input->whip[hand]);
 			continue;
 		}
-		memset(&place, 0, sizeof(place));
-		if (whip->count)
-		{
-			place = whip->trace[(whip->count - 1) % VR_WHIP_TRACE];
-			inverse[0] = -whip->last[0];
-			inverse[1] = -whip->last[1];
-			inverse[2] = -whip->last[2];
-			inverse[3] = whip->last[3];
-			vr_quaternion_multiply(inverse, state->aim.orientation, turned);
-			turn = vr_twist_about(turned, across);
-			place.angle += turn > most ? most : turn < -most ? -most : turn;
-			place.seconds += seconds;
-			place.travel += vr_distance(input->hand_moving[hand], still) * seconds;
-		}
-		memcpy(whip->last, state->aim.orientation, sizeof(whip->last));
-		/* (the count goes round with the trace, never back under its length) */
-		if (whip->count == 2 * VR_WHIP_TRACE)
-			whip->count = VR_WHIP_TRACE;
-		next = &whip->trace[whip->count++ % VR_WHIP_TRACE];
-		*next = place;
-		if (!settings->reload_gesture || !settings->can_reload[role] || !input->holding || !input->off_holding ||
-			input->reload_seconds[role] > 0.0f || input->run.running || (state->buttons & VR_BUTTON_TRIGGER) || whip->wait > 0.0f ||
-			input->melee_wait > 0.0f || input->punch_calm > 0.0f ||
-			vr_distance(input->hand_velocity[hand], still) > VR_WHIP_STILL || !vr_whipped(whip))
+		if (!vr_whip_update(&input->whip[hand], state->aim.orientation,
+			vr_distance(input->hand_moving[hand], still) * seconds, settings->can_reload[role] == VR_RELOAD_EMPTY, seconds))
 		{
 			continue;
 		}
-		whip->count = 0;
-		whip->wait = VR_WHIP_WAIT;
+		/* (with one weapon, only one that has no magazine for the other hand
+		to bring) */
+		if (!settings->reload_gesture || !settings->can_reload[role] || !input->holding || input->fore ||
+			!(input->off_holding || (role == VR_ROLE_MAIN && (settings->reload & VR_RELOAD_WHIPPED))) ||
+			input->reload_seconds[role] > 0.0f || input->run.running || walks || (state->buttons & VR_BUTTON_TRIGGER) ||
+			input->whip_calm > 0.0f || input->melee_wait > 0.0f || input->punch_calm > 0.0f)
+		{
+			continue;
+		}
 		input->reload_seconds[role] = VR_RELOAD_SECONDS;
 		input->whips[hand]++;
 	}
@@ -1992,7 +1919,9 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 	if (input->places_recentres != frame->recentres)
 	{
 		for (hand = 0; hand < VR_HAND_COUNT; hand++)
-			input->hand_place_valid[hand] = input->throw_from_valid[hand] = input->whip[hand].count = 0;
+			input->hand_place_valid[hand] = input->throw_from_valid[hand] = 0;
+		vr_whip_lost(&input->whip[VR_HAND_LEFT]);
+		vr_whip_lost(&input->whip[VR_HAND_RIGHT]);
 		input->move_yaw_valid = 0;
 		input->places_recentres = frame->recentres;
 	}
@@ -2011,7 +1940,8 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 	else
 	{
 		input->magazine = 0;
-		input->whip[VR_HAND_LEFT].count = input->whip[VR_HAND_RIGHT].count = 0;
+		vr_whip_lost(&input->whip[VR_HAND_LEFT]);
+		vr_whip_lost(&input->whip[VR_HAND_RIGHT]);
 	}
 	vr_pulls(input, frame, settings, menus, seconds);
 	if (!settings->dual)
@@ -3176,7 +3106,7 @@ int vr_input_gamepad(struct vr_pad *pad, int menus)
 			if (vr_input_state.whips[hand] == vr_input_whips[hand])
 				continue;
 			vr_input_whips[hand] = vr_input_state.whips[hand];
-			vr_haptic(hand, 0.4f, 0.05f);
+			vr_haptic(hand, 0.8f, 0.06f);
 			platform_log("vr: the %s hand whips its weapon: the reload", hand == VR_HAND_LEFT ? "left" : "right");
 		}
 	}

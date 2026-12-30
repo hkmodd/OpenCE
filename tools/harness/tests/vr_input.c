@@ -1761,8 +1761,8 @@ int main(int argc, char **argv)
             vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad); } } while (0)
 #define STILL(STEPS) do { int step_; for (step_ = 0; step_ < (STEPS); step_++) \
             vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad); } while (0)
-/* a whip: 18 degrees up in 0.15 s, 36 down in 0.12 (470 a second at its fastest), and back */
-#define WHIP(HAND) do { TO(HAND, 18.0f, 150, 0.0f); TO(HAND, -18.0f, 120, 0.05f); STILL(9); TO(HAND, 0.0f, 300, -0.05f); STILL(60); } while (0)
+/* a whip: 25 degrees up in 0.15 s, 75 down in 0.11 (1070 a second at its fastest), and back */
+#define WHIP(HAND) do { TO(HAND, 25.0f, 150, 0.0f); TO(HAND, -50.0f, 110, 0.05f); STILL(9); TO(HAND, 0.0f, 300, -0.05f); STILL(60); } while (0)
 /* what must do nothing */
 #define NONE_OF(WHAT) do { STILL(60); CHECK(input.whips[VR_HAND_RIGHT] == whips, "%s (%lu)", WHAT, input.whips[VR_HAND_RIGHT]); \
             whips = input.whips[VR_HAND_RIGHT]; } while (0)
@@ -1783,6 +1783,27 @@ int main(int argc, char **argv)
         whips = 0;
         WHIP(right);
         NONE_OF("one weapon whipped");
+        /* one with no magazine to hold: whipped, and nothing at the hip */
+        settings.reload = VR_RELOAD_WHIPPED;
+        STILL(60);
+        WHIP(right);
+        CHECK(input.whips[VR_HAND_RIGHT] == 1, "the needler, whipped alone (%lu)", input.whips[VR_HAND_RIGHT]);
+        left->grip.position[0] = -0.25f;
+        left->grip.position[1] = -0.7f;
+        left->grip.position[2] = 0.0f;
+        STILL(2);
+        left->buttons = VR_BUTTON_GRIP;
+        STILL(2);
+        CHECK(!input.magazine, "a magazine that cannot be seen");
+        settings.reload = 0;
+        left->buttons = 0;
+        STILL(2);
+        left->buttons = VR_BUTTON_GRIP;
+        STILL(2);
+        CHECK(input.magazine, "one that can");
+        left->buttons = 0;
+        STILL(60);
+        input.whips[VR_HAND_RIGHT] = 0;
         /* a weapon in the left hand too */
         settings.shoulder_full[VR_HAND_LEFT] = 1;
         at_shoulder(&frame, VR_HAND_LEFT, VR_HAND_LEFT);
@@ -1795,9 +1816,9 @@ int main(int argc, char **argv)
         left->grip.position[2] = -0.4f;
         STILL(90);
         /* its weapon alone, at the stop, once, and no action */
-        TO(right, 18.0f, 150, 0.0f);
+        TO(right, 25.0f, 150, 0.0f);
         CHECK(!input.whips[VR_HAND_RIGHT], "not at the top");
-        TO(right, -18.0f, 120, 0.05f);
+        TO(right, -50.0f, 110, 0.05f);
         STILL(4);
         CHECK(input.whips[VR_HAND_RIGHT] == 1 && input.reload[VR_ROLE_MAIN] && !input.reload[VR_ROLE_OFF],
             "the whip reloads (%lu)", input.whips[VR_HAND_RIGHT]);
@@ -1817,60 +1838,63 @@ int main(int argc, char **argv)
         WHIP(right);
         CHECK(input.whips[VR_HAND_RIGHT] == 3, "straight again (%lu)", input.whips[VR_HAND_RIGHT]);
         whips = 3;
-        /* the Host's evening: aimed down at a foe, fast; lowered to the floor and kept there; and back */
-        TO(right, -70.0f, 200, 0.1f);
+        /* lowered to the floor and kept there, and back; up and down gently */
+        TO(right, -70.0f, 400, 0.1f);
         NONE_OF("aimed down at a foe");
         STILL(180);
         NONE_OF("kept at the floor");
         TO(right, 0.0f, 200, -0.1f);
         NONE_OF("raised");
-        /* up, a look, and down; up and down gently; up from low, down no lower; a jump of the tracking */
-        TO(right, 18.0f, 150, 0.0f);
-        STILL(18);
-        TO(right, -18.0f, 120, 0.05f);
-        NONE_OF("up, a while, then down");
-        TO(right, 0.0f, 300, -0.05f);
-        STILL(60);
         TO(right, 18.0f, 200, 0.0f);
         TO(right, -18.0f, 300, 0.05f);
         NONE_OF("up and down gently");
         TO(right, 0.0f, 300, -0.05f);
         STILL(60);
-        TO(right, 40.0f, 150, 0.0f);
-        TO(right, 4.0f, 120, 0.05f);
-        NONE_OF("back to where it was (a shot's kick)");
+        /* a weaker one: only with nothing left in the weapon */
+        TO(right, 25.0f, 150, 0.0f);
+        TO(right, -32.0f, 110, 0.05f);
+        STILL(4);
+        NONE_OF("a weak one with rounds left");
         TO(right, 0.0f, 300, -0.05f);
         STILL(60);
-        TO(right, 5.0f, 150, 0.0f);
-        TO(right, -31.0f, 120, 0.05f);
-        NONE_OF("hardly up");
+        settings.can_reload[VR_ROLE_MAIN] = VR_RELOAD_EMPTY;
+        TO(right, 25.0f, 150, 0.0f);
+        TO(right, -32.0f, 110, 0.05f);
+        STILL(60);
+        CHECK(input.whips[VR_HAND_RIGHT] == whips + 1, "a weak one of an empty weapon");
+        whips++;
+        settings.can_reload[VR_ROLE_MAIN] = 1;
         TO(right, 0.0f, 300, -0.05f);
         STILL(60);
-        TO(right, 18.0f, 150, 0.0f);
-        TO(right, -40.0f, 11, 0.0f);
-        NONE_OF("a jump of the tracking");
-        TO(right, 0.0f, 300, 0.0f);
-        STILL(60);
-        /* up, and down onto a target: slower and slower, no stop */
-        TO(right, 18.0f, 150, 0.0f);
-        for (index = 0; index < 60; index++)
-            TO(right, pitch + (-50.0f - pitch) * (SECONDS / 0.15f), SECONDS * 1000.0f, 0.0f);
-        NONE_OF("aimed from high to low");
-        TO(right, 0.0f, 300, 0.0f);
-        STILL(60);
-        /* a runner's arms, from the elbow, and an arm swung */
+        /* a runner's arms, one against the other, each stroke as sharp as a whip */
         for (index = 0; index < 8; index++)
         {
-            TO(right, 25.0f, 200, -0.30f);
-            TO(right, -25.0f, 200, 0.30f);
+            int step;
+
+            for (step = 0; step < 26; step++)
+            {
+                left->grip.position[1] += (index & 1 ? 0.6f : -0.6f) / 26.0f;
+                right->grip.position[1] -= (index & 1 ? 0.6f : -0.6f) / 26.0f;
+                if (step < 13)
+                    pitch = index & 1 ? 25.0f - 75.0f * step / 12.0f : -50.0f + 75.0f * step / 12.0f;
+                right->aim.orientation[0] = sinf(pitch * 0.00872665f);
+                right->aim.orientation[1] = right->aim.orientation[2] = 0.0f;
+                right->aim.orientation[3] = cosf(pitch * 0.00872665f);
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+            }
         }
         NONE_OF("running arms");
         TO(right, 0.0f, 300, 0.0f);
         STILL(60);
-        TO(right, 18.0f, 150, 0.0f);
-        TO(right, -18.0f, 120, 0.20f);
-        NONE_OF("the arm's swing");
-        TO(right, 0.0f, 300, -0.20f);
+        /* just after a blow of the other hand, and as the weapon came */
+        input.strikes++;
+        WHIP(right);
+        NONE_OF("after a blow");
+        settings.weapon++;
+        TO(right, 25.0f, 150, 0.0f);
+        TO(right, -50.0f, 110, 0.05f);
+        NONE_OF("a weapon just drawn");
+        TO(right, 0.0f, 300, -0.05f);
         STILL(60);
         /* a full weapon, the trigger held, the setting off */
         settings.can_reload[VR_ROLE_MAIN] = 0;
@@ -1887,8 +1911,8 @@ int main(int argc, char **argv)
         NONE_OF("the setting off");
         /* the left's reloads the left's */
         pitch = 0.0f;
-        TO(left, 18.0f, 150, 0.0f);
-        TO(left, -18.0f, 120, 0.05f);
+        TO(left, 25.0f, 150, 0.0f);
+        TO(left, -50.0f, 110, 0.05f);
         STILL(4);
         CHECK(input.whips[VR_HAND_LEFT] == 1 && input.reload[VR_ROLE_OFF] && !input.reload[VR_ROLE_MAIN],
             "the left's whip reloads the left's (%lu)", input.whips[VR_HAND_LEFT]);

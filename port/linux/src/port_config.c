@@ -639,8 +639,9 @@ static const struct config_setting config_settings[] =
 	{ "vr.reload_gesture", _config_boolean, "true", "HALO_VR_RELOAD_GESTURE", _environment_value, _platform_desktop,
 		"With display.vr and vr.hands \"physical\", the free hand's grip pressed\n"
 		"at the hip takes a magazine, and brought to the weapon, it reloads. \n"
-		"With a weapon in each hand, a whip of one, a little up and sharply down,\n"
-		"reloads it. The button works too." },
+		"With a weapon in each hand, a whip of one, sharply down to a stop,\n"
+		"reloads it; and so with the needler alone, which has no magazine to\n"
+		"hold. The button works too." },
 	{ "vr.reload_steps", _config_string, "\"chief\"", "HALO_VR_RELOAD_STEPS", _environment_value, _platform_desktop,
 		"With vr.reload_gesture and one weapon, how it reloads by hand. \"chief\":\n"
 		"by the steps of its own animation: a handle pulled, the magazine out,\n"

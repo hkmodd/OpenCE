@@ -381,7 +381,7 @@ the hands bare (it is not drawn, fires nor zooms) */
 int vr_render_bare_hands(void);
 /* vr_input.c: the weapon in the main hand (0) or the other's (1), as
 vr_input.h's VR_ROLE_, takes a magazine now (it has one to spare, its own is
-not full, it is not reloading) */
+not full, it is not reloading): VR_RELOAD_EMPTY with nothing left in it */
 int vr_render_can_reload(int role);
 /* vr_input.c: the reload by the weapon's own steps (vr.reload_steps), as
 vr_input.h's VR_RELOAD_ bits; and how often the hands have begun one, each
@@ -390,6 +390,9 @@ int vr_render_reload(unsigned long *presses);
 /* first_person_weapons.c: a hand does the weapon's reload step by step, each
 step heard as it is done (vr_reload_sound.c), not the animation's sound */
 int vr_render_reload_heard(long weapon_index);
+/* ... and the needler's needles grow back this many ticks sooner: a whip has
+done what the animation does before that */
+int vr_render_reload_ahead(long weapon_index);
 /* sound_manager.c: the bytes of the permutation that a sound just starting
 plays, if it is such a step's */
 struct sound_permutation;
@@ -676,6 +679,7 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_render_weapon_handle(place) 0
 #define vr_render_bare_hands() 0
 #define vr_render_can_reload(role) 0
+#define vr_render_reload_ahead(weapon_index) 0
 #define vr_render_reload(presses) (*(presses) = 0, 0)
 #define vr_render_reload_heard(weapon_index) 0
 #define vr_reload_sound_take(sound_index, definition_index, permutation, from, to) ((void)0)
