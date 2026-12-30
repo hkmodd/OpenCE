@@ -1,5 +1,7 @@
 /* the grappling hook in a world of boxes (port/linux/game/vr_hook.c, whole,
-with vr_rope.c, vr_rope_bend.c and vr_hook_hand.c) */
+with vr_rope.c, vr_rope_bend.c, vr_sling.c and vr_hook_hand.c), its player
+moved by the engine's own biped_update_physics and biped_jump
+(source/units/bipeds.c), with the campaign's own speeds */
 #define real_point3d harness_point3d
 #define real_vector3d harness_vector3d
 #include "harness.h"
@@ -11,6 +13,7 @@ with vr_rope.c, vr_rope_bend.c and vr_hook_hand.c) */
 typedef unsigned short word;
 typedef union real_point3d { struct { real x, y, z; }; real n[3]; } real_point3d;
 typedef union real_vector3d { struct { real i, j, k; }; real n[3]; } real_vector3d;
+typedef struct { real i, j; } real_vector2d;
 typedef struct { real_vector3d n; real d; } real_plane3d;
 typedef struct { real scale; real_vector3d forward, left, up; real_point3d position; } real_matrix4x3;
 struct tag_reference { long group_tag; char *name; long name_length, index; };
@@ -69,8 +72,40 @@ static void points_interpolate(real_point3d const *a, real_point3d const *b, rea
     for (k = 0; k < 3; k++)
         r->n[k] = a->n[k] + (b->n[k] - a->n[k]) * t;
 }
-static real_vector3d const up3d = { { 0, 0, 1 } }, zero3d = { { 0, 0, 0 } };
-static real_vector3d const *global_up3d = &up3d, *global_zero_vector3d = &zero3d;
+static real_vector3d const up3d = { { 0, 0, 1 } }, zero3d = { { 0, 0, 0 } }, forward3d = { { 1, 0, 0 } };
+static real_vector3d const *global_up3d = &up3d, *global_zero_vector3d = &zero3d, *global_forward3d = &forward3d;
+static real magnitude_squared3d(real_vector3d const *v) { return dot_product3d(v, v); }
+static real_vector3d *add_vectors3d(real_vector3d const *a, real_vector3d const *b, real_vector3d *r)
+{
+    set_real_vector3d(r, a->i + b->i, a->j + b->j, a->k + b->k);
+    return r;
+}
+static real_vector3d *subtract_vectors3d(real_vector3d const *a, real_vector3d const *b, real_vector3d *r)
+{
+    set_real_vector3d(r, a->i - b->i, a->j - b->j, a->k - b->k);
+    return r;
+}
+static real_vector3d *cross_product3d(real_vector3d const *a, real_vector3d const *b, real_vector3d *r)
+{
+    set_real_vector3d(r, a->j * b->k - a->k * b->j, a->k * b->i - a->i * b->k, a->i * b->j - a->j * b->i);
+    return r;
+}
+static real_vector2d *scale_vector2d(real_vector2d const *v, real s, real_vector2d *r)
+{
+    r->i = v->i * s; r->j = v->j * s;
+    return r;
+}
+static real normalize2d(real_vector2d *v)
+{
+    real length = sqrtf(v->i * v->i + v->j * v->j);
+
+    if (length < 1e-4f)
+        return 0;
+    scale_vector2d(v, 1 / length, v);
+    return length;
+}
+#define square_root(a) sqrtf(a)
+#define _real_epsilon 0.0001f
 
 /* ---------- the world: boxes of the level's, and one that moves (an object) */
 
@@ -179,14 +214,18 @@ static boolean collision_test_pill(unsigned long flags, real_point3d const *p, r
 enum { _object_type_biped, _object_type_vehicle, _object_type_weapon, _object_type_equipment };
 enum { _object_mask_biped = 1, _object_mask_weapon = 4, _object_mask_equipment = 8 };
 enum { _object_invisible_bit, _object_dead_bit = 2, _item_does_not_accelerate_bit = 0 };
-struct object_fields { unsigned long flags, damage_flags; short type; long parent_object_index;
-    real_vector3d translational_velocity; real_point3d bounding_sphere_center; };
+struct object_fields { unsigned long flags, damage_flags; short type; long parent_object_index, owner_player_index;
+    real_vector3d translational_velocity, up; real_point3d bounding_sphere_center; };
 struct object_datum { long definition_index; struct object_fields object; };
 struct item_datum { long definition_index; struct object_fields object; struct { unsigned long flags; } item; };
-struct biped_datum { long definition_index; struct object_fields object; };
+struct unit_fields { unsigned long control_flags; long player_index, swarm_actor_index, actor_index; real body_stun;
+    struct { short state; } animation; };
+struct biped_datum { long definition_index; struct object_fields object; struct unit_fields unit;
+    struct { unsigned long flags; char landing, jump_recovery_timer; long support_surface_index; } biped; };
 struct object_iterator { long index; };
 struct sound_location { real_point3d position; real_vector3d forward; struct location game_location; };
-static struct item_datum body_object, mover_object;
+static struct biped_datum body_object;
+static struct item_datum mover_object;
 static int seated, dead, film, input_off, brought;
 static long now_time, bsp_index;
 static unsigned long hook_ended[2];
@@ -217,8 +256,10 @@ static int pushed;
 #define matrix4x3_transform_normal(m, a, b) (*(b) = *(a))
 #define matrix4x3_inverse_transform_point(m, a, b) point_from_line3d(a, (real_vector3d const *)&(m)->position, -1, b)
 #define matrix4x3_inverse_transform_normal(m, a, b) (*(b) = *(a))
-static struct { struct tag_block falling_damage; } game_globals;
-static struct { struct { real minimum_hard_landing_velocity; } biped; } biped_definition = { { 0.19f * 30 } };
+static struct { struct tag_block falling_damage, player_information; } game_globals;
+/* (the Chief's in the campaign's maps) */
+struct biped_definition { struct { real minimum_hard_landing_velocity, jump_velocity; } biped; };
+static struct biped_definition biped_definition = { { 5.0f, 0.084f } };
 #define scenario_get_game_globals() (&game_globals)
 #define biped_definition_get(index) ((void)(index), &biped_definition)
 static int logged;
@@ -240,6 +281,47 @@ enum { _game_connection_local, _game_connection_network_client };
 #define game_connection() _game_connection_local
 struct unit_datum { struct { long player_index; } unit; };
 #define unit_try_and_get(index) ((struct unit_datum *)((void)(index), NULL))
+enum { _unit_control_jump_bit = 1 };
+
+/* ---------- what the engine's movement asks for besides */
+
+enum { _biped_airborne_bit, _biped_slipping_bit };
+enum { _collision_surface_climbable_bit, _collision_surface_breakable_bit };
+enum { _object_mask_scenery = 64 };
+enum { _collision_test_for_bipeds_dead_flags, _collision_test_for_bipeds_passthrough_living_flags,
+    _collision_test_skip_player_bipeds_bit = 0 };
+enum { _unit_state_leap_start = 1, _unit_state_leap_airborne, _material_effect_biped_jump, MCC_EFFECT_SUPER_JUMP };
+#define TICKS_PER_SECOND 30
+#define match_assert_valid_real_point3d(file, line, point) ((void)0)
+#define match_assert_valid_real_vector3d(file, line, vector) ((void)0)
+struct collision_plane { real t; real_point3d point; real_plane3d plane; long object_index, surface_index;
+    unsigned char flags, breakable_surface_index; short material_index; };
+struct vehicle_riding_state { int none; };
+struct unit_animation_update_data { int none; };
+struct game_globals_player_information { real stun_turning_penalty; };
+static real const global_gravity = 0.0035651792f;
+static real_plane3d const depths_of_hell;
+static struct { boolean super_jump; } cheat;
+/* (what a debug view alone reads) */
+boolean debug_biped_skip_collision, debug_biped_physics, collision_debug_repeat;
+real_point3d collision_debug_point;
+real_vector3d collision_debug_vector;
+real collision_debug_length, collision_debug_width, collision_debug_height;
+static short collision_move_pill(unsigned long flags, real_point3d const *position, real_vector3d const *velocity, real height,
+    real width, long ignored, real_point3d *clipped_position, real_vector3d *clipped_velocity, short most,
+    struct collision_plane *collisions);
+#define biped_get(index) ((struct biped_datum *)object_get(index))
+#define object_get_type(index) ((void)(index), 0)
+#define biped_build_flying_axes(forward, left, up) (*(left) = *(up) = *(forward))
+#define biped_riding_claimed_support(physics, collisions, count, best) (best)
+#define biped_riding_support(physics, collision) ((void)(collision))
+#define biped_riding_cabin_carrier(physics, collisions, count) ((void)0)
+#define biped_riding_get(biped, riding) ((void)(riding))
+#define biped_riding_take_off(index, biped, riding) ((void)0)
+#define vehicle_riding_jump_frame(riding, frame) (*(frame) = zero3d)
+#define mcc_script_effect_enabled(effect) FALSE
+#define actor_aim_jump(actor, biped, leap, magnitude, velocity) TRUE
+#define biped_make_footstep(biped, effect, foot) ((void)0)
 struct vr_hook_hand;
 static struct vr_hook_hand const *vr_input_hook(int hand);
 
@@ -259,7 +341,7 @@ void network_vr_hook_biped_land(struct biped_physics *physics) { }
 #define SPEED VR_ROPE_SPEED
 static struct biped_physics body;
 static struct vr_hook_hands hands;
-static int grip[2], trigger[2], grip_was[2], trigger_was[2], airborne;
+static int grip[2], trigger[2], grip_was[2], trigger_was[2], airborne, jumps;
 static real_point3d mover_way;
 static real stick[2], lowered;
 
@@ -274,7 +356,7 @@ static void world(void)
 {
     static struct game_globals_falling_damage falling;
 
-    falling.runtime_minimum_damage_velocity = 0.2f;
+    falling.runtime_minimum_damage_velocity = 0.147f;
     game_globals.falling_damage.address = &falling;
     box_count = mover_there = seated = dead = film = input_off = 0;
     memset(&body, 0, sizeof(body));
@@ -283,11 +365,16 @@ static void world(void)
     memset(grip, 0, sizeof(grip));
     memset(trigger, 0, sizeof(trigger));
     memset(stick, 0, sizeof(stick));
+    jumps = 0;
     memset(&body_object, 0, sizeof(body_object));
     memset(&mover_object, 0, sizeof(mover_object));
     memset(&mover_way, 0, sizeof(mover_way));
     body_object.object.parent_object_index = mover_object.object.parent_object_index = NONE;
     mover_object.object.type = _object_type_vehicle;
+    body_object.unit.player_index = body_object.unit.actor_index = body_object.unit.swarm_actor_index = NONE;
+    body_object.object.up = up3d;
+    body_object.biped.landing = NONE;
+    body_object.biped.jump_recovery_timer = 60;
     body.biped_index = hands.unit_index = BODY;
     body.width = 0.2f;
     body.height = 0.3f;
@@ -331,11 +418,50 @@ static void frame(void)
     }
     vr_hook_frame(&hands);
 }
-/* a tick as biped_update has it: its own means, the rope's, the level's */
+/* the level stops the pill an axis at a time, in steps no longer than its
+boxes are thick */
+static short collision_move_pill(unsigned long flags, real_point3d const *position, real_vector3d const *velocity, real height,
+    real width, long ignored, real_point3d *clipped_position, real_vector3d *clipped_velocity, short most,
+    struct collision_plane *collisions)
+{
+    int step, axis, index;
+    short count = 0;
+
+    *clipped_position = *position;
+    *clipped_velocity = *velocity;
+    for (step = 0; step < 16; step++)
+    {
+        for (axis = 0; axis < 3; axis++)
+        {
+            real_point3d there = *clipped_position;
+
+            there.n[axis] += clipped_velocity->n[axis] / 16;
+            for (index = 0; index < box_count && !pill_in(&boxes[index], &there, height, width); index++)
+                ;
+            if (index == box_count)
+            {
+                *clipped_position = there;
+                continue;
+            }
+            if (count < most)
+            {
+                memset(&collisions[count], 0, sizeof(*collisions));
+                collisions[count].point = *clipped_position;
+                collisions[count].plane.n.n[axis] = clipped_velocity->n[axis] > 0 ? -1 : 1;
+                collisions[count].object_index = NONE;
+                collisions[count].surface_index = index * 6 + axis * 2 + (clipped_velocity->n[axis] > 0);
+                collisions[count++].material_index = 0;
+            }
+            clipped_velocity->n[axis] = 0;
+        }
+    }
+    return count;
+}
+/* a tick as biped_update has it: its own means, the rope's, the level's; the
+campaign's run, 2.7 world units a second, and what it gives a player */
 static void tick(void)
 {
-    real change[2], far, left = 1;
-    int index, axis, step;
+    static struct unit_animation_update_data animation;
 
     now_time++;
     point_from_line3d(&mover_matrix.position, (real_vector3d *)&mover_way, 1, &mover_matrix.position);
@@ -343,54 +469,31 @@ static void tick(void)
         return;
     memset(&body.air_frame_velocity, 0, sizeof(body.air_frame_velocity));
     body.in_flags = (airborne ? FLAG(_biped_physics_in_airborne_bit) : 0) | (dead ? FLAG(_biped_physics_in_dead_bit) : 0);
-    body.movement_desired.i = stick[0] * 0.075f;
-    body.movement_desired.j = stick[1] * 0.075f;
-    body.airborne_acceleration_maximum = 0.0025f;
+    body.movement_desired.i = stick[0] * 2.7f / 30;
+    body.movement_desired.j = stick[1] * 2.4f / 30;
+    body.acceleration_maximum = 0.32f / 30;
+    body.airborne_acceleration_maximum = 0.035f / 30;
+    body.ground_tangential_velocity_max = REAL_MAX;
+    body.minimum_normal_k = 0.7f;
+    body.downhill_k0 = -0.3f; body.downhill_k1 = -0.6f; body.downhill_velocity_scale = 1;
+    body.uphill_k0 = 0.3f; body.uphill_k1 = 0.6f; body.uphill_velocity_scale = 1;
+    body.existing_support_surface_index = body.cabin_object_index = NONE;
+    /* (a button is down for so many ticks) */
+    body_object.unit.control_flags = jumps > 0 ? FLAG(_unit_control_jump_bit) : 0;
+    jumps -= jumps > 0;
     vr_hook_biped_prepare(&body);
-    airborne = TEST_FLAG(body.in_flags, _biped_physics_in_airborne_bit);
-    body.new_velocity = body.velocity;
-    change[0] = body.movement_desired.i + body.air_frame_velocity.i - body.velocity.i;
-    change[1] = body.movement_desired.j + body.air_frame_velocity.j - body.velocity.j;
-    far = sqrtf(change[0] * change[0] + change[1] * change[1]);
-    if (far > (airborne ? body.airborne_acceleration_maximum : 0.03f))
-        far = (airborne ? body.airborne_acceleration_maximum : 0.03f) / far;
-    else
-        far = 1;
-    body.new_velocity.i += change[0] * far;
-    body.new_velocity.j += change[1] * far;
-    body.new_velocity.k -= VR_ROPE_GRAVITY;
-    vr_hook_biped_pull(&body);
-    /* (the level stops an axis at a time, in steps no longer than its boxes are thick) */
-    body.new_position = body.position;
-    body.landing_velocity = 0;
-    body.out_flags = FLAG(_biped_physics_out_airborne_bit);
-    for (step = 0; step < 16; step++)
-    {
-        for (axis = 0; axis < 3; axis++)
-        {
-            real_point3d there = body.new_position;
-
-            there.n[axis] += body.new_velocity.n[axis] / 16;
-            for (index = 0; index < box_count; index++)
-            {
-                if (!pill_in(&boxes[index], &there, body.height, body.width))
-                    continue;
-                if (axis == 2 && body.new_velocity.k <= 0)
-                {
-                    body.landing_velocity = MAX(body.landing_velocity, -body.new_velocity.k);
-                    body.out_flags = 0;
-                }
-                body.new_velocity.n[axis] = 0;
-                break;
-            }
-            if (index == box_count)
-                body.new_position = there;
-        }
-    }
+    biped_update_physics(&body);
     vr_hook_biped_land(&body);
-    airborne = TEST_FLAG(body.out_flags, _biped_physics_out_airborne_bit);
+    airborne = TEST_FLAG(body.out_flags, _biped_physics_out_airborne_bit) != 0;
     body.position = body.new_position;
-    body.velocity = body.new_velocity;
+    /* (the rest of biped_update: a hard landing brings one to one's knees) */
+    body_object.object.translational_velocity = body.new_velocity;
+    SET_FLAG(body_object.biped.flags, _biped_airborne_bit, airborne);
+    if (body.landing_velocity > 0)
+        body_object.biped.landing = body.landing_velocity * 30 < biped_definition.biped.minimum_hard_landing_velocity ? NONE : 1;
+    biped_update_jumping(BODY, &animation);
+    airborne = TEST_FLAG(body_object.biped.flags, _biped_airborne_bit) != 0;
+    body.velocity = body_object.object.translational_velocity;
 }
 static void play(int ticks)
 {
@@ -425,6 +528,39 @@ static void fire(int hand, real x, real y, real z)
     trigger[hand] = 0;
     for (ticks = 0; ticks < 12 && !holds(hand); ticks++)
         play(1);
+}
+/* along the ground, metres a second */
+static real across(void)
+{
+    return sqrtf(body.velocity.i * body.velocity.i + body.velocity.j * body.velocity.j) / SPEED;
+}
+/* feet over the ground, metres */
+static real feet(void) { return (body.position.z - body.width) / METRE; }
+/* a plain 800 m long, the player standing on it, the stick pushed ahead */
+static void plain(void)
+{
+    world();
+    box_add(-100, -100, -2, 700, 100, 0);
+    stand(0, 0, 0);
+    airborne = 0;
+    stick[0] = 1;
+    play(2);
+}
+/* the right hand's hook in the ground so many metres ahead, its trigger held;
+the ticks from the shot to where the rope has let go by itself */
+static int throw_ahead(real metres)
+{
+    int ticks;
+
+    grip[1] = trigger[1] = 0;
+    play(1);
+    grip[1] = 1;
+    play(5);
+    aim_at(1, body.position.x / METRE + metres, body.position.y / METRE, 0);
+    trigger[1] = 1;
+    for (ticks = 0; ticks < 12 && !holds(1); ticks++)
+        play(1);
+    return holds(1);
 }
 /* (the same on every machine) */
 static unsigned int random_state;
@@ -819,6 +955,329 @@ int main(int argc, char **argv)
             CHECK((fastest < 30.1f * SPEED) == !k, "%s ground: %f m/s", k ? "no" : "far", fastest / SPEED);
         }
     }
+    CASE("sling")
+    {
+        /* the hook in the ground ahead, the stick pushed on: along it and past it, never slower on the way, then a slide */
+        static real const throws[4] = { 8, 15, 24, 45 };
+
+        for (index = 0; index < 4; index++)
+        {
+            real fastest = 0, before = 0, last_up = 0, passed, began, up = 0;
+
+            plain();
+            began = body.position.x;
+            CHECK(throw_ahead(throws[index]), "it bites at %.0f m", throws[index]);
+            for (k = 0; k < 200 && holds(1); k++)
+            {
+                before = across();
+                last_up = body.velocity.k / SPEED;
+                play(1);
+                CHECK(across() > before - 1.2f, "%.0f m, tick %d: held back (%.1f to %.1f m/s)", throws[index], k, before, across());
+                CHECK(k < 2 || fabsf(body.velocity.k / SPEED - last_up) < 2.1f, "%.0f m, tick %d: a jerk (%.1f to %.1f m/s up)",
+                    throws[index], k, last_up, body.velocity.k / SPEED);
+                CHECK(k < 8 || feet() > 0.1f, "%.0f m, tick %d: on the ground (%.2f m)", throws[index], k, feet());
+                fastest = MAX(fastest, across());
+            }
+            passed = across();
+            up = body.velocity.k / SPEED;
+            CHECK(!holds(1) && !vr_hook.vault, "%.0f m: past it", throws[index]);
+            CHECK(passed > (index ? 19 : 14) && passed > fastest - 1.0f, "%.0f m: %.1f m/s of %.1f", throws[index], passed, fastest);
+            CHECK(up > 2 && up < 6, "%.0f m: and up (%.1f m/s)", throws[index], up);
+            for (k = 0; k < 90 && airborne; k++)
+                play(1);
+            printf("a throw of %.0f m: past the claw at %.1f m/s, feet down after %.1f m at %.1f m/s\n", throws[index], passed,
+                (body.position.x - began) / METRE, across());
+            CHECK(!airborne && across() > passed - 0.5f, "%.0f m: lands as fast (%.1f m/s)", throws[index], across());
+        }
+    }
+    CASE("slide")
+    {
+        /* landed at 22 m/s with no jump: slower and slower, to rest, and in no tick more than the game's own ground holds back.
+        The stick pulled back, it holds at once */
+        for (index = 0; index < 2; index++)
+        {
+            real began, before, most = 0, first = 0;
+
+            plain();
+            CHECK(throw_ahead(24), "it bites");
+            for (k = 0; k < 200 && (holds(1) || airborne); k++)
+                play(1);
+            stick[0] = index ? -1 : 0;
+            began = body.position.x;
+            for (k = 0; k < 90 && across() > 0.05f && body.velocity.i > 0; k++)
+            {
+                before = across();
+                play(1);
+                CHECK(airborne || body.velocity.i <= 0 || across() < before + 0.01f, "it slows down");
+                most = MAX(most, before - across());
+                if (k < 5)
+                    first = MAX(first, before - across());
+            }
+            printf("a slide of %.1f m in %.2f s, the stick %s\n", (body.position.x - began) / METRE, k / 30.0f, index ? "back" : "let go");
+            CHECK(most < 1.1f, "%.2f m/s in a tick", most);
+            CHECK(index ? first > 0.8f : first < 0.25f, "at first %.2f m/s", first);
+            CHECK(body.position.x - began < (index ? 9.5f : 17) * METRE && body.position.x - began > (index ? 5 : 9) * METRE,
+                "%.1f m", (body.position.x - began) / METRE);
+        }
+    }
+    CASE("hop")
+    {
+        /* a jump about the landing: from 8 ticks before the feet touch the ground to 8 after, on at the same speed; and as high
+        as the game's own */
+        int late;
+
+        for (late = -8; late <= 8; late++)
+        {
+            real down, high = 0, began;
+            int land, ticks = 0;
+
+            plain();
+            CHECK(throw_ahead(24), "it bites");
+            while (holds(1))
+                play(1);
+            for (k = 0; k < 20; k++)
+                play(1);
+            /* (when it lands: the same flight, tried first) */
+            {
+                real_point3d position = body.position;
+                real_vector3d velocity = body.velocity;
+
+                for (land = 0; airborne && land < 90; land++)
+                {
+                    velocity.k -= VR_ROPE_GRAVITY;
+                    position.z += velocity.k;
+                    if (position.z - body.width < 0)
+                        break;
+                }
+            }
+            CHECK(land > 8, "a flight");
+            for (k = 0; k < land + late; k++)
+                play(1);
+            down = across();
+            jumps = 3;
+            for (k = 0; k < 12 && !(airborne && body.velocity.k > 0); k++)
+                play(1);
+            CHECK(airborne && body.velocity.k / SPEED > 6, "%d ticks: it jumps", late);
+            CHECK(across() > 20.5f, "%d ticks: as fast (%.1f of %.1f m/s)", late, across(), down);
+            began = body.position.x;
+            for (k = 0; k < 120 && airborne && !(!late && k > 24 && feet() < 1); k++)
+            {
+                play(1);
+                high = MAX(high, feet());
+            }
+            CHECK(high > 2.5f && high < 3.6f, "%d ticks: %.2f m high", late, high);
+            CHECK(across() > 20, "%d ticks: and lands so (%.1f m/s)", late, across());
+            /* (and again as it lands, with no wait for the legs: a little slower each time) */
+            if (!late)
+            {
+                real before = across();
+
+                while (body.position.z - body.width + 3 * body.velocity.k > 0)
+                    play(1);
+                jumps = 3;
+                for (k = 0; k < 5 && body.velocity.k <= 0; k++)
+                    play(1);
+                CHECK(k < 5 && across() < before - 1 && across() > before - 3, "again, %.1f m/s after %.1f", across(), before);
+            }
+            if (late % 4 == 0)
+                printf("a jump %d ticks from the landing: %.1f m/s, %.1f m high, %.1f m further\n", late, across(), high,
+                    (body.position.x - began) / METRE);
+        }
+        /* (not one pressed long before) */
+        plain();
+        CHECK(throw_ahead(24), "it bites");
+        while (holds(1))
+            play(1);
+        for (k = 0; k < 15; k++)
+            play(1);
+        jumps = 2;
+        CHECK(airborne, "it flies");
+        play(1);
+        CHECK(body.velocity.k / SPEED < 3, "past half a second no leap");
+        for (k = 0; k < 90 && airborne; k++)
+            play(1);
+        play(3);
+        CHECK(!airborne, "it lands, and stays");
+    }
+    CASE("leap")
+    {
+        /* a jump as the rope draws: that lets go, no speed is lost and the jump's is on top; and one within half a second of an
+        open hand, once */
+        for (index = 0; index < 3; index++)
+        {
+            real before, up;
+
+            plain();
+            CHECK(throw_ahead(45), "it bites");
+            play(20);
+            if (index)
+            {
+                grip[1] = trigger[1] = 0;
+                /* (from higher up, so as to be still in the air) */
+                body.position.z += index == 2 ? 2.8f * METRE : 0;
+                play(index == 1 ? 6 : 18);
+            }
+            CHECK(airborne, "%d: in the air", index);
+            before = across();
+            up = body.velocity.k / SPEED;
+            jumps = 3;
+            play(1);
+            if (index == 2)
+            {
+                CHECK(body.velocity.k / SPEED < up, "too late");
+                continue;
+            }
+            frame();
+            CHECK(!holds(1) && !input[1].out, "%d: let go of", index);
+            CHECK(across() > before + 1 && across() < before + 3, "%d: faster (%.1f to %.1f m/s)", index, before, across());
+            CHECK(body.velocity.k / SPEED > 5 && body.velocity.k / SPEED < 9.8f, "%d: and up (%.1f)", index, body.velocity.k / SPEED);
+            play(4);
+            up = body.velocity.k / SPEED;
+            jumps = 3;
+            play(1);
+            CHECK(body.velocity.k / SPEED < up, "%d: not twice", index);
+        }
+        /* hardly drawn yet: it hops, and is drawn on */
+        plain();
+        CHECK(throw_ahead(45), "it bites");
+        jumps = 2;
+        play(2);
+        CHECK(holds(1) && body.velocity.k > 4 * SPEED, "hops, the rope in the hand (%.1f)", body.velocity.k / SPEED);
+        play(12);
+        CHECK(holds(1) && across() > 15, "and drawn (%.1f m/s)", across());
+        /* on the way over a ledge, once over its edge */
+        world();
+        box_add(-60, -60, -1, 60, 60, 0);
+        box_add(20, -20, 0, 60, 20, 6);
+        stand(0, 0, 0);
+        airborne = 0;
+        stick[0] = 1;
+        grip[1] = 1;
+        play(5);
+        aim_at(1, 20, 0, 5);
+        trigger[1] = 1;
+        for (k = 0; k < 90 && !vr_hook.vault; k++)
+            play(1);
+        CHECK(vr_hook.vault > 0 && feet() < 6, "over the ledge");
+        jumps = 3;
+        for (k = 0; k < 40 && vr_hook.vault; k++)
+        {
+            play(1);
+            CHECK(feet() > 5.9f || vr_hook.vault, "not from under it (%.1f m)", feet());
+        }
+        CHECK(body.velocity.k > 5 * SPEED && feet() > 5.9f, "it jumps at the top (%.1f m/s, %.1f m)", body.velocity.k / SPEED, feet());
+        for (k = 0; k < 90 && airborne; k++)
+            play(1);
+        CHECK(feet() > 5.9f, "and stands up there");
+    }
+    CASE("chain")
+    {
+        /* hook, jump, hook, jump: each faster than the last, up to the fastest; the hops alone lose some */
+        real began, last = 0;
+
+        plain();
+        began = body.position.x;
+        for (index = 0; index < 4; index++)
+        {
+            CHECK(throw_ahead(30), "%d: it bites", index);
+            for (k = 0; k < 200 && holds(1); k++)
+                play(1);
+            play(4);
+            jumps = 3;
+            play(2);
+            printf("hook %d: %.1f m/s, %.0f m from where it began\n", index + 1, across(), (body.position.x - began) / METRE);
+            CHECK(across() > last + 1 || across() > 29, "%d: %.1f m/s after %.1f", index, across(), last);
+            CHECK(across() < 30.1f, "%d: no faster than that (%.1f)", index, across());
+            last = across();
+            for (k = 0; k < 14; k++)
+                play(1);
+        }
+        for (index = 0; index < 8; index++)
+        {
+            for (k = 0; k < 120 && airborne && (body.velocity.k > 0 || feet() > 1); k++)
+                play(1);
+            jumps = 2;
+            for (k = 0; k < 12 && body.velocity.k <= 0; k++)
+                play(1);
+        }
+        CHECK(across() < 18, "hops alone do not keep it (%.1f)", across());
+    }
+    CASE("stops")
+    {
+        /* where it stands by the claw as ever: the stick let go of, or pulled back on the way; from high over it; a wall behind it */
+        for (index = 0; index < 6; index++)
+        {
+            plain();
+            /* (a still thing's top is ground as any other, one that moves is stood on) */
+            if (index >= 4)
+            {
+                mover_there = 1;
+                mover_matrix.position = (real_point3d){ { 20 * METRE, 0, -0.29f } };
+                mover_way.x = index == 5 ? 0.3f * SPEED : 0;
+            }
+            if (index == 2)
+            {
+                stand(0, 0, 20);
+                airborne = 1;
+                box_add(-3, -3, 19, 1, 3, 20);
+            }
+            if (index == 3)
+                box_add(26, -20, 0, 27, 20, 20);
+            if (!index)
+                stick[0] = 0;
+            CHECK(throw_ahead(20), "%d: it bites", index);
+            if (index >= 4)
+            {
+                play(3);
+                CHECK(vr_hook.line[1].bite.kind == _vr_hook_object, "a thing");
+                CHECK(vr_hook.line[1].sling.on == (index == 4), "%d: slung past it or not", index);
+                continue;
+            }
+            if (index == 1)
+            {
+                play(10);
+                CHECK(vr_hook.line[1].sling.on, "slung");
+                stick[0] = -1;
+            }
+            for (k = 0; k < 120 && (holds(1) || vr_hook.vault); k++)
+                play(1);
+            if (index >= 2)
+                stick[0] = 0;
+            play(20);
+            CHECK(fabsf(body.position.x / METRE - 20) < 3.0f, "%d: by it (%.1f m)", index, body.position.x / METRE);
+        }
+    }
+    CASE("own")
+    {
+        /* without the hook the movement is the game's, to the last bit: runs, jumps, a jump held or pressed as it lands */
+        static real_point3d places[2][240];
+
+        for (index = 0; index < 2; index++)
+        {
+            real high = 0;
+
+            plain();
+            if (index)
+                vr_hook.unit_index = NONE;
+            /* (it hopped off a hook, and stopped, less than a second ago) */
+            vr_hook.soft = VR_HOOK_SOFT_TICKS;
+            vr_hook.hops = 1;
+            for (k = 0; k < 240; k++)
+            {
+                if (k == 20 || k == 62 || k == 69 || k == 120)
+                    jumps = k == 120 ? 40 : 3;
+                stick[0] = k < 200;
+                stick[1] = k > 60 && k < 100 ? 0.5f : 0;
+                if (!index)
+                    frame();
+                tick();
+                places[index][k] = body.position;
+                high = MAX(high, feet());
+            }
+            CHECK(high > 2.8f && high < 3.2f, "the game's jump (%.2f m)", high);
+        }
+        CHECK(!memcmp(places[0], places[1], sizeof(places[0])), "the same");
+    }
     CASE("fuzz")
     {
         int plays = argc > 3 ? atoi(argv[3]) : 60, play_index, seed, through = 0, bends = 0, most = 0, held = 0, vaults = 0, both = 0;
@@ -880,14 +1339,20 @@ int main(int argc, char **argv)
                     for (k = 0; k < 3; k++)
                         mover_way.n[k] = -mover_matrix.position.n[k] * 0.004f + within(-6, 6) * SPEED;
                 }
+                /* (jumps, as the ones before them are done) */
+                if (chance() < 0.04f)
+                    jumps = 1 + (int)within(0, 5);
+                for (hand = 0; hand < 2; hand++)
+                    reels |= holds(hand) && trigger[hand];
+                reels |= jumps > 0 || vr_hook.wished > 0;
                 before = energy();
                 steered = stick[0] != 0 || stick[1] != 0;
                 play(1);
                 for (k = 0; k < 3; k++)
                     CHECK(body.position.n[k] == body.position.n[k] && body.velocity.n[k] == body.velocity.n[k],
                         "seed %d tick %d: a number", seed, index);
-                CHECK(magnitude3d(&body.velocity) < 31.5f * SPEED, "seed %d tick %d: too fast (%f)", seed, index,
-                    magnitude3d(&body.velocity) / SPEED);
+                CHECK(across() < 30.1f && fabsf(body.velocity.k) < 31.5f * SPEED, "seed %d tick %d: too fast (%f, %f)", seed, index,
+                    across(), body.velocity.k / SPEED);
                 CHECK(!collision_test_pill(0, &body.position, &(real_vector3d){ { 0, 0, body.height } }, body.width, BODY, NULL),
                     "seed %d tick %d: in the level", seed, index);
                 vector_from_points3d(&was, &body.position, &way);

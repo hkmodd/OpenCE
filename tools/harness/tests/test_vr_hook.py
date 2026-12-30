@@ -7,9 +7,10 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, enum_with, mutated, read, run, structure  # noqa: E402
+from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["corner", "close", "still", "over", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "reach", "again", "falls", "fuzz"]
+CASES = ["corner", "close", "still", "over", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "reach", "again", "falls",
+         "sling", "slide", "hop", "leap", "chain", "stops", "own", "fuzz"]
 CONTROLS = {
     "straight": ("path->count >= VR_ROPE_BENDS ||\n", "1 ||\n", "corner"),
     "stays-bent": ("vr_bend_dot(turn, bend->edge) < 0.0f && ", "0 && ", "corner"),
@@ -28,6 +29,8 @@ CONTROLS = {
     "soft-ride": ("if (!vr_hook_biped())\n\t\t{", "if (0)\n\t\t{", "seat"),
     "hard-film": ("if (!vr_hook_biped())\n\t\t{", "if (1)\n\t\t{", "seat"),
     "yanked": ("distance3d(&chest, &vr_hook.chest) > VR_HOOK_BODY_JUMP", "0", "teleported"),
+    "every-jump": ("vr_hook.wished <= 0 || !vr_hook.flying || vr_hook.vault > 0 || !biped)",
+                   "vr_hook.wished <= 0 || vr_hook.vault > 0 || !biped)", "own"),
     "small-world": ("MIN(VR_HOOK_REACH * hands->metre, VR_HOOK_REACH_WORLD)", "VR_HOOK_REACH * hands->metre", "reach"),
     "far-items": ("MIN(VR_HOOK_ITEM_REACH * hands->metre, met + 0.3f)", "MIN(reach, met + 0.3f)", "reach"),
     "endless-item": ("away > vr_hook_longest() / vr_hook.metre || (object", "(object", "item"),
@@ -37,8 +40,55 @@ CONTROLS = {
     "too-far": ("#define VR_HOOK_FALL_GROUND 600.0f", "#define VR_HOOK_FALL_GROUND 60.0f", "falls"),
     "hurt": ("physics->landing_velocity = most;", "", "falls"),
     "through": ("!vr_bend_find(straight", "1 || !vr_bend_find(straight", "fuzz"),
+    "planted": ("*sling = begun;", "", "sling"),
+    "braked": ("if (line->sling.on)\n\t\t{\n\t\t\tvr_hook_slung", "if (0)\n\t\t{\n\t\t\tvr_hook_slung", "sling"),
+    "along-the-floor": ("way[2] += VR_SLING_RISE;", "", "sling"),
+    "under-the-claw": ("sling->normal[axis] * (VR_SLING_CLEAR - over)", "sling->normal[axis] * -over", "sling"),
+    "never-lets-go": ("vr_sling_passed(&line->sling, chest.n)", "0", "sling"),
+    "stuck-feet": ("physics->acceleration_maximum = vr_sling_grip(vr_hook.ground, physics->acceleration_maximum);", ";", "slide"),
+    "ice": ("(most - VR_SLING_GLIDE) * part", "0 * part", "slide"),
+    "no-brake": ("wished[0] * physics->velocity.i + wished[1] * physics->velocity.j >= 0.0f", "1", "slide"),
+    "press-lost": ("#define VR_HOOK_WISH_TICKS 9", "#define VR_HOOK_WISH_TICKS 1", "hop"),
+    "slow-legs": ("biped->biped.jump_recovery_timer = MAX(biped->biped.jump_recovery_timer, VR_HOOK_JUMP_RECOVERY);", "",
+                  "hop"),
+    "leaps-late": ("#define VR_HOOK_LEAP_TICKS 14", "#define VR_HOOK_LEAP_TICKS 40", "leap"),
+    "held-on": ("if (vr_hook.line[hand].bite.kind != _vr_hook_item)\n\t\t\tvr_hook_let_go(hand, TRUE);",
+                "if (0)\n\t\t\tvr_hook_let_go(hand, TRUE);", "leap"),
+    "rope-lost": ("#define VR_HOOK_DRAWN 13.0f", "#define VR_HOOK_DRAWN 0.0f", "leap"),
+    "at-the-wall": ("physics->position.z - physics->width < vr_hook.ledge.z", "0", "leap"),
+    "no-faster": ("#define VR_HOOK_FASTER 4.0f", "#define VR_HOOK_FASTER 0.0f", "chain"),
+    "for-ever": ("#define VR_HOOK_HOP_KEEPS 0.9f", "#define VR_HOOK_HOP_KEEPS 1.0f", "chain"),
+    "always-slung": ("pushed < VR_HOOK_PUSHED * VR_ROPE_SPEED", "pushed < -1.0f", "stops"),
+    "stick-back": ("< -VR_HOOK_PUSHED * VR_ROPE_SPEED", "< -1.0f", "stops"),
+    "dives": ("#define VR_SLING_STEEP 0.545f", "#define VR_SLING_STEEP 0.99f", "stops"),
+    "into-the-wall": ("&over, &ray, physics->biped_index, &collision))\n\t{\n\t\tline->unslung = TRUE;",
+                      "&over, &ray, physics->biped_index, &collision) && 0)\n\t{\n\t\tline->unslung = TRUE;", "stops"),
+    "off-the-roof": ("magnitude3d((real_vector3d const *)line->rope.moved) > VR_HOOK_CARRIED ||", "", "stops"),
     "energy": ("held[axis] *= sqrtf(wanted) / speed;", "held[axis] *= 1.05f * sqrtf(wanted) / speed;", "fuzz"),
 }
+
+
+def cut(text, first, last):
+    """without what goes from `first` up to `last`: the code of things that this world has none of"""
+    assert text.count(first) == 1, first
+    start = text.index(first)
+    return text[:start] + text[text.index(last, start):]
+
+
+def bipeds():
+    """the engine's own movement of a biped, and its jump"""
+    source = read("source/units/bipeds.c")
+    physics = function(source, "biped_update_physics")
+    # (a floor that is climbed about its edges; lifts; one who crouches under a ceiling)
+    physics = cut(physics, "\tif (!collision_count && physics->existing_support_surface_index != NONE)\n",
+                  "\t{\n\t\treal magnitude_squared = facing.j")
+    physics = cut(physics, "\tphysics->elevator_object_index = NONE;\n", "\tphysics->new_position = clipped_position;")
+    physics = cut(physics, "\tif (TEST_FLAG(physics->in_flags, _biped_physics_in_crouched_bit) &&\n",
+                  '\tmatch_assert_valid_real_point3d("c:\\\\halo\\\\SOURCE\\\\units\\\\bipeds.c", 0xF10')
+    # (and the jet pack)
+    jumping = cut(function(source, "biped_update_jumping"), "\t/* port: MCC clients use", "\treturn;")
+    return (function(read("port/linux/game/vehicle_riding.c"), "vehicle_riding_landing_velocity"), physics,
+            function(source, "biped_jump"), jumping)
 
 
 def generated(fault=None):
@@ -47,9 +97,10 @@ def generated(fault=None):
         enum_with(riding, "_biped_physics_in_airborne_bit"), enum_with(riding, "_biped_physics_out_airborne_bit"),
         structure(riding, "biped_physics"),
         *(re.sub(r'#include "(?!harness)[^"]+"', "", read(path)) for path in (
-            "port/linux/include/vr_rope.h", "port/linux/include/vr_rope_bend.h", "port/linux/include/vr_hook_hand.h",
-            "port/linux/game/network_vr_hook.h", "port/linux/game/vr_hook.h", "port/linux/src/vr_rope.c", "port/linux/src/vr_rope_bend.c",
-            "port/linux/src/vr_hook_hand.c", "port/linux/game/vr_hook.c"))))
+            "port/linux/include/vr_rope.h", "port/linux/include/vr_rope_bend.h", "port/linux/include/vr_sling.h",
+            "port/linux/include/vr_hook_hand.h", "port/linux/game/network_vr_hook.h", "port/linux/game/vr_hook.h",
+            "port/linux/src/vr_rope.c", "port/linux/src/vr_rope_bend.c", "port/linux/src/vr_sling.c",
+            "port/linux/src/vr_hook_hand.c", "port/linux/game/vr_hook.c")), *bipeds()))
     return (("under_test.inc", mutated(code, *fault) if fault else code),)
 
 

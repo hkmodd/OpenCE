@@ -463,8 +463,10 @@ What sets the size the world is seen at, each measured or derived:
   height: at 30 ticks a second a body that is only held back at the rope's
   length loses a fifth of its swing in six seconds, this one 0.5% (14 m of
   rope, in the game). Drawn in, a body gains 47 m/s a second up to 22 m/s,
-  its weight borne by the launcher, and stops 1.5 m before the anchor; on a
-  rope it never goes faster than 30 m/s. Where the anchor is under an edge
+  its weight borne by the launcher, and stops 1.5 m before the anchor; one that
+  already flies along the rope is not held back to that, but drawn 4 m/s faster
+  than it came, and on a rope it never goes faster than 30 m/s. Where the
+  anchor is under an edge
   (to 4 m over it, 2.2 m in) with room to stand, the player goes over it in
   one curve. In the air after it, the stick adds speed up to the run's,
   takes none away, and turns a free flight toward itself by up to 20 m/s a
@@ -474,6 +476,24 @@ What sets the size the world is seen at, each measured or derived:
   ends where it began, and going back to a checkpoint lets go.
   The claw reaches 50 m (an item 25 m, or what lies about the ground aimed at
   from afar would come instead), and a rope gets no longer than 60 m.
+  With the stick pushed on, a claw in the ground ahead slings (`vr_sling.c`, no
+  game in it): the player is drawn along that ground, their feet just off it,
+  then up and past the claw, which lets go; from standing, a throw of 24 m
+  leaves them at 21.6 m/s, and they come down 48 m on. It stops them on the
+  ground at the claw, as it always did, with the stick let go of or pulled
+  back, from steeper than 33 degrees over it, with a wall within 8 m behind it,
+  or on top of a thing that moves.
+  A jump, by the legs or the button, keeps the speed: as the rope draws (that
+  lets go; under 13 m/s it is a hop, and the rope stays), for 14 ticks after a
+  rope is let go of, on the way over a ledge once the feet are over it, from 9
+  ticks before the feet touch the ground, and while they slide. The first after
+  a hook adds 2 m/s, up to 30, and each one more with no hook between costs a
+  tenth. From the ground it is the game's own jump, made without its six
+  ticks of rest; in the air it adds the game's jump to the speed up, to a
+  quarter over that at most. With no jump, a landing faster than 9 m/s slides:
+  the legs hold 5 m/s a second for 7 ticks, then more and more, up to the
+  game's own 29 after 7 others; from 22 m/s, 13 m in a second. The stick pulled
+  back, they hold at once. A jump with no hook before it is the game's, to the last bit.
   The rope bends round the level's corners (`vr_rope_bend.c`, no game in it;
   not round objects): when a tick's movement puts the level between the body
   and what it hangs from, the corner is found between the last clear way and

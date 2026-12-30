@@ -13,6 +13,7 @@ through the launcher, which holds at six times the body's weight and no more.
 */
 
 #include "vr_rope.h"
+#include "vr_sling.h"
 
 #ifndef HALO_GLES
 
@@ -91,7 +92,7 @@ static void vr_rope_draw(struct vr_rope *rope, float const place[3], float veloc
 {
 	float left = away > VR_ROPE_HOLD ? away - VR_ROPE_HOLD : 0.0f, half = 0.5f * VR_ROPE_BRAKE;
 	/* (what the brake, a tick at a time, still stops in what is left) */
-	float wanted = sqrtf(2.0f * VR_ROPE_BRAKE * left + half * half) - half, step;
+	float wanted = sqrtf(2.0f * VR_ROPE_BRAKE * left + half * half) - half, step, along;
 	float near = 1.0f - (away - VR_ROPE_HOLD) / VR_ROPE_NEAR, across[3], way[3];
 	int axis;
 
@@ -105,7 +106,7 @@ static void vr_rope_draw(struct vr_rope *rope, float const place[3], float veloc
 		speed = sqrtf(vr_rope_dot(way, way));
 		for (axis = 0; axis < 3; axis++)
 			way[axis] = speed > 1e-5f ? way[axis] / speed : anchor[axis];
-		wanted = VR_ROPE_REEL;
+		wanted = VR_ROPE_FASTEST;
 		near = 0.0f;
 	}
 	near = near < 0.0f ? 0.0f : near > 1.0f ? 1.0f : near;
@@ -115,9 +116,10 @@ static void vr_rope_draw(struct vr_rope *rope, float const place[3], float veloc
 	for (axis = 0; axis < 3; axis++)
 		velocity[axis] -= across[axis] * VR_ROPE_STEADY * near;
 
-	if (wanted > VR_ROPE_REEL)
-		wanted = VR_ROPE_REEL;
-	step = wanted - vr_rope_dot(velocity, way);
+	/* (one that comes faster than it is drawn in is not held back by that) */
+	along = vr_rope_dot(velocity, way);
+	step = vr_sling_speed(along, rope->most);
+	step = (wanted < step ? wanted : step) - along;
 	step = step > VR_ROPE_DRAW ? VR_ROPE_DRAW : step < -VR_ROPE_BRAKE ? -VR_ROPE_BRAKE : step;
 	for (axis = 0; axis < 3; axis++)
 		velocity[axis] += way[axis] * step;

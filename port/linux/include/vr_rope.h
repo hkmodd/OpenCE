@@ -36,6 +36,9 @@ struct vr_rope
 	/* it is being drawn in, and how much the arm draws in this tick */
 	int reel;
 	float take;
+	/* the fastest it is drawn in (0: VR_ROPE_REEL, the least): a body that
+	flew along the rope already goes on faster (vr_sling.h) */
+	float most;
 	/* written: it held the body the last tick, and how hard (0 slack, 1 as
 	hard as it ever does) */
 	int taut;

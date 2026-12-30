@@ -1,4 +1,4 @@
-"""The grappling hook's rope and its hand (port/linux/src/vr_rope.c, vr_hook_hand.c)."""
+"""The grappling hook's rope and its hand (port/linux/src/vr_rope.c, vr_hook_hand.c; vr_sling.c's part in it)."""
 import sys
 from pathlib import Path
 
@@ -16,7 +16,7 @@ CONTROLS = {
     "always-damped": ("holds && !drawn && speed < VR_ROPE_SETTLES", "holds && !drawn", "swing"),
     "never-damped": ("holds && !drawn && speed < VR_ROPE_SETTLES", "0", "settle"),
     "dead-stop": ("if (over > grasp)", "if (over > 1000.0f)", "catch"),
-    "no-brake": ("wanted = VR_ROPE_REEL;\n\tstep", "wanted = VR_ROPE_REEL;\n\twanted = VR_ROPE_REEL;\n\tstep", "reel"),
+    "no-brake": ("(wanted < step ? wanted : step) - along", "(wanted < -1.0f ? wanted : step) - along", "reel"),
     "sags": ("velocity[2] += VR_ROPE_GRAVITY * (1.0f - near);", "", "reel"),
     "gives-rope-back": ("if (shorter < rope->length)\n\t\t\t\trope->length = shorter;", "", "shorter"),
     "stays-loose": ("if (rope->length > least)", "if (0)", "loose"),
@@ -24,7 +24,7 @@ CONTROLS = {
     "rocked-up": ("#define VR_ROPE_LOOSE_LEFT (0.25f * VR_ROPE_METRE)", "#define VR_ROPE_LOOSE_LEFT 0.0f", "two"),
     "on-the-ground": ("!rope->reel && !rope->taut && !grounded", "!rope->reel && !rope->taut", "loose"),
     "still-anchor": ("memcpy(frame, ropes[0].moved, sizeof(frame));", "", "carried"),
-    "no-limit": ("speed > VR_ROPE_FASTEST", "0", "limit"),
+    "no-limit": ("axis < 3 && speed > VR_ROPE_FASTEST", "axis < 0", "limit"),
     "one-pass": ("pass < (count > 1 ? 4 : 1)", "pass < 0", "two"),
     "vault-jerks": ("speed > VR_ROPE_TURN ? change[axis] * (VR_ROPE_TURN / speed) : change[axis]", "change[axis]", "vault"),
     "vault-stays-under": ("wished[2] = wished[2] > VR_ROPE_RISE", "wished[2] = 0.0f; wished[2] = wished[2] > VR_ROPE_RISE", "vault"),
@@ -41,8 +41,10 @@ CONTROLS = {
 
 def generated(fault=None):
     code = "\n".join((
-        read("port/linux/include/vr_rope.h"), read("port/linux/include/vr_hook_hand.h"),
-        read("port/linux/src/vr_rope.c").replace('#include "vr_rope.h"', ""),
+        read("port/linux/include/vr_rope.h"), read("port/linux/include/vr_sling.h").replace('#include "vr_rope.h"', ""),
+        read("port/linux/include/vr_hook_hand.h"),
+        read("port/linux/src/vr_rope.c").replace('#include "vr_rope.h"', "").replace('#include "vr_sling.h"', ""),
+        read("port/linux/src/vr_sling.c").replace('#include "vr_sling.h"', ""),
         read("port/linux/src/vr_hook_hand.c").replace('#include "vr_hook_hand.h"', "")))
     return (("under_test.inc", mutated(code, *fault) if fault else code),)
 

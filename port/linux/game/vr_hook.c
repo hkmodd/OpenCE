@@ -6,7 +6,8 @@ where the claw would bite; the trigger fires it (vr_hook_hand.c). What it
 bites, it holds at that spot, wherever that goes:
 
 - the level, a vehicle, a door, a lift: the player is drawn there, or hangs
-  and swings (vr_rope.c), and gets over the ledge it bit under;
+  and swings (vr_rope.c), and gets over the ledge it bit under; the ground
+  ahead, with the stick pushed on, slings them along and past it (vr_sling.c);
 - a foe: the player is drawn there, and let go of within reach of a fist;
 - a weapon on the ground: that comes, into the hand; equipment comes to the
   player.
@@ -15,7 +16,9 @@ The body stays the game's: the rope only changes the velocity that the
 biped's own movement gives it, before the game moves it through the level
 (bipeds.c), so walls stop it, and lifts, triggers and the places that kill
 have it as ever. Falls after a hook do no harm, till the player has stood a
-second.
+second. Its speed lasts: a jump as the rope draws, as it is let go of or as the
+feet touch the ground goes on as fast, and a landing without one slides to
+rest.
 
 In a game of this machine's alone (vr_render_alone), and on a VR server that
 has it, whose host checks what it bites and does what it does to others
@@ -29,6 +32,7 @@ has it, whose host checks what it bites and does what it does to others
 #include "network_vr_hook.h"
 #include "vr_rope.h"
 #include "vr_rope_bend.h"
+#include "vr_sling.h"
 #include "vr_input.h"
 #include "cutscene/cinematics.h"
 #include "game/game.h"
@@ -105,6 +109,32 @@ weapons lying about it */
 #define VR_HOOK_ITEM_REACH 25.0f
 #define VR_HOOK_ITEM_SPEED 16.0f
 #define VR_HOOK_ITEM_NEAR 4.5f
+
+/* a jump pressed so many ticks before the feet touch the ground is made as they
+do; and one so many after a rope was let go of is still a leap off it. By a
+player of three hours: 36 of their 159 jumps by the hook with the rope in the
+hand, 53 within half a second of opening it, and none of those did a thing */
+#define VR_HOOK_WISH_TICKS 9
+#define VR_HOOK_LEAP_TICKS 14
+/* the first jump after a hook pushes on by this much (metres a second), and each
+one after it, with no hook between, keeps so much of the speed */
+#define VR_HOOK_LEAP_PUSH 2.0f
+#define VR_HOOK_HOP_KEEPS 0.9f
+/* the rope has only begun to draw one who is slower than this (metres a second;
+a run is 8.2): the jump is a hop, and keeps it */
+#define VR_HOOK_DRAWN 13.0f
+/* a landing slides for so many ticks at most */
+#define VR_HOOK_GLIDE_TICKS 30
+/* a rope in the way of a body already so fast draws it in faster yet, by this
+(metres a second) */
+#define VR_HOOK_FASTER 4.0f
+/* the stick is pushed on (or back) from this much of a run (metres a second);
+and so much room there must be past the claw to be slung there (metres) */
+#define VR_HOOK_PUSHED 2.5f
+#define VR_HOOK_SLING_ROOM 8.0f
+/* the game lets a player jump again after more ticks on the ground than this
+(bipeds.c) */
+#define VR_HOOK_JUMP_RECOVERY 5
 
 /* the shortest that is left of a rope past a corner (world units) */
 #define VR_HOOK_LEAST 0.02f
@@ -183,6 +213,10 @@ struct vr_hook_line
 	/* (and where what it holds was the tick before) */
 	real_point3d held;
 	struct vr_rope_path path;
+	/* the ground it bit slings the body past it; not any more: the stick was
+	pulled back, or something is in the way */
+	struct vr_sling sling;
+	boolean unslung;
 	/* the arm's pull: the hand from the head the frame before (world
 	units), its play, and what the next tick draws in (world units) */
 	real_vector3d from_head;
@@ -215,6 +249,16 @@ static struct
 	/* it flies by the hook till it lands; falls do no harm for so long */
 	boolean flying;
 	short soft;
+	/* the jump: that its button was down, and for how many ticks more it is
+	wished for */
+	boolean jump_was;
+	short wished;
+	/* for how many ticks more a rope just let go of may be leapt off; and the
+	jumps since the last hook */
+	short leap;
+	short hops;
+	/* the ticks on the ground since it landed at speed */
+	short ground;
 	/* over a ledge */
 	short vault;
 	real_point3d ledge;
@@ -494,6 +538,8 @@ static void vr_hook_let_go(
 	{
 		vr_hook_sound(_vr_hook_sound_opens, &vr_hook.hands.hand[hand].place);
 		vr_haptic(hand, 0.35f, 0.03f);
+		if (line->bite.kind != _vr_hook_item)
+			vr_hook.leap = VR_HOOK_LEAP_TICKS;
 	}
 	line->state = _vr_hook_returns;
 	line->back = 0.0f;
@@ -514,6 +560,7 @@ static void vr_hook_drop(
 		vr_hook.line[hand].aims = FALSE;
 	}
 	vr_hook.vault = 0;
+	vr_hook.wished = vr_hook.leap = 0;
 }
 
 /* back at a checkpoint: the player is not where the hook had them */
@@ -557,6 +604,9 @@ static void vr_hook_bites(
 	line->stuck = 0;
 	line->nearest = REAL_MAX;
 	line->clicked = 0.0f;
+	line->sling.on = line->unslung = FALSE;
+	if (line->bite.kind != _vr_hook_item)
+		vr_hook.hops = 0;
 	vr_hook_sound(_vr_hook_sound_bites, &line->bite.point);
 	vr_haptic(hand, 1.0f, 0.05f);
 	platform_log("vr hook: the %s hand's holds %s %08lx at %.1f m", hand == VR_HAND_LEFT ? "left" : "right",
@@ -654,6 +704,170 @@ static boolean vr_hook_ledge(
 			return TRUE;
 	}
 	return FALSE;
+}
+
+/* where the stick wishes the body to go, and how fast (world units a tick) */
+static void vr_hook_wish(
+	struct biped_physics const *physics,
+	float wished[2])
+{
+	real scale = 1.0f - physics->movement_penalty;
+
+	wished[0] = (physics->movement_desired.i * physics->forward.i -
+		physics->movement_desired.j * physics->forward.j) * scale;
+	wished[1] = (physics->movement_desired.i * physics->forward.j +
+		physics->movement_desired.j * physics->forward.i) * scale;
+}
+
+/* its speed along the ground is more than its legs give it */
+static boolean vr_hook_carried(
+	real_vector3d const *velocity)
+{
+	return velocity->i * velocity->i + velocity->j * velocity->j > VR_SLING_CARRIED * VR_SLING_CARRIED;
+}
+
+/* the jump's button, once a tick */
+static void vr_hook_jump_read(
+	struct biped_datum const *biped)
+{
+	boolean down = biped && TEST_FLAG(biped->unit.control_flags, _unit_control_jump_bit);
+
+	/* (on its way over a ledge a wish waits for the top) */
+	if (vr_hook.wished > 0 && vr_hook.vault <= 0)
+		vr_hook.wished--;
+	if (vr_hook.leap > 0)
+		vr_hook.leap--;
+	if (down && !vr_hook.jump_was)
+		vr_hook.wished = VR_HOOK_WISH_TICKS;
+	vr_hook.jump_was = down;
+}
+
+/* the ground the claw bit is to be passed, not to be stood on: the stick is
+pushed on that way, and there is room beyond. Pulled back, it stops there */
+static void vr_hook_slings(
+	struct biped_physics const *physics,
+	struct vr_hook_line *line,
+	real_point3d const *chest)
+{
+	struct vr_sling *sling = &line->sling, begun;
+	struct collision_result collision;
+	real_point3d over;
+	real_vector3d ray;
+	float wished[2];
+	real pushed;
+
+	if (!line->rope.reel || line->unslung || line->path.count || !(line->bite.normal.k > VR_HOOK_FLAT) ||
+		(line->bite.kind != _vr_hook_level && line->bite.kind != _vr_hook_object))
+	{
+		sling->on = FALSE;
+		return;
+	}
+	vr_hook_wish(physics, wished);
+	if (sling->on)
+	{
+		*(real_vector3d *)sling->normal = line->bite.normal;
+		if (wished[0] * sling->along[0] + wished[1] * sling->along[1] < -VR_HOOK_PUSHED * VR_ROPE_SPEED)
+		{
+			sling->on = FALSE;
+			line->unslung = TRUE;
+		}
+		return;
+	}
+	/* (the top of a thing that moves is what one wants to ride) */
+	if (magnitude3d((real_vector3d const *)line->rope.moved) > VR_HOOK_CARRIED ||
+		!vr_sling_begin(&begun, line->bite.point.n, line->bite.normal.n, chest->n))
+	{
+		return;
+	}
+	pushed = wished[0] * begun.along[0] + wished[1] * begun.along[1];
+	if (pushed < VR_HOOK_PUSHED * VR_ROPE_SPEED)
+		return;
+	point_from_line3d(&line->bite.point, &line->bite.normal, VR_SLING_CLEAR, &over);
+	vr_sling_exit(&begun, ray.n);
+	scale_vector3d(&ray, VR_HOOK_SLING_ROOM * vr_hook.metre, &ray);
+	if (collision_test_vector(FLAG(_collision_test_structure_bit) | FLAG(_collision_test_front_facing_surfaces_bit),
+		&over, &ray, physics->biped_index, &collision))
+	{
+		line->unslung = TRUE;
+		return;
+	}
+	*sling = begun;
+}
+
+/* the player jumps in the air, off a rope that they hold or have just let go
+of: that lets go, their speed stays, and the jump's is on top. TRUE: so */
+static boolean vr_hook_leaps(
+	struct biped_physics *physics)
+{
+	struct biped_datum const *biped = vr_hook_biped();
+	boolean holds = FALSE, reels = FALSE, vaults = vr_hook.vault > 0;
+	real speed;
+	int hand;
+
+	if (vr_hook.wished <= 0 || !vr_hook.flying || !biped || !TEST_FLAG(physics->in_flags, _biped_physics_in_airborne_bit))
+		return FALSE;
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		struct vr_hook_line const *line = &vr_hook.line[hand];
+
+		if (line->state == _vr_hook_holds && line->bite.kind != _vr_hook_item)
+		{
+			holds = TRUE;
+			reels = reels || line->rope.reel;
+		}
+	}
+	/* (from under a ledge it would be a jump at its wall) */
+	if (vaults && physics->position.z - physics->width < vr_hook.ledge.z)
+		return FALSE;
+	if (!vaults && !holds && vr_hook.leap <= 0)
+		return FALSE;
+	if (vaults)
+		physics->new_velocity = physics->velocity;
+	speed = magnitude3d(&physics->new_velocity);
+	vr_sling_leap(physics->new_velocity.n, biped_definition_get(biped->definition_index)->biped.jump_velocity);
+	vr_hook.wished = 0;
+	/* (hardly drawn yet, it hops, and the rope draws on) */
+	if (reels && !vaults && speed < VR_HOOK_DRAWN * VR_ROPE_SPEED)
+		return FALSE;
+	vr_sling_push(physics->new_velocity.n, VR_HOOK_LEAP_PUSH * VR_ROPE_SPEED);
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		if (vr_hook.line[hand].bite.kind != _vr_hook_item)
+			vr_hook_let_go(hand, TRUE);
+	}
+	vr_hook.vault = vr_hook.leap = 0;
+	vr_hook.hops++;
+	platform_log("vr hook: a leap off the rope, at %.1f m/s and %.1f up", speed / VR_ROPE_SPEED,
+		physics->new_velocity.k / VR_ROPE_SPEED);
+	return TRUE;
+}
+
+/* the feet are on the ground: a jump wished for as they came down, or as they
+slide, is the game's own, made in this same tick (biped_update_jumping), and
+goes on as fast as they came */
+static void vr_hook_hops(
+	struct biped_physics *physics)
+{
+	struct biped_datum *biped = vr_hook_biped();
+
+	if (vr_hook.wished <= 0 || !vr_hook.flying || vr_hook.vault > 0 || !biped)
+		return;
+	if (!vr_hook.hops)
+	{
+		vr_sling_push(physics->new_velocity.n, VR_HOOK_LEAP_PUSH * VR_ROPE_SPEED);
+	}
+	else
+	{
+		physics->new_velocity.i *= VR_HOOK_HOP_KEEPS;
+		physics->new_velocity.j *= VR_HOOK_HOP_KEEPS;
+	}
+	SET_FLAG(biped->unit.control_flags, _unit_control_jump_bit, TRUE);
+	biped->biped.jump_recovery_timer = MAX(biped->biped.jump_recovery_timer, VR_HOOK_JUMP_RECOVERY);
+	vr_hook.wished = 0;
+	vr_hook.hops++;
+	vr_hook.soft = VR_HOOK_SOFT_TICKS;
+	platform_log("vr hook: jumps on at %.1f m/s", (real)sqrt(physics->new_velocity.i * physics->new_velocity.i +
+		physics->new_velocity.j * physics->new_velocity.j) / VR_ROPE_SPEED);
 }
 
 /* an item drawn to the player: a weapon, near, into the hand */
@@ -1068,6 +1282,7 @@ void vr_hook_biped_prepare(
 	if (distance3d(&chest, &vr_hook.chest) > VR_HOOK_BODY_JUMP)
 		vr_hook_drop();
 	vr_hook.chest = chest;
+	vr_hook_jump_read(vr_hook_biped());
 	pulls = vr_hook.vault > 0;
 	if (TEST_FLAG(physics->in_flags, _biped_physics_in_dead_bit))
 	{
@@ -1112,6 +1327,15 @@ void vr_hook_biped_prepare(
 			vr_hook_let_go(hand, TRUE);
 			continue;
 		}
+		/* (one that comes flying along it is drawn in no slower than that) */
+		if (!(line->rope.length > 0.0f) && away > 0.0f)
+		{
+			real_vector3d to;
+
+			vector_from_points3d(&chest, (real_point3d const *)line->rope.anchor, &to);
+			line->rope.most = PIN(dot_product3d(&physics->velocity, &to) / away + VR_HOOK_FASTER * VR_ROPE_SPEED, VR_ROPE_REEL,
+				VR_ROPE_FASTEST);
+		}
 		/* (on its way over a ledge the body goes where that is: the rope gives) */
 		if (!(line->rope.length > 0.0f) || (vr_hook.vault > 0 && line->rope.length < away))
 			line->rope.length = away;
@@ -1122,6 +1346,7 @@ void vr_hook_biped_prepare(
 			(line->rope.bent && line->pulled > 0.0f && away < VR_HOOK_LEDGE_NEAR * vr_hook.metre);
 		line->rope.take = MIN(line->pulled, 0.5f * vr_hook.metre);
 		line->pulled = 0.0f;
+		vr_hook_slings(physics, line, &chest);
 		pulls = pulls || line->rope.reel || line->rope.take > 0.0f;
 	}
 	if (holds || vr_hook.vault > 0)
@@ -1139,12 +1364,8 @@ void vr_hook_biped_prepare(
 	if (vr_hook.flying && TEST_FLAG(physics->in_flags, _biped_physics_in_airborne_bit))
 	{
 		float wished[2], next[2];
-		real scale = 1.0f - physics->movement_penalty;
 
-		wished[0] = (physics->movement_desired.i * physics->forward.i -
-			physics->movement_desired.j * physics->forward.j) * scale;
-		wished[1] = (physics->movement_desired.i * physics->forward.j +
-			physics->movement_desired.j * physics->forward.i) * scale;
+		vr_hook_wish(physics, wished);
 		vr_rope_air(physics->velocity.n, wished, physics->airborne_acceleration_maximum, holds || vr_hook.vault > 0 ? 0.0f :
 			VR_ROPE_STEER, next);
 		/* (what the game then makes of its wish, that and no other: it adds the
@@ -1153,6 +1374,56 @@ void vr_hook_biped_prepare(
 		physics->air_frame_velocity.j = next[1] - wished[1];
 		physics->airborne_acceleration_maximum = REAL_MAX;
 	}
+	else if (vr_hook.flying)
+	{
+		float wished[2];
+
+		/* (landed at speed, it slides, unless the stick is pulled back) */
+		vr_hook_wish(physics, wished);
+		if (vr_hook_carried(&physics->velocity) &&
+			wished[0] * physics->velocity.i + wished[1] * physics->velocity.j >= 0.0f)
+		{
+			physics->acceleration_maximum = vr_sling_grip(vr_hook.ground, physics->acceleration_maximum);
+		}
+	}
+}
+
+/* the launcher's pawl, no faster than an ear counts, as `drawn` (world units)
+of the rope comes in */
+static void vr_hook_clicks(
+	int hand,
+	real drawn)
+{
+	struct vr_hook_line *line = &vr_hook.line[hand];
+
+	line->clicked += MAX(drawn, 0.0f) / vr_hook.metre;
+	if (line->clicked > 1.0f)
+	{
+		line->clicked = 0.0f;
+		vr_hook_sound(_vr_hook_sound_clicks, &vr_hook.hands.hand[hand].place);
+	}
+}
+
+/* a tick of a rope that slings the body: as what it bit sees it, which may
+move */
+static void vr_hook_slung(
+	int hand,
+	float const place[3],
+	real_vector3d *velocity)
+{
+	struct vr_hook_line *line = &vr_hook.line[hand];
+	real away = distance3d((real_point3d const *)place, &line->bite.point);
+	int axis;
+
+	for (axis = 0; axis < 3; axis++)
+		velocity->n[axis] -= line->rope.moved[axis];
+	line->rope.load = vr_sling_draw(&line->sling, line->bite.point.n, place, line->rope.most, velocity->n);
+	for (axis = 0; axis < 3; axis++)
+		velocity->n[axis] += line->rope.moved[axis];
+	vr_hook_clicks(hand, line->rope.length - away);
+	line->rope.length = MAX(away, VR_ROPE_HOLD);
+	line->rope.taut = FALSE;
+	line->rope.take = 0.0f;
 }
 
 void vr_hook_biped_pull(
@@ -1162,7 +1433,7 @@ void vr_hook_biped_pull(
 	int hands[VR_HAND_COUNT], hand, count = 0;
 	float place[3];
 
-	if (vr_hook.unit_index == NONE || physics->biped_index != vr_hook.unit_index)
+	if (vr_hook.unit_index == NONE || physics->biped_index != vr_hook.unit_index || vr_hook_leaps(physics))
 		return;
 	if (vr_hook.vault > 0)
 	{
@@ -1181,10 +1452,20 @@ void vr_hook_biped_pull(
 			vr_hook.vault = 0;
 		return;
 	}
+	place[0] = physics->position.x;
+	place[1] = physics->position.y;
+	place[2] = physics->position.z + VR_HOOK_CHEST;
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
-		if (vr_hook.line[hand].state == _vr_hook_holds && vr_hook.line[hand].bite.kind != _vr_hook_item &&
-			vr_hook.line[hand].rope.length > 0.0f)
+		struct vr_hook_line *line = &vr_hook.line[hand];
+
+		if (line->state != _vr_hook_holds || line->bite.kind == _vr_hook_item || !(line->rope.length > 0.0f))
+			continue;
+		if (line->sling.on)
+		{
+			vr_hook_slung(hand, place, &physics->new_velocity);
+		}
+		else
 		{
 			hands[count] = hand;
 			ropes[count++] = vr_hook.line[hand].rope;
@@ -1192,23 +1473,13 @@ void vr_hook_biped_pull(
 	}
 	if (!count)
 		return;
-	place[0] = physics->position.x;
-	place[1] = physics->position.y;
-	place[2] = physics->position.z + VR_HOOK_CHEST;
 	vr_rope_tick(ropes, count, place, physics->new_velocity.n,
 		!TEST_FLAG(physics->in_flags, _biped_physics_in_airborne_bit));
 	for (hand = 0; hand < count; hand++)
 	{
 		struct vr_hook_line *line = &vr_hook.line[hands[hand]];
-		real drawn = (line->rope.length - ropes[hand].length) / vr_hook.metre;
 
-		/* (the launcher's pawl, no faster than an ear counts) */
-		line->clicked += MAX(drawn, 0.0f);
-		if (line->clicked > 1.0f)
-		{
-			line->clicked = 0.0f;
-			vr_hook_sound(_vr_hook_sound_clicks, &vr_hook.hands.hand[hands[hand]].place);
-		}
+		vr_hook_clicks(hands[hand], line->rope.length - ropes[hand].length);
 		line->rope = ropes[hand];
 	}
 }
@@ -1262,10 +1533,19 @@ void vr_hook_biped_land(
 	vr_hook_falls(physics);
 	if (!TEST_FLAG(physics->out_flags, _biped_physics_out_airborne_bit))
 	{
-		if (vr_hook.vault <= 0 && !TEST_FLAG(physics->in_flags, _biped_physics_in_airborne_bit))
+		vr_hook.ground++;
+		vr_hook_hops(physics);
+		if (vr_hook.vault <= 0 && !TEST_FLAG(physics->in_flags, _biped_physics_in_airborne_bit) &&
+			(vr_hook.ground > VR_HOOK_GLIDE_TICKS || !vr_hook_carried(&physics->new_velocity)))
+		{
 			vr_hook.flying = FALSE;
+		}
 		if (vr_hook.soft > 0)
 			vr_hook.soft--;
+	}
+	else
+	{
+		vr_hook.ground = 0;
 	}
 	chest = physics->new_position;
 	chest.z += VR_HOOK_CHEST;
@@ -1291,6 +1571,12 @@ void vr_hook_biped_land(
 			vr_hook_let_go(hand, TRUE);
 			continue;
 		}
+		if (line->sling.on && vr_sling_passed(&line->sling, chest.n))
+		{
+			platform_log("vr hook: slung past the claw at %.1f m/s", magnitude3d(&physics->new_velocity) / VR_ROPE_SPEED);
+			vr_hook_let_go(hand, TRUE);
+			continue;
+		}
 		if (!line->rope.reel)
 		{
 			line->stuck = 0;
@@ -1306,6 +1592,13 @@ void vr_hook_biped_land(
 		else
 		{
 			line->stuck++;
+		}
+		if (line->sling.on)
+		{
+			/* (something in the way: to the claw, then, as to any other) */
+			if (line->stuck >= VR_HOOK_STUCK_TICKS)
+				line->unslung = TRUE;
+			continue;
 		}
 		if (line->stuck >= VR_HOOK_STUCK_TICKS || away < VR_HOOK_LEDGE_NEAR * vr_hook.metre)
 		{
