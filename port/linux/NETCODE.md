@@ -735,11 +735,13 @@ fist's velocity, or the way the blade went), and reports no hit for it. The host
 takes it only for the machine's own player, alive, on foot and posed, at a biped,
 a vehicle or a door, no further than 0.2 world units out of its bounds, or at a
 pane that it finds within 0.2 of the place, 1 from
-the posed head, and 0.46 from the posed hand (0.79 for a blade; a lunge, which
+the posed head, and 0.46 from the posed hand (0.79 for a blade, and as far more
+as what is struck goes in 8 ticks, 0.3 at most; a lunge, which
 carries the player there, is not asked for the hand), with nothing of
 the level between it and the head (a door aside; no pane counts, as the host's
 may be whole yet), and for a blade only of one who holds the
-sword: a guest who opens the hand tells of the last cuts first. How hard a fist is follows from its speed by the host's own reckoning
+sword, and at no friend (a guest's own blade cuts none): a guest who opens the
+hand tells of the last cuts first. How hard a fist is follows from its speed by the host's own reckoning
 (`vr_fist.c`, 14 m/s at most), and a blade is at most the lunge's two blows; a
 player has 8 of the game's blows at once and 11 more a second, and 40 messages a
 second are looked at. The host deals it as

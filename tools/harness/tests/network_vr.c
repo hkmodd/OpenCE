@@ -105,8 +105,8 @@ static int vr_render_reload_waits(long unit_index){(void)unit_index;return heads
 /* a local game's server, which takes no one else (vr_rules_active) */
 static boolean server_alone;
 static int vr_rules_active(void){return server_alone;}
-static int let_go;
-static void vr_sword_lets_go(long unit_index){(void)unit_index;let_go++;}
+static int let_go, asked_then;
+static void vr_sword_lets_go(long unit_index){(void)unit_index;let_go++;asked_then=asked_drops;}
 static real_vector3d accelerated;
 static struct player_datum *distributed_player(short player_index)
 {
@@ -565,7 +565,7 @@ int main(int argc,char **argv)
   CHECK(drops==4 && asked_drops==0,"an ordinary server's client: nothing asked");
   game.cooperative_flags=FLAG(_network_game_port_vr_rules_bit);
   network_vr_drop(distributed_player_from_byte(0),&velocity,NONE);
-  CHECK(let_go==1,"its sword's last cuts first");
+  CHECK(let_go==1 && asked_then==0,"its sword's last cuts first");
   CHECK(drops==4 && asked_drops==1,"a VR server's client: asked, reliably, not dropped itself");
   CHECK(((struct distributed_vr_drop_message *)last_message)->entry.player_index==0 &&
    ((struct distributed_vr_drop_message *)last_message)->entry.slot==0,"for its player, the weapon in hand");

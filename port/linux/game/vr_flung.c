@@ -34,7 +34,7 @@ void platform_log(char const *format, ...);
 
 /* world units a tick, of metres a second */
 #define VR_FLUNG_TICK (1.0f / (3.048f * 30.0f))
-/* a friend, or a body with no life in it, takes no more than this of a throw */
+/* a friend who lives takes no more than this of a throw */
 #define VR_FLUNG_FRIEND 0.35f
 /* a body runs into who is this near (world units: the two's own), at this
 speed or more (metres a second), and gives them so much of it */
@@ -125,7 +125,7 @@ static void vr_flung_goes(
 	struct object_datum *object = object_try_and_get(object_index);
 	struct vr_flung_body sent = *blow;
 	real_vector3d acceleration = *velocity;
-	short index, place = 0;
+	short index, place = NONE;
 
 	/* (nor a player: theirs is their own machine's) */
 	if (!object || object->object.type != _object_type_biped || object->object.parent_object_index != NONE ||
@@ -137,15 +137,25 @@ static void vr_flung_goes(
 	if (!TEST_FLAG(object->object.damage_flags, _object_dead_bit))
 		scale_vector3d(&acceleration, 2.0f, &acceleration);
 	biped_accelerate(object_index, &acceleration);
-	for (index = 0; index < VR_FLUNG_BODIES; index++)
+	/* (its own place first: one watched twice is hurt twice by one wall) */
+	for (index = 0; index < VR_FLUNG_BODIES && place == NONE; index++)
 	{
-		if (vr_flung.bodies[index].object_index == object_index || vr_flung.bodies[index].object_index == NONE)
+		if (vr_flung.bodies[index].object_index == object_index)
+			place = index;
+	}
+	for (index = 0; index < VR_FLUNG_BODIES && place == NONE; index++)
+	{
+		if (vr_flung.bodies[index].object_index == NONE)
+			place = index;
+	}
+	/* (else the one that has flown the longest) */
+	if (place == NONE)
+	{
+		for (index = 1, place = 0; index < VR_FLUNG_BODIES; index++)
 		{
-			place = index;
-			break;
+			if (vr_flung.bodies[index].ticks > vr_flung.bodies[place].ticks)
+				place = index;
 		}
-		if (vr_flung.bodies[index].ticks > vr_flung.bodies[place].ticks)
-			place = index;
 	}
 	sent.object_index = object_index;
 	sent.velocity = object->object.translational_velocity;

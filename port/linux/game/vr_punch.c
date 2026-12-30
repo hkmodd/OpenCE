@@ -20,6 +20,7 @@ knocked back, a hunter staggers.
 #include "network_vr_blow.h"
 #include "vr_sword.h"
 #include "vr_flung.h"
+#include "game/game.h"
 #include "game/game_allegiance.h"
 #include "objects/damage.h"
 #include "objects/object_definitions.h"
@@ -34,6 +35,9 @@ knocked back, a hunter staggers.
 
 /* world units a tick, of metres a second */
 #define VR_PUNCH_TICK (1.0f / (3.048f * 30.0f))
+/* a blow that no tick has dealt in so many (their player died, or sat down) is
+none: it is not dealt when they next stand */
+#define VR_PUNCH_LATE 2
 
 /* ---------- globals */
 
@@ -41,6 +45,7 @@ static struct
 {
 	/* each hand's blow that waits for the tick */
 	boolean waits[VR_HAND_COUNT];
+	long time[VR_HAND_COUNT];
 	struct vr_melee_touch touch[VR_HAND_COUNT];
 	real_vector3d velocity[VR_HAND_COUNT];
 	/* the one that lands now (else the blow is the game's own) */
@@ -57,6 +62,7 @@ void vr_punch_strikes(
 	real_vector3d const *velocity)
 {
 	vr_punch.waits[hand] = touch->kind != VR_TOUCH_NONE;
+	vr_punch.time[hand] = game_time_get();
 	vr_punch.touch[hand] = *touch;
 	vr_punch.velocity[hand] = *velocity;
 }
@@ -79,9 +85,13 @@ void vr_player_punches(
 		return;
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
+		long late = game_time_get() - vr_punch.time[hand];
+
 		if (!vr_punch.waits[hand])
 			continue;
 		vr_punch.waits[hand] = FALSE;
+		if (late < 0 || late > VR_PUNCH_LATE)
+			continue;
 		vr_punch.hand = hand;
 		vr_punch.lands = TRUE;
 		vr_punch.strength = vr_fist_strength(magnitude3d(&vr_punch.velocity[hand]));

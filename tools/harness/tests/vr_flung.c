@@ -19,11 +19,12 @@ struct object_header { short type; long parent_object_index; unsigned short dama
 	real_vector3d translational_velocity; real_point3d bounding_sphere_center; };
 struct object_datum { long definition_index; struct object_header object; };
 struct unit_datum { long definition_index; struct object_header object; struct { long player_index; } unit; };
-static struct unit_datum things[6];
-static int gone[6], left;
+#define THINGS 40
+static struct unit_datum things[THINGS];
+static int gone[THINGS], left;
 static long now;
 static long game_time_get(void) { return now; }
-static void *object_try_and_get(long index) { return index >= 0 && index < 6 && !gone[index] ? &things[index] : NULL; }
+static void *object_try_and_get(long index) { return index >= 0 && index < THINGS && !gone[index] ? &things[index] : NULL; }
 static void *there(long index) { void *object = object_try_and_get(index); CHECK(object, "object %ld asked for, and gone", index); return object; }
 #define object_get(i) ((struct object_datum *)there(i))
 #define object_try_and_get(i) ((struct object_datum *)object_try_and_get(i))
@@ -39,7 +40,7 @@ static void scale_vector3d(real_vector3d const *a, real c, real_vector3d *r) { r
 static void vector_from_points3d(real_point3d const *a, real_point3d const *b, real_vector3d *r) { r->i = b->x - a->x; r->j = b->y - a->y; r->k = b->z - a->z; }
 struct damage_data { long definition, flags, location, owner_object_index, owner_player_index; short owner_team_index; real_point3d origin, epicenter; real_vector3d direction; real multiplier; };
 static void damage_data_new(struct damage_data *damage, long index) { memset(damage, 0, sizeof(*damage)); damage->definition = index; }
-static int hurts[6], dealing;
+static int hurts[THINGS], dealing;
 static struct damage_data last;
 static void network_damage_vr_dealing(boolean on) { dealing = on; }
 static void object_cause_damage(struct damage_data *damage, long object, short a, short b, short c, void *d)
@@ -60,7 +61,7 @@ static short objects_in_sphere(long a, long b, long *location, real_point3d cons
 	short count = 0, index;
 
 	(void)a; (void)b; (void)location;
-	for (index = 0; index < 6 && count < most; index++)
+	for (index = 0; index < THINGS && count < most; index++)
 		if (!gone[index] && fabsf(things[index].object.bounding_sphere_center.x - at->x) <= radius) found[count++] = index;
 	return count;
 }
@@ -74,7 +75,7 @@ static void world(void)
 	short index;
 
 	memset(things, 0, sizeof(things)); memset(gone, 0, sizeof(gone)); memset(hurts, 0, sizeof(hurts));
-	for (index = 0; index < 6; index++)
+	for (index = 0; index < THINGS; index++)
 	{
 		things[index].object.parent_object_index = NONE;
 		things[index].object.owner_team_index = index == 0 || index == 5 ? 1 : 2;
@@ -157,14 +158,35 @@ int main(int argc, char **argv)
 	}
 	CASE("full") {
 		/* more than there are places for: the oldest is let go, and a blow that takes its own body's place is safe */
-		for (index = 0; index < 40; index++) { world(); punch(7.0f, 1); punch(7.0f, 3); things[1].object.bounding_sphere_center.x = 1.6f; tick(); }
+		punch(7.0f, 1); tick();
+		for (index = 6; index < 6 + VR_FLUNG_BODIES; index++) { things[index].object.bounding_sphere_center.x = 100.0f * index; punch(7.0f, index); }
+		STOPS(1); tick();
+		CHECK(!hurts[1], "the first is watched no more");
+		for (index = 6; index < 6 + VR_FLUNG_BODIES; index++) STOPS(index);
+		tick();
+		for (index = 6; index < 6 + VR_FLUNG_BODIES; index++) CHECK(hurts[index] == 1, "each of the others is: %d", index);
+		/* all as old, and the first runs into one: that one has its place from then on */
+		world();
+		for (index = 6; index < 6 + VR_FLUNG_BODIES; index++) { things[index].object.bounding_sphere_center.x = 100.0f * index; punch(7.0f, index); }
+		things[2].object.bounding_sphere_center.x = 600.4f; tick();
 		CHECK(hurts[2] == 1 && SPEED(2) > 1.0f, "bowled over");
+		STOPS(6); STOPS(7); tick();
+		CHECK(!hurts[6] && hurts[7] == 1, "in the stead of who ran into it: %d %d", hurts[6], hurts[7]);
+	}
+	CASE("twice") {
+		/* struck again in the air, with a place come free before its own */
+		punch(7.0f, 1); punch(7.0f, 2); gone[1] = 1; tick(); punch(7.0f, 2);
+		STOPS(2); tick();
+		CHECK(hurts[2] == 1, "one wall, one blow: %d", hurts[2]);
+		world(); punch(7.0f, 1); punch(7.0f, 2); gone[1] = 1; tick(); punch(-7.0f, 2); tick();
+		CHECK(!hurts[2], "a blow the other way is no wall");
 	}
 	CASE("blade") {
 		real_vector3d way = { { 1, 0, 0 } };
 		things[1].object.damage_flags = FLAG(_object_dead_bit);
 		vr_flung_by_blade(1, &way);
 		CHECK(fabsf(SPEED(1) - 2.5f) < 0.01f, "a blade's push: %f", SPEED(1));
+		things[1].object.damage_flags = 0; things[1].object.translational_velocity.i = 20.0f * METRE; vr_flung_by_blade(1, &way);
 		STOPS(1); tick();
 		CHECK(!hurts[1], "and is not watched");
 		things[2].unit.player_index = 7; vr_flung_by_blade(2, &way);

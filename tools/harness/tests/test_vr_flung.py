@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
-CASES = ["reckons", "flies", "spared", "gone", "reverted", "full", "blade"]
+CASES = ["reckons", "flies", "spared", "gone", "reverted", "full", "twice", "blade"]
 CONTROLS = {
     "a-roll-bowls": ("if (speed < VR_FLUNG_BOWLS)", "if (0)", "reckons"),
     "any-rub-a-wall": ("before - after < VR_FLUNG_CRASH", "before < after", "reckons"),
@@ -25,7 +25,11 @@ CONTROLS = {
     "for-ever": ("++body->ticks > VR_FLUNG_LONGEST", "0", "gone"),
     "in-the-air-too": ("vr_flung_flies(near_indices[index]) ||", "", "gone"),
     "saved-game": ("if (time < vr_flung.time)", "if (0)", "reverted"),
-    "watched-blade": ("VR_FLUNG_BLADE * object", "9.0f * VR_FLUNG_BLADE * object", "blade"),
+    "the-newest-goes": ("vr_flung.bodies[index].ticks > vr_flung.bodies[place].ticks", "index == VR_FLUNG_BODIES - 1", "full"),
+    "none-let-go": ("	if (place == NONE)\n	{", "	if (place == NONE)\n		return;\n	if (place == NONE)\n	{", "full"),
+    "two-places": ("		if (vr_flung.bodies[index].object_index == object_index)\n			place = index;", "		;", "twice"),
+    "blade-watched": ("	biped_accelerate(object_index, &sent);\n}", "	{ struct vr_flung_body b = { 0 }; vr_flung_goes(&b, object_index, &sent); }\n}", "blade"),
+    "hard-blade": ("VR_FLUNG_BLADE * object", "9.0f * VR_FLUNG_BLADE * object", "blade"),
 }
 
 

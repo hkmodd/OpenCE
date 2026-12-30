@@ -126,13 +126,14 @@ enum { _collision_result_structure = 2, _collision_result_object = 3 };
 #define _collision_test_objects_all_types_flags 0x10000UL
 struct collision_result { short type, material_type; long object_index; word flags; real_point3d point; long surface_index; short breakable_surface_index; };
 /* a wall at x 5, no pane at 0.4 (whole here or not) unless asked for; and what nobody sees at 0.3 */
-static int traces;static boolean glass, unseen;
+static int traces;static boolean glass, unseen, grate;
 static boolean collision_test_vector(unsigned long flags, real_point3d const *p, real_vector3d const *v, long ignored, struct collision_result *result)
 {
  real reached=p->x+v->i;
  (void)ignored;result->type=NONE;traces++;
  if (flags & _collision_test_objects_all_types_flags) { result->type=_collision_result_object;result->object_index=OBJECT(3);result->material_type=30;return TRUE; }
  result->type=_collision_result_structure;result->flags=0;result->point=*p;
+ if (grate && p->x<0.3f && reached>=0.3f && !TEST_FLAG(flags,_collision_test_ignore_two_sided_surfaces_bit)) return TRUE;
  if (unseen && p->x<0.3f && reached>=0.3f && !TEST_FLAG(flags,_collision_test_ignore_invisible_surfaces_bit)) return TRUE;
  if (glass && p->x<0.4f && reached>=0.4f && !TEST_FLAG(flags,_collision_test_ignore_breakable_surfaces_bit))
  {
@@ -167,7 +168,7 @@ static void world(void)
   }
  }
  connection=_game_connection_network_server;now=100;vr_rules=TRUE;versus=sword=second=FALSE;
- blows=shoves=doors=throws=sends=sent=dies_at=panes=traces=0;glass=unseen=FALSE;hurt=0.0f;said[0]=0;
+ blows=shoves=doors=throws=sends=sent=dies_at=panes=traces=0;glass=unseen=grate=FALSE;hurt=0.0f;said[0]=0;
  network_vr_blow_reset();
 }
 #define METRE (1.0f / (3.048f * 30.0f))
@@ -247,6 +248,8 @@ int main(int argc,char **argv)
   world();sword=TRUE;dies_at=1;tell(blade(2.0f));CHECK(blows==1 && !sends,"the second not at what is gone");
   world();second=TRUE;tell(blade(1.0f));CHECK(blows==1,"the other hand's sword");
   world();sword=TRUE;tell(blade(0.0f));REFUSED("no blow");
+  world();sword=TRUE;things[3].object.owner_team_index=1;tell(blade(2.0f));REFUSED("a friend");
+  world();things[3].object.owner_team_index=1;tell(fist(3,7.0f));CHECK(blows==1 && !thrown_foe,"a fist may, as the game's melee");
   /* carried to the foe, the hand well behind by then */
   world();sword=TRUE;poses[1].hands[1].i=-0.5f;tell(blade(2.0f));CHECK(blows==2,"the lunge's, wherever the hand is: %s",said);
  }
@@ -264,6 +267,11 @@ int main(int argc,char **argv)
   world();blow.place.i=-0.45f;tell(blow);REFUSED("not on it");
   /* a hand elsewhere; a head elsewhere */
   world();blow=fist(3,7.0f);poses[1].hands[0].i=-0.2f;tell(blow);REFUSED("out of reach");
+  /* it has moved on since: so far as it goes in the word's age, and no further */
+  world();poses[1].hands[0].i=-0.2f;things[3].object.translational_velocity.j=0.02f;tell(blow);CHECK(blows==1,"a foe who runs: %s",said);
+  world();poses[1].hands[0].i=-0.2f;things[3].object.parent_object_index=OBJECT(4);things[4].object.translational_velocity.j=0.1f;tell(blow);
+  CHECK(blows==1,"one who drives: %s",said);
+  world();poses[1].hands[0].i=-0.4f;things[3].object.translational_velocity.j=9.0f;tell(blow);REFUSED("out of reach");
   world();blow=blade(1.0f);sword=TRUE;poses[1].hands[1].i=-0.2f;tell(blow);CHECK(blows==1,"a blade is longer");
   world();sword=TRUE;poses[1].hands[1].i=-0.5f;tell(blow);REFUSED("out of reach");
   world();blow=fist(3,7.0f);poses[1].flags=FLAG(_network_vr_pose_right_hand_bit);tell(blow);REFUSED("no hand");
@@ -281,6 +289,7 @@ int main(int argc,char **argv)
   world();glass=TRUE;blow.place.i=0.9f;tell(blow);REFUSED("out of reach");
   /* the host's pane is whole yet where the guest's broke: no wall */
   world();glass=TRUE;tell(fist(3,7.0f));CHECK(blows==1,"through a pane: %s",said);
+  world();grate=TRUE;tell(fist(3,7.0f));REFUSED("through a wall");
   world();unseen=TRUE;tell(fist(3,7.0f));CHECK(blows==1,"through what no hand meets: %s",said);
  }
  CASE("flood") {

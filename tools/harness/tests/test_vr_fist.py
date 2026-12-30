@@ -47,6 +47,16 @@ def test_a_hand_that_takes_hits_no_vehicle():
     assert "!settings->board_reach[hand] &&" in body and "!settings->grab_reach[hand])" in body
 
 
+@pytest.mark.parametrize("fault", [None, ("if (late < 0 || late > VR_PUNCH_LATE)", "if (0)"), ("late < 0 ||", ""),
+                                   ("#define VR_PUNCH_LATE 2", "#define VR_PUNCH_LATE 1")])
+def test_a_fist_that_no_tick_dealt_is_none(fault):
+    source = read("port/linux/game/vr_punch.c").replace("\r\n", "\n")
+    code = source[source.index("/* ---------- constants */"):source.index("/* ---------- code */")] + \
+        function(source, "vr_punch_strikes") + function(source, "vr_player_punches")
+    status, output = run(build("vr_fist_late", (("under_test.inc", mutated(code, *fault) if fault else code),)), "late")
+    assert status == (CHECK_FAILED if fault else 0), output
+
+
 def test_whose_game_it_is():
     """Its own, or a VR server's co-op, a client's too (its host deals the blow: network_vr_blow.c); against other players,
     and on a normal server, it stays the game's melee."""
