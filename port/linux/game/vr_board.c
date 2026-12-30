@@ -465,7 +465,7 @@ static struct vr_board_place const *vr_board_takes(
 	return vr_board_place_get(vehicle);
 }
 
-/* the player is on it, if their place there is near enough */
+/* where the driver sits, in the vehicle's root node */
 static void vr_board_sees_driver(
 	long driver_index)
 {
@@ -476,6 +476,7 @@ static void vr_board_sees_driver(
 	}
 }
 
+/* the player is on it, if their place there is near enough */
 static boolean vr_board_mount(
 	long vehicle_index,
 	real_point3d const *chest,
@@ -660,7 +661,6 @@ static boolean vr_board_sits(
 	return FALSE;
 }
 
-/* the hand of a player who rides: what it holds, and what it does to that */
 /* the hand has gone `moved` (in the vehicle's root node) from where it took hold
 of the driver: toward him, as a fist does, and not as one that pulls */
 static boolean vr_board_jabs(
@@ -680,6 +680,7 @@ static boolean vr_board_jabs(
 		dot_product3d(&way, &at) > VR_BOARD_JAB_AT * gone;
 }
 
+/* the hand of a player who rides: what it holds, and what it does to that */
 static void vr_board_hand_rides(
 	struct vr_board_hands const *hands,
 	int index)
