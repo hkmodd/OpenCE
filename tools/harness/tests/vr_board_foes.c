@@ -263,6 +263,8 @@ static void unit_exit_seat_end(long index)
     CHECK(ai_told == exited + 1, "the actor is told first");
     exited++;
     things[index].object.parent_object_index = NONE;
+    /* (as the game's own: beside a Banshee, to the right) */
+    things[index].object.position.y -= 200 * CM;
     things[VEHICLE].unit.driver_object_index = NONE;
     things[index].object.translational_velocity = zero3d;
 }
@@ -752,6 +754,46 @@ static void steady(void)
     CHECK(vr_board_riding() && !exited, "%s", last_log);
 }
 
+/* the driver goes from where they sat, away from the player, and the hull that they lay in does not throw them back */
+static void outward(void)
+{
+    unsigned long all = FLAG(_collision_test_structure_bit) | FLAG(_collision_test_objects_vehicles_bit);
+    real side;
+    int dead;
+
+    for (side = -1; side <= 1; side += 2)
+    {
+        for (dead = 0; dead < 2; dead++)
+        {
+            struct biped_physics physics;
+            real_point3d sat;
+
+            world(5);
+            exited = ai_told = released = 0; seated_at = NONE;
+            hooked(side);
+            vr_board_struck(PLAYER, VEHICLE, 3);
+            memset(&physics, 0, sizeof(physics));
+            physics.biped_index = PILOT;
+            CHECK(vr_board_biped_pull(&physics, all) == all, "one who sits there is no matter of it");
+            sat = pilot_nodes[0].position;
+            vr_board_struck(PLAYER, PILOT, 4);
+            if (dead)
+            {
+                things[PILOT].object.damage_flags = FLAG(_object_dead_bit);
+                things[PILOT].object.parent_object_index = NONE;
+                things[PILOT].object.position.y -= 200 * CM;
+                things[VEHICLE].unit.driver_object_index = NONE;
+            }
+            tick();
+            CHECK(-side * things[PILOT].object.translational_velocity.j > 5 * SPEED, "%d: away from the player", dead);
+            CHECK(distance3d(&things[PILOT].object.position, &sat) < 80 * CM &&
+                -side * (things[PILOT].object.position.y - sat.y) > 20 * CM, "%d: from the seat: %.2f", dead,
+                (things[PILOT].object.position.y - sat.y) / CM);
+            CHECK(vr_board_biped_pull(&physics, all) == FLAG(_collision_test_structure_bit), "through the hull, not the level");
+        }
+    }
+}
+
 static void leap(void)
 {
     world(5);
@@ -1089,7 +1131,7 @@ int main(int count, char **arguments)
         { "hand", on_by_hand }, { "where", where }, { "hook", by_hook }, { "canopy", canopy }, { "beaten", beaten },
         { "killed", killed }, { "tough", tough }, { "grabbed", grabbed }, { "steady", steady }, { "leap", leap },
         { "opened", opened }, { "ends", ends }, { "apart", apart }, { "leaves", leaves }, { "swept", swept }, { "view", view },
-        { "steers", steers }, { "jabbed", jabbed }, { "shot", shot }, { "arms", arms }, { "legs", legs }, { "fuzz", fuzz },
+        { "steers", steers }, { "jabbed", jabbed }, { "shot", shot }, { "outward", outward }, { "arms", arms }, { "legs", legs }, { "fuzz", fuzz },
     };
     size_t index;
 

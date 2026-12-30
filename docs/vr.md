@@ -610,8 +610,11 @@ What sets the size the world is seen at, each measured or derived:
   whatever he has left, or taken hold of and pulled 25 cm: thrown at 6 to 10
   m/s, the way of the blow or the pull. The blows' harm is the game's melee,
   one from behind kills included; `vr_board_struck` only counts them, each by
-  its strength (`vr_player_punch_damage`; 1 but for a fist's). In the tick the seat empties the player is in it
-  (`unit_enter_seat`): there is no fall between.
+  its strength (`vr_player_punch_damage`; 1 but for a fist's). In the tick the
+  seat empties the player is in it (`unit_enter_seat`): there is no fall
+  between. The driver goes from where they sat and through the hull: the game's
+  exit had a Banshee's two metres to its right, on the player's own side, to be
+  thrown back off it past their face.
   A jump leaps off, and so do both hands that hold on and open within 0.12 s of
   each other; the player keeps the vehicle's speed, falls softly, as after a
   hook, and is not run over by it until they are down and clear of it (it is

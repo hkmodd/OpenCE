@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["hand", "where", "hook", "canopy", "beaten", "killed", "tough", "grabbed", "jabbed", "shot", "arms", "steady", "leap", "opened", "ends", "apart", "leaves",
+CASES = ["hand", "where", "hook", "canopy", "beaten", "killed", "tough", "grabbed", "jabbed", "shot", "outward", "arms", "steady", "leap", "opened", "ends", "apart", "leaves",
          "swept", "view", "steers", "legs", "fuzz"]
 CONTROLS = {
     "friends-too": ("\t\t!game_team_is_enemy(biped->object.owner_team_index, object_get(driver_index)->object.owner_team_index))\n",
@@ -37,6 +37,8 @@ CONTROLS = {
     "tied-to-the-level": ("return vr_board.hooked > VR_BOARD_HOOKED_TICKS;", "return FALSE;", "shot"),
     "off-by-a-fist": ("return vr_board.hooked > VR_BOARD_HOOKED_TICKS;", "return vr_board.hooked > 0;", "shot"),
     "adds-up": ("level && !here ? vr_board.hooked + 1 : 0", "level && !here ? vr_board.hooked + 1 : vr_board.hooked", "shot"),
+    "from-the-games-exit": ("object_set_position(driver_index, &place, NULL, NULL);", ";", "outward"),
+    "back-into-the-hull": ("vr_board.apart[1].ticks > 0 && physics->biped_index", "0 && physics->biped_index", "outward"),
     "runs-astride": ("vr_rules_active() && !vr_board_rides(vr_view.unit_index, NONE)", "vr_rules_active()", "arms"),
     "world-hand": ("matrix4x3_inverse_transform_point(root, palm, &local);\n\tif (!hands", "local = *palm;\n\tif (!hands", "steady"),
     "hard-fall": ("vr_hook_soften(vr_board.unit_index);", "", "leap"),

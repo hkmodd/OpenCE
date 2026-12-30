@@ -224,6 +224,8 @@ static struct
 	boolean open;
 	boolean thrown;
 	real_vector3d throw_way;
+	/* where the driver's hips are, in the vehicle's root node */
+	real_point3d sat;
 	real throw_speed;
 	/* the way the vehicle is steered (radians) */
 	real course;
@@ -464,6 +466,16 @@ static struct vr_board_place const *vr_board_takes(
 }
 
 /* the player is on it, if their place there is near enough */
+static void vr_board_sees_driver(
+	long driver_index)
+{
+	if (driver_index != NONE)
+	{
+		matrix4x3_inverse_transform_point(object_get_node_matrix(vr_board.vehicle_index, 0),
+			&object_get_node_matrix(driver_index, 0)->position, &vr_board.sat);
+	}
+}
+
 static boolean vr_board_mount(
 	long vehicle_index,
 	real_point3d const *chest,
@@ -487,6 +499,7 @@ static boolean vr_board_mount(
 		return FALSE;
 	}
 	vr_board.driver_index = vr_board_driver(vehicle);
+	vr_board_sees_driver(vr_board.driver_index);
 	vr_board.wanted = hips;
 	vr_board.carried = vehicle->object.translational_velocity;
 	vr_board.ticks = vr_board.swept = vr_board.hooked = 0;
@@ -591,6 +604,7 @@ static void vr_board_off(
 
 	if (!driver)
 		return;
+	matrix4x3_transform_point(object_get_node_matrix(vr_board.vehicle_index, 0), &vr_board.sat, &place);
 	if (alive)
 	{
 		ai_handle_exit_vehicle(driver_index, vr_board.vehicle_index);
@@ -602,11 +616,11 @@ static void vr_board_off(
 	way.k = 0.0f;
 	if (!(normalize3d(&way) > 0.0f))
 		scale_vector3d(&object_get_node_matrix(vr_board.vehicle_index, 0)->left, -vr_board.side, &way);
-	/* (clear of the hull that they lay in) */
-	point_from_line3d(&driver->object.position, &way, 0.5f * vr_board.metre, &place);
-	place.z += 0.4f * vr_board.metre;
-	if (alive)
-		object_set_position(driver_index, &place, NULL, NULL);
+	/* (from where they sat: the game's exit has them two metres to the right of
+	a Banshee, on the player's own side, to be thrown back into its hull) */
+	point_from_line3d(&place, &way, 0.5f * vr_board.metre, &place);
+	place.z -= 0.5f * vr_board.metre;
+	object_set_position(driver_index, &place, NULL, NULL);
 	driver->object.translational_velocity.i = vehicle->object.translational_velocity.i + way.i * speed;
 	driver->object.translational_velocity.j = vehicle->object.translational_velocity.j + way.j * speed;
 	driver->object.translational_velocity.k = vehicle->object.translational_velocity.k + VR_BOARD_THROW_UP * VR_BOARD_SPEED;
@@ -957,6 +971,7 @@ void vr_board_tick(
 	/* (no rider's carry of the engine's: this is the ride's) */
 	biped_riding_clear(biped);
 	driver_index = vr_board_driver(vehicle);
+	vr_board_sees_driver(driver_index);
 	if (driver_index != NONE && driver_index == vr_board.driver_index)
 	{
 		struct unit_datum const *driver = unit_get(driver_index);
@@ -1136,6 +1151,9 @@ unsigned long vr_board_biped_pull(
 	real_point3d hips;
 	real far;
 
+	/* (nor does its hull stop the driver, whom it lay around) */
+	if (vr_board.apart[1].ticks > 0 && physics->biped_index == vr_board.apart[1].biped_index)
+		flags &= ~(FLAG(_collision_test_objects_vehicles_bit));
 	if (physics->biped_index != vr_board.unit_index)
 		return flags;
 	if (vr_board.leaves)
