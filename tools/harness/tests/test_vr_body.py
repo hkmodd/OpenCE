@@ -17,7 +17,7 @@ def generated(fault=None):
     return (('vr_body.h', header), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['stand', 'hands', 'far', 'lost', 'crouch', 'lean', 'hop', 'size', 'legs', 'steps', 'neck', 'bones',
+@pytest.mark.parametrize('case', ['stand', 'hands', 'far', 'lost', 'crouch', 'lean', 'hop', 'size', 'legs', 'steps', 'neck', 'astride', 'bones',
                                   'wild'])
 def test_case(case):
     status, output = run(build('vr_body', generated()), case)
@@ -44,6 +44,12 @@ def test_case(case):
     (('scaled.foot_shift[index].i *= scale;', ''), 'steps'),
     (('target->foot_shift[side], 1.0f,', 'target->foot_shift[side], 0.0f,'), 'steps'),
     (('target->neck_given ? 1.0f : VR_BODY_HIPS_SHARE', '0.0f'), 'neck'),
+    (('share = back = 0.0f;', ';'), 'astride'),
+    (('posed[model->pelvis].position = target->hips;', ';'), 'astride'),
+    (('end = target->feet[side];', ';'), 'astride'),
+    (('pole = target->knees[side];', 'pole.i = -1.0f;'), 'astride'),
+    (('vr_body_scale_point(&target->origin, scale, &scaled.hips);', ''), 'astride'),
+    (('vr_body_scale_point(&target->origin, scale, &scaled.feet[index]);', ''), 'astride'),
     (('bones->parents[bones->arms[side][bone]] != bones->arms[side][bone - 1] ||', '0 ||'), 'bones'),
     (('node->parent_node_index >= index ||', ''), 'bones'),
 ])

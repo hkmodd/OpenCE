@@ -324,6 +324,9 @@ static short collision_move_pill(unsigned long flags, real_point3d const *positi
 #define biped_make_footstep(biped, effect, foot) ((void)0)
 struct vr_hook_hand;
 static struct vr_hook_hand const *vr_input_hook(int hand);
+struct biped_physics;
+/* (on no foe's vehicle: vr_board.c) */
+static unsigned long vr_board_biped_pull(struct biped_physics *physics, unsigned long flags) { (void)physics; return flags; }
 
 #include "under_test.inc"
 

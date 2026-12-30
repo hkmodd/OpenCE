@@ -466,6 +466,9 @@ static void vr_body_hips(
 	real share = target->neck_given ? 1.0f : VR_BODY_HIPS_SHARE;
 	real across, across_x, across_y, up;
 
+	/* (astride, they stay where they sit, and the back leans) */
+	if (target->astride)
+		share = back = 0.0f;
 	hips->x = posed->x + (neck->x - posed->x) * share - target->forward.i * back;
 	hips->y = posed->y + (neck->y - posed->y) * share - target->forward.j * back;
 	across_x = neck->x - hips->x;
@@ -551,6 +554,8 @@ static boolean vr_body_solve(
 	length = magnitude3d(&way);
 	neck_length = (real)sqrt(distance_squared3d(&rest[model->neck].position, &rest[model->head].position));
 	vr_body_turned(&game[model->pelvis], &target->origin, sine, cosine, &posed[model->pelvis]);
+	if (target->astride)
+		posed[model->pelvis].position = target->hips;
 	back.forward = world_up;
 	for (pass = 0; pass < 2; pass++)
 	{
@@ -637,6 +642,11 @@ static boolean vr_body_solve(
 		pole.i = (pole.i - reach.i * along) * 20.0f + target->legs_forward.i;
 		pole.j = (pole.j - reach.j * along) * 20.0f + target->legs_forward.j;
 		pole.k = (pole.k - reach.k * along) * 20.0f;
+		if (target->astride)
+		{
+			end = target->feet[side];
+			pole = target->knees[side];
+		}
 		{
 			real_matrix4x3 level;
 
@@ -755,9 +765,11 @@ boolean vr_body_pose(
 	scale = 1.0f / target->size;
 	vr_body_scale_point(&target->origin, scale, &scaled.eyes);
 	vr_body_scale_point(&target->origin, scale, &scaled.neck);
+	vr_body_scale_point(&target->origin, scale, &scaled.hips);
 	for (index = 0; index < NUMBER_OF_VR_BODY_SIDES; index++)
 	{
 		vr_body_scale_point(&target->origin, scale, &scaled.grips[index]);
+		vr_body_scale_point(&target->origin, scale, &scaled.feet[index]);
 		scaled.foot_shift[index].i *= scale;
 		scaled.foot_shift[index].j *= scale;
 		scaled.foot_shift[index].k *= scale;

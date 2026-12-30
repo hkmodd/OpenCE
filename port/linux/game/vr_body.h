@@ -66,6 +66,12 @@ struct vr_body_target
 	real step_less;
 	/* how far each foot is held from where its step has it (vr_feet.c) */
 	real_vector3d foot_shift[NUMBER_OF_VR_BODY_SIDES];
+	/* astride something (vr_board.c), in the stead of the pose's: where the hips
+	and each foot are, and which way each knee is */
+	boolean astride;
+	real_point3d hips;
+	real_point3d feet[NUMBER_OF_VR_BODY_SIDES];
+	real_vector3d knees[NUMBER_OF_VR_BODY_SIDES];
 	/* the body's place, on the ground, and how large it is (of the model) */
 	real_point3d origin;
 	real size;

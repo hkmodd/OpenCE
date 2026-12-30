@@ -32,6 +32,12 @@ void vr_hook_reset(void);
 /* the players are back at a checkpoint: nothing holds, no fall is the hook's any
 more (one that the game's clock does not show: a network game's) */
 void vr_hook_checkpoint(void);
+/* the object that a hand's hook holds in the world, no item (NONE: none), as of
+the last tick; all let go, for the player holds on by themselves (vr_board.c);
+and falls do no harm for a while, as after the hook */
+long vr_hook_holds(int hand);
+void vr_hook_release(void);
+void vr_hook_soften(long unit_index);
 /* once a frame, the hands placed */
 void vr_hook_frame(struct vr_hook_hands const *hands);
 /* a hand's hook as it is to be seen (vr_hook_draw.c) */

@@ -358,6 +358,34 @@ int main(int count, char **arguments)
 		stand(0.0f); target.neck_given = TRUE; at(&target.neck, -0.06f, 0.0f, 0.57f); model = pose(0.0f); whole(model, "neck", TRUE); feet_kept("neck");
 		CHECK(apart(&drawn[NECK].position, &target.neck) < 1e-3f, "the neck where it is given: %f", apart(&drawn[NECK].position, &target.neck));
 		CHECK(fabsf(ahead(PELVIS, NECK)) < 0.03f, "the back upright under it: %f", ahead(PELVIS, NECK));
+	} else CASE("astride") {
+		/* the hips and the feet where they are given, each knee its way, whatever the body's size and wherever the head leans */
+		static real const sizes[2] = { 1.0f, 0.85f };
+		for (step = 0; step < 4; step++)
+		{
+			int i;
+			stand(0.0f); target.size = sizes[step & 1];
+			at(&target.eyes, step > 1 ? 0.09f : 0.018f, 0.0f, 0.6f);
+			at(&target.grips[0], 0.17f, 0.07f, 0.45f); at(&target.grips[1], 0.17f, -0.07f, 0.45f);
+			target.astride = TRUE; at(&target.hips, -0.03f, 0.02f, 0.36f);
+			at(&target.feet[0], 0.04f, 0.13f, 0.17f); at(&target.feet[1], 0.05f, -0.12f, 0.18f);
+			turn_point(&target.hips, 0.0f); turn_point(&target.feet[0], 0.0f); turn_point(&target.feet[1], 0.0f);
+			set(&target.knees[0], 1.0f, 0.6f, 0.3f); set(&target.knees[1], 1.0f, -0.6f, 0.3f);
+			model = pose(0.0f); whole(model, "astride", TRUE);
+			/* (as high as the back is long) */
+			CHECK(fabsf(drawn[PELVIS].position.x - target.hips.x) < 1e-4f && fabsf(drawn[PELVIS].position.y - target.hips.y) < 1e-4f &&
+				fabsf(drawn[PELVIS].position.z - target.hips.z) < 0.09f, "%d: the hips %f %f %f off", step, drawn[PELVIS].position.x - target.hips.x,
+				drawn[PELVIS].position.y - target.hips.y, drawn[PELVIS].position.z - target.hips.z);
+			for (i = 0; i < 2; i++)
+			{
+				real_vector3d knee;
+				CHECK(apart(&drawn[i ? R_FOOT : L_FOOT].position, &target.feet[i]) < 1e-3f, "%d: foot %d %f off", step, i,
+					apart(&drawn[i ? R_FOOT : L_FOOT].position, &target.feet[i]));
+				vector_from_points3d(&target.hips, &drawn[L_CALF + i].position, &knee);
+				CHECK(dot_product3d(&knee, &target.knees[i]) > 0.05f && (i ? -knee.j : knee.j) > 0.03f, "%d: knee %d at %f %f %f", step, i,
+					knee.i, knee.j, knee.k);
+			}
+		}
 	} else CASE("bones") {
 		CHECK(vr_body_model_get(7, ROOT_NODES) != NULL && vr_body_model_get(7, ROOT_NODES)->palms[1].position.x == 0.045f, "the palms");
 		strcpy(nodes[L_HAND].name, "tail");

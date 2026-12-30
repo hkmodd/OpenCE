@@ -830,12 +830,7 @@ static boolean vr_hook_leaps(
 	if (reels && !vaults && speed < VR_HOOK_DRAWN * VR_ROPE_SPEED)
 		return FALSE;
 	vr_sling_push(physics->new_velocity.n, VR_HOOK_LEAP_PUSH * VR_ROPE_SPEED);
-	for (hand = 0; hand < VR_HAND_COUNT; hand++)
-	{
-		if (vr_hook.line[hand].bite.kind != _vr_hook_item)
-			vr_hook_let_go(hand, TRUE);
-	}
-	vr_hook.vault = vr_hook.leap = 0;
+	vr_hook_release();
 	vr_hook.hops++;
 	platform_log("vr hook: a leap off the rope, at %.1f m/s and %.1f up", speed / VR_ROPE_SPEED,
 		physics->new_velocity.k / VR_ROPE_SPEED);
@@ -940,6 +935,38 @@ boolean vr_hook_flying(
 	void)
 {
 	return vr_hook.flying;
+}
+
+long vr_hook_holds(
+	int hand)
+{
+	struct vr_hook_line const *line = &vr_hook.line[hand];
+
+	return line->state == _vr_hook_holds && (line->bite.kind == _vr_hook_object || line->bite.kind == _vr_hook_foe) ?
+		line->bite.object_index : NONE;
+}
+
+void vr_hook_release(
+	void)
+{
+	int hand;
+
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		if (vr_hook.line[hand].bite.kind != _vr_hook_item)
+			vr_hook_let_go(hand, TRUE);
+	}
+	vr_hook.vault = 0;
+	vr_hook.wished = vr_hook.leap = 0;
+}
+
+void vr_hook_soften(
+	long unit_index)
+{
+	if (unit_index == NONE || unit_index != vr_hook.unit_index)
+		return;
+	vr_hook.flying = TRUE;
+	vr_hook.soft = VR_HOOK_SOFT_TICKS;
 }
 
 void vr_hook_checkpoint(
