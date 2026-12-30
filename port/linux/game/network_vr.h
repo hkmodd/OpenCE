@@ -82,6 +82,9 @@ m/s, no throw: vr_input.c's least is 1.8) it falls from the hand */
 #define NETWORK_VR_THROW_APART 8
 #define NETWORK_VR_THROW_TICKS 30
 #define NETWORK_VR_THROW_FULL 0.0437f
+/* what a hand's speed (world units a tick) is multiplied by, with the
+game's own throw as fast as `game_speed` */
+real network_vr_throw_scale(real speed, real game_speed);
 #define NETWORK_VR_THROW_FALLS 0.0175f
 #define NETWORK_VR_THROW_MOST 1.25f
 /* a weapon taken from the ground by a hand: no further than this from the

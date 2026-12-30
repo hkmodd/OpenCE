@@ -731,6 +731,14 @@ boolean network_vr_throw_type(long unit_index, short *type)
 	return TRUE;
 }
 
+real network_vr_throw_scale(real speed, real game_speed)
+{
+	/* (the game's own for a firm throw, a softer or a harder one's in
+	proportion, up to the most; let fall, no throw: as the hand moved) */
+	return speed < NETWORK_VR_THROW_FALLS ? 1.0f :
+		MIN(speed / NETWORK_VR_THROW_FULL, NETWORK_VR_THROW_MOST) * game_speed / speed;
+}
+
 boolean network_vr_grenade_throw(long unit_index, real_point3d *origin, real_vector3d *velocity)
 {
 	short player_index = network_vr_thrower(unit_index);
@@ -750,11 +758,7 @@ boolean network_vr_grenade_throw(long unit_index, real_point3d *origin, real_vec
 	speed = (real)sqrt(thrown.i * thrown.i + thrown.j * thrown.j + thrown.k * thrown.k);
 	if (age < 0 || age > NETWORK_VR_THROW_TICKS || !(game_speed > 0.0f) || !(speed >= 0.0f))
 		return FALSE;
-	/* (the game's own for a firm throw, a softer or a harder one's in
-	proportion, up to the most; let fall, no throw: as the
-	hand moved) */
-	scale = speed < NETWORK_VR_THROW_FALLS ? 1.0f :
-		MIN(speed / NETWORK_VR_THROW_FULL, NETWORK_VR_THROW_MOST) * game_speed / speed;
+	scale = network_vr_throw_scale(speed, game_speed);
 	scale_vector3d(&thrown, scale, velocity);
 	/* (from the hand, unless a wall stands between it and the eyes) */
 	unit_get_camera_position(unit_index, &eyes);

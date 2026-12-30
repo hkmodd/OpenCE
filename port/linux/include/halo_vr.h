@@ -464,6 +464,10 @@ void vr_player_struck(short local_player_index, long attacker_index);
 /* vr_input.c: the hand (VR_HAND_*), empty, points at a weapon on the ground
 further off, for its grip and a flick to pull */
 int vr_render_pull_target(int hand);
+/* vr_catch_live.c: a live grenade is where the hand could catch it; the one
+it caught is no more */
+int vr_render_catch_reach(int hand);
+int vr_render_catch_gone(int hand);
 /* vr_input.c: the hand (VR_HAND_*), holding a weapon, is over another on the
 ground, for its grip to open and close on */
 int vr_render_swap_target(int hand);
@@ -745,6 +749,8 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_presses_device(unit_index, device_index) 0
 #define vr_player_struck(local_player_index, attacker_index) ((void)0)
 #define vr_render_pull_target(hand) 0
+#define vr_render_catch_reach(hand) 0
+#define vr_render_catch_gone(hand) 1
 #define vr_render_swap_target(hand) 0
 #define vr_render_node_matrices(object_index, nodes, frame) ((void)(object_index), (void)(frame), (nodes))
 #define vr_pull_flying_weapon() NONE

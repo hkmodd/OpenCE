@@ -394,6 +394,38 @@ int main(int argc, char **argv)
         frames(2);
         CHECK(input.throws == 1 && pad.analog[VR_PAD_LEFT_TRIGGER] == 255, "and the game throws it: its button pressed");
     }
+    else CASE("caught") {
+        /* a live grenade comes at the hand: the grip is the catch's, though it closed at the chest */
+        start(2, 0);
+        at_chest(LEFT);
+        settings.catch_reach[LEFT] = 1;
+        hold(LEFT, VR_BUTTON_GRIP);
+        frames(2);
+        CHECK(input.caught.hand[LEFT].held && !input.grenade_held[LEFT] && !input.grenades_taken, "the live one, not the chest's");
+        CHECK(vr_grip_taken(&input, LEFT) && !vr_grip_taken(&input, RIGHT), "that grip is for nothing else");
+        settings.catch_reach[LEFT] = 0;
+        hold(LEFT, VR_BUTTON_GRIP | VR_BUTTON_TRIGGER);
+        frames(20);
+        CHECK(!input.grenades_taken && !pad.analog[VR_PAD_LEFT_TRIGGER], "nor is its trigger");
+        hold(LEFT, VR_BUTTON_GRIP);
+        for (index = 0; index < 18; index++)
+        {
+            swing(LEFT, 3.0f, 0.5f);
+            frames(1);
+        }
+        hold(LEFT, 0);
+        frames(1);
+        CHECK(input.caught.throws[LEFT] == 1 && !input.throws, "thrown back, none of the player's own");
+        CHECK(input.caught.velocity[LEFT][2] < -2.0f && input.caught.velocity[LEFT][1] > 0.2f, "as the arm swung (%f)",
+            (double)input.caught.velocity[LEFT][2]);
+        /* in a hand with a weapon, none */
+        start(2, 0);
+        input.holding = 1;
+        settings.catch_reach[RIGHT] = 1;
+        hold(RIGHT, VR_BUTTON_GRIP);
+        frames(2);
+        CHECK(!input.caught.hand[RIGHT].held, "not in the hand that holds a weapon");
+    }
     else CASE("elsewhere") {
         /* where the hands go for other things: the magazines, the weapon's fore-end, the hook, the shoulders */
         static float const places[][3] = { { -0.25f, -0.62f, 0.05f }, { -0.18f, -0.66f, -0.05f }, { -0.1f, -0.35f, -0.35f },

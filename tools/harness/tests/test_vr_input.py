@@ -478,6 +478,7 @@ def generated(control=None):
         '#include "vr_whip.h"', read("port/linux/include/vr_whip.h")).replace(
         '#include "vr_hook_hand.h"', read("port/linux/include/vr_hook_hand.h")).replace(
         '#include "vr_pouch.h"', read("port/linux/include/vr_pouch.h").replace('#include "halo_vr.h"', "")).replace(
+        '#include "vr_catch.h"', read("port/linux/include/vr_catch.h").replace('#include "halo_vr.h"', "")).replace(
         '#include "vr_helmet.h"', read("port/linux/include/vr_helmet.h").replace('#include "halo_vr.h"', ""))
     code += "\n" + read("port/linux/src/vr_input.c").replace('#include "vr_input.h"', "")
     code += "\n" + read("port/linux/game/vr_math.c").replace('#include "vr_math.h"', "")
@@ -487,6 +488,7 @@ def generated(control=None):
     code += "\n" + read("port/linux/src/vr_hook_hand.c").replace('#include "vr_hook_hand.h"', "")
     code += "\n" + read("port/linux/src/vr_helmet.c").replace('#include "vr_helmet.h"', "").replace(
         '#include "vr_input.h"', "")
+    code += "\n" + read("port/linux/src/vr_catch.c").replace('#include "vr_catch.h"', "")
     code += "\n" + read("port/linux/src/vr_pouch.c").replace('#include "vr_pouch.h"', "").replace(
         '#include "vr_input.h"', "")
     code += "\n" + read("port/linux/src/vr_jump.c").replace('#include "vr_jump.h"', "").replace('#include "vr_math.h"', "")

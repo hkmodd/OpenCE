@@ -465,6 +465,16 @@ What sets the size the world is seen at, each measured or derived:
   the run's sprint, the hook, a long fall. None in a seat, a film or a pause.
   It tells of speed to the ears; more going by at the eyes' edges would too,
   and makes a seated head sick.
+- A live grenade caught and thrown back (`vr.catch`, `port/linux/src/vr_catch.c`,
+  `port/linux/game/vr_catch_live.c`). An empty hand catches what its grip
+  closes on, or closed on 0.25 s before it came: a grenade within 24 cm of the
+  palm, or 32 of the way it flies, from a tick ago to a tick and a half ahead.
+  It is the game's own projectile, at rest in the hand and drawn there at the
+  headset's rate; its fuse runs, felt as a beat that hurries, with 1.5 s of it
+  left at the least when it is caught and 0.8 when it is thrown. The hand that opens throws it as it
+  would the player's own, and it is then the player's for who it hurts. A plasma
+  grenade that has stuck stays. In a game with no network: each machine moves
+  its own copy of a grenade.
 - The shield in the hands (`vr.shield_felt`, `port/linux/src/vr_shield_felt.c`):
   a low blow as it breaks, a beat a second while it is down, ten shivers a
   second that grow as it comes back, a tick when it is whole, and the same on

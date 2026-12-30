@@ -17,6 +17,7 @@ machine's alone: nothing is sent, and no object is made till one is thrown.
 #include "math/real_math.h"
 #include "halo_vr.h"
 #include "vr_grenades.h"
+#include "vr_catch_live.h"
 #include "vr_input.h"
 #include "game/game_globals.h"
 #include "models/model_definitions.h"
@@ -295,6 +296,13 @@ long vr_render_grenade(
 	{
 		int held = vr_input_grenade(index, &type, &live, &seconds);
 
+		/* (a live one it caught: vr_catch_live.c) */
+		if (!held && vr_catch_type(index) != NONE)
+		{
+			type = vr_catch_type(index);
+			seconds = VR_GRENADE_COMES;
+			held = VR_GRENADE_BUTTON;
+		}
 		if (!held || !vr_grenades.view.grip_valid[index])
 			return NONE;
 		place = vr_grenades.view.grips[index];

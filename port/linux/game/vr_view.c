@@ -59,6 +59,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_magazine.h"
 #include "vr_dropped.h"
 #include "vr_grenades.h"
+#include "vr_catch_live.h"
 #include "vr_helmet_view.h"
 #include "vr_reload.h"
 #include "vr_reload_sound.h"
@@ -2371,6 +2372,7 @@ static void vr_grenades_update(
 	void)
 {
 	struct vr_grenades_view view;
+	struct vr_catch_view live;
 	int hand;
 
 	view.unit_index = vr_view.unit_index;
@@ -2387,6 +2389,17 @@ static void vr_grenades_update(
 		matrix4x3_from_point_and_vectors(&view.grips[hand], &grip->position, &grip->forward, &grip->up);
 	}
 	vr_grenades_frame(&view);
+	live.unit_index = vr_view.hand_aiming && !vr_view.cinematic && vr_view.gestures ? vr_view.unit_index : NONE;
+	live.seconds = vr_view.period;
+	live.metre = vr_player_metre;
+	live.eyes = vr_view.head_camera.position;
+	live.heading = vr_view.frame_heading;
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		live.hand[hand] = view.grips[hand].position;
+		live.valid[hand] = view.grip_valid[hand];
+	}
+	vr_catch_frame(&live);
 }
 
 static void vr_drop(
@@ -8884,6 +8897,7 @@ void vr_view_reset(
 	vr_magazine_reset();
 	vr_dropped_reset();
 	vr_grenades_reset();
+	vr_catch_reset();
 	vr_rest_reset();
 	vr_melee_reset();
 	vr_punch_reset();

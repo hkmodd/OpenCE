@@ -813,10 +813,31 @@ static void vr_grenade_grips(struct vr_input *input, struct vr_frame const *fram
 		now.speed[hand] = sqrtf(velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]);
 		/* (not a hand at work on the weapon, however near the chest that is
 		held) */
-		now.free[hand] = can && !input->hook[hand].out && !input->grabbing[hand] && !input->pull_closed[hand] &&
+		now.free[hand] = can && !input->hook[hand].out && !input->grabbing[hand] &&
 			!vr_helmet_grip(&input->helmet, hand) &&
 			(hand == main_index ? !input->holding : !input->off_holding && input->hold == VR_HELD_ONE &&
 				!input->supporting && !input->magazine && !(settings->reload & (VR_RELOAD_NEAR | VR_RELOAD_BEGUN)));
+	}
+	/* (a live one comes before the chest's) */
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		struct vr_catch_now live;
+
+		live.free = now.free[hand] && !input->grenade_held[hand];
+		live.closed = now.closed[hand];
+		live.pressed = now.pressed[hand];
+		live.toggle = now.toggle;
+		live.reach = settings->catch_reach[hand];
+		live.gone = settings->catch_gone[hand] || !can;
+		live.velocity = input->throw_peak_speed[hand] > now.speed[hand] ? input->throw_peak[hand] : input->hand_velocity[hand];
+		if (vr_catch_update(&input->caught, hand, &live, seconds))
+		{
+			input->throw_from_valid[hand] = 0;
+			input->throw_peak_speed[hand] = 0.0f;
+		}
+		/* (a grip that began a pull is the catch's, if one comes in time, and
+		not the chest's) */
+		now.free[hand] = now.free[hand] && !input->pull_closed[hand] && !vr_catch_grip(&input->caught, hand);
 	}
 	took = vr_pouch_update(&input->pouch, frame, &now, input->grenade_held, seconds);
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
@@ -836,6 +857,7 @@ it is for nothing else till it opens */
 static int vr_grip_taken(struct vr_input const *input, int hand)
 {
 	return input->grenade_held[hand] == VR_GRENADE_GRIP || input->pouch.hand[hand].spent ||
+		vr_catch_grip(&input->caught, hand) ||
 		vr_helmet_grip(&input->helmet, hand);
 }
 
@@ -3172,6 +3194,7 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 {
 	double snap = config_real("vr.snap_turn");
 	double rate = config_real("vr.smooth_turn_speed");
+	int hand;
 
 	vr_input_bindings_read(settings);
 	/* (snaps of no angle turn smoothly) */
@@ -3225,6 +3248,14 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->pull_target[VR_HAND_RIGHT] = vr_render_pull_target(VR_HAND_RIGHT);
 	settings->swap_target[VR_HAND_LEFT] = vr_render_swap_target(VR_HAND_LEFT);
 	settings->swap_target[VR_HAND_RIGHT] = vr_render_swap_target(VR_HAND_RIGHT);
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		settings->catch_reach[hand] = config_boolean("vr.catch") && vr_render_catch_reach(hand);
+		/* (caught this frame, it is the hand's at the view's next) */
+		settings->catch_gone[hand] = vr_render_catch_gone(hand) && vr_input_state.caught.hand[hand].seen;
+		if (settings->catch_reach[hand] || vr_input_state.caught.hand[hand].held)
+			settings->board_reach[hand] = settings->grab_reach[hand] = settings->pull_target[hand] = 0;
+	}
 	/* (a hand by a part of the weapon takes that, and nothing else) */
 	if (settings->reload & VR_RELOAD_NEAR)
 	{
@@ -3675,6 +3706,24 @@ struct vr_helmet const *vr_input_helmet(void)
 float vr_input_hud_power(void)
 {
 	return !vr_active() || !vr_input_state.helmet.powered ? 1.0f : vr_input_state.helmet.power;
+}
+
+int vr_input_catch_held(int hand)
+{
+	return vr_input_state.caught.hand[hand].held;
+}
+
+unsigned long vr_input_catches(int hand)
+{
+	/* (the view has asked: from now on it says whether the grenade is there) */
+	vr_input_state.caught.hand[hand].seen = vr_input_state.caught.hand[hand].held;
+	return vr_input_state.caught.catches[hand];
+}
+
+unsigned long vr_input_catch_throws(int hand, float velocity[3])
+{
+	memcpy(velocity, vr_input_state.caught.velocity[hand], sizeof(vr_input_state.caught.velocity[hand]));
+	return vr_input_state.caught.throws[hand];
 }
 
 int vr_input_grenade_passed(int hand)

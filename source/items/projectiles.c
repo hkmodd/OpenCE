@@ -402,6 +402,69 @@ boolean projectile_is_attached(struct projectile_datum const *projectile)
 	return TEST_FLAG(projectile->projectile.flags, _projectile_attached_bit);
 }
 
+/* port: a live grenade in a headset's player's hand (port/linux/game/vr_catch_live.c) */
+static void projectile_burn_slower(
+	struct projectile_datum *projectile,
+	real least)
+{
+	real left = 1.0f - projectile->projectile.detonation_timer;
+
+	if (left < least * projectile->projectile.detonation_timer_delta)
+	{
+		left = MAX(left, 0.01f);
+		projectile->projectile.detonation_timer = 1.0f - left;
+		projectile->projectile.detonation_timer_delta = left / least;
+	}
+}
+
+void projectile_hold(
+	long projectile_index,
+	real least)
+{
+	struct projectile_datum *projectile = projectile_get(projectile_index);
+
+	SET_FLAG(projectile->projectile.flags, _projectile_counting_down_bit, TRUE);
+	SET_FLAG(projectile->object.flags, _object_at_rest_bit, TRUE);
+	set_real_vector3d(&projectile->object.translational_velocity, 0.0f, 0.0f, 0.0f);
+	projectile_burn_slower(projectile, least);
+}
+
+void projectile_let_go(
+	long projectile_index,
+	real_vector3d const *velocity,
+	real least,
+	long unit_index)
+{
+	struct projectile_datum *projectile = projectile_get(projectile_index);
+
+	SET_FLAG(projectile->projectile.flags, _projectile_stopped_after_collision_bit, FALSE);
+	projectile_burn_slower(projectile, least);
+	projectile->object.translational_velocity = *velocity;
+	/* (it does not strike the hand it leaves) */
+	projectile->projectile.ignore_object_index = unit_index;
+	if (unit_index != NONE)
+	{
+		struct unit_datum const *unit = unit_get(unit_index);
+
+		projectile->object.owner_object_index = unit_index;
+		projectile->object.owner_object_definition_index = unit->definition_index;
+		projectile->object.owner_player_index = unit->unit.player_index;
+		projectile->object.owner_team_index = unit->object.owner_team_index;
+	}
+	SET_FLAG(projectile->object.flags, _object_at_rest_bit, FALSE);
+}
+
+real projectile_fuse(
+	long projectile_index)
+{
+	struct projectile_datum const *projectile = projectile_get(projectile_index);
+
+	if (projectile->projectile.action != _projectile_action_none)
+		return 0.0f;
+	return projectile->projectile.detonation_timer_delta > 0.0f ?
+		MAX(1.0f - projectile->projectile.detonation_timer, 0.0f) / projectile->projectile.detonation_timer_delta : -1.0f;
+}
+
 void projectile_set_target_object_index(
 	long projectile_index,
 	long target_object_index)

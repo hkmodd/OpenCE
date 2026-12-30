@@ -89,6 +89,12 @@ real projectile_estimate_time_to_target(
 	real target_distance);
 /* port: read the impact attachment state without exposing private projectile flags. */
 boolean projectile_is_attached(struct projectile_datum const *projectile);
+/* port: a live grenade in a headset's player's hand (port/linux/game/vr_catch_live.c): it
+rests there with its fuse running, and leaves it, that unit's own; no less than `least`
+ticks of the fuse are left at each. The ticks left of a projectile's fuse, negative if it has none. */
+void projectile_hold(long projectile_index, real least);
+void projectile_let_go(long projectile_index, real_vector3d const *velocity, real least, long unit_index);
+real projectile_fuse(long projectile_index);
 void projectile_set_target_object_index(
 	long projectile_index,
 	long target_object_index);

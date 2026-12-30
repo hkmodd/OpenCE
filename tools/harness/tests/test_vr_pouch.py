@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness import CHECK_FAILED, build, mutated, run
 import test_vr_input
 
-CASES = ["both", "count", "fist", "kinds", "back", "live", "pass", "busy", "elsewhere", "feel", "toggle"]
+CASES = ["both", "count", "fist", "kinds", "back", "live", "pass", "busy", "elsewhere", "feel", "toggle", "caught"]
 CONTROLS = {
     "one-a-frame": (("				input->hand_throws[hand]++;\n", "				input->hand_throws[hand]++;\n				break;\n"), "both"),
     "one-swing-for-both": (("memcpy(input->throw_velocity[index], peak, sizeof(input->throw_velocity[index]));",
@@ -45,6 +45,8 @@ CONTROLS = {
     "takes-a-magazine": (("		!vr_grip_taken(input, off_index) &&\n		!(settings->reload", "		!(settings->reload"), "toggle"),
     "two-by-anothers-rules": (("	if (now->game && (held[VR_HAND_LEFT] || held[VR_HAND_RIGHT]))\n		return -1;\n", ""), "busy"),
     "belt-too": (("#define VR_POUCH_BELOW_FAR 0.42f", "#define VR_POUCH_BELOW_FAR 0.62f"), "elsewhere"),
+    "caught-and-taken": ((" && !vr_catch_grip(&input->caught, hand);", ";"), "caught"),
+    "caught-grip-free": (("		vr_catch_grip(&input->caught, hand) ||\n", ""), "caught"),
     "ahead-too-near": (("#define VR_POUCH_AHEAD 0.21f", "#define VR_POUCH_AHEAD 0.17f"), "elsewhere"),
     "ahead-too": (("#define VR_POUCH_AHEAD 0.21f", "#define VR_POUCH_AHEAD 0.45f"), "elsewhere"),
     "other-side-too": (("place[0] > VR_POUCH_OUT_NEAR &&", "place[0] > -VR_POUCH_OUT_FAR &&"), "elsewhere"),

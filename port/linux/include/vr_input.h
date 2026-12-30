@@ -22,6 +22,7 @@ frame and of its own state alone, for the harness.
 #include "vr_whip.h"
 #include "vr_hook_hand.h"
 #include "vr_pouch.h"
+#include "vr_catch.h"
 #include "vr_helmet.h"
 
 #ifndef HALO_GLES
@@ -280,6 +281,9 @@ struct vr_input_settings
 	further off (vr_view.c): its grip pressed then the hand flicked takes
 	it, pulled (vr_input_grab_request) */
 	int pull_target[VR_HAND_COUNT];
+	/* ... or a live grenade is at the hand, to catch, and the one it caught is
+	no more (vr.catch, vr_catch_live.c) */
+	int catch_reach[VR_HAND_COUNT], catch_gone[VR_HAND_COUNT];
 	/* ... or a hand that holds one is over another on the ground, within its
 	reach or pointed at (vr_view.c): opened and closed there, it takes that
 	one and lays its own down in its place */
@@ -471,6 +475,8 @@ struct vr_input
 	ones thrown where the weapon points, both hands on it */
 	int grenade_held[VR_HAND_COUNT];
 	struct vr_pouch pouch;
+	/* the live ones the hands caught (vr_catch.c) */
+	struct vr_catch caught;
 	/* the helmet, on the head or off it (vr_helmet.c) */
 	struct vr_helmet helmet;
 	/* they hang on the chest: a hand could take one there */
@@ -829,6 +835,11 @@ helmet is off) to 1 */
 struct vr_helmet const *vr_input_helmet(void);
 float vr_input_hud_power(void);
 int vr_input_grenades_worn(void);
+/* vr_catch_live.c: a hand holds a live grenade; how many it caught, and how
+many it threw back, with the last's velocity (metres a second, LOCAL's axes) */
+int vr_input_catch_held(int hand);
+unsigned long vr_input_catches(int hand);
+unsigned long vr_input_catch_throws(int hand, float velocity[3]);
 /* the free hand holds a magazine, and how many it has brought to a weapon
 (unless NULL), for vr_view.c */
 int vr_input_magazine_held(unsigned long *reloads);
