@@ -1067,6 +1067,19 @@ int main(int argc,char **argv)
    now++;
    CHECK(network_vr_throw_waits(0) && network_vr_throw_type(0,&type) && type==1,"the one in time: %d",type);
   }
+  /* back at a checkpoint: one of a time to come is none, and hides none */
+  network_vr_reset();
+  unit_data[0].unit.grenade_counts[0]=unit_data[0].unit.grenade_counts[1]=2;
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,1);
+  now-=200;
+  CHECK(!network_vr_throw_waits(0),"the time before the checkpoint's");
+  now+=200;
+  CHECK(!network_vr_throw_waits(0),"nor by itself as that time comes again");
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,1);
+  now-=200;
+  network_vr_throw(distributed_player_from_byte(0),&hand,&offset,0);
+  CHECK(network_vr_throw_waits(0) && network_vr_throw_type(0,&type) && type==0,"the first one after it: %d",type);
+  now+=200;
   network_vr_reset();
   CHECK(!network_vr_throw_waits(0),"a new game: none");
   network_vr_throw(distributed_player_from_byte(0),&hand,&offset,NUMBER_OF_UNIT_GRENADE_TYPES);

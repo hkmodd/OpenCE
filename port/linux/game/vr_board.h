@@ -29,6 +29,8 @@ struct vr_board_hands
 
 /* a new map, or a game's state loaded */
 void vr_board_reset(void);
+/* the players are back at a checkpoint: none rides, wherever the ride was */
+void vr_board_checkpoint(void);
 /* once a frame, the hands placed */
 void vr_board_frame(struct vr_board_hands const *hands);
 /* where the eyes of one who stands are, in the stead of `base`, where the

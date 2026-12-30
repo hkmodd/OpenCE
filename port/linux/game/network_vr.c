@@ -560,6 +560,13 @@ static void network_vr_throw_done(short player_index)
 	network_vr_throws[player_index].waiting[1].time = NONE;
 }
 
+/* could not leave in its time; or it is of a time after this one, which a
+checkpoint has taken back */
+static boolean network_vr_throw_late(struct network_vr_thrown const *thrown, long now)
+{
+	return thrown->time != NONE && (now < thrown->time || now - thrown->time > NETWORK_VR_THROW_WAIT);
+}
+
 /* the throw kept for the player's unit: its place no further than a hand's
 reach (a part not a number, past any throw or of no kind: none) */
 static boolean network_vr_throw_take(short player_index, real_vector3d const *velocity, real_vector3d const *offset,
@@ -577,7 +584,7 @@ static boolean network_vr_throw_take(short player_index, real_vector3d const *ve
 	/* (behind the other hand's; that one gone if it is too old, or both hands
 	have one waiting) */
 	thrown = network_vr_throws[player_index].waiting;
-	if (thrown[0].time != NONE && (thrown[1].time != NONE || game_time_get() - thrown[0].time > NETWORK_VR_THROW_WAIT))
+	if (thrown[0].time != NONE && (thrown[1].time != NONE || network_vr_throw_late(&thrown[0], game_time_get())))
 		network_vr_throw_done(player_index);
 	if (thrown[0].time != NONE)
 		thrown++;
@@ -698,15 +705,12 @@ boolean network_vr_throw_waits(long unit_index)
 	if (player_index == NONE)
 		return FALSE;
 	/* (one that could not leave in its time does not hold the other's up) */
-	if (network_vr_throws[player_index].waiting[1].time != NONE &&
-		now - network_vr_throws[player_index].waiting[0].time > NETWORK_VR_THROW_WAIT)
-	{
+	while (network_vr_throw_late(&network_vr_throws[player_index].waiting[0], now))
 		network_vr_throw_done(player_index);
-	}
 	/* (one a hand: two may leave together, and no third for a while) */
 	time = network_vr_throws[player_index].waiting[0].time;
 	last = network_vr_throws[player_index].thrown_times[0];
-	return now >= time && now - time <= NETWORK_VR_THROW_WAIT &&
+	return time != NONE &&
 		(last == NONE || now < last || now - last >= NETWORK_VR_THROW_APART);
 }
 

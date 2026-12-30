@@ -40,6 +40,8 @@ CONTROLS = {
               "ends"),
     "upside-down": ("else if (vehicle->object.up.k < VR_BOARD_OVER)", "else if (0)", "ends"),
     "checkpoint": ("if (time < vr_board.time)", "if (0)", "ends"),
+    "eyes-from-the-ride": ("\t\tif (cinematic_in_progress())\n\t\t{\n\t\t\tvr_board.seen = FALSE;", "\t\tif (0)\n\t\t{\n\t\t\tvr_board.seen = FALSE;", "ends"),
+    "checkpoint-unheard": ("{\n\tvr_board_forget();\n\tvr_board.leaves = FALSE;\n\tvr_board.seen = FALSE;", "{\n\tvr_board.leaves = FALSE;\n\tvr_board.seen = FALSE;", "ends"),
     "film": ("&& !cinematic_in_progress()", "", "ends"),
     "run-over": ("\tvr_board_part(0, vr_board.unit_index, vr_board.vehicle_index);\n", "", "apart"),
     "pilot-run-over": ("\tvr_board_part(1, driver_index, vr_board.vehicle_index);\n", "", "apart"),

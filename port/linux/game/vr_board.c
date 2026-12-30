@@ -417,20 +417,25 @@ static void vr_board_let_go(
 	vr_board_forget();
 }
 
-/* back at a checkpoint: the player is not where the ride had them */
+void vr_board_checkpoint(
+	void)
+{
+	vr_board_forget();
+	vr_board.leaves = FALSE;
+	vr_board.seen = FALSE;
+	vr_board.glide = 0.0f;
+	vr_board.again = 0;
+	vr_board.apart[0].ticks = vr_board.apart[1].ticks = 0;
+}
+
+/* back at a checkpoint, by the clock */
 static void vr_board_reverted(
 	void)
 {
 	long time = game_time_get();
 
 	if (time < vr_board.time)
-	{
-		vr_board_forget();
-		vr_board.leaves = FALSE;
-		vr_board.seen = FALSE;
-		vr_board.again = 0;
-		vr_board.apart[0].ticks = vr_board.apart[1].ticks = 0;
-	}
+		vr_board_checkpoint();
 	vr_board.time = time;
 }
 
@@ -843,6 +848,12 @@ void vr_board_tick(
 			vr_board_let_go("the game goes on without the player", FALSE);
 		vr_board_forget();
 		vr_board.leaves = vr_board.leaves && biped;
+		/* (nor do the eyes come from the ride's place once the film is over) */
+		if (cinematic_in_progress())
+		{
+			vr_board.seen = FALSE;
+			vr_board.glide = 0.0f;
+		}
 		vr_board.jump_was = jump;
 		return;
 	}

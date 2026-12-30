@@ -767,8 +767,20 @@ static void ends(void)
         if (kind == 6)
             CHECK(fabsf(things[PLAYER].object.translational_velocity.i) < SPEED, "nothing of the ride is left");
         CHECK(softened == (kind == 0 || kind == 1 || kind == 2 || kind == 4 || kind == 5), "a fall from it is soft: %d", kind);
+        if (kind == 4)
+            CHECK(!vr_board.seen && vr_board.glide == 0.0f, "after the film the eyes come from the ride's place");
         film = 0; hook_at[1] = NONE; hands.unit_index = PLAYER;
     }
+    /* a checkpoint of this very tick, as a restore that the clock does not show: all of it is over */
+    world(5);
+    released = 0;
+    hooked(1);
+    frame();
+    CHECK(vr_board_riding() && vr_board.seen, "on it");
+    vr_board_checkpoint();
+    CHECK(!vr_board_riding() && !vr_board.seen && vr_board.glide == 0.0f && !vr_board.leaves, "told of it");
+    frame();
+    CHECK(!vr_board_riding(), "and over");
 }
 
 /* who comes off a vehicle that moves is inside its hull: it does not run them over, till they have come down clear of it */
