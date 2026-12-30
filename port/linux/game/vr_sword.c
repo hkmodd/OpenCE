@@ -15,12 +15,13 @@ thick, and what they go through is cut there: a living thing by the tag's own
 blow (what an Elite's sword does to a player), as much of it as the stroke was
 fast, once a pass, from where the player stands, on the stroke's way; a pane of
 glass; a door that a blow opens; a vehicle is shoved. In what is solid it burns
-a line and throws sparks. What the game's melee does to a friend it does, and
-no more; and nothing to a friend that running arms bring it through.
+a line and throws sparks. A friend is hurt as by any other weapon's melee, a
+third of the sword's; and not at all where running arms bring it through them.
 
 This machine deals the damage as it deals its player's melee: a client's is
 told to the host as a melee blow is (network_damage.c), which checks it, so a
-client deals whole blows alone, as the host would take each for one.
+client deals whole blows alone, as the host would take each for one, and none
+to a friend.
 */
 
 #ifndef HALO_GLES
@@ -93,6 +94,8 @@ vehicle's acceleration scale), and of a body it kills or cuts (world units a
 tick: 2.5 m/s) */
 #define VR_SWORD_SHOVE 0.035f
 #define VR_SWORD_SENDS (2.5f * VR_SWORD_METRE / 30.0f)
+/* of the sword's blow, what a friend has: a melee's 40 to 60 of its 151 */
+#define VR_SWORD_FRIEND 0.33f
 /* the marks in what is solid: this far apart (metres), sparks no closer in
 time than this (seconds), and the mark's size */
 #define VR_SWORD_MARK 0.045f
@@ -288,6 +291,13 @@ static void vr_sword_between(
 	normalize3d(&between->up);
 }
 
+static boolean vr_sword_friend(
+	long unit_index,
+	struct object_datum const *object)
+{
+	return !game_team_is_enemy(object_get(unit_index)->object.owner_team_index, object->object.owner_team_index);
+}
+
 static struct vr_sword_cut *vr_sword_cut_new(
 	int hand,
 	struct collision_result const *collision,
@@ -411,12 +421,8 @@ static void vr_sword_edge_cuts(
 		{
 			boolean living = object->object.type == _object_type_biped;
 
-			/* (a friend that running arms bring it through is not struck) */
-			if (living && view->running &&
-				!game_team_is_enemy(object_get(unit_index)->object.owner_team_index, object->object.owner_team_index))
-			{
+			if (living && (view->running || network_game_distributed_client()) && vr_sword_friend(unit_index, object))
 				share = 0.0f;
-			}
 			share = vr_blade_wounds(&sword->blade, object_index, share, !living || network_game_distributed_client());
 			if (share > 0.0f && (cut = vr_sword_cut_new(hand, &collision, share, &way)) != NULL)
 				cut->object_index = object_index;
@@ -497,6 +503,9 @@ static void vr_sword_deals(
 	case _object_type_biped:
 	{
 		boolean dead = TEST_FLAG(object->object.damage_flags, _object_dead_bit);
+
+		if (vr_sword_friend(unit_index, object))
+			damage.multiplier *= VR_SWORD_FRIEND;
 
 		object_cause_damage(&damage, cut->object_index, NONE, NONE, NONE, NULL);
 		vr_haptic(cut->hand, 0.4f + 0.6f * cut->share, 0.04f + 0.08f * cut->share);

@@ -1241,10 +1241,11 @@ What sets the size the world is seen at, each measured or derived:
   one wound, as hard as the fastest it was. A whole blow is the tag's own
   damage (151, what an Elite's sword does to a player), dealt as the game
   deals its melee; it opens the doors and breaks the glass that one does,
-  shoves a vehicle, and burns a line in what is solid. A friend is hurt as the
-  game's melee hurts them, and not at all by a sword that running arms bring
-  through them. In another's co-op the host is told as of any melee blow, so
-  a client deals whole blows alone; nothing new is sent. The melee's button
+  shoves a vehicle, and burns a line in what is solid. A friend is hurt as
+  by any other weapon's melee (a third of it), and not at all by a sword that
+  running arms bring through them. In another's co-op the host is told as of
+  any melee blow, so a client deals whole blows alone, and none to a friend;
+  nothing new is sent. The melee's button
   strikes with it as with any weapon.
   Its hum and its hiss are made here (`vr_wind_sound.c` plays them); the rest
   are the map's plasma's.
