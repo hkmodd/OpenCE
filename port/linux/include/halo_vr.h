@@ -426,6 +426,9 @@ float vr_board_distance(long unit_index, long vehicle_index, short seat_index, f
 /* players.c: a headset's player's finger is on that switch or panel, which the
 game offers then wherever they look (vr_press.c) */
 int vr_presses_device(long unit_index, long device_index);
+/* player_effects.c: another object has hurt the player: the hand on its side
+of the head feels it (vr_view.c) */
+void vr_player_struck(short local_player_index, long attacker_index);
 /* vr_input.c: the hand (VR_HAND_*), empty, points at a weapon on the ground
 further off, for its grip and a flick to pull */
 int vr_render_pull_target(int hand);
@@ -680,6 +683,7 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_render_touching(hand, along, way) 0
 #define vr_board_distance(unit_index, vehicle_index, seat_index, distance) (distance)
 #define vr_presses_device(unit_index, device_index) 0
+#define vr_player_struck(local_player_index, attacker_index) ((void)0)
 #define vr_render_pull_target(hand) 0
 #define vr_render_swap_target(hand) 0
 #define vr_render_node_matrices(object_index, nodes, frame) ((void)(object_index), (void)(frame), (nodes))

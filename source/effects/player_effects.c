@@ -1335,6 +1335,8 @@ void player_effect_start(
 
 		if (total_damage > 0.0f && damage->owner_object_index != NONE)
 		{
+			/* port: from its side, in a headset's player's hands */
+			vr_player_struck(local_player_index, damage->owner_object_index);
 			if (TEST_FLAG(definition->damage.flags, _damage_draw_indicators_down_bit))
 			{
 				effect->damage_indicator_ticks[2] = 1;

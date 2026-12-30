@@ -190,6 +190,10 @@ part of how far the hand is) */
 #define VR_BOARD_NEARER 0.1f
 /* a seat that a hand reaches comes before any by its distance (within 1) */
 #define VR_BOARD_FIRST 0.001f
+/* a blow is felt in the hand on its side of the head (vr_player_struck) from
+this far aside of straight ahead or behind (a sine: 20 degrees), for so long */
+#define VR_STRUCK_ASIDE 0.342f
+#define VR_STRUCK_SECONDS 0.09f
 /* the pull: a weapon on the ground no further than this from the eyes
 (metres), one the grip has closed on than this, and how much less the one
 pointed at costs than it does (vr_reach.c: 3 degrees of the hand's way); the nodes of a weapon drawn
@@ -3121,6 +3125,52 @@ real vr_board_distance(
 	return distance;
 }
 
+/* how much of a blow from there each hand feels (0 to 1): the one on its side
+of the head, the more the further aside it comes from; neither for one from
+ahead or behind, which the game's own rumble tells in both */
+static void vr_struck_hands(
+	struct render_camera const *head,
+	real_point3d const *from,
+	real strength[VR_HAND_COUNT])
+{
+	real_vector3d right, way;
+	real aside;
+
+	strength[VR_HAND_LEFT] = strength[VR_HAND_RIGHT] = 0.0f;
+	cross_product3d(&head->forward, &head->up, &right);
+	vector_from_points3d(&head->position, from, &way);
+	if (normalize3d(&right) <= 0.0f || normalize3d(&way) <= 0.0f)
+		return;
+	aside = dot_product3d(&way, &right);
+	if (fabs(aside) < VR_STRUCK_ASIDE)
+		return;
+	strength[aside < 0.0f ? VR_HAND_LEFT : VR_HAND_RIGHT] = MIN(0.5f + (real)fabs(aside) * 0.6f, 1.0f);
+}
+
+static boolean vr_faces_player(short local_player_index);
+
+void vr_player_struck(
+	short local_player_index,
+	long attacker_index)
+{
+	real strength[VR_HAND_COUNT];
+	real_point3d from;
+	short hand;
+
+	if (!vr_faces_player(local_player_index) || attacker_index == vr_view.unit_index ||
+		!object_try_and_get(attacker_index))
+	{
+		return;
+	}
+	object_get_origin(attacker_index, &from);
+	vr_struck_hands(&vr_view.head_camera, &from, strength);
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		if (strength[hand] > 0.0f)
+			vr_haptic_low(hand, strength[hand], VR_STRUCK_SECONDS);
+	}
+}
+
 /* the first-person hands' model, or NULL */
 static struct model *vr_hands_model(
 	void)
@@ -4606,7 +4656,6 @@ static boolean vr_scope_window(
 	return TRUE;
 }
 
-static boolean vr_faces_player(short local_player_index);
 static void vr_tank_gun_update(short local_player_index);
 /* items/weapons.c (no header has it) */
 boolean weapon_reloading(long weapon_index);

@@ -956,6 +956,11 @@ What sets the size the world is seen at, each measured or derived:
   once a tick, so a pulse is sent once a tick and lasts 50 ms, and one that
   fades does so faster than the motor: a pulse of 100 ms sent each frame ran
   an automatic weapon's shots, 67 ms apart, into each other.
+- A blow is felt from its side (`vr_player_struck`): besides the game's own
+  rumble in both hands, the hand on the attacker's side of the head has a low
+  thump of 0.09 s, as the red mark at that edge of the HUD; from within 20
+  degrees of straight ahead or behind, neither.
+  `tools/harness/tests/test_vr_struck.py`.
 - What a weapon does between its shots is felt too (`vr_hum.c`), made each
   tick from its state: the plasma pistol's charge climbing for its 0.6 s and
   trembling while it is held, a plasma weapon's heat past half of what
