@@ -97,7 +97,7 @@ tick: 2.5 m/s) */
 time than this (seconds), and the mark's size */
 #define VR_SWORD_MARK 0.045f
 #define VR_SWORD_SPARKS 0.07f
-#define VR_SWORD_BURN 0.55f
+#define VR_SWORD_BURN 0.3f
 /* what is felt: the blade at rest, and at a stroke's speed; at rest it fades
 away after this long (seconds), and in as much more */
 #define VR_SWORD_HUM 0.05f
@@ -138,7 +138,8 @@ struct vr_sword
 	/* where its handle was as it last cut (the world's) */
 	boolean was_valid;
 	real_matrix4x3 was;
-	real_point3d marked;
+	/* what each edge burnt last */
+	real_point3d marked[2];
 	real sparks;
 	boolean whistled;
 };
@@ -313,6 +314,7 @@ static struct vr_sword_cut *vr_sword_cut_new(
 static void vr_sword_burns(
 	struct vr_sword *sword,
 	int hand,
+	short edge,
 	struct collision_result const *collision)
 {
 	static char const *marker = "";
@@ -320,9 +322,9 @@ static void vr_sword_burns(
 	long sparks = tag_loaded('effe', "weapons\\plasma rifle\\effects\\charged bolt sparks");
 	real_vector3d against, out = collision->plane.n;
 
-	if (distance3d(&collision->point, &sword->marked) < VR_SWORD_MARK * VR_SWORD_METRE)
+	if (distance3d(&collision->point, &sword->marked[edge]) < VR_SWORD_MARK * VR_SWORD_METRE)
 		return;
-	sword->marked = collision->point;
+	sword->marked[edge] = collision->point;
 	scale_vector3d(&out, -1.0f, &against);
 	if (decal != NONE)
 		decal_new_from_collision(decal, collision, &against, VR_SWORD_BURN, FALSE, NONE, NULL);
@@ -391,7 +393,7 @@ static void vr_sword_edge_cuts(
 				}
 			}
 			else if (last)
-				vr_sword_burns(sword, hand, &collision);
+				vr_sword_burns(sword, hand, edge, &collision);
 			return;
 		}
 		if (collision.type != _collision_result_object)
@@ -419,7 +421,7 @@ static void vr_sword_edge_cuts(
 			if (share > 0.0f && (cut = vr_sword_cut_new(hand, &collision, share, &way)) != NULL)
 				cut->object_index = object_index;
 			if (!living && last)
-				vr_sword_burns(sword, hand, &collision);
+				vr_sword_burns(sword, hand, edge, &collision);
 		}
 		/* (and on, through it) */
 		point_from_line3d(&collision.point, &handle->forward, VR_SWORD_PAST, &at);

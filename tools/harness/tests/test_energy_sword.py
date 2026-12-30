@@ -40,8 +40,9 @@ def test_negative_control(control):
 
 def test_the_hooks():
     """What the game's own sources ask: a sword let go stays, a player's unit holds it, one with no headset takes none."""
-    weapons, units, players = (read(name) for name in
-                               ("source/items/weapons.c", "source/units/units.c", "source/game/players.c"))
+    weapons, units, players, bipeds = (read(name) for name in ("source/items/weapons.c", "source/units/units.c",
+                                                               "source/game/players.c", "source/units/bipeds.c"))
+    assert "if (weapon_index == NONE || energy_sword_stays(weapon_index))" in bipeds
     assert "!energy_sword_stays(weapon_index))" in weapons
     assert "energy_sword_label(object_index, weapon_label)" in units
     assert "energy_sword_refused(player->unit_index, weapon_item_index)" in players

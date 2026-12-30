@@ -279,6 +279,7 @@ symbols in this file:
 #include "mcc_seats.h" /* port: port/linux/game/mcc_seats.c */
 #include "mcc_script_effects.h" /* port: MCC campaign effects and host-owned possession */
 #include "halo_vr.h" /* port: port/linux/game/vr_view.c */
+#include "energy_sword.h" /* port: port/linux/game/energy_sword.c */
 #include "network_vr.h" /* port: port/linux/game/network_vr.c */
 #include "vr_gait.h" /* port: port/linux/game/vr_gait.c */
 #include "mcc_movement.h" /* port: MCC weapon-authored movement penalties */
@@ -4411,8 +4412,9 @@ boolean biped_update(
 					/* port: a player with no weapon (a gametype's loadout of
 					none) melees too: in a weapon's usual time, the hit
 					halfway (the Xbox game read the timing from the weapon's
-					animations, through a weapon it did not check) */
-					if (weapon_index == NONE)
+					animations, through a weapon it did not check); and with
+					an energy sword, which has none of those */
+					if (weapon_index == NONE || energy_sword_stays(weapon_index))
 					{
 						biped->biped.player_melee_ticks = UNARMED_MELEE_TICKS;
 						biped->biped.player_melee_attack_tick = UNARMED_MELEE_TICKS / 2;
