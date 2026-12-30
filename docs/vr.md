@@ -747,6 +747,19 @@ What sets the size the world is seen at, each measured or derived:
   hand elsewhere: a pistol's is 24 cm further ahead than a rifle's, and held
   as a rifle it lay ahead of the player's hand, the other hand with it. Until
   then a fixed offset from the grip stands in.
+- A map's own weapon may have none of that: the game shoots from the player's
+  eyes, so what is wrong of its model is never seen there. Of the weapons
+  surveyed (`debug.vr_survey`) a third had no such marker, or one that faces
+  back at the player or across; others hold their free hand in the air, or
+  no hand at all, the model's arms left a metre under the view while a sword
+  floats before it. `vr_weapon_places.c` takes each place from what there is:
+  a marker counts as a muzzle only ahead of the hand, facing within 45
+  degrees of ahead and by the model's surface (`vr_weapon_drawn.c`); without
+  one the muzzle is the foremost of that surface and the barrel's way is
+  ahead, as the game has the weapon face. A palm off the surface holds
+  nothing: the weapon is held by its lowest and nearest end, where a handle
+  is, and the arm is the player's own. The other hand's place counts only on
+  the surface.
 - In the left hand the weapon is not mirrored: the left controller holds
   it as the right holds it, so it is the same weapon in either hand, and
   the camera, the muzzle and the scope keep their offsets. The arms are

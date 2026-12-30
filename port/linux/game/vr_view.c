@@ -123,6 +123,8 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_stock.h"
 #include "vr_trim.h"
 #include "vr_twirl.h"
+#include "vr_weapon_drawn.h"
+#include "vr_weapon_places.h"
 #include "vr_rest.h"
 #include "vr_solid_world.h"
 #include "vr_hum.h"
@@ -333,10 +335,9 @@ it points, by weapon type; eased towards each frame's by VR_WEAPON_FIT_EASE,
 so that an idle animation's sway is not followed */
 #define VR_WEAPON_FITS 8
 #define VR_WEAPON_FIT_EASE 0.05f
-/* the other hand's place on a weapon: no further from the main hand's
-(metres: the game's own are 0.06 to 0.46), and ahead by this until it is
-learnt, or without one */
-#define VR_WEAPON_OFF_MOST 0.75f
+/* the other hand's place on a weapon (metres: the game's own are 0.06 to 0.46
+from the main hand's, vr_weapon_places.c): ahead by this until it is learnt,
+or without one */
 /* a weapon the other hand holds this far ahead has its magazine away from
 that hand (metres) */
 #define VR_RELOAD_LONG 0.15f
@@ -355,6 +356,14 @@ struct vr_weapon_fit
 	its right's; vr_render_off_place) */
 	boolean off_valid;
 	float off[3];
+	/* (what the two were learnt from, vr_weapon_places.h, its surface at
+	first) */
+	short by;
+	boolean drawn;
+	/* (its model's hand holds it: else the weapon's hand is the player's
+	own, closed on its handle) */
+	boolean held;
+	float palm_away, off_away;
 	/* (how its player has it in the hand: vr.weapon_trim, as last read) */
 	unsigned long trim_read;
 	struct vr_trim trim;
@@ -6279,6 +6288,21 @@ static void vr_shot_origin(
 		muzzle->position.n, muzzle->forward.n, origin->n);
 }
 
+/* a place in the weapon's camera's axes: LOCAL's, in metres */
+static void vr_weapon_from_camera(
+	struct render_camera const *camera,
+	real_vector3d const *left,
+	real_point3d const *place,
+	float from_camera[3])
+{
+	real_vector3d relative;
+
+	vector_from_points3d(&camera->position, place, &relative);
+	from_camera[0] = (float)(-dot_product3d(&relative, left) / VR_UNITS_PER_METRE);
+	from_camera[1] = (float)(dot_product3d(&relative, &camera->up) / VR_UNITS_PER_METRE);
+	from_camera[2] = (float)(-dot_product3d(&relative, &camera->forward) / VR_UNITS_PER_METRE);
+}
+
 /* where the model's barrel is, from its pose (before the arms are
 mirrored: the weapon never is): the first-person weapon `weapon`'s (the
 weapon in hand's or the other hand's, first_person_weapons.h), the weapon
@@ -6291,60 +6315,73 @@ static void vr_weapon_learn_posed(
 	short count,
 	boolean seen)
 {
-	struct vr_weapon_fit *fit;
+	struct vr_weapon_fit *fit = vr_weapon_fit(weapon_index);
+	struct vr_weapon_found found;
+	struct vr_weapon_places places;
 	struct object_marker marker;
-	real_vector3d left, relative;
-	real_point3d palm, off_palm;
-	float muzzle[3], forward[3], grip[3], off[3], length;
-	boolean off_valid = FALSE;
-	int axis;
+	real_vector3d left;
+	real_vector3d ways[2];
+	real_point3d palm, off_palm, ends[2];
+	float *muzzle = places.muzzle, *forward = places.forward, *grip = places.grip, *off = places.off, length;
+	boolean off_valid;
+	int axis, by;
 
-	if (first_person_weapon_get_marker_by_name(weapon_index, "primary trigger", &marker, 1) < 1)
+	/* (a map's own without a marker of use is learnt once, whole: from its
+	surface, which is not read again each frame) */
+	if (fit && fit->by != VR_WEAPON_BY_MARKER)
 		return;
 	/* (the game's forward, left and up are LOCAL's -z, -x and y) */
 	cross_product3d(&camera->up, &camera->forward, &left);
-	vector_from_points3d(&camera->position, &marker.matrix.position, &relative);
-	muzzle[0] = (float)(-dot_product3d(&relative, &left) / VR_UNITS_PER_METRE);
-	muzzle[1] = (float)(dot_product3d(&relative, &camera->up) / VR_UNITS_PER_METRE);
-	muzzle[2] = (float)(-dot_product3d(&relative, &camera->forward) / VR_UNITS_PER_METRE);
-	forward[0] = (float)-dot_product3d(&marker.matrix.forward, &left);
-	forward[1] = (float)dot_product3d(&marker.matrix.forward, &camera->up);
-	forward[2] = (float)-dot_product3d(&marker.matrix.forward, &camera->forward);
-	length = (float)sqrt(forward[0] * forward[0] + forward[1] * forward[1] + forward[2] * forward[2]);
-	/* (not a barrel: one more than 45 degrees from the camera's forward, or
-	a muzzle more than 2 m from it: the sniper rifle's is 1.6 m) */
-	if (!vr_finite(muzzle, 3) || !(length > 1e-4f) || !(forward[2] < -0.7f * length) ||
-		muzzle[0] * muzzle[0] + muzzle[1] * muzzle[1] + muzzle[2] * muzzle[2] > 4.0f)
+	csmemset(&found, 0, sizeof(found));
+	found.marked = first_person_weapon_get_marker_by_name(weapon_index, "primary trigger", &marker, 1) >= 1;
+	if (found.marked)
 	{
-		return;
+		vr_weapon_from_camera(camera, &left, &marker.matrix.position, found.marker);
+		found.along[0] = (float)-dot_product3d(&marker.matrix.forward, &left);
+		found.along[1] = (float)dot_product3d(&marker.matrix.forward, &camera->up);
+		found.along[2] = (float)-dot_product3d(&marker.matrix.forward, &camera->forward);
 	}
-	for (axis = 0; axis < 3; axis++)
-		forward[axis] /= length;
-	/* (the grip in the palm of the model's hand on it, so that a turn of the
-	player's hand is the model's; under the barrel without one) */
-	grip[0] = muzzle[0];
-	grip[1] = vr_weapon_grip[1];
-	grip[2] = vr_weapon_grip[2];
-	if (vr_arms_model_palms(matrices, count, first_person_weapon_get_animation_graph(weapon),
-		vr_hands_model(), &palm, &off_palm))
+	found.palmed = vr_arms_model_palms(matrices, count, first_person_weapon_get_animation_graph(weapon),
+		vr_hands_model(), &palm, &off_palm);
+	if (found.palmed)
 	{
-		/* (and the other's on it, no further than an arm may be) */
-		vector_from_points3d(&palm, &off_palm, &relative);
-		off[0] = (float)(-dot_product3d(&relative, &left) / VR_UNITS_PER_METRE);
-		off[1] = (float)(dot_product3d(&relative, &camera->up) / VR_UNITS_PER_METRE);
-		off[2] = (float)(-dot_product3d(&relative, &camera->forward) / VR_UNITS_PER_METRE);
-		off_valid = vr_finite(off, 3) && magnitude3d(&relative) < VR_WEAPON_OFF_MOST * VR_UNITS_PER_METRE;
-		vector_from_points3d(&camera->position, &palm, &relative);
-		if (magnitude3d(&relative) < VR_UNITS_PER_METRE)
+		vr_weapon_from_camera(camera, &left, &palm, found.palm);
+		vr_weapon_from_camera(camera, &left, &off_palm, found.off);
+	}
+	if (fit)
+	{
+		/* (what its surface told of it as it was first seen) */
+		found.drawn = fit->drawn;
+		found.palm_away = fit->palm_away;
+		found.off_away = fit->off_away;
+	}
+	else
+	{
+		real_point3d const *of[3];
+		real away[3];
+
+		of[0] = found.marked ? &marker.matrix.position : &camera->position;
+		of[1] = found.palmed ? &palm : &camera->position;
+		of[2] = found.palmed ? &off_palm : &camera->position;
+		ways[0] = camera->forward;
+		negate_vector3d(&camera->forward, &ways[1]);
+		subtract_vectors3d(&ways[1], &camera->up, &ways[1]);
+		normalize3d(&ways[1]);
+		found.drawn = vr_weapon_drawn(weapon, weapon_index, matrices, count, of, away, 3, ways, ends, 2);
+		if (found.drawn)
 		{
-			grip[0] = (float)(-dot_product3d(&relative, &left) / VR_UNITS_PER_METRE);
-			grip[1] = (float)(dot_product3d(&relative, &camera->up) / VR_UNITS_PER_METRE);
-			grip[2] = (float)(-dot_product3d(&relative, &camera->forward) / VR_UNITS_PER_METRE);
+			vr_weapon_from_camera(camera, &left, &ends[0], found.front);
+			vr_weapon_from_camera(camera, &left, &ends[1], found.end);
+			found.marker_away = (float)(away[0] / VR_UNITS_PER_METRE);
+			found.palm_away = (float)(away[1] / VR_UNITS_PER_METRE);
+			found.off_away = (float)(away[2] / VR_UNITS_PER_METRE);
 		}
 	}
-	if (!vr_finite(grip, 3))
+	by = vr_weapon_places_of(&found, vr_weapon_grip, &places);
+	/* (its marker astray for a moment: an animation) */
+	if (fit && by != VR_WEAPON_BY_MARKER)
 		return;
-	fit = vr_weapon_fit(weapon_index);
+	off_valid = (boolean)places.off_valid;
 	if (!fit)
 	{
 		fit = &vr_view.fits[vr_view.next_fit];
@@ -6354,11 +6391,16 @@ static void vr_weapon_learn_posed(
 		fit->trim_read = 0;
 		csmemset(&fit->trim, 0, sizeof(fit->trim));
 		fit->definition_index = object_get(weapon_index)->definition_index;
-		memcpy(fit->muzzle, muzzle, sizeof(muzzle));
-		memcpy(fit->forward, forward, sizeof(forward));
+		memcpy(fit->muzzle, muzzle, sizeof(fit->muzzle));
+		memcpy(fit->forward, forward, sizeof(fit->forward));
 		/* (the hand goes there, as the fit's next ones ease it; a weapon not
 		drawn yet has it at once) */
-		memcpy(fit->grip, seen ? vr_weapon_grip : grip, sizeof(fit->grip));
+		memcpy(fit->grip, seen && by == VR_WEAPON_BY_MARKER ? vr_weapon_grip : grip, sizeof(fit->grip));
+		fit->by = (short)by;
+		fit->drawn = (boolean)found.drawn;
+		fit->held = (boolean)places.held;
+		fit->palm_away = found.palm_away;
+		fit->off_away = found.off_away;
 		if (off_valid)
 		{
 			platform_log("vr: weapon %lx's other hand %.3f to the right of its grip, %.3f above it, %.3f ahead",
@@ -6369,6 +6411,11 @@ static void vr_weapon_learn_posed(
 			weapon_definition_get(fit->definition_index)->weapon.label,
 			(double)muzzle[0], (double)muzzle[1], (double)muzzle[2],
 			(double)forward[0], (double)forward[1], (double)forward[2], (double)grip[0], (double)grip[1], (double)grip[2]);
+		if (by != VR_WEAPON_BY_MARKER)
+		{
+			platform_log("vr: weapon %lx has no marker at its muzzle: its barrel is %s", fit->definition_index,
+				by == VR_WEAPON_BY_SURFACE ? "the foremost of it" : "ahead of the hand");
+		}
 	}
 	else
 	{
@@ -6576,6 +6623,7 @@ static void vr_arms_update(
 	struct vr_frame const *frame = vr_frame_get();
 	struct model *hands = vr_hands_model();
 	struct vr_arms_pose pose;
+	struct vr_weapon_fit const *fit;
 	short main_hand = !graph ? VR_HAND_RIGHT : vr_view.weapon_left ? VR_HAND_LEFT : VR_HAND_RIGHT;
 	short off_hand = main_hand == VR_HAND_LEFT ? VR_HAND_RIGHT : VR_HAND_LEFT;
 	boolean other_drawn = other || (graph &&
@@ -6611,8 +6659,12 @@ static void vr_arms_update(
 	pose.hold = graph && !other_drawn ? vr_magazine_hold() : NULL;
 	pose.off_holds = vr_magazine_in_hand();
 	/* (nor by the hand that let go of its handle, the other keeping it) */
-	pose.main_bare = !graph || (!other && (vr_view.bare || vr_view.fore));
-	pose.weapon_stays = graph && !other && !vr_view.bare;
+	fit = graph ? vr_weapon_fit(other ? dual_wield_weapon(vr_view.unit_index) : vr_held_weapon()) : NULL;
+	/* (nor one that its model holds in no hand: vr_weapon_places.c) */
+	pose.main_bare = !graph || (!other && (vr_view.bare || vr_view.fore)) || (fit && !fit->held);
+	pose.weapon_stays = graph && (other ? fit && !fit->held : !vr_view.bare);
+	if (fit && !fit->held)
+		pose.off_on_weapon = FALSE;
 	pose.seated = vr_view.seat_hands;
 	pose.seconds = frame->display_period;
 	vr_arms_pose(matrices, count, graph, hands, &pose);
