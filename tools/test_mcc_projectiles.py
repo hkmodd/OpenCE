@@ -68,11 +68,14 @@ static struct player_datum player;
 static real_point3d eye;
 static real_vector3d motion, plane_normal;
 static real plane_distance;
-static int loaded, following, valid_weapon, valid_unit, calls, assisted, wall;
+static int loaded, following, valid_weapon, valid_unit, calls, assisted, wall, hand_aims;
+static long other_hand;
 static real_vector3d z_axis={0,0,1}, y_axis={0,1,0};
 #define global_up3d (&z_axis)
 #define global_left3d (&y_axis)
 static int mcc_cache_tags_loaded(void) {return loaded;}
+static int vr_render_shot_from_hand(long u) {CHECK(u==1);return hand_aims;}
+static long dual_wield_weapon(long u) {CHECK(u==1);return other_hand;}
 static int mcc_camera_weapon_following(long u) {CHECK(u==1);return following;}
 static struct weapon_datum *weapon_try_and_get(long w) {CHECK(w==2);return valid_weapon?&weapon:NULL;}
 static struct weapon_definition *weapon_definition_get(long d) {(void)d;return &definition;}
@@ -107,7 +110,7 @@ static long player_get_aim_assist_target(long p,real_point3d const *pos,real_vec
 ''' + implementation + r'''
 static void reset(void) {
  memset(&unit,0,sizeof(unit));memset(&trigger,0,sizeof(trigger));memset(&motion,0,sizeof(motion));
- eye.x=3;eye.y=0;eye.z=1;loaded=valid_weapon=valid_unit=1;following=calls=assisted=wall=0;
+ eye.x=3;eye.y=0;eye.z=1;loaded=valid_weapon=valid_unit=1;following=calls=assisted=wall=hand_aims=0;other_hand=NONE;
  unit.object.parent_object_index=unit.unit.gunner_object_index=NONE;unit.unit.player_index=3;
  unit.unit.desired_aiming_vector.i=1;unit.unit.desired_aiming_vector.j=unit.unit.desired_aiming_vector.k=0;
  unit_definition.unit.flags=FLAG(_unit_fires_from_camera_bit);definition.weapon.triggers.count=1;
@@ -132,6 +135,13 @@ int main(int argc,char **argv) {
   reset();unit_definition.unit.flags=0;rejected(0,1);reset();following=1;rejected(0,1);
   reset();valid_weapon=0;rejected(0,1);reset();valid_unit=0;rejected(0,1);reset();rejected(-1,1);rejected(1,1);rejected(0,NONE);
   reset();memset(&unit.unit.desired_aiming_vector,0,sizeof(d));rejected(0,1);
+ } else if(!strcmp(argv[1],"hands")) {
+  /* A headset's hand that aims, and a weapon in a unit's other hand: each
+   * shoots along its own barrel, whatever the unit's aim. Another weapon in
+   * the other hand leaves this one's ray as it was. */
+  hand_aims=1;rejected(0,1);
+  reset();other_hand=2;rejected(0,1);
+  reset();other_hand=5;CHECK(mcc_projectile_ray(2,1,0,TRUE,&p,&d,&v,&target));
  } else if(!strcmp(argv[1],"aim")) {
   for(i=0;i<5;i++)for(j=0;j<2;j++) {
    real a=angles[i]*0.01745329252f;
@@ -164,7 +174,7 @@ int main(int argc,char **argv) {
     return compile_tool(work, [source])
 
 
-@pytest.mark.parametrize("case", ["guards", "aim", "cover", "assist", "transition"])
+@pytest.mark.parametrize("case", ["guards", "hands", "aim", "cover", "assist", "transition"])
 def test_mcc_projectile_ray(ray_tool, case):
     subprocess.run([str(ray_tool), case], check=True)
 

@@ -13,7 +13,11 @@ replaces the owner-inclusive post-creation repair only for this validated path.
 The small query in `source/game/aim_assist.c` retains existing target selection.
 
 Xbox and Custom Edition, original-ray triggers, weapon-origin/cannot-aim triggers,
-AI, seated players and following cameras retain their existing paths. No map
+AI, seated players and following cameras retain their existing paths. So do a
+headset's hands (`vr_render_shot_from_hand`) and the weapon in the other hand
+(`dual_wield_weapon`): each shoots from its own muzzle along its own barrel,
+where the authored offset and the unit's one aim sent both hands' shots from
+between the eyes to where the main hand pointed. No map
 names or weapon tag identities select the fix. No rendering, trail timing,
 fading or aim-motion smoothing is changed. Network version remains 43 at the project owner's request. MCC peers still
 need matching projectile behavior; the unchanged version does not reject

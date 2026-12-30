@@ -1601,7 +1601,9 @@ readied as the game readies the weapon in hand, held at the unit's left
 hand, and told its controls each tick from that hand's trigger (and the
 reload button) as the unit tells the weapon in hand, so that its rate of
 fire, heat, ammunition and effects are its own; its shots leave its
-muzzle along where the hand points, and it is drawn at the hand. That
+muzzle along where the hand points, and it is drawn at the hand (on an MCC
+map too, whose projectiles start at an authored offset from the camera and go
+along the unit's one aim: not a headset's, `mcc_projectile_ray`). That
 hand's trigger throws no grenade meanwhile, and the hands holding
 weapons apart do not hold one with both. Let go at a shoulder that keeps
 none, the weapon is kept there; elsewhere it falls, thrown as the hand

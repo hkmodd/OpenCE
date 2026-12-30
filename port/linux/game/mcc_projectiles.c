@@ -7,6 +7,8 @@
 #include "game/aim_assist.h"
 #include "game/players.h"
 #include "game/game.h"
+#include "dual_wield.h"
+#include "halo_vr.h"
 #include "items/weapons.h"
 #include "items/weapon_definitions.h"
 #include "physics/collisions.h"
@@ -48,6 +50,13 @@ boolean mcc_projectile_ray(long weapon_index, long owner, short trigger_index, b
         TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||
         !TEST_FLAG(unit_definition_get(unit->definition_index)->unit.flags, _unit_fires_from_camera_bit) ||
         mcc_camera_weapon_following(owner)) return FALSE;
+
+    /* A headset's weapons shoot along their own barrels: the one in hand
+     * (unit_adjust_projectile_ray asks vr_render_shot_ray) and the one in the
+     * other hand (dual_wield_projectile_ray). The unit has one aim, the hand's
+     * that aims, and one camera, the head's: from them the other hand's weapon
+     * shot where the first pointed, and the first from between the eyes. */
+    if (vr_render_shot_from_hand(owner) || dual_wield_weapon(owner) == weapon_index) return FALSE;
 
     aim = unit->unit.desired_aiming_vector;
     if (normalize3d(&aim) == 0.0f) return FALSE;
