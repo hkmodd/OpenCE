@@ -465,8 +465,8 @@ What sets the size the world is seen at, each measured or derived:
   the run's sprint, the hook, a long fall. None in a seat, a film or a pause.
   It tells of speed to the ears; more going by at the eyes' edges would too,
   and makes a seated head sick.
-- The armour's display (`vr.wrist`; `vr_wrist.c`, `vr_wrist_view.c`,
-  `vr_wrist_gl.c`). The HUD is the helmet's; with it off, the inside of the
+- The armour's display (`vr.wrist`, off; `vr_wrist.c`, `vr_wrist_view.c`,
+  `vr_wrist_gl.c`). The HUD is the helmet's; with `"helmet"`, that off, the inside of the
   left forearm turned to the eyes (the palm within 44 degrees of them: the
   controller tells the palm, and no one the elbow), nearer than 75 cm and
   looked at for 0.12 s, shows a sheet of light 12 cm wide over the wrist: the
