@@ -10736,6 +10736,13 @@ short unit_update_animation(
 				break;
 
 			case _unit_state_entering_seat:
+				/* port: one thrown off while still getting in (port/linux/game/vr_board.c,
+				a host's word: network_objects.c) has no vehicle any more */
+				if (unit->object.parent_object_index == NONE)
+				{
+					apply_state = TRUE;
+					break;
+				}
 				parent_unit = unit_get(unit->object.parent_object_index);
 				parent_definition = unit_definition_get(parent_unit->definition_index);
 				seat = TAG_BLOCK_GET_ELEMENT(

@@ -1085,6 +1085,7 @@ boolean biped_fix_position(
 		real pill_height;
 		real pill_width;
 		struct collision_model_instance line_of_sight_instance;
+		boolean line_of_sight_has_model= FALSE;
 		short maximum_fudge_vector_count;
 
 		if (line_of_sight_object_index != NONE)
@@ -1149,7 +1150,11 @@ boolean biped_fix_position(
 			(fix_below_new_position ? 0 : 9);
 		if (line_of_sight_object_index != NONE)
 		{
-			collision_model_instance_new(
+			/* port: BUG in the original: an object with no collision model leaves
+			the instance as the stack had it, and the test below read that (a seat
+			of an MCC map's: a crash as its rider got out). It has nothing to be
+			inside of. */
+			line_of_sight_has_model= collision_model_instance_new(
 				&line_of_sight_instance,
 				line_of_sight_object_index);
 		}
@@ -1228,12 +1233,12 @@ boolean biped_fix_position(
 						biped_index,
 						&pill_collision) &&
 					(line_of_sight_object_index == NONE ||
-						(!collision_model_test_pill(
+						((!line_of_sight_has_model || !collision_model_test_pill(
 							&line_of_sight_instance,
 							&fixed_position,
 							&pill_vector,
 							pill_width,
-							&model_pill_collision) &&
+							&model_pill_collision)) &&
 						(!collision_test_line(
 							collision_flags,
 							&fixed_position,
