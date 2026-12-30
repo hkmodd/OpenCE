@@ -64,6 +64,14 @@ FALSE: no magazine comes out and goes in */
 boolean vr_reload_learn(struct vr_reload_script *script, short frames, short count, short const *parents,
 	short gun, short magazine, real metre, vr_reload_frame_proc get_frame, void *data);
 
+/* the step of a part that is back as the reload begins, by itself at once or
+only ever sent home (NONE) */
+short vr_reload_locked(struct vr_reload_script const *script);
+/* the part is a lever that the hand works, seen wherever it is */
+boolean vr_reload_lever(struct vr_reload_script const *script, short part);
+/* it ends with a part that the hand sends home after the magazine */
+boolean vr_reload_levered(struct vr_reload_script const *script);
+
 /* what the hand and the weapon do this frame, for vr_reload_update */
 struct vr_reload_hand
 {
@@ -111,9 +119,10 @@ struct vr_reload
 	real_point3d held_from;
 	real held_progress;
 	/* how far the waiting step's part is, 0 to 1, and whether it goes on by
-	itself */
+	itself; how long one of the weapon's own has waited for its time */
 	real progress;
 	boolean moving;
+	real delay;
 	/* the magazine is in the hand, out of the weapon; it is a full one */
 	boolean out, in_hand, fresh;
 	/* each step was passed over */

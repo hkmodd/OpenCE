@@ -19,7 +19,7 @@ def generated(fault=None):
 
 
 @pytest.mark.parametrize('case', ['learn', 'learn-none', 'learn-falls', 'chief', 'press-once', 'joined', 'dropped',
-                                  'from-hip', 'trigger', 'left-alone', 'lid'])
+                                  'from-hip', 'trigger', 'left-alone', 'lid', 'lid-shut', 'late', 'slide', 'locked'])
 def test_case(case):
     status, output = run(build('vr_reload', generated()), case)
     assert status == 0, output
@@ -33,11 +33,18 @@ def test_case(case):
     (('#define VR_RELOAD_CATCHES 0.8f', '#define VR_RELOAD_CATCHES 0.3f'), 'chief'),
     (('reload->in_hand && reload->fresh && apart', 'reload->in_hand && apart'), 'chief'),
     (('/ length > VR_RELOAD_BLOW *', '/ length > 0.0f *'), 'chief'),
+    (('#define VR_RELOAD_LEAVES 0.25f', '#define VR_RELOAD_LEAVES 0.10f'), 'from-hip'),
     (('reload->pressed = TRUE;', ';'), 'press-once'),
     (('!hand->reloading && !reload->reloaded && vr', 'vr'), 'joined'),
     (('!reload->fresh && hand->free && (reload->in_hand || pressed)', '!reload->fresh && hand->free'), 'dropped'),
     (('if (hand->trigger && reload->out)', 'if (FALSE)'), 'trigger'),
     (('&& (reload->reloaded ||', '|| (reload->reloaded ||'), 'chief'),
+    (('#define VR_RELOAD_CATCHES_LID 0.4f', '#define VR_RELOAD_CATCHES_LID 0.8f'), 'lid'),
+    (('if (lid != NONE)', 'if (FALSE)'), 'lid-shut'),
+    (('\t\telse if (!hand->reloading &&', '\t\tif (!hand->reloading &&'), 'late'),
+    (('\t\tif (other == index)\n\t\t\treturn index;', ';'), 'locked'),
+    (('other < index && script->steps[other].part != script->steps[index].part', 'other < index'), 'locked'),
+    (('if (own && reload->delay <', 'if (FALSE && reload->delay <'), 'slide'),
     (('(step->around && step->kind == _vr_reload_pull)', 'FALSE'), 'lid'),
 ])
 def test_negative_control(fault, case):

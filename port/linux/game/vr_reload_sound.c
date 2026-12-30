@@ -43,6 +43,12 @@ that starts.
 /* a peak is heard this soon after its step at most, from the quietest there
 for so long (seconds) */
 #define VR_RELOAD_SOUND_RISE 0.05f
+/* what is heard this long before the magazine is in is not of the hand that
+sets it; the weapon's own part snaps from this long before it is seen to, in
+a burst that the step before it has (seconds), so far over the quietest there */
+#define VR_RELOAD_SOUND_EARLY 0.12f
+#define VR_RELOAD_SOUND_SNAPS 0.15f
+#define VR_RELOAD_SOUND_OVER 10.0f
 #define VR_RELOAD_SOUND_LULL 0.01f
 /* more pieces than any reload has; a sound of more blocks than this (11 s at
 22 kHz) is not cut */
@@ -158,6 +164,34 @@ static void vr_reload_sound_clacks(
 	}
 }
 
+/* the weapon's own part (the pistol's slide) goes home at the block `at`: if
+the piece of the step before it goes on till then with a burst after a lull,
+that is the part's */
+static void vr_reload_sound_snap(
+	real const *power,
+	long block_size,
+	real at,
+	real before,
+	struct vr_reload_piece *last,
+	struct vr_reload_piece *piece)
+{
+	long from = MAX((long)(at - before), last->from / block_size + 1), to = last->to / block_size, block, lull = NONE;
+	real most = 0.0f;
+
+	/* (the quietest that a burst still follows) */
+	for (block = to - 1; last->to != 0 && block >= from; block--)
+	{
+		if (most > power[block] * VR_RELOAD_SOUND_OVER && (lull == NONE || power[block] < power[lull]))
+			lull = block;
+		most = MAX(most, power[block]);
+	}
+	if (lull == NONE)
+		return;
+	piece->from = lull * block_size;
+	piece->to = last->to;
+	last->to = piece->from;
+}
+
 void vr_reload_sound_cut(
 	void const *samples,
 	long size,
@@ -219,9 +253,18 @@ void vr_reload_sound_cut(
 		if (step == NONE)
 			continue;
 		/* (two of one stroke: with the silence between them) */
-		if (pieces[step].to == 0)
+		if (pieces[step].to == 0 || (script->steps[step].kind == _vr_reload_in && (real)pieces[step].to / (real)block_size <
+			((real)script->steps[step].to * vr_reload_frame_seconds(script) - VR_RELOAD_SOUND_EARLY) * (real)rate /
+			XBOX_ADPCM_BLOCK_SAMPLES))
 			pieces[step].from = MAX(bursts[index].from - before, 0) * block_size;
 		pieces[step].to = to * block_size;
+	}
+	for (index = 1; index < script->count; index++)
+	{
+		if (script->steps[index].kind == _vr_reload_own && pieces[index].to == 0)
+			vr_reload_sound_snap(power, block_size, (real)script->steps[index].from * vr_reload_frame_seconds(script) *
+				(real)rate / XBOX_ADPCM_BLOCK_SAMPLES, VR_RELOAD_SOUND_SNAPS * (real)rate / XBOX_ADPCM_BLOCK_SAMPLES,
+				&pieces[index - 1], &pieces[index]);
 	}
 }
 

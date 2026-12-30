@@ -28,7 +28,7 @@ def frame_first(frame):
     return f'#ifndef HALO_GLES\n{frame}\n'
 
 
-@pytest.mark.parametrize('case', ['cut', 'stereo', 'odd', 'taken', 'clacks'])
+@pytest.mark.parametrize('case', ['cut', 'stereo', 'odd', 'taken', 'clacks', 'slide'])
 def test_case(case):
     status, output = run(build('vr_reload_sound', generated()), case)
     assert status == 0, output
@@ -39,6 +39,9 @@ def test_case(case):
     (('#define VR_RELOAD_SOUND_QUIET 0.00158f', '#define VR_RELOAD_SOUND_QUIET 0.1f'), 'cut'),
     (('bursts[index].to + after, index', 'bursts[index].to + 9 * after, index'), 'cut'),
     (('- before, 0) * block_size', '- before, 0) * XBOX_ADPCM_BLOCK_BYTES'), 'stereo'),
+    (('#define VR_RELOAD_SOUND_EARLY 0.12f', '#define VR_RELOAD_SOUND_EARLY 0.30f'), 'slide'),
+    (('#define VR_RELOAD_SOUND_SNAPS 0.15f', '#define VR_RELOAD_SOUND_SNAPS 0.0f'), 'slide'),
+    (('#define VR_RELOAD_SOUND_OVER 10.0f', '#define VR_RELOAD_SOUND_OVER 0.5f'), 'slide'),
     (('\tif (loudest <= 0.0f)\n\t\treturn;\n', ''), 'odd'),
     (('vr_reload_sound.pending[index].sound_index = NONE;\n\t\t\tscript', 'script'), 'taken'),
     (('vr_reload_sound.known[index].pieces[step].to == 0)', 'FALSE)'), 'taken'),

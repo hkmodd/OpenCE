@@ -125,6 +125,39 @@ int main(int argc, char **argv)
 		for (k = 0; k < 5; k++)
 			CHECK(pieces[k].from % BLOCK == 0 && pieces[k].to % BLOCK == 0 && pieces[k].to <= size, "not whole blocks");
 	}
+	else if (!strcmp(name, "slide"))
+	{
+		/* the pistol's: the magazine out, in (it touches, then clicks in), and
+		the slide home by itself, close behind */
+		static short const strokes[3][2] = { { 15, 22 }, { 22, 33 }, { 39, 40 } };
+
+		memset(&script, 0, sizeof(script));
+		script.count = 3;
+		script.frames = 55;
+		script.frame_seconds = 67.0f / 55.0f / 30.0f;
+		for (k = 0; k < 3; k++)
+		{
+			script.steps[k].kind = k == 0 ? _vr_reload_out : k == 1 ? _vr_reload_in : _vr_reload_own;
+			script.steps[k].from = strokes[k][0];
+			script.steps[k].to = strokes[k][1];
+		}
+		memset(samples, 0, sizeof(samples));
+		clack(0.54, 0.69, 0.8, 1);
+		clack(1.08, 1.16, 0.14, 1);
+		clack(1.24, 1.44, 1.0, 1);
+		clack(1.48, 1.52, 0.7, 1);
+		vr_reload_sound_cut(samples, size, 1, RATE, &script, pieces);
+		near_to("the magazine clicks in", seconds_of(pieces[1].from, 1), 1.234);
+		CHECK(pieces[1].to == pieces[2].from && pieces[1].to > 0, "the slide's in the magazine's too");
+		CHECK(seconds_of(pieces[2].from, 1) > 1.43 && seconds_of(pieces[2].from, 1) < 1.485, "the slide from %.3f",
+			seconds_of(pieces[2].from, 1));
+		near_to("its end", seconds_of(pieces[2].to, 1), 1.55);
+		/* with no burst of its own there it has none */
+		memset(samples, 0, sizeof(samples));
+		clack(1.24, 1.54, 1.0, 1);
+		vr_reload_sound_cut(samples, size, 1, RATE, &script, pieces);
+		CHECK(pieces[1].to > 0 && pieces[2].to == 0, "half of the magazine's");
+	}
 	else if (!strcmp(name, "stereo"))
 	{
 		sounds(2);

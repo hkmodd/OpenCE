@@ -158,7 +158,7 @@ int main(int argc, char **argv)
 		CHECK((bits & BIT(done)) && !reload.out && reload.sounded == 2, "in, short of home");
 		CHECK(reload.held && vr_reload_part_frame(&reload, &script, MAGAZINE) == 48.0f, "still in the hand, set where it is set");
 		bits = go(-0.20f, 0.0f, -0.06f, 10);
-		CHECK((bits & BIT(done)) && reload.sounded == 3 && vr_reload_part_frame(&reload, &script, MAGAZINE) == 56.0f, "pushed home");
+		CHECK((bits & BIT(struck)) && reload.sounded == 3 && vr_reload_part_frame(&reload, &script, MAGAZINE) == 56.0f, "pushed home");
 		CHECK(vr_reload_part_frame(&reload, &script, HANDLE) == 13.0f, "the handle waits");
 		grip(FALSE);
 		go(-0.18f, 0.08f, 0.22f, 30);
@@ -221,8 +221,11 @@ int main(int argc, char **argv)
 		hand.closed = hand.magazine = TRUE;
 		step_frame();
 		CHECK(!reload.begun, "far from it");
-		bits = go(-0.20f, 0.0f, -0.20f, 20);
-		CHECK((bits & (BIT(dropped) | BIT(done) | BIT(press))) == (BIT(dropped) | BIT(done) | BIT(press)) && !reload.out, "in for the old one (%lx)", bits);
+		bits = go(-0.20f, 0.0f, -0.36f, 20);
+		CHECK((bits & (BIT(dropped) | BIT(done) | BIT(press))) == (BIT(dropped) | BIT(done) | BIT(press)) && reload.out && reload.fresh &&
+			reload.sounded == 1, "the old one falls out, heard, as it comes near (%lx)", bits);
+		bits = go(-0.20f, 0.0f, -0.20f, 10);
+		CHECK((bits & BIT(done)) && !reload.out && reload.sounded == 2, "in for it (%lx)", bits);
 	}
 	CASE("trigger") {
 		start();
@@ -268,6 +271,18 @@ int main(int argc, char **argv)
 		wait(300);
 		CHECK(!reload.begun && !(all & BIT(press)), "a touch alone comes to nothing");
 	}
+	/* the sniper rifle's: its bolt is back from the start, and only sent home */
+	CASE("locked") {
+		start();
+		CHECK(vr_reload_lever(&script, HANDLE) && !vr_reload_lever(&script, ROUND) && !vr_reload_lever(&script, SLIDE), "the handle is seen");
+		CHECK(vr_reload_locked(&script) == NONE && !vr_reload_levered(&script), "a handle pulled first, a slide last");
+		script.steps[5].from = 0;
+		CHECK(vr_reload_locked(&script) == 5, "a slide back at once");
+		script.steps[5].from = 80;
+		script.steps[0].part = SLIDE;
+		script.count = 5;
+		CHECK(vr_reload_locked(&script) == 4 && vr_reload_levered(&script), "the handle never pulled");
+	}
 	CASE("lid") {
 		lid = TRUE;
 		start();
@@ -278,8 +293,67 @@ int main(int argc, char **argv)
 		grip(FALSE);
 		go(0.07f, 0.07f, 0.21f, 10);
 		grip(TRUE);
-		go(-0.02f, 0.07f, 0.21f, 10);
-		CHECK(reload.next == 1, "opened");
+		go(0.05f, 0.07f, 0.21f, 4);
+		CHECK(reload.held && !reload.moving, "not far enough to fall");
+		bits = go(0.02f, 0.07f, 0.21f, 4);
+		CHECK((bits & BIT(done)) && reload.moving && reload.sounded == 0 && reload.next == 0, "it falls open");
+		wait(12);
+		CHECK(reload.next == 1 && !reload.moving, "opened");
+	}
+	/* a magazine brought to a weapon still shut */
+	CASE("lid-shut") {
+		lid = TRUE;
+		start();
+		hand.magazine = hand.closed = TRUE;
+		bits = go(-0.20f, 0.0f, -0.20f, 10);
+		CHECK((bits & BIT(done)) && reload.moving && reload.sounded == 0 && !reload.out, "it opens for it");
+		bits = wait(12);
+		CHECK((bits & BIT(dropped)) && (bits & BIT(done)) && reload.next == 3 && !reload.out, "the old out, the new in (%d)", reload.next);
+		go(-0.20f, 0.0f, -0.02f, 4);
+		hand.reloading = TRUE; hand.magazine = FALSE; grip(FALSE);
+		CHECK(reload.next == 4, "it waits to be shut");
+		CHECK(vr_reload_part_frame(&reload, &script, HANDLE) == 13.0f, "open");
+	}
+	/* the game's reload ends before the hand's */
+	CASE("late") {
+		int heard = 0, i;
+		start();
+		go(0.07f, 0.07f, 0.21f, 10); grip(TRUE); go(-0.02f, 0.07f, 0.21f, 10);
+		hand.reloading = TRUE; grip(FALSE);
+		go(-0.20f, 0.0f, -0.07f, 10); grip(TRUE);
+		go(-0.20f, 0.0f, -0.55f, 20); go(-0.20f, 0.0f, -0.06f, 20);
+		grip(FALSE);
+		hand.reloading = hand.wanted = FALSE;
+		go(-0.12f, 0.08f, 0.22f, 20);
+		go(0.07f, 0.08f, 0.22f, 10);
+		CHECK(reload.sounded == 4, "the handle sent home");
+		for (i = 0; i < 60; i++)
+		{
+			bits = step_frame();
+			if (bits & (BIT(done) | BIT(struck)))
+			{
+				CHECK(reload.begun && reload.sounded == 5, "the last step is known as it is done");
+				heard++;
+			}
+			if (bits & BIT(whole))
+				CHECK(reload.begun, "and all of it for a frame more");
+		}
+		CHECK(heard == 1 && !reload.begun, "then it is done");
+	}
+	/* the slide goes home as the animation has it: 8 frames of a 30th after the handle */
+	CASE("slide") {
+		int i;
+		start();
+		go(0.07f, 0.07f, 0.21f, 10); grip(TRUE); go(-0.02f, 0.07f, 0.21f, 10);
+		hand.reloading = TRUE; grip(FALSE);
+		go(-0.20f, 0.0f, -0.07f, 10); grip(TRUE);
+		go(-0.20f, 0.0f, -0.55f, 20); go(-0.20f, 0.0f, -0.06f, 20);
+		grip(FALSE);
+		go(-0.12f, 0.08f, 0.22f, 20);
+		go(0.07f, 0.08f, 0.22f, 10);
+		for (i = 0; i < 90 && reload.next < 5; i++) step_frame();
+		for (i = 0; i < 90 && !reload.moving; i++) step_frame();
+		CHECK(i > 20 && i < 27 && reload.sounded == 5, "in its time (%d)", i);
 	}
 	return 0;
 }

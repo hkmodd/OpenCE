@@ -877,7 +877,31 @@ What sets the size the world is seen at, each measured or derived:
   let fall is replaced by one from the hip, and a hand gone from the weapon
   for a second leaves the rest to it. The first step presses the reload
   button (`VR_RELOAD_` in `vr_input.h`), so nothing new goes to any other
-  machine; with its magazine out the trigger does nothing.
+  machine; with its magazine out the trigger does nothing. A new magazine
+  brought within 25 cm of the well lets the old one fall. What it finds, and
+  the piece of the animation's sound each step has (`-`: none in it), at the
+  time each comes in a PAL map's animation (seconds):
+
+  | Weapon | Lever | Magazine out | Magazine in | Knocked home | Lever home |
+  | --- | --- | --- | --- | --- | --- |
+  | Assault rifle | handle pulled 0.28, sound | 0.93, sound | 1.53, - | 1.69, sound | 2.22, by hand, sound |
+  | Sniper rifle | bolt back already | 0.76, sound | 1.53, sound | 1.81, sound | 2.41, by hand, sound |
+  | Pistol, empty | slide back already | 0.61, sound | 1.34, sound | none | 1.58, by itself, sound |
+  | Pistol | none | 0.57, sound | 1.43, sound | none | none |
+  | Rocket launcher | barrels turned up 1.05, sound | 1.66, sound | 2.87, sound | none | 3.16, by hand, sound |
+  | Shotgun | none | none | each shell, sound | none | the pump, three sounds |
+  | Needler | none | none, the hand tosses the weapon, sound | | | |
+  | Flamethrower | none for the hand: the whip, then the game's animation and its sound | | | | |
+
+  The plasma weapons have no reload. The sniper rifle's animation with rounds
+  left has no bolt: the empty one's is always done, the bolt going back as
+  the magazine comes out. A part that is back as an empty weapon's reload
+  begins is back from its last shot on (`vr_magazine_locked`), which tells
+  that it is empty. The slide goes home 0.24 s after the magazine is in, as
+  in the animation. The launcher's barrels fall open from 0.4 of their way,
+  and open by themselves for rockets brought to them shut. The last step is
+  heard and felt though the game's reload is over before it (it was not in 24
+  of the 27 of the recorded evening's 56 reloads that ended so).
 - The shotgun's shells (`port/linux/game/vr_shells.c`, with the same
   setting): the game loads it a round at a time, each its own short
   animation, and so does the hand. A shell from the pouch goes in with the
@@ -930,7 +954,10 @@ What sets the size the world is seen at, each measured or derived:
   (`vr_render_reload_heard`); it is cut at its silences (28 dB under its
   loudest for 60 ms), each piece given to the stroke nearest to it in the
   animation's time, and a step starts the sound at its own piece's first
-  block and ends it with its last (`dsound_port_queue_sound_from`). A PAL
+  block and ends it with its last (`dsound_port_queue_sound_from`). Of two
+  bursts for the magazine going in, one that is over 0.12 s before it is in
+  is left out, for the hand is there as the second begins; and a slide that
+  snaps home close behind takes the burst after the last lull. A PAL
   map's animations have fewer frames for the same time (`pal_tags.c`),
   which is reckoned with. A sound in another format than Xbox ADPCM is
   heard whole at the first step. The shotgun's sounds have little silence in

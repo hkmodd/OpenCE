@@ -70,12 +70,16 @@ nearest on a weapon are 0.28 m apart (metres) */
 #define VR_RELOAD_CAPTURE 0.12f
 /* a pull has caught this far along (0 to 1) */
 #define VR_RELOAD_CATCHES 0.8f
+/* ... a lid or a barrel that turns on its hinge falls the rest of the way */
+#define VR_RELOAD_CATCHES_LID 0.4f
 /* the magazine is free of the weapon (metres) */
 #define VR_RELOAD_FREE 0.02f
 /* the magazine in the hand is a full one this far from the weapon, and goes
 in within this (metres) */
 #define VR_RELOAD_FRESH 0.25f
 #define VR_RELOAD_SETS 0.10f
+/* the old one falls out of the way of one from the hip this near (metres) */
+#define VR_RELOAD_LEAVES 0.25f
 /* a part struck home: the hand's speed along its way (metres a second), and
 how long the part takes (seconds) */
 #define VR_RELOAD_BLOW 0.8f
@@ -341,7 +345,7 @@ static void vr_reload_next(
 	boolean skip)
 {
 	reload->skipped[reload->next++] = skip;
-	reload->progress = 0.0f;
+	reload->progress = reload->delay = 0.0f;
 	reload->moving = reload->held = FALSE;
 	while (reload->next < script->count && vr_reload_unpulled(reload, script, reload->next))
 		reload->skipped[reload->next++] = TRUE;
@@ -384,6 +388,17 @@ static unsigned long vr_reload_step_done(
 	return 1UL << bit;
 }
 
+/* ... is as good as done: its part goes the rest of its way by itself */
+static unsigned long vr_reload_start(
+	struct vr_reload *reload,
+	unsigned long bit)
+{
+	reload->held = FALSE;
+	reload->moving = TRUE;
+	reload->sounded = reload->next;
+	return 1UL << bit;
+}
+
 /* the waiting step's part goes on by itself */
 static void vr_reload_go(
 	struct vr_reload *reload,
@@ -411,14 +426,19 @@ static unsigned long vr_reload_by_itself(
 {
 	struct vr_reload_step const *step = &script->steps[reload->next];
 	unsigned long result = 0;
+	boolean own = step->kind == _vr_reload_own && !reload->finishing && reload->next > 0;
 	real whole = reload->finishing ? VR_RELOAD_FINISH_SECONDS : step->kind == _vr_reload_own ?
 		(real)(step->to - step->from) * vr_reload_frame_seconds(script) : VR_RELOAD_BLOW_SECONDS;
 
 	if (!reload->moving)
 	{
+		/* (a slide goes home as long after the magazine as in the animation) */
+		reload->delay += hand->seconds;
+		if (own && reload->delay < (real)(step->from - step[-1].to) * vr_reload_frame_seconds(script))
+			return 0;
 		reload->moving = TRUE;
 		reload->sounded = reload->next;
-		result = 1UL << _vr_reload_done_bit;
+		result = 1UL << (own ? _vr_reload_struck_bit : _vr_reload_done_bit);
 		if (step->kind == _vr_reload_in)
 			reload->out = reload->in_hand = reload->fresh = FALSE;
 	}
@@ -452,9 +472,27 @@ static unsigned long vr_reload_carry(
 	reload->progress = reload->held_progress + vr_reload_dot(moved, way) / (length * length);
 	if (reload->progress < 0.0f)
 		reload->progress = 0.0f;
-	if (reload->progress < VR_RELOAD_CATCHES)
+	if (reload->progress < (step->around ? VR_RELOAD_CATCHES_LID : VR_RELOAD_CATCHES))
 		return 0;
-	return vr_reload_step_done(reload, script, _vr_reload_done_bit);
+	if (step->around)
+		return vr_reload_start(reload, _vr_reload_done_bit);
+	return vr_reload_step_done(reload, script,
+		step->kind == _vr_reload_knock ? _vr_reload_struck_bit : _vr_reload_done_bit);
+}
+
+/* a lid over the magazine that is not open yet (NONE) */
+static short vr_reload_lid(
+	struct vr_reload const *reload,
+	struct vr_reload_script const *script)
+{
+	short index;
+
+	for (index = reload->next; index < script->count && script->steps[index].kind != _vr_reload_in; index++)
+	{
+		if (script->steps[index].around && script->steps[index].kind == _vr_reload_pull)
+			return index;
+	}
+	return NONE;
 }
 
 /* the hand has done a step */
@@ -621,6 +659,49 @@ boolean vr_reload_learn(
 	return TRUE;
 }
 
+short vr_reload_locked(
+	struct vr_reload_script const *script)
+{
+	short index, other;
+
+	for (index = 0; index < script->count; index++)
+	{
+		if (script->steps[index].kind == _vr_reload_own && script->steps[index].from == 0)
+			return index;
+		if (script->steps[index].kind != _vr_reload_home)
+			continue;
+		for (other = 0; other < index && script->steps[other].part != script->steps[index].part; other++)
+			;
+		if (other == index)
+			return index;
+	}
+	return NONE;
+}
+
+boolean vr_reload_lever(
+	struct vr_reload_script const *script,
+	short part)
+{
+	short index;
+
+	for (index = 0; index < script->count; index++)
+	{
+		if (script->steps[index].part == part &&
+			(script->steps[index].kind == _vr_reload_pull || script->steps[index].kind == _vr_reload_home))
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+boolean vr_reload_levered(
+	struct vr_reload_script const *script)
+{
+	return script->count > 0 && (script->steps[script->count - 1].kind == _vr_reload_home ||
+		script->steps[script->count - 1].kind == _vr_reload_pull);
+}
+
 void vr_reload_reset(
 	struct vr_reload *reload)
 {
@@ -686,7 +767,7 @@ unsigned long vr_reload_update(
 	if (!reload->begun)
 	{
 		if (reach == NONE && !(hand->magazine && hand->valid && (hand->wanted || hand->reloading) &&
-			vr_reload_apart(&hand->palm, &script->steps[in].palm_to) < VR_RELOAD_SETS * hand->metre))
+			vr_reload_apart(&hand->palm, &script->steps[in].palm_to) < VR_RELOAD_LEAVES * hand->metre))
 		{
 			return 0;
 		}
@@ -715,11 +796,23 @@ unsigned long vr_reload_update(
 	}
 	if (hand->magazine && hand->valid && reload->next <= in && !reload->finishing)
 	{
-		if (!reload->out && vr_reload_apart(&hand->palm, &script->steps[in].palm_to) < VR_RELOAD_SETS * hand->metre)
+		short lid = vr_reload_lid(reload, script);
+
+		if (!reload->out && vr_reload_apart(&hand->palm, &script->steps[in].palm_to) < VR_RELOAD_LEAVES * hand->metre)
 		{
-			vr_reload_pass(reload, script, in);
-			reload->out = TRUE;
-			result |= 1UL << _vr_reload_dropped_bit;
+			/* (a weapon still shut opens for it first) */
+			if (lid != NONE)
+			{
+				vr_reload_pass(reload, script, lid);
+				if (!reload->moving)
+					result |= vr_reload_start(reload, _vr_reload_done_bit);
+			}
+			else
+			{
+				vr_reload_pass(reload, script, vr_reload_step_of(script, _vr_reload_out));
+				result |= vr_reload_step_done(reload, script, _vr_reload_done_bit) | 1UL << _vr_reload_dropped_bit;
+				reload->out = TRUE;
+			}
 		}
 		if (reload->out)
 			reload->in_hand = reload->fresh = TRUE;
@@ -784,9 +877,7 @@ unsigned long vr_reload_update(
 		}
 		else if (hand->valid && !hand->closed && vr_reload_blow(step, hand))
 		{
-			reload->moving = TRUE;
-			reload->sounded = reload->next;
-			result |= 1UL << _vr_reload_struck_bit;
+			result |= vr_reload_start(reload, _vr_reload_struck_bit);
 		}
 	}
 
@@ -799,16 +890,18 @@ unsigned long vr_reload_update(
 	}
 	if (reload->next >= script->count)
 	{
+		/* (the last step is heard, before all of it is forgotten) */
 		if (!reload->whole)
 			result |= 1UL << _vr_reload_whole_bit;
-		reload->whole = TRUE;
-		if (!hand->reloading && (reload->reloaded || reload->waited > VR_RELOAD_WAIT))
+		else if (!hand->reloading && (reload->reloaded || reload->waited > VR_RELOAD_WAIT))
 		{
 			boolean closed = reload->closed;
 
 			vr_reload_reset(reload);
 			reload->closed = closed;
+			return result;
 		}
+		reload->whole = TRUE;
 	}
 	return result;
 }
