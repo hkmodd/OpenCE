@@ -2536,6 +2536,7 @@ static void vr_swords_update(
 		if (held->weapon_index != NONE && !energy_sword_stays(held->weapon_index))
 			held->weapon_index = NONE;
 		held->valid = vr_view.grip_valid[hand];
+		held->kept = frame->hand[hand].kept != 0;
 		held->trigger = frame->hand[hand].trigger;
 		held->grip = vr_solid_camera(hand, &vr_view.grips[hand], &drawn)->position;
 		vr_solid_camera(hand, &vr_view.pointings[hand], &drawn);

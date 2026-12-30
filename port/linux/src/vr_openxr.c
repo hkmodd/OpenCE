@@ -41,6 +41,7 @@ Win32 names before SDL_opengl.h's windows.h) */
 #include "xgpu.h"
 #include "vr_fingers.h"
 #include "vr_input.h"
+#include "vr_keep.h"
 #include "vr_still.h"
 #include "vr_window.h"
 #include "vr_loading.h"
@@ -235,6 +236,8 @@ static struct
 	int recentre, recentred;
 	/* the floor's space (STAGE), where the runtime has one */
 	XrSpace stage;
+	/* the hands out of the sensors' sight for a moment */
+	struct vr_keep keep;
 
 	/* the controllers' actions (vr_create_actions): each per hand */
 	XrActionSet action_set;
@@ -1974,8 +1977,8 @@ static int vr_action_vector(int action, int hand, float out[2])
 	return 1;
 }
 
-/* a pose of the hand's for the frame's display time; 0 (the pose kept) if
-it is not tracked. `guessed`, whether its place is no more than inferred */
+/* a pose of the hand's for the frame's display time; 0 (the pose kept, but
+for a turn the controller still feels) if it is not tracked. `guessed`, whether its place is no more than inferred */
 static int vr_locate_hand(XrSpace space, XrTime time, struct vr_pose *out, int *guessed)
 {
 	XrSpaceLocation location;
@@ -1984,14 +1987,18 @@ static int vr_locate_hand(XrSpace space, XrTime time, struct vr_pose *out, int *
 	memset(&location, 0, sizeof(location));
 	location.type = XR_TYPE_SPACE_LOCATION;
 	if (space == XR_NULL_HANDLE || !XR_SUCCEEDED(xrLocateSpace(space, vr.local, time, &location)) ||
-		(location.locationFlags & (XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT)) !=
-		(XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT))
+		!(location.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT))
 	{
 		return 0;
 	}
 	vr_pose_of(&location.pose, &pose);
-	if (!vr_finite(pose.position, 3) || !vr_finite(pose.orientation, 4))
+	if (!vr_finite(pose.orientation, 4))
 		return 0;
+	if (!(location.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) || !vr_finite(pose.position, 3))
+	{
+		memcpy(out->orientation, pose.orientation, sizeof(out->orientation));
+		return 0;
+	}
 	*out = pose;
 	*guessed = !(location.locationFlags & XR_SPACE_LOCATION_POSITION_TRACKED_BIT);
 	return 1;
@@ -3080,6 +3087,7 @@ int vr_frame_begin(void)
 			platform_log("vr: %lu frames, at %.2f seconds", vr.stereo_frames, (double)SDL_GetTicks() / 1000.0);
 		vr.dumping = vr_dump_due();
 		vr_trace_frame(&vr.frame);
+		vr_hands_keep(&vr.keep, &vr.frame, (float)vr.display_seconds);
 		return 1;
 	}
 	if (vr.instance == XR_NULL_HANDLE)
@@ -3186,7 +3194,9 @@ int vr_frame_begin(void)
 	vr.stereo_frames++;
 	vr.frame.index = vr.stereo_frames;
 	vr.dumping = vr_dump_due();
+	/* (the trace has what the runtime gave) */
 	vr_trace_frame(&vr.frame);
+	vr_hands_keep(&vr.keep, &vr.frame, (float)vr.display_seconds);
 	if (vr.stereo_frames == 1)
 		vr_log_eyes();
 	return 1;

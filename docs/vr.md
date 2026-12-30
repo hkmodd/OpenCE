@@ -716,6 +716,16 @@ What sets the size the world is seen at, each measured or derived:
   second the aim turns). A hand lost by the tracking leaves the weapon as
   it lay against the main hand; it takes 0.12 s to turn as a hand takes
   hold, lets go or is found.
+- A hand the sensors do not see (at the shoulder, the hip, behind the other
+  arm) stays where it was beside the head for up to 2 s once the runtime has
+  no place for it (`vr_keep.c`, `vr_hand.kept`), turned as the controller
+  still feels it, and holds what it held. It goes with the head but not round
+  with it. In an evening's trace the right controller alone was lost 28
+  times in three hours, for 0.6 s in the middle case, and both hands and
+  their weapons went from the picture each time. A place kept is no motion:
+  no stroke, punch, throw, pull or whip is measured on it, nor over the leap
+  to where the hand is seen again. `tools/harness/tests/test_vr_keep.py`,
+  `test_vr_input.py` ("hand-kept"), `test_vr_sword.py` ("kept").
 - Each weapon may be trimmed in the hand (`vr.weapon_trim`, `vr_trim.c`):
   turned up to 15 degrees up and to the side and moved up to 10 cm along
   itself, by its tag's name, the other way about in the left hand. It is the

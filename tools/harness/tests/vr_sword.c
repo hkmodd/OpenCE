@@ -256,6 +256,17 @@ int main(int argc, char **argv)
 		vr_sword_frame(&view);
 		CHECK(swept == 2 && vr_swords.hands[VR_HAND_RIGHT].was_valid && !hum_off, "it cuts again");
 	}
+	CASE("kept")
+	{
+		/* the hand not seen: neither while it is kept nor over the leap back a stroke */
+		view.hands[VR_HAND_RIGHT].kept = TRUE;
+		vr_sword_frame(&view);
+		CHECK(swept == 1 && !vr_swords.hands[VR_HAND_RIGHT].was_valid, "a hand out of sight cuts nobody");
+		CHECK(vr_swords.hands[VR_HAND_RIGHT].node_count == 1 && !hum_off, "the sword is in it, and hums");
+		view.hands[VR_HAND_RIGHT].kept = FALSE;
+		vr_sword_frame(&view);
+		CHECK(swept == 2, "seen again it cuts");
+	}
 	CASE("reverted")
 	{
 		lunge();

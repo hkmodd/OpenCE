@@ -327,6 +327,36 @@ int main(int argc, char **argv)
         }
         return 0;
     }
+    CASE("hand-kept")
+    {
+        /* the hand kept where it was while out of sight (vr_keep.c), then seen 40 cm away: no motion of its own */
+        int at;
+        float most = 0;
+
+        memset(&input, 0, sizeof(input));
+        memset(&settings, 0, sizeof(settings));
+        frame_of(&frame);
+        settings.gestures = settings.physical = settings.on_foot = settings.walking = 1;
+        for (at = 0; at < 30; at++)
+        {
+            struct vr_hand *hand = &frame.hand[VR_HAND_RIGHT];
+
+            hand->tracked = 1;
+            hand->guessed = hand->kept = at >= 5 && at < 20;
+            if (at == 8)
+                hand->grip.position[0] += 0.1f; /* (the head moved) */
+            if (at == 20)
+                hand->grip.position[2] -= 0.4f;
+            vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
+            most = fmaxf(most, sqrtf(input.hand_velocity[VR_HAND_RIGHT][0] * input.hand_velocity[VR_HAND_RIGHT][0] +
+                input.hand_velocity[VR_HAND_RIGHT][2] * input.hand_velocity[VR_HAND_RIGHT][2]));
+        }
+        CHECK(most < 0.01f, "it leapt (%f m/s)", most);
+        frame.hand[VR_HAND_RIGHT].grip.position[2] -= 0.05f;
+        vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
+        CHECK(input.hand_moving[VR_HAND_RIGHT][2] < -4, "seen, it moves");
+        return 0;
+    }
     CASE("move-path") {
         float turned = 0.0f;
         int frames;

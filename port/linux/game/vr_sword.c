@@ -858,7 +858,12 @@ static void vr_sword_hand_frame(
 	}
 	if (weapon_index == NONE)
 		return;
-	vr_blade_move(&sword->blade, is->place, is->way, view->seconds);
+	/* (kept where it was, not seen: nor is the leap to where it is seen again
+	a stroke) */
+	if (is->kept)
+		vr_blade_reset(&sword->blade);
+	else
+		vr_blade_move(&sword->blade, is->place, is->way, view->seconds);
 	sword->sparks = MAX(sword->sparks - view->seconds, 0.0f);
 	handle.scale = 1.0f;
 	handle.forward = is->along;
@@ -889,7 +894,7 @@ static void vr_sword_hand_frame(
 	else if (sword->blade.heard < 0.4f * VR_SWORD_FAST)
 		sword->whistled = FALSE;
 	/* (nor in a pause, its menu's arm no stroke) */
-	if (energy_sword_blade(weapon_index) < 1.0f || game_time_get_paused())
+	if (energy_sword_blade(weapon_index) < 1.0f || game_time_get_paused() || is->kept)
 	{
 		sword->was_valid = FALSE;
 		vr_lunge_given(&sword->asks);

@@ -27,6 +27,8 @@ struct vr_sword_view
 		/* the sword in it (NONE: none), and its trigger (0 to 1) */
 		long weapon_index;
 		boolean valid;
+		/* not seen just now, only kept where it was: no stroke */
+		boolean kept;
 		real trigger;
 		/* where it is drawn, in the world: the bar in the palm, the way the
 		blade goes and the way of the bar's thumb end */

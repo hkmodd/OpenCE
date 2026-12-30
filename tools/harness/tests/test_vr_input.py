@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "hold", "held-aim", "feel", "haptic-mix", "ray",
-         "bindings", "hand-lost", "move-path", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "scope-trigger", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch", "fists", "each", "pass", "hook", "hatch"]
+         "bindings", "hand-lost", "hand-kept", "move-path", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "scope-trigger", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch", "fists", "each", "pass", "hook", "hatch"]
 CONTROLS = {
     "hook-grenade-too": (("bindings[VR_CONTROL_TRIGGER] = gestures[VR_CONTROL_TRIGGER] = VR_BIND_NONE;\n}", ";\n}"), "hook"),
     "hook-off-the-weapon": (("input->hold != VR_HELD_ONE ||\n\t\t\tinput->supporting || input->magazine", "input->magazine"), "hook"),
@@ -123,7 +123,7 @@ CONTROLS = {
     "pull-at-weapon": (("|| (input->off_on_weapon && hand == off_index) ||", "||"), "pull"),
     "pull-through-menus": (("if (menus || !input->places ||", "if (menus < 0 || !input->places ||"), "pull"),
     "pull-target-lost": (("|| !settings->pull_target[hand] ||", "||"), "pull"),
-    "pull-tracking-disarms": (("\t\tif (!state->tracked)\n\t\t\tcontinue;\n\t\tdistance =", "\t\tif (!state->tracked)\n\t\t\tinput->pull_armed[hand] = 0;\n\t\tdistance ="), "pull"),
+    "pull-tracking-disarms": (("\t\tif (!state->tracked || state->kept)\n\t\t\tcontinue;\n\t\tdistance =", "\t\tif (!state->tracked || state->kept)\n\t\t\tinput->pull_armed[hand] = 0;\n\t\tdistance ="), "pull"),
     "pull-toggle-held": (("(!settings->grip_toggle && !(state->buttons & VR_BUTTON_GRIP))", "!(state->buttons & VR_BUTTON_GRIP)"), "pull"),
     "places-grab-held": (("if (input->places)\n\t{\n\t\tinput->grab_requests++;",
                           "if (0)\n\t{\n\t\tinput->grab_requests++;"), "places"),
@@ -155,6 +155,7 @@ CONTROLS = {
                              "move_index = off_index;"), "layout"),
     "turn-follows-weapon": (("vr_stick_turn(input, settings, frame->hand[turn_index].stick[0], seconds)",
                              "vr_stick_turn(input, settings, frame->hand[main_index].stick[0], seconds)"), "layout"),
+    "kept-hand-leaps": (("int seen = state->tracked && !state->kept;", "int seen = state->tracked;"), "hand-kept"),
     "lost-hand-lets-go": (("settings->walking && !settings->handles && input->main_unseen)", "0)"), "hand-lost"),
     "seen-hand-lets-go": (("!frame->hand[hand].tracked ? VR_UNSEEN_UPDATES : input->main_unseen > 0 ? input->main_unseen - 1 : 0", "!frame->hand[hand].tracked"), "hand-lost"),
     "lost-hand-for-good": (("input->main_unseen > 0 ? input->main_unseen - 1 : 0", "input->main_unseen"), "hand-lost"),

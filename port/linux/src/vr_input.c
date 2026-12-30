@@ -992,7 +992,7 @@ static int vr_thrown(struct vr_input *input, struct vr_frame const *frame, struc
 	/* (the way and the speed it is thrown with: its smoothed velocity at its
 	fastest of late, falling as the speed does) */
 	input->throw_peak_speed[index] -= VR_THROW_FALL * seconds;
-	if (hand->tracked)
+	if (hand->tracked && !hand->kept)
 	{
 		if (!input->throw_from_valid[index] || speed < VR_THROW_SWING)
 			memcpy(input->throw_from[index], hand->grip.position, sizeof(input->throw_from[index]));
@@ -1272,8 +1272,8 @@ static void vr_magazine(struct vr_input *input, struct vr_frame const *frame,
 }
 
 /* each hand's velocity of late, from its places frame to frame, smoothed
-over VR_DROP_SMOOTH seconds (none while it is not tracked), and how where it
-points changes, as much */
+over VR_DROP_SMOOTH seconds (none while it is not tracked, or kept where it
+was), and how where it points changes, as much */
 static void vr_hand_velocities(struct vr_input *input, struct vr_frame const *frame, float seconds)
 {
 	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f };
@@ -1283,7 +1283,8 @@ static void vr_hand_velocities(struct vr_input *input, struct vr_frame const *fr
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
 		struct vr_hand const *state = &frame->hand[hand];
-		int moved = state->tracked && input->hand_place_valid[hand] && seconds > 0.0f;
+		int seen = state->tracked && !state->kept;
+		int moved = seen && input->hand_place_valid[hand] && seconds > 0.0f;
 		float ahead[3];
 
 		vr_rotate(state->aim.orientation, local_forward, ahead);
@@ -1299,7 +1300,7 @@ static void vr_hand_velocities(struct vr_input *input, struct vr_frame const *fr
 		}
 		memcpy(input->hand_place[hand], state->grip.position, sizeof(input->hand_place[hand]));
 		memcpy(input->hand_ahead[hand], ahead, sizeof(input->hand_ahead[hand]));
-		input->hand_place_valid[hand] = state->tracked;
+		input->hand_place_valid[hand] = seen;
 	}
 }
 
@@ -1918,7 +1919,7 @@ static void vr_pulls(struct vr_input *input, struct vr_frame const *frame, struc
 				input->pull_closed[hand] = 0;
 			continue;
 		}
-		if (!state->tracked)
+		if (!state->tracked || state->kept)
 			continue;
 		distance = vr_distance(state->grip.position, frame->head.position);
 		pitch = vr_pitch(state);
@@ -1964,7 +1965,7 @@ static void vr_reload_whips(struct vr_input *input, struct vr_frame const *frame
 		struct vr_hand const *state = &frame->hand[hand];
 		int role = hand == main_index ? VR_ROLE_MAIN : VR_ROLE_OFF, pumps;
 
-		if (!state->tracked)
+		if (!state->tracked || state->kept)
 		{
 			vr_whip_lost(&input->whip[hand]);
 			continue;
