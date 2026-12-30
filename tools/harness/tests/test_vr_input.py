@@ -16,11 +16,11 @@ CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "p
 CONTROLS = {
     "hook-grenade-too": (("bindings[VR_CONTROL_TRIGGER] = gestures[VR_CONTROL_TRIGGER] = VR_BIND_NONE;\n}", ";\n}"), "hook"),
     "hook-off-the-weapon": (("input->hold != VR_HELD_ONE ||\n\t\t\tinput->supporting || input->magazine", "input->magazine"), "hook"),
-    "hook-in-a-pull": (("!input->pull_closed[hand] &&\n\t\t!input->grabbing[hand] &&", "!input->grabbing[hand] &&"), "hook"),
-    "hook-boarding": (("!input->pull_closed[hand] &&\n\t\t!input->grabbing[hand] &&", "!input->pull_closed[hand] &&"), "hook"),
+    "hook-in-a-pull": (("!input->pull_closed[hand] && !input->grabbing[hand] &&", "!input->grabbing[hand] &&"), "hook"),
+    "hook-boarding": (("!input->pull_closed[hand] && !input->grabbing[hand] &&", "!input->pull_closed[hand] &&"), "hook"),
     "hook-at-the-helmet": (("(settings->reload & VR_RELOAD_NEAR)) &&\n\t\t!vr_at_head(frame, &frame->hand[hand]);", "(settings->reload & VR_RELOAD_NEAR));"), "hook"),
     "hook-over-a-grenade": (("frame->hand[hand].tracked && !input->grenade_held[hand] &&", "frame->hand[hand].tracked &&"), "hook"),
-    "hook-catches-the-weapon": (("if (input->hook[off_index].out)", "if (0)"), "hook"),
+    "hook-catches-the-weapon": (("if (input->hook[off_index].out || vr", "if (vr"), "hook"),
     "hook-punches": (("\t\t\tif (input->hook[hand].out)\n\t\t\t\tinput->swing", "\t\t\tif (0)\n\t\t\t\tinput->swing"), "hook"),
     "hook-the-weapon-hand": (("!(weapon ? input->holding || !input->physical :", "!(weapon ? 0 :"), "hook"),
     "hook-setting-ignored": (("if (!settings->hook || !settings->gestures", "if (!settings->gestures"), "hook"),
@@ -412,14 +412,14 @@ CONTROLS = {
     "throw-by-arm-pressed": (("if (!settings->drop)\n\t\t\t\t\tinput->throw_seconds", "if (1)\n\t\t\t\t\tinput->throw_seconds"), "throw-by-arm"),
     "throw-by-arm-only": (("if (!settings->drop)\n\t\t\t\t\tinput->throw_seconds", "if (0)\n\t\t\t\t\tinput->throw_seconds"), "throw-by-arm"),
     "throw-button-presses": (("bindings[role][control] = VR_BIND_NONE;", ";"), "throw"),
-    "throw-let-go-slowly": (("return thrown && input->throw_peak_speed[index] >", "return thrown || input->throw_peak_speed[index] >"), "throw"),
+    "throw-let-go-slowly": (("thrown = thrown && input->throw_peak_speed[index] >", "thrown = thrown || input->throw_peak_speed[index] >"), "throw"),
     "throw-speed-of-the-moment": (("input->throw_peak_speed[index] -= VR_THROW_FALL * seconds;",
                                    "input->throw_peak_speed[index] = 0.0f;"), "throw"),
-    "throw-while-held": (("\tif (held)\n\t\treturn 0;\n", "\tif (held && seconds < 0.0f)\n\t\treturn 0;\n"), "throw"),
+    "throw-while-held": (("!own->opened : held)\n\t\treturn 0;\n", "!own->opened : held && seconds < 0.0f)\n\t\treturn 0;\n"), "throw"),
     "throw-lowered": (("#define VR_THROW_DOWN_SPEED 3.5f", "#define VR_THROW_DOWN_SPEED VR_THROW_SPEED"), "throw"),
     "throw-never-down": (("#define VR_THROW_DOWN_SPEED 3.5f", "#define VR_THROW_DOWN_SPEED 99.0f"), "throw"),
     "throw-a-click": (("#define VR_THROW_TRAVEL 0.10f", "#define VR_THROW_TRAVEL 0.0f"), "throw"),
-    "throw-none-left": (("if (pressed && grenades &&", "if (pressed &&"), "throw"),
+    "throw-none-left": (("if (now->left[chosen] > vr_pouch_held(pouch, held, chosen))", "if (1)"), "throw"),
     "throw-aimed-none": (("\t\t\t\t\t\tinput->aimed_throws++;\n", ""), "throw-aimed"),
     "throw-aimed-held": (("(frame->hand[hand].buttons & ~input->held[hand] & vr_control_buttons[control]))",
                           "(frame->hand[hand].buttons & vr_control_buttons[control]))"), "throw-aimed"),
@@ -452,10 +452,10 @@ CONTROLS = {
     "punch-out-of-a-seat": (("\tif (!settings->on_foot)\n\t\tinput->punch_calm = VR_PUNCH_CALM;\n", ""), "calm"),
     "slack-falls-at-once": (("\t\t\tinput->let_go_wait[hand] = VR_LET_GO_SECONDS;\n\t\t\treturn 0;", "\t\t\treturn released;"), "calm"),
     "slack-never-falls": (("\t\tinput->swap_open[hand] = 0.0f;\n\t\treturn VR_BUTTON_GRIP;", "\t\tinput->swap_open[hand] = 0.0f;\n\t\treturn 0;"), "calm"),
-    "dead-hand-keeps-grenade": (("\tif (!grenades)\n\t\tinput->grenade_held[index] = 0;\n", ""), "calm"),
+    "dead-hand-keeps-grenade": (("if (held[hand] && (now->left[own->type] < ", "if (0 && (now->left[own->type] < "), "calm"),
     "calm-forever": (("\t\tinput->punch_calm -= seconds;\n", "\t\t;\n"), "throw"),
-    "throw-velocity-of-the-moment": (("memcpy(input->throw_velocity, input->throw_peak[hand], sizeof(input->throw_velocity));",
-                                      "memcpy(input->throw_velocity, input->hand_velocity[hand], sizeof(input->throw_velocity));"),
+    "throw-velocity-of-the-moment": (("memcpy(input->throw_velocity[index], peak, sizeof(input->throw_velocity[index]));",
+                                      "memcpy(input->throw_velocity[index], velocity, sizeof(input->throw_velocity[index]));"),
                                      "throw"),
     "shoulder-not-at-ear": (("place[1] < -VR_SHOULDER_BELOW || place[1] > VR_SHOULDER_ABOVE ||",
                              "place[1] < -VR_SHOULDER_BELOW || place[1] > -0.05f ||"), "hands"),
@@ -476,13 +476,16 @@ def generated(control=None):
         '#include "vr_run.h"', read("port/linux/include/vr_run.h")).replace(
         '#include "vr_fist.h"', read("port/linux/include/vr_fist.h")).replace(
         '#include "vr_whip.h"', read("port/linux/include/vr_whip.h")).replace(
-        '#include "vr_hook_hand.h"', read("port/linux/include/vr_hook_hand.h"))
+        '#include "vr_hook_hand.h"', read("port/linux/include/vr_hook_hand.h")).replace(
+        '#include "vr_pouch.h"', read("port/linux/include/vr_pouch.h").replace('#include "halo_vr.h"', ""))
     code += "\n" + read("port/linux/src/vr_input.c").replace('#include "vr_input.h"', "")
     code += "\n" + read("port/linux/game/vr_math.c").replace('#include "vr_math.h"', "")
     code += "\n" + read("port/linux/src/vr_run.c").replace('#include "vr_run.h"', "")
     code += "\n" + read("port/linux/src/vr_fist.c").replace('#include "vr_fist.h"', "")
     code += "\n" + read("port/linux/src/vr_whip.c").replace('#include "vr_whip.h"', "").replace('#include "vr_math.h"', "")
     code += "\n" + read("port/linux/src/vr_hook_hand.c").replace('#include "vr_hook_hand.h"', "")
+    code += "\n" + read("port/linux/src/vr_pouch.c").replace('#include "vr_pouch.h"', "").replace(
+        '#include "vr_input.h"', "")
     code += "\n" + read("port/linux/src/vr_jump.c").replace('#include "vr_jump.h"', "").replace('#include "vr_math.h"', "")
     code += "\n" + read("port/linux/src/vr_crouch.c").replace('#include "vr_crouch.h"', "")
     if control:

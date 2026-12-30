@@ -707,8 +707,10 @@ static const struct config_setting config_settings[] =
 		"this machine alone (a campaign), and on VR servers that have it\n"
 		"(network.vr_hook)." },
 	{ "vr.throw_gesture", _config_boolean, "true", "HALO_VR_THROW_GESTURE", _environment_value, _platform_desktop,
-		"With display.vr, a grenade is thrown with the arm: its button (the\n"
-		"off trigger) held takes one, and let go in a throwing swing (1.8 m/s\n"
+		"With display.vr, a grenade is thrown with the arm. An empty hand's\n"
+		"grip closed at its side of your chest, where they hang, takes one\n"
+		"(both hands' at once, with no weapon out); its trigger makes it live.\n"
+		"The button (the off trigger) held takes one too, and let go in a throwing swing (1.8 m/s\n"
 		"and 10 cm of way at least) it leaves the hand the way the hand threw\n"
 		"it (a firm throw, 7.5 m/s, as far as the game's own); let go without\n"
 		"one, the grenade is kept. With both hands on the weapon the button\n"

@@ -10,12 +10,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run
 
 FUNCTIONS = ('first_person_legs_name_has', 'first_person_legs_node', 'first_person_legs_headset_node', 'first_person_legs_stance',
-             'first_person_legs_face', 'first_person_legs_node_matrices')
+             'first_person_legs_face', 'first_person_legs_node_matrices', 'first_person_legs_posed', 'first_person_legs_new_frame',
+             'first_person_legs_chest')
 
 
 def generated(fault=None):
     source = read('port/linux/game/first_person_legs.c').replace('\r\n', '\n')
     code = '\n'.join(re.findall(r'^#define FIRST_PERSON_LEGS_.*$', source, flags=re.M))
+    code += '\n' + '\n'.join(re.findall(r'^static short first_person_legs_\w+_node = NONE;$', source, flags=re.M))
     code += '\n' + '\n'.join(function(source, name) for name in FUNCTIONS)
     if fault:
         code = mutated(code, *fault)
@@ -35,6 +37,9 @@ def test_case(case):
     (('if (headset && !seated && !own)\n\t{', 'if (headset && !seated)\n\t{'), 'stood'),
     (('- (seated ? vr_render_seat_low() : 0.0f)', ''), 'seated'),
     (('(seated ? vr_render_seat_low() : 0.0f)', 'vr_render_seat_low()'), 'foot'),
+    (('\t\tfirst_person_legs_node_matrices(object_index, object_get_node_matrices(object_index));', '\t\t;'), 'stood'),
+    (('first_person_legs_chest_node == NONE && first_person_legs_wanted(object_index)', 'first_person_legs_chest_node == NONE'), 'stood'),
+    (('!folded[index] && first_person_legs_name_has', 'first_person_legs_name_has'), 'seated'),
 ])
 def test_negative_control(fault, case):
     status, output = run(build('vr_seated_body', generated(fault)), case)

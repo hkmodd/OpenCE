@@ -361,8 +361,9 @@ What sets the size the world is seen at, each measured or derived:
   grip binds nothing, and a swing of the off hand strikes too while it is
   empty. vr_view.c is told what a grip did at a shoulder (pressed, drew, or
   let go) and keeps the slots as above. The grenade's button held takes a
-  grenade (`vr.throw_gesture`), if the player has one: it is seen in the
-  palm, the fingers about it (`vr_render_grenade_held`). Let go in a throw,
+  grenade (`vr.throw_gesture`), if the player has one, and so does an empty
+  hand's grip at the chest (below): it is seen in the
+  palm, the fingers about it (`vr_grenades.c`). Let go in a throw,
   by a VR server's rules and in a game of one machine it leaves the hand that
   tick (`unit_throw_grenade_by_hand`), with none of the game's animation: that
   takes a third of a second to let go of the grenade and more than a second
@@ -386,8 +387,11 @@ What sets the size the world is seen at, each measured or derived:
   unless a wall is between the hand and the eyes, the way the hand threw
   it: a firm throw (the hand at 4 m/s) as fast as the game's own throw
   (30 m/s by the world's metres, which no hand throws), a softer or a
-  harder one in proportion, between 0.4 and 1.25 times the game's
-  (`network_vr_grenade_throw`). The hands' speeds start again after the menus,
+  harder one in proportion, up to 1.25 times the game's; a grenade the hand
+  only lets fall (under 1.6 m/s) falls as the hand moved
+  (`network_vr_grenade_throw`). Two may leave in one tick, one from each hand;
+  a third waits 8 ticks, and the count each machine keeps never goes below
+  none. The hands' speeds start again after the menus,
   so a hand moved there neither strikes nor throws. The game's motors are felt in the hands:
   the weapon's hand feels both, the other the left (the heavy one: hits,
   blasts) and, while it holds the weapon too, the right (the shots). The menu button is Start, or Back held a
@@ -461,6 +465,26 @@ What sets the size the world is seen at, each measured or derived:
   the run's sprint, the hook, a long fall. None in a seat, a film or a pause.
   It tells of speed to the ears; more going by at the eyes' edges would too,
   and makes a seated head sick.
+- The grenades on the chest (`vr_pouch.c`, `vr_grenades.c`). They hang on the
+  breastplate, two to a side at most, as many as the player has of the kind
+  chosen, or of the other when there are none of it: the count is seen
+  there. An empty hand that closes its grip at its own side of the chest takes
+  one, the left hand at the left, the right one at the right, each its own: two at once, one in each hand, with no weapon out; with a
+  weapon, the free hand. The place is 5 to 27 cm to the side of the neck, 15
+  to 42 cm under it and to 17 cm before it, from the head: in the 187 minutes
+  of a player's evening it was found by, none of his 1,658 grips closed there
+  (a magazine is taken 47 to 66 cm below the neck, the weapon's fore-end and
+  the hook's aim are 20 cm ahead of it at least, the shoulders are over it).
+  A light touch is felt as an empty hand comes to it slowly. The grenade is
+  then a thing the hand holds by its grip: opened in a swing it is thrown with
+  that hand's own velocity, opened at the chest or with no swing it goes back
+  there, seen on its way; the other hand's grip on it takes it over. The
+  trigger of the hand that holds it makes it live (its light, a pulse), and
+  again safe: a live one falls from a hand that only opens. The button's grenade
+  comes to the hand from the chest too, in a tenth of a second, wherever the
+  hand is. A hand at a reload, on the weapon, with a magazine or the hook
+  takes none. On another's server one at a time is held, and
+  the game throws it, as before.
 - The grappling hook (`vr.hook`; off by default). A hand that holds nothing,
   closed for 0.08 s, aims it; its trigger then is the hook's
   (`vr_hook_hand.c`), and the open hand's is the grenade's as before. What

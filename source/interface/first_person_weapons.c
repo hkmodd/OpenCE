@@ -561,36 +561,41 @@ static void first_person_weapon_draw_magazine(
 	return;
 }
 
-/* port: the grenade in a headset's player's hand till the arm throws it
-(vr_render_grenade_held, vr_view.c) */
-static void first_person_weapon_draw_grenade(
+/* port: the grenades in a headset's player's hands till the arms throw them,
+and on the chest (port/linux/game/vr_grenades.c) */
+static void first_person_weapon_draw_grenades(
 	long unit_index)
 {
-	static real const functions[4]= { 1.0f, 1.0f, 1.0f, 1.0f };
+	real functions[4];
 	struct real_matrix4x3 matrices[MAXIMUM_NODES_PER_MODEL];
-	long model_index= vr_render_grenade_held(matrices);
 	struct render_model_effect model_effect;
+	short index;
 
-	if (model_index==NONE)
-	{
-		return;
-	}
 	model_effect.modifier_shader= NULL;
 	model_effect.type= _render_model_effect_type_none;
-	render_model(
-		model_index,
-		0.0f,
-		matrices,
-		NULL,
-		unit_get(unit_index)->object.outgoing_change_colors,
-		functions,
-		object_get_cached_render_lighting(unit_index, FLT_MAX),
-		&render.camera.position,
-		0.0f,
-		&model_effect,
-		unit_index,
-		0,
-		FLAG(_render_model_first_person_bit));
+	for (index= 0; index<VR_RENDER_GRENADES; index++)
+	{
+		int before;
+		long model_index= vr_render_grenade(index, matrices, functions, &before);
+
+		if (model_index!=NONE)
+		{
+			render_model(
+				model_index,
+				0.0f,
+				matrices,
+				NULL,
+				unit_get(unit_index)->object.outgoing_change_colors,
+				functions,
+				object_get_cached_render_lighting(unit_index, FLT_MAX),
+				&render.camera.position,
+				0.0f,
+				&model_effect,
+				unit_index,
+				0,
+				before ? FLAG(_render_model_first_person_bit) : 0);
+		}
+	}
 
 	return;
 }
@@ -770,10 +775,10 @@ static void first_person_weapon_draw_weapon(
 			{
 				first_person_weapon_draw_empty_hands(unit_index);
 			}
-			/* port: and the grenade a headset's player holds */
+			/* port: and the grenades a headset's player holds and wears */
 			if (unit_index!=NONE && index<FIRST_PERSON_WEAPON_OTHER_HAND)
 			{
-				first_person_weapon_draw_grenade(unit_index);
+				first_person_weapon_draw_grenades(unit_index);
 				first_person_weapon_draw_dropped(unit_index);
 			}
 		}

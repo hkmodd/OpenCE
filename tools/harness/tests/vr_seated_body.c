@@ -23,7 +23,7 @@ static real_vector3d const zero_vector = {0.0f, 0.0f, 0.0f};
 static real_vector3d const *global_zero_vector3d = &zero_vector;
 static struct { struct { real_vector3d forward; } camera; struct { real_plane3d world_planes[6]; } frustum; } global_window_parameters;
 static struct model model_of = {{NODES, {{"frame bip01", -1}, {"bip01 pelvis", 0}, {"bip01 l thigh", 1}, {"bip01 r thigh", 1},
-    {"bip01 l foot", 2}, {"bip01 r foot", 3}, {"bip01 spine", 1}, {"bip01 l clavicle", 6}, {"bip01 r clavicle", 6}, {"bip01 neck", 6}}}};
+    {"bip01 l foot", 2}, {"bip01 r foot", 3}, {"bip01 spine1", 1}, {"bip01 l clavicle", 6}, {"bip01 r clavicle", 6}, {"bip01 neck", 6}}}};
 static struct object_datum body_of;
 static struct object_definition definition_of;
 static struct object_mesh mesh_of = {NODES};
@@ -59,9 +59,11 @@ static real_point3d *set_real_point3d(real_point3d *p, real x, real y, real z) {
 /* how far a tank's shut hatch lowers the seat */
 static float seat_low;
 static float vr_render_seat_low(void) { return seat_low; }
-#include "under_test.inc"
-
 static real_matrix4x3 pose[NODES];
+static real_matrix4x3 *object_get_node_matrices(long index) { (void)index; return pose; }
+static int legs_wanted = 1;
+static boolean first_person_legs_wanted(long index) { (void)index; return legs_wanted; }
+#include "under_test.inc"
 
 /* the body sitting (or standing) in a vehicle that faces `yaw`: its nodes in
 the world, square to it */
@@ -118,6 +120,17 @@ int main(int count, char **arguments)
             CHECK(apart(&drawn[index].position, &stood[index].position) < 1e-6f && drawn[index].scale == 1.0f,
                 "node %d is %f from where the player has it", index, apart(&drawn[index].position, &stood[index].position));
         CHECK(drawn[9].scale < 0.01f, "the neck folded");
+        /* what hangs on it finds the chest before the body is drawn, and as it is this frame */
+        {
+            real_matrix4x3 chest;
+
+            first_person_legs_new_frame();
+            stood[6].position.x += 1.0f;
+            CHECK(first_person_legs_chest(1, &chest) && apart(&chest.position, &stood[6].position) < 1e-6f, "the chest");
+            first_person_legs_new_frame();
+            legs_wanted = 0;
+            CHECK(!first_person_legs_chest(1, &chest), "no body drawn: nothing to hang on");
+        }
         return 0;
     }
 
@@ -133,8 +146,10 @@ int main(int count, char **arguments)
         body_of.object.parent_object_index = seated ? 5 : NONE;
         body_of.object.forward.i = seated ? 1.0f : (real)cos(yaw);
         body_of.object.forward.j = seated ? 0.0f : (real)sin(yaw);
+        first_person_legs_new_frame();
         drawn = first_person_legs_node_matrices(1, pose);
         CHECK(drawn != NULL, "drawn at %d", step * 30);
+        CHECK((first_person_legs_chest_node == NONE) == seated, "a chest on foot alone");
         for (index = 1; index <= 5; index++)
         {
             if (seated)

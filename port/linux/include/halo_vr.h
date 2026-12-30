@@ -399,11 +399,15 @@ struct sound_permutation;
 int vr_reload_sound_piece(long sound_index); /* ... and whether it is one, not begun yet */
 void vr_reload_sound_take(long sound_index, long definition_index, struct sound_permutation const *permutation, long *from,
 	long *to);
-/* vr_input.c: the player has a grenade of the kind chosen */
-int vr_render_grenades(void);
-/* first_person_weapons.c: the grenade a hand holds (vr.throw_gesture), its
-button held: its model (NONE: none held) and its nodes in the closed palm */
-long vr_render_grenade_held(struct real_matrix4x3 *matrices);
+/* vr_input.c: how many grenades the player has of the kind chosen, that kind,
+and how many of the other one */
+int vr_render_grenades(int *chosen, int *other);
+/* first_person_weapons.c: the grenades to draw, by index: those in the hands,
+on their way home and on the player's chest (vr_grenades.c). The model (NONE:
+none by that index), its nodes in the world, its shaders' functions, and
+whether it is drawn before the world, as what the hands hold is */
+#define VR_RENDER_GRENADES 8
+long vr_render_grenade(short index, struct real_matrix4x3 *matrices, float functions[4], int *before);
 /* whether a reload `elapsed` ticks old, of `whole`, ends now: the headset's
 player has done it by hand, in a campaign of this machine's alone */
 int vr_player_reload_ends(long weapon_index, short elapsed, short whole);
@@ -707,8 +711,9 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_render_reload_heard(weapon_index) 0
 #define vr_reload_sound_piece(sound_index) 0
 #define vr_reload_sound_take(sound_index, definition_index, permutation, from, to) ((void)0)
-#define vr_render_grenades() 0
-#define vr_render_grenade_held(matrices) ((void)(matrices), NONE)
+#define VR_RENDER_GRENADES 0
+#define vr_render_grenade(index, matrices, functions, before) \
+	((void)(index), (void)(matrices), (void)(functions), (void)(before), NONE)
 #define VR_RENDER_DROPPED 0
 #define vr_player_reload_ends(weapon_index, elapsed, whole) ((void)(weapon_index), (void)(elapsed), (void)(whole), 0)
 #define vr_player_shell_waits(weapon_index) ((void)(weapon_index), 0)

@@ -21,6 +21,7 @@ frame and of its own state alone, for the harness.
 #include "vr_fist.h"
 #include "vr_whip.h"
 #include "vr_hook_hand.h"
+#include "vr_pouch.h"
 
 #ifndef HALO_GLES
 
@@ -257,7 +258,11 @@ struct vr_input_settings
 	/* a hand closed on nothing fires the grappling hook (vr.hook, where the
 	game lets it: vr_hook.c) */
 	int hook;
+	/* the grenades left of the kind chosen, that kind, and the ones of the
+	other (vr_view.c) */
 	int grenades;
+	int grenade_type;
+	int grenades_other;
 	/* the weapon is put away, the hands bare (vr_view.c): it neither fires
 	nor zooms */
 	int bare_hands;
@@ -455,11 +460,15 @@ struct vr_input
 	float pull_speed[VR_HAND_COUNT];
 	float pull_pitch[VR_HAND_COUNT];
 	float pull_turn[VR_HAND_COUNT];
-	/* the grenade's throw (vr.throw_gesture): each hand holds one, and how
+	/* the grenade's throw (vr.throw_gesture): what each hand holds one by
+	(VR_GRENADE_*, vr_pouch.h, and the chest they are taken from), and how
 	many were taken, the last by which; where each hand's swing began; the
 	throw's press in seconds, the throws and the last hand to throw, and the
 	ones thrown where the weapon points, both hands on it */
 	int grenade_held[VR_HAND_COUNT];
+	struct vr_pouch pouch;
+	/* they hang on the chest: a hand could take one there */
+	int grenades_worn;
 	unsigned long grenades_taken;
 	int grenade_hand;
 	float throw_from[VR_HAND_COUNT][3];
@@ -469,14 +478,17 @@ struct vr_input
 	int throw_hand;
 	unsigned long aimed_throws;
 	/* each hand's smoothed velocity at its fastest of late in a swing, and
-	that speed (falling by VR_THROW_FALL a second); the last throw's velocity
-	(metres a second) and the hand's place as it let go (LOCAL's); while a
-	hand holds a grenade and a moment after, the seconds left in which no
-	punch strikes */
+	that speed (falling by VR_THROW_FALL a second); each hand's throws, its
+	last one's velocity (metres a second), its place as it let go (LOCAL's)
+	and the kind; the ones each hand gave back, not thrown; while a hand holds
+	a grenade and a moment after, the seconds left in which no punch strikes */
 	float throw_peak[VR_HAND_COUNT][3];
 	float throw_peak_speed[VR_HAND_COUNT];
-	float throw_velocity[3];
-	float throw_place[3];
+	unsigned long hand_throws[VR_HAND_COUNT];
+	float throw_velocity[VR_HAND_COUNT][3];
+	float throw_place[VR_HAND_COUNT][3];
+	int throw_type[VR_HAND_COUNT];
+	unsigned long grenades_back[VR_HAND_COUNT];
 	float punch_calm;
 	/* each hand's velocity of late (metres a second, LOCAL's axes, its
 	frames' over VR_DROP_SMOOTH seconds) and last place; the velocity of
@@ -796,8 +808,15 @@ int vr_input_shoulder_hand(void);
 (metres a second, LOCAL's axes) */
 void vr_input_drop_velocity(float velocity[3]);
 /* vr_view.c: the hand (VR_HAND_LEFT or VR_HAND_RIGHT) holds a grenade
-(vr.throw_gesture) */
+(vr.throw_gesture); its kind, whether it was made live, and the seconds since
+it was taken; and how many the hand has given back, and the last's kind */
 int vr_input_grenade_held(int hand);
+int vr_input_grenade(int hand, int *type, int *live, float *seconds);
+unsigned long vr_input_grenades_back(int hand, int *type);
+/* ... whether the hand's came from the other one; and whether the hands take
+them from the chest at all (vr_pouch.c) */
+int vr_input_grenade_passed(int hand);
+int vr_input_grenades_worn(void);
 /* the free hand holds a magazine, and how many it has brought to a weapon
 (unless NULL), for vr_view.c */
 int vr_input_magazine_held(unsigned long *reloads);
@@ -816,10 +835,12 @@ unsigned long vr_input_punches(int hand, float velocity[3]);
 unsigned long vr_input_whipped(int hand);
 /* ... and the presses of the action so far, which reloads */
 unsigned long vr_input_action_presses(void);
-/* vr_view.c: the grenades thrown with the arm (vr.throw_gesture), how many,
-and the last's velocity (metres a second, LOCAL's axes), the place of the
-hand as it let go (LOCAL's) and the hand */
-unsigned long vr_input_throw(float velocity[3], float place[3], int *hand);
+/* vr_view.c: the grenades a hand has thrown with the arm
+(vr.throw_gesture), how many, and the last's velocity (metres a second,
+LOCAL's axes), the place of the hand as it let go (LOCAL's) and its kind; and
+both hands' together, with the last to throw */
+unsigned long vr_input_throw(int hand, float velocity[3], float place[3], int *type);
+unsigned long vr_input_thrown(int *hand);
 /* vr_view.c: the hand whose stick moves (the settings': it stays
 there whichever hand holds the weapon) */
 int vr_input_move_hand(void);

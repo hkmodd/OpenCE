@@ -2294,15 +2294,15 @@ int main(int argc, char **argv)
         /* the throw's velocity the swing's at its fastest (smoothed), not the slowing hand's as it let go; its
         place the hand's as it let go */
         {
-            float speed = sqrtf(input.throw_velocity[0] * input.throw_velocity[0] +
-                input.throw_velocity[1] * input.throw_velocity[1] + input.throw_velocity[2] * input.throw_velocity[2]);
+            float speed = sqrtf(input.throw_velocity[VR_HAND_LEFT][0] * input.throw_velocity[VR_HAND_LEFT][0] +
+                input.throw_velocity[VR_HAND_LEFT][1] * input.throw_velocity[VR_HAND_LEFT][1] + input.throw_velocity[VR_HAND_LEFT][2] * input.throw_velocity[VR_HAND_LEFT][2]);
 
-            CHECK(speed > 2.0f && speed < 3.3f && input.throw_velocity[1] > 0.0f && input.throw_velocity[2] < 0.0f &&
-                close_to(input.throw_velocity[1] / input.throw_velocity[2], -2.0f / 3.0f, 0.01f),
-                "the swing's way at its fastest (%f: %f %f %f)", (double)speed, (double)input.throw_velocity[0],
-                (double)input.throw_velocity[1], (double)input.throw_velocity[2]);
-            CHECK(close_to(input.throw_place[1], frame.hand[VR_HAND_LEFT].grip.position[1], 1e-6f) &&
-                close_to(input.throw_place[2], frame.hand[VR_HAND_LEFT].grip.position[2], 1e-6f),
+            CHECK(speed > 2.0f && speed < 3.3f && input.throw_velocity[VR_HAND_LEFT][1] > 0.0f && input.throw_velocity[VR_HAND_LEFT][2] < 0.0f &&
+                close_to(input.throw_velocity[VR_HAND_LEFT][1] / input.throw_velocity[VR_HAND_LEFT][2], -2.0f / 3.0f, 0.01f),
+                "the swing's way at its fastest (%f: %f %f %f)", (double)speed, (double)input.throw_velocity[VR_HAND_LEFT][0],
+                (double)input.throw_velocity[VR_HAND_LEFT][1], (double)input.throw_velocity[VR_HAND_LEFT][2]);
+            CHECK(close_to(input.throw_place[VR_HAND_LEFT][1], frame.hand[VR_HAND_LEFT].grip.position[1], 1e-6f) &&
+                close_to(input.throw_place[VR_HAND_LEFT][2], frame.hand[VR_HAND_LEFT].grip.position[2], 1e-6f),
                 "let go where the hand was");
         }
         /* a slow swing, 0.9 m/s: kept */

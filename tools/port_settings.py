@@ -771,7 +771,7 @@ SCREENS["vr_setup/gestures"] = {
         ("HOOK:", "vr.hook", ON_OFF,
          "Close an empty hand and point: its trigger fires a\ngrappling hook. In a campaign and on VR servers.", "vr"),
         ("GRENADES:", "vr.throw_gesture", [("THROWN", "true"), ("BUTTON", "false")],
-         "THROWN: hold the trigger, throw with the arm.\nBUTTON: the trigger throws at once.", "vr"),
+         "THROWN: take one at your chest by the grip, or by the\ntrigger, and throw it. BUTTON: the trigger throws at once.", "vr"),
     ],
 }
 SCREENS["vr_setup/buttons"] = {
