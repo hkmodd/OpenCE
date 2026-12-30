@@ -971,6 +971,27 @@ static void render_object_list(
 			render_object_list(data, parent_model_effect, render_object_alone);
 			render_object_alone = alone;
 		}
+		/* port: ... and the glow of an energy sword in either of its hands
+		(port/linux/game/vr_sword.c draws it) */
+		if (!data->shadow && !render.camera.mirrored && object_is_first_person_camera(object_index))
+		{
+			short hand;
+
+			for (hand = 0; hand < VR_RENDER_SWORDS / 2; hand++)
+			{
+				long sword_index = vr_render_sword_weapon(hand);
+
+				if (sword_index != NONE && object_get(sword_index)->object.first_widget_index != NONE)
+				{
+					struct object_datum *sword = object_get(sword_index);
+					struct render_animation animation;
+
+					animation.colors = sword->object.outgoing_change_colors;
+					animation.values = sword->object.outgoing_function_values;
+					widgets_render(sword_index, data->lighting, &animation);
+				}
+			}
+		}
 
 		/* port: (one object alone, not its siblings) */
 		object_index = object_index == render_object_alone ? NONE : object->object.next_object_index;

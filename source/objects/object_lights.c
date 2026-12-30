@@ -193,6 +193,7 @@ symbols in this file:
 #include "shield_glow.h" /* port: port/linux/game/shield_glow.c */
 #include "halo_vr.h" /* port: port/linux/game/vr_view.c */
 #include "network_vr_body.h" /* port: port/linux/game/network_vr_body.c */
+#include "energy_sword.h" /* port: port/linux/game/energy_sword.c */
 
 /* port: port/linux/src (halo.log) */
 void platform_log(const char *format, ...);
@@ -1315,6 +1316,17 @@ void lights_preprocess_scene(
 			|| network_vr_body_hides(light->object_index)))
 		{
 			light->color.red = light->color.green = light->color.blue = 0.0f;
+		}
+		/* port: an energy sword's light, as much as its blade is out
+		(port/linux/game/energy_sword.c) */
+		if (object && object->object.type == _object_type_weapon
+			&& !TEST_FLAG(light->flags, _point_light_port_glow_bit))
+		{
+			real blade = energy_sword_blade(light->object_index);
+
+			light->color.red *= blade;
+			light->color.green *= blade;
+			light->color.blue *= blade;
 		}
 
 		if (light->color.red != 0.0f

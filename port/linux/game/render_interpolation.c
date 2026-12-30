@@ -61,6 +61,7 @@ carried by that move, with all it carries, as the tick will carry it.
 #include "units/units.h"
 #include "halo_vr.h"
 #include "network_vr_body.h"
+#include "energy_sword.h"
 #include "dual_wield.h"
 #include "vehicle_riding.h"
 
@@ -884,6 +885,9 @@ real_matrix4x3 *render_interpolation_object_node_matrices(long object_index)
 		nodes = dual_wield_node_matrices(object_index, nodes, interpolation_frame);
 	if (interpolation_drawing)
 		nodes = vr_render_node_matrices(object_index, nodes, interpolation_frame);
+	/* (an energy sword's blade, as far out as it is: energy_sword.c) */
+	if (interpolation_drawing)
+		nodes = energy_sword_node_matrices(object_index, nodes, interpolation_frame);
 	return nodes;
 }
 

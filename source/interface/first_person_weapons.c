@@ -404,6 +404,8 @@ typedef char verify_first_person_weapon_other_hand[
 	FIRST_PERSON_WEAPON_OTHER_HAND==MAXIMUM_NUMBER_OF_LOCAL_PLAYERS ? 1 : -1];
 static void first_person_weapon_draw_empty_hands(
 	long unit_index);
+static void first_person_weapon_draw_swords(
+	long unit_index);
 /* port: a weapon in hand or in the other hand drawn, posed, updated */
 static void first_person_weapon_draw_weapon(
 	short index);
@@ -643,6 +645,45 @@ static void first_person_weapon_draw_helmet(
 	return;
 }
 
+/* port: the energy swords in a headset's player's hands (port/linux/game/vr_sword.c) */
+static void first_person_weapon_draw_swords(
+	long unit_index)
+{
+	struct real_matrix4x3 matrices[MAXIMUM_NODES_PER_MODEL];
+	struct render_model_effect model_effect;
+	short index;
+
+	model_effect.modifier_shader= NULL;
+	model_effect.type= _render_model_effect_type_none;
+	for (index= 0; index<VR_RENDER_SWORDS; index++)
+	{
+		int before;
+		long model_index= vr_render_sword(index, matrices, &before);
+
+		if (model_index!=NONE)
+		{
+			struct weapon_datum *weapon= weapon_get(vr_render_sword_weapon(index/2));
+
+			render_model(
+				model_index,
+				FLT_MAX, /* (at its finest) */
+				matrices,
+				NULL,
+				weapon->object.outgoing_change_colors,
+				weapon->object.outgoing_function_values,
+				object_get_cached_render_lighting(unit_index, FLT_MAX),
+				&render.camera.position,
+				0.0f,
+				&model_effect,
+				unit_index,
+				0,
+				before ? FLAG(_render_model_first_person_bit) : 0);
+		}
+	}
+
+	return;
+}
+
 /* port: the magazines a headset's player let fall: in the world, not before
 it as what the hands hold (port/linux/game/vr_dropped.c) */
 static void first_person_weapon_draw_dropped(
@@ -824,6 +865,7 @@ static void first_person_weapon_draw_weapon(
 				first_person_weapon_draw_grenades(unit_index);
 				first_person_weapon_draw_helmet(unit_index);
 				first_person_weapon_draw_dropped(unit_index);
+				first_person_weapon_draw_swords(unit_index);
 			}
 		}
 	}

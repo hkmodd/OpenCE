@@ -55,6 +55,7 @@ symbols in this file:
 #include "objects/widgets/lightning.h"
 #include "objects/widgets/widget_types.h"
 #include "network_vr_body.h" /* port: port/linux/game/network_vr_body.c */
+#include "energy_sword.h" /* port: port/linux/game/energy_sword.c */
 #include "saved games/game_state.h"
 #include "tag_files/tag_groups.h"
 
@@ -363,8 +364,9 @@ void widgets_render(
 	long widget_index = object->object.first_widget_index;
 
 	/* port: nor the glow of a weapon a headset's player has put away
-	(port/linux/game/network_vr_body.c) */
-	if (network_vr_body_hides(object_index))
+	(port/linux/game/network_vr_body.c), nor of an energy sword whose blade
+	is in (energy_sword.c) */
+	if (network_vr_body_hides(object_index) || energy_sword_blade(object_index) <= 0.0f)
 		return;
 
 	while (widget_index != NONE)

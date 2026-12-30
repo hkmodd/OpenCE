@@ -1215,6 +1215,40 @@ What sets the size the world is seen at, each measured or derived:
   to a rifle's length (a pistol 45 cm beyond its muzzle, a rifle 30), and
   brought down, 25 to 45 degrees under the eyes, by up to 75 cm (one asleep
   at the feet).
+- The energy sword (`vr.energy_sword`, `port/linux/game/energy_sword.c`,
+  `port/linux/game/vr_sword.c`, `port/linux/src/vr_blade.c`). The game's sword
+  is a weapon that blows up when an Elite lets it go, and that a player's body
+  has no way to hold. By the VR rules, and in a headset's own game, it stays
+  where it fell, its blade in; a player's body holds it as it holds a needler,
+  on every machine of the game, so that it is a weapon of the inventory like
+  any other: taken from the ground or pulled, in either hand, two at once, at
+  a shoulder, dropped, thrown, kept by a checkpoint. A player without a
+  headset cannot take it, and sees the others'.
+  It is held as an Elite holds it, the fist on the bar and the blades ahead of
+  the knuckles, 15 degrees under where the hand points. The game's own model
+  is drawn at the hand at the headset's rate, with its glow and its light. The
+  model has the blades on a node of their own: that node grows as a hand takes
+  or draws the sword (0.22 s, a kick in the hand) and goes in as it is let go
+  or put away (0.35 s), the light and the glow with it.
+  It cuts where it passes: each frame its two edges are laid from where they
+  were to where they are, in steps of 12 cm of the point, through as many as
+  four bodies. How hard is told by the speed of the place that touches, in the
+  player's own space, where no walk and no turn moves it: across the blade
+  nothing up to 2 m/s, a whole blow from 6; along it, a thrust, from 1.2 to
+  2.8; between, by the square. (Of 179 blows a player struck in an evening,
+  the place 60 cm ahead of the hand went 8.6 m/s or more in 95 of 100.) A
+  flick of the wrist alone is a third of a blow. One pass through a body is
+  one wound, as hard as the fastest it was. A whole blow is the tag's own
+  damage (151, what an Elite's sword does to a player), dealt as the game
+  deals its melee; it opens the doors and breaks the glass that one does,
+  shoves a vehicle, and burns a line in what is solid. A friend is hurt as the
+  game's melee hurts them, and not at all by a sword that running arms bring
+  through them. In another's co-op the host is told as of any melee blow, so
+  a client deals whole blows alone; nothing new is sent. The melee's button
+  strikes with it as with any weapon.
+  Its hum and its hiss are made here (`vr_wind_sound.c` plays them); the rest
+  are the map's plasma's.
+  `tools/harness/tests/test_vr_blade.py`, `test_energy_sword.py`.
 - The pistol's twirl (`port/linux/game/vr_twirl.c`): the last third of its
   melee's animation turns it right round in the hand. After a strike that
   part alone is played, over half a second, the weapon from the wrist as

@@ -440,6 +440,13 @@ int vr_render_case_waits(long object_index);
 none there) and that one's nodes in the world (vr_dropped.c) */
 #define VR_RENDER_DROPPED 8
 long vr_render_dropped(short index, struct real_matrix4x3 *matrices);
+/* an energy sword in the player's hands, its handle and its blade each (the
+index-th): its model (NONE: none), that one's nodes in the world, and whether
+it is drawn before the world, as the hands are (vr_sword.c); and the hand's
+(NONE: it holds none) */
+#define VR_RENDER_SWORDS 4
+long vr_render_sword(short index, struct real_matrix4x3 *matrices, int *before);
+long vr_render_sword_weapon(int hand);
 /* first_person_weapons.c: the headset's player, on foot with no weapon at
 all, holds up empty hands (as on a seat's controls): the hands' model's
 nodes as posed this frame, into `matrices`; FALSE: none drawn */
@@ -765,6 +772,9 @@ void vr_sound_landed(long unit_index, float velocity, float soft, float hard, fl
 #define vr_render_grenade(index, matrices, functions, before) \
 	((void)(index), (void)(matrices), (void)(functions), (void)(before), NONE)
 #define VR_RENDER_DROPPED 0
+#define VR_RENDER_SWORDS 0
+#define vr_render_sword(index, matrices, before) ((void)(index), (void)(matrices), *(before) = 0, NONE)
+#define vr_render_sword_weapon(hand) NONE
 #define vr_player_reload_ends(weapon_index, elapsed, whole) ((void)(weapon_index), (void)(elapsed), (void)(whole), 0)
 #define vr_player_shell_waits(weapon_index) ((void)(weapon_index), 0)
 #define vr_render_pump_by_hand(weapon_index) ((void)(weapon_index), 0)

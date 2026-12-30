@@ -240,6 +240,7 @@ symbols in this file:
 #include "devices/devices.h"
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
 #include "network_vr.h" /* port: port/linux/game/network_vr.c */
+#include "energy_sword.h" /* port: port/linux/game/energy_sword.c */
 #include "halo_vr.h" /* port: port/linux/game/vr_sound.c */
 #include "bots.h" /* port: port/linux/game/bots.c */
 #include "dual_wield.h" /* port: port/linux/game/dual_wield.c */
@@ -4512,7 +4513,9 @@ static void player_examine_nearby_item(
 
 		weapon_item_index = item_index;
 		weapon = weapon_try_and_get(weapon_item_index);
-		if (!weapon || !unit_can_use_weapon(player->unit_index, weapon_item_index))
+		/* port: (an energy sword is a headset's player's alone) */
+		if (!weapon || !unit_can_use_weapon(player->unit_index, weapon_item_index) ||
+			energy_sword_refused(player->unit_index, weapon_item_index))
 		{
 			return;
 		}

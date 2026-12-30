@@ -105,6 +105,8 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "network_vr.h"
 #include "network_vr_body.h"
 #include "dual_wield.h"
+#include "energy_sword.h"
+#include "vr_sword.h"
 #include "passenger_camera.h"
 #include "vr_places.h"
 #include "vr_wheel.h"
@@ -2502,6 +2504,51 @@ static void vr_grenades_update(
 	vr_catch_frame(&live);
 }
 
+/* the energy sword in each hand (vr_sword.c) */
+static void vr_swords_update(
+	struct vr_frame const *frame)
+{
+	/* (15 degrees under where the hand points: between that and straight out
+	of a fist about its bar) */
+	static float const ahead[3] = { 0.0f, -0.257f, -0.966f };
+	struct unit_datum const *unit = unit_try_and_get(vr_view.unit_index);
+	struct vr_sword_view view;
+	int hand, axis;
+
+	csmemset(&view, 0, sizeof(view));
+	/* (on foot; vr_render_on_foot is not known yet in a frame) */
+	view.unit_index = vr_view.hand_aiming && !vr_view.cinematic && unit && unit->object.type == _object_type_biped &&
+		unit->object.parent_object_index == NONE && !TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ?
+		vr_view.unit_index : NONE;
+	view.seconds = vr_view.period;
+	view.heading = vr_view.frame_heading;
+	view.running = vr_view.run > 1.05f;
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		struct vr_sword_hand *held = &view.hands[hand];
+		struct render_camera drawn;
+		float pointing[4];
+
+		held->weapon_index = view.unit_index == NONE ? NONE : hand != vr_view.main_hand ? dual_wield_weapon(vr_view.unit_index) :
+			vr_view.bare ? NONE : vr_held_weapon();
+		if (held->weapon_index != NONE && !energy_sword_stays(held->weapon_index))
+			held->weapon_index = NONE;
+		held->valid = vr_view.grip_valid[hand];
+		held->trigger = frame->hand[hand].trigger;
+		held->grip = vr_solid_camera(hand, &vr_view.grips[hand], &drawn)->position;
+		vr_solid_camera(hand, &vr_view.pointings[hand], &drawn);
+		for (axis = 0; axis < 3; axis++)
+		{
+			held->along.n[axis] = drawn.forward.n[axis] * -ahead[2] + drawn.up.n[axis] * ahead[1];
+			held->up.n[axis] = drawn.up.n[axis] * -ahead[2] - drawn.forward.n[axis] * ahead[1];
+			held->place[axis] = frame->hand[hand].grip.position[axis];
+		}
+		vr_hand_pointing(&frame->hand[hand], vr_view.aim_pitch, pointing);
+		vr_rotate(pointing, ahead, held->way);
+	}
+	vr_sword_frame(&view);
+}
+
 static void vr_drop(
 	struct unit_datum const *unit)
 {
@@ -3628,7 +3675,8 @@ static void vr_melee_update(
 		short weapon = (short)(local_player_index + (other ? FIRST_PERSON_WEAPON_OTHER_HAND : 0));
 
 		vr_view.touch[hand].kind = VR_TOUCH_NONE;
-		if (!able || !vr_view.grip_valid[hand] || !vr_input_stirring(hand))
+		/* (an energy sword cuts by itself: vr_sword.c) */
+		if (!able || !vr_view.grip_valid[hand] || !vr_input_stirring(hand) || vr_sword_held(hand))
 			continue;
 		held.grip = vr_view.grips[hand].position;
 		held.armed = other ? vr_view.other_valid : vr_view.weapon_in_hand && !vr_view.bare;
@@ -5452,6 +5500,8 @@ static void vr_pose_fingers(
 			told->free = !both && !vr_view.fore && dual_wield_slot(vr_view.unit_index) == NONE &&
 				(!first_person_weapon_off_hand_busy(local_player_index) || vr_magazine_by_hand());
 		}
+		if (vr_sword_held(hand))
+			told->free = TRUE;
 		told->squeeze = felt.squeeze;
 		told->index = felt.index;
 		told->index_off = felt.index_off;
@@ -5573,6 +5623,11 @@ static void vr_solid_hands(
 	struct vr_solid_view view;
 	int hand, axis;
 
+	/* (a sword is the hand alone to what is solid: its blade goes through) */
+	if (main_weapon != NONE && energy_sword_stays(main_weapon))
+		main_weapon = NONE;
+	if (other_weapon != NONE && energy_sword_stays(other_weapon))
+		other_weapon = NONE;
 	/* (what follows asks for the hands as the player has them) */
 	vr_view.solid[VR_HAND_LEFT].moved = vr_view.solid[VR_HAND_RIGHT].moved = FALSE;
 	if (!vr_view.solid_on || !vr_view.hand_aiming || vr_view.cinematic || vr_view.trimming || !unit ||
@@ -5873,6 +5928,7 @@ short vr_render_windows(
 	vr_throw(VR_HAND_LEFT);
 	vr_throw(VR_HAND_RIGHT);
 	vr_grenades_update();
+	vr_swords_update(frame);
 	vr_pose_send(frame, player.local_player_index);
 	/* (the other hand's grip, for the weapon it may hold) */
 	{
@@ -5969,7 +6025,9 @@ short vr_render_windows(
 	if (!vr_view.scope && vr_view.scope_look.sight.glow > 0.0f && vr_view.weapon_in_hand && !vr_view.bare)
 		vr_scope_lens(frame);
 	vr_view.tank_shoots = TRUE;
-	if ((vr_view.weapon_in_hand && !vr_view.bare) || (vr_view.seat_aiming && !vr_view.cinematic))
+	/* (none for a sword) */
+	if ((vr_view.weapon_in_hand && !vr_view.bare && !vr_sword_held(vr_view.main_hand)) ||
+		(vr_view.seat_aiming && !vr_view.cinematic))
 		vr_reticle(frame, player.local_player_index, &anchor, heading, head);
 	vr_tank_gun_update(player.local_player_index);
 	vr_hatch_frame(frame);
@@ -6745,9 +6803,11 @@ static void vr_arms_hand_get(
 		hold = vr_view.wheel_result.hand[hand].hold;
 		out->valid |= (vr_view.wheel_result.held & (1 << hand)) != 0;
 	}
-	/* (closed about a control of the seat's, or a grenade) */
+	/* (closed about a control of the seat's, or a grenade, or a sword's bar) */
 	if (vr_input_grenade_held(hand))
 		hold = MAX(hold, VR_GRENADE_CLOSED);
+	if (vr_sword_held(hand))
+		hold = 1.0f;
 	out->squeeze = MAX(state->squeeze, hold);
 	out->index = MAX(state->index, hold);
 	out->thumb = MAX(state->thumb, hold);
@@ -6839,6 +6899,16 @@ static void vr_arms_update(
 		vr_arms_hide_other(matrices, count, graph, hands);
 }
 
+/* the weapon in hand is an energy sword, which has no first-person model: the
+hands are their own model's (put away too) */
+static boolean vr_hands_with_sword(
+	void)
+{
+	long weapon_index = vr_held_weapon();
+
+	return weapon_index != NONE && energy_sword_stays(weapon_index);
+}
+
 /* on foot with no weapon at all, or on the controls of a seat seen from it:
 the hands alone, as their model has them, each at its controller; FALSE if
 they are not to be */
@@ -6848,13 +6918,19 @@ static boolean vr_empty_hands_update(
 	struct unit_datum *unit = unit_try_and_get(vr_view.unit_index);
 
 	if (!unit || (!vr_view.seat_hands && (unit->object.parent_object_index != NONE ||
-		unit_get_weapon_count(vr_view.unit_index) != 0)))
+		(unit_get_weapon_count(vr_view.unit_index) != 0 && !vr_hands_with_sword()))))
 	{
 		return FALSE;
 	}
 	vr_view.empty_count = vr_arms_neutral(vr_view.empty_pose, vr_hands_model());
 	if (vr_view.empty_count > 0)
 		vr_arms_update(NULL, vr_view.empty_pose, vr_view.empty_count, FALSE);
+	/* (the hand with a weapon of its own is that weapon's) */
+	if (vr_view.empty_count > 0 && !vr_view.seat_hands &&
+		first_person_weapon_get_animation_graph(render.local_player_index + FIRST_PERSON_WEAPON_OTHER_HAND))
+	{
+		vr_arms_hide_hand(vr_view.empty_pose, vr_view.empty_count, vr_hands_model(), vr_view.main_hand != VR_HAND_LEFT);
+	}
 	return vr_view.empty_count > 0;
 }
 
@@ -7229,7 +7305,8 @@ void vr_render_weapon_posed(
 	if (!graph || count <= 0 || count > MAXIMUM_NODES_PER_ANIMATION)
 	{
 		vr_magazine_none();
-		vr_empty_hands_update();
+		if (vr_empty_hands_update() && vr_hands_with_sword())
+			vr_other_hand_posed();
 		return;
 	}
 	vr_magazine_update(graph, matrices, count);
@@ -8116,6 +8193,8 @@ void vr_render_rumble_hands(
 	{
 		vr_weapon_hum(!vr_render_on_foot() ? NONE : held ? dual_wield_weapon(vr_view.unit_index) :
 			vr_view.bare ? NONE : vr_held_weapon(), hum);
+		/* (and an energy sword's: vr_sword.c) */
+		hum[1] = MAX(hum[1], vr_sword_felt(held ? dual_wield_weapon(vr_view.unit_index) : vr_held_weapon()));
 		for (motor = 0; motor < 2; motor++)
 			felt[held][motor] = MAX((held ? other : weapon)[motor], hum[motor]);
 	}
@@ -8413,6 +8492,12 @@ static long vr_off_place(
 
 	place[0] = place[1] = 0.0f;
 	place[2] = -VR_WEAPON_OFF_AHEAD;
+	/* (an energy sword is one hand's: nowhere) */
+	if (weapon_index != NONE && energy_sword_stays(weapon_index))
+	{
+		place[1] = -10.0f;
+		return weapon_index;
+	}
 	if (fit && fit->off_valid)
 	{
 		float turn[4];
@@ -8805,6 +8890,9 @@ real_matrix4x3 *vr_render_node_matrices(
 	{
 		return vr_wheel_node_matrices(object_index, nodes, frame);
 	}
+	/* (an energy sword where the hand has it: vr_sword.c) */
+	if (object_index != NONE && vr_view.stereo && object_index != vr_view.flight_weapon)
+		nodes = vr_sword_node_matrices(object_index, nodes);
 	if (object_index == NONE || object_index != vr_view.flight_weapon || !vr_view.stereo)
 		return nodes;
 	if (vr_view.flight_drawn_frame == frame)
@@ -9169,6 +9257,7 @@ void vr_view_reset(
 	vr_rest_reset();
 	vr_melee_reset();
 	vr_punch_reset();
+	vr_sword_reset();
 	vr_wind_reset();
 	if (vr_active() && config_boolean("vr.wind"))
 		vr_wind_make();

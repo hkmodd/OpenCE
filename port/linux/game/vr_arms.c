@@ -1461,13 +1461,12 @@ char const *vr_arms_graph_node_name(
 	return vr_arms_node_get(graph, index)->name;
 }
 
-void vr_arms_hide_other(
+static void vr_arms_hide(
 	real_matrix4x3 *matrices,
 	short count,
-	struct animation_graph *graph,
-	struct model *hands)
+	struct vr_arms_skeleton const *skeleton,
+	short arm)
 {
-	struct vr_arms_skeleton const *skeleton = graph ? vr_arms_skeleton_get(graph, hands, count) : NULL;
 	real_point3d at;
 	short upper, index;
 	boolean under[MAXIMUM_NODES_PER_ANIMATION];
@@ -1476,7 +1475,7 @@ void vr_arms_hide_other(
 		return;
 	/* (every node of it gathered to a point at its shoulder, of no size:
 	its triangles have none) */
-	upper = skeleton->bones[_vr_arm_off][_vr_arm_upper];
+	upper = skeleton->bones[arm][_vr_arm_upper];
 	at = matrices[upper].position;
 	for (index = 0; index < count; index++)
 	{
@@ -1489,6 +1488,24 @@ void vr_arms_hide_other(
 			matrices[index].position = at;
 		}
 	}
+}
+
+void vr_arms_hide_other(
+	real_matrix4x3 *matrices,
+	short count,
+	struct animation_graph *graph,
+	struct model *hands)
+{
+	vr_arms_hide(matrices, count, graph ? vr_arms_skeleton_get(graph, hands, count) : NULL, _vr_arm_off);
+}
+
+void vr_arms_hide_hand(
+	real_matrix4x3 *matrices,
+	short count,
+	struct model *hands,
+	boolean left)
+{
+	vr_arms_hide(matrices, count, vr_arms_skeleton_get(NULL, hands, count), left ? _vr_arm_off : _vr_arm_weapon);
 }
 
 #endif

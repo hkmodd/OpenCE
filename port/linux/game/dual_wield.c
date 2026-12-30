@@ -32,6 +32,7 @@ no weapon of an inventory is ever connected to the map twice. */
 #include "objects/objects.h"
 #include "units/units.h"
 #include "dual_wield.h"
+#include "energy_sword.h"
 #include "halo_vr.h"
 #include "network_distributed.h"
 #include "network_vr.h"
@@ -403,8 +404,8 @@ long dual_wield_first_person_weapon(
 	long weapon_index = dual_wield_weapon(unit_index);
 
 	/* (not drawn so where its first-person model is: first_person_weapons.c
-	draws that in the hand) */
-	return weapon_index != NONE && first_person_weapon_get_local_index(weapon_index) == NONE &&
+	draws that in the hand; nor an energy sword, drawn with the hands) */
+	return weapon_index != NONE && !energy_sword_stays(weapon_index) && first_person_weapon_get_local_index(weapon_index) == NONE &&
 		vr_render_off_hand_grip(unit_index, &grip) ? weapon_index : NONE;
 }
 

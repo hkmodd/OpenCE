@@ -238,6 +238,7 @@ symbols in this file:
 #include "units/units.h"
 #include "halo_vr.h" /* port: port/linux/game/vr_view.c */
 #include "dual_wield.h" /* port: port/linux/game/dual_wield.c */
+#include "energy_sword.h" /* port: port/linux/game/energy_sword.c */
 #include "game/player_rumble.h" /* port: rumble_set_impulse_hand */
 #include "mcc_projectiles.h" /* port: port/linux/game/mcc_projectiles.c */
 #include "network_vr.h" /* port: port/linux/game/network_vr.c */
@@ -3192,7 +3193,10 @@ boolean weapon_update(
 		}
 	}
 
-	if (TEST_FLAG(weapon_definition->weapon.flags, _weapon_detonates_when_dropped_bit) && weapon->object.parent_object_index==NONE)
+	/* port: an energy sword let go stays for a headset's player to take
+	(port/linux/game/energy_sword.c) */
+	if (TEST_FLAG(weapon_definition->weapon.flags, _weapon_detonates_when_dropped_bit) && weapon->object.parent_object_index==NONE &&
+		!energy_sword_stays(weapon_index))
 	{
 		item_detonate(weapon_index);
 	}

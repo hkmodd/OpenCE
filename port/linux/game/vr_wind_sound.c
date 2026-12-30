@@ -22,7 +22,7 @@ struct vr_wind_sound
 	int rate, plays;
 };
 
-static struct vr_wind_sound vr_wind_sounds[2];
+static struct vr_wind_sound vr_wind_sounds[4];
 static int vr_wind_sound_count;
 
 void *vr_wind_sound_new(

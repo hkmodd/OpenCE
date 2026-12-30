@@ -20,6 +20,7 @@ it.
 #include "halo_vr.h"
 #include "vr_fist.h"
 #include "vr_punch.h"
+#include "vr_sword.h"
 #include "game/game_allegiance.h"
 #include "objects/damage.h"
 #include "objects/object_definitions.h"
@@ -276,6 +277,8 @@ void vr_player_punches(
 {
 	int hand;
 
+	if (vr_render_punching_unit(unit_index))
+		vr_sword_tick(unit_index);
 	if (!vr_render_fists() || !vr_render_punching_unit(unit_index))
 		return;
 	vr_punch_bodies(unit_index);

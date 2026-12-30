@@ -646,6 +646,7 @@ symbols in this file:
 #include "cseries.h"
 #include "infection.h" /* port: port/linux/game/infection.c */
 #include "dual_wield.h" /* port: port/linux/game/dual_wield.c */
+#include "energy_sword.h" /* port: port/linux/game/energy_sword.c */
 #include "halo_vr.h" /* port: port/linux/game/vr_view.c */
 #include "units.h"
 
@@ -8429,6 +8430,13 @@ static boolean unit_set_or_test_seat_and_weapon_label(
 				}
 			}
 		}
+	}
+
+	/* port: a player's unit holds an energy sword by the VR rules as it holds
+	what it has a way to hold (port/linux/game/energy_sword.c) */
+	if (!result && (weapon_label = energy_sword_label(object_index, weapon_label)) != NULL)
+	{
+		result = unit_set_or_test_seat_and_weapon_label(object_index, seat_label, weapon_label, change_flag);
 	}
 
 	return result;

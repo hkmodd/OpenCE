@@ -71,6 +71,9 @@ the hands' model, whose own pose a free hand has; with no `graph` the
 matrices are that model's nodes' (vr_arms_neutral) */
 void vr_arms_pose(real_matrix4x3 *matrices, short count, struct animation_graph *graph, struct model *hands,
 	struct vr_arms_pose const *pose);
+/* ... and an arm of the hands' own model, the right one or the left
+(vr_arms_neutral) */
+void vr_arms_hide_hand(real_matrix4x3 *matrices, short count, struct model *hands, boolean left);
 /* the hands' model's own pose, the arms ahead from the world's origin, for
 hands that hold nothing: how many matrices (0: the model has no such arms) */
 short vr_arms_neutral(real_matrix4x3 *matrices, struct model *hands);

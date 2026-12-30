@@ -19,6 +19,7 @@ static long main_weapon = 1, other_weapon = NONE;
 static struct vr_weapon_fit *vr_weapon_fit(long weapon) { return weapon == NONE ? NULL : &fits[weapon]; }
 static long vr_held_weapon(void) { return main_weapon; }
 static long dual_wield_weapon(long unit_index) { return unit_index == 7 ? other_weapon : NONE; }
+static boolean energy_sword_stays(long weapon) { return weapon == NONE; }
 static void vr_weapon_scaled(float offset[3]) { (void)offset; }
 /* (test_vr_solid_view.py's) */
 static void vr_solid_turned_to(int hand, float orientation[4]) { (void)hand, (void)orientation; }
