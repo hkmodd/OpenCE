@@ -630,8 +630,8 @@ static const struct config_setting config_settings[] =
 	{ "vr.fists", _config_boolean, "true", "HALO_VR_FISTS", _environment_value, _platform_desktop,
 		"With display.vr, vr.gestures and vr.hands \"physical\": a closed empty\n"
 		"hand punches as hard as it is fast, with no wait, and throws what it\n"
-		"hits; in a game of the player's own, or a co-op they host by the VR\n"
-		"rules. Elsewhere, and false: a punch is the game's melee." },
+		"hits; in a game of the player's own, or a co-op by the VR rules.\n"
+		"Elsewhere, and false: a punch is the game's melee." },
 	{ "vr.energy_sword", _config_boolean, "true", "HALO_VR_ENERGY_SWORD", _environment_value, _platform_desktop,
 		"With display.vr, in a game of the player's own, or a co-op they host by\n"
 		"the VR rules: the energy sword an Elite lets go stays where it fell, and\n"

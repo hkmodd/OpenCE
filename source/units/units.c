@@ -9395,6 +9395,8 @@ void unit_cause_player_melee_damage(
 		short index = unit_get(unit_index)->unit.current_weapon_index;
 		struct unit_datum *current_unit;
 		long melee_damage_effect_index = NONE;
+		/* port: (vr_player_punch_told) */
+		boolean punch_told;
 
 		current_unit = unit_get(unit_index);
 		if (index!=NONE)
@@ -9436,6 +9438,10 @@ void unit_cause_player_melee_damage(
 					weapon_definition_get(weapon_definition_index)->weapon.melee_attack_response.index;
 			}
 		}
+
+		/* port: a headset's player's fist in another's game: its host deals it
+		(port/linux/game/network_vr_blow.c) */
+		punch_told = vr_player_punch_told(unit_index, best_object_index);
 
 		if (best_object_index!=NONE)
 		{
@@ -9527,7 +9533,8 @@ void unit_cause_player_melee_damage(
 					damage_data.scale = 1.5f;
 				}
 
-				if (object_get(best_object_index)->object.type==_object_type_biped)
+				/* port: (told) */
+				if (object_get(best_object_index)->object.type==_object_type_biped && !punch_told)
 				{
 					object_cause_damage(
 						&damage_data,

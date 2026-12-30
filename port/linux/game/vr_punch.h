@@ -18,6 +18,9 @@ struct vr_punch_body
 {
 	/* (NONE: none) */
 	long unit_index;
+	/* whose blow threw it, and its damage */
+	long thrower_index;
+	long damage_index;
 	/* its velocity as last seen (world units a tick), and for how long */
 	real_vector3d velocity;
 	short ticks;

@@ -1,0 +1,93 @@
+"""A client's fist and energy sword in a VR server's co-op: the wire, what the host deals of them, how hard, and what it
+refuses (port/linux/game/network_vr_blow.c)."""
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from harness import CHECK_FAILED, build, enum_with, function, inline, mutated, read, run, structure  # noqa: E402
+
+
+def generated(fault=None):
+    header = read('port/linux/game/network_vr_blow.h')
+    distributed_header = read('port/linux/game/network_distributed.h')
+    distributed = read('port/linux/game/network_distributed.c')
+    math = read('source/math/real_math.h')
+    pose = read('port/linux/game/network_vr.h')
+    enums = '\n'.join([enum_with(read('source/game/game.h'), '_game_connection_local = 0'),
+                       enum_with(distributed_header, '_distributed_message_vr_blow'),
+                       enum_with(distributed_header, '_distributed_to_host,'),
+                       enum_with(read('source/physics/collisions.h'), '_collision_test_front_facing_surfaces_bit = 0'),
+                       enum_with(pose, '_network_vr_pose_left_hand_bit'),
+                       structure(read('port/linux/game/network_vr_hands.h'), 'network_vr_fingers'), structure(pose, 'network_vr_pose')]) + '\n'
+    source = read('port/linux/game/network_vr_blow.c').replace('\r\n', '\n')
+    fist = read('port/linux/include/vr_fist.h') + '\n' + \
+        read('port/linux/src/vr_fist.c').replace('\r\n', '\n').replace('#include "vr_fist.h"', '')
+    code = '\n'.join(re.findall(r'^#define NETWORK_VR_BLOW_\w+ .*$', header, re.M) +
+                     [structure(header, 'network_vr_blow'),
+                      structure(distributed_header, 'distributed_vector'),
+                      structure(distributed_header, 'distributed_message_header'),
+                      function(distributed, 'distributed_vector_pack'),
+                      function(distributed, 'distributed_vector_unpack'),
+                      inline(math, 'vector_from_points3d'), inline(math, 'magnitude_squared3d'),
+                      inline(math, 'distance_squared3d'), fist,
+                      source[source.index('/* ---------- constants */'):]])
+    if fault:
+        code = mutated(code, *fault)
+    return (('enums.inc', enums), ('under_test.inc', code))
+
+
+@pytest.mark.parametrize('case', ['wire', 'fist', 'blade', 'refused', 'purse', 'untrusted'])
+def test_case(case):
+    status, output = run(build('network_vr_blow', generated()), case)
+    assert status == 0, output
+
+
+@pytest.mark.parametrize('fault,case', [
+    (('if (speed > NETWORK_VR_BLOW_FASTEST && !blow->blade)', 'if (0)'), 'wire'),
+    (('vr_rules_active() && !game_engine_running()', '!game_engine_running()'), 'wire'),
+    (('vr_rules_active() && !game_engine_running()', 'vr_rules_active()'), 'wire'),
+    (('game_connection() == _game_connection_network_client &&', ''), 'wire'),
+    (('\tif (!object_try_and_get(blow->object_index))\n\t\treturn;\n', ''), 'fist'),
+    (('\t\tdamage.material_type = collision.material_type;\n', ''), 'fist'),
+    (('left > 0.0f && object_try_and_get(blow->object_index)', 'left > 0.0f'), 'blade'),
+    (('else if (blows >= 1.0f)', 'else'), 'blade'),
+    (('left -= blow->blade ? 1.0f : left', 'left -= left'), 'blade'),
+    (('weapon_index = dual_wield_weapon(unit_index);', 'weapon_index = NONE;'), 'blade'),
+    (('return "no sword";', ';'), 'blade'),
+    (('return "no pose";', 'pose = &poses[0];'), 'refused'),
+    (('return "not on foot";', ';'), 'refused'),
+    (('blow->object_index == unit_index ||', ''), 'refused'),
+    (('object->object.parent_object_index != NONE && object->object.type != _object_type_biped', 'FALSE'), 'refused'),
+    (('object->object.parent_object_index != NONE && object->object.type != _object_type_biped',
+      'object->object.parent_object_index != NONE'), 'refused'),
+    (('return "not on it";', ';'), 'refused'),
+    (('return "out of reach";', ';'), 'refused'),
+    (('blow->blade ? NETWORK_VR_BLOW_BLADE : NETWORK_VR_BLOW_FIST', 'NETWORK_VR_BLOW_FIST'), 'refused'),
+    (('blow->blade ? NETWORK_VR_BLOW_BLADE : NETWORK_VR_BLOW_FIST', 'NETWORK_VR_BLOW_BLADE'), 'refused'),
+    (('return "through a wall";', ';'), 'refused'),
+    (('if (!(blows <= left))\n\t\treturn FALSE;', ''), 'purse'),
+    (('left = MIN(left, NETWORK_VR_BLOW_PURSE);', ''), 'purse'),
+    (('then != NONE && now >= then', 'then != NONE'), 'purse'),
+    (('!distributed_machine_has_player(machine_index, entry.player_index))', '0)'), 'untrusted'),
+    (('count != 1 || !stream || !network_vr_blow_rules()', '!stream || !network_vr_blow_rules()'), 'untrusted'),
+    (('count != 1 || !stream || !network_vr_blow_rules()', 'count != 1 || !network_vr_blow_rules()'), 'untrusted'),
+    (('count != 1 || !stream || !network_vr_blow_rules()', 'count != 1 || !stream'), 'untrusted'),
+    (('entry.flags >= FLAG(NUMBER_OF_NETWORK_VR_BLOW_BITS) ||', ''), 'untrusted'),
+    (('if (!blow.blade && speed > NETWORK_VR_BLOW_FASTEST)', 'if (0)'), 'untrusted'),
+    (('blow.share = MIN((real)entry.share / NETWORK_VR_BLOW_SHARE_SCALE, NETWORK_VR_BLOW_LUNGE);',
+      'blow.share = (real)entry.share / NETWORK_VR_BLOW_SHARE_SCALE;'), 'untrusted'),
+])
+def test_negative_control(fault, case):
+    status, output = run(build('network_vr_blow', generated(fault)), case)
+    assert status == CHECK_FAILED, output
+
+
+def test_a_client_deals_nothing_beside_what_it_tells():
+    """units.c's punch leaves the foe to the host once told, and the netcode reports none of the host's own dealing"""
+    unit = read('source/units/units.c').replace('\r\n', '\n')
+    assert 'vr_player_punch_told(' in unit
+    damage = read('port/linux/game/network_damage.c')
+    assert 'network_damage_vr_dealing(' in damage

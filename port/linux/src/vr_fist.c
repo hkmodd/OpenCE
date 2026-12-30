@@ -12,17 +12,15 @@ wait: that is three or four frames, while it still goes out.
 
 It draws back before it strikes again, and nothing else is asked of it: two
 fists strike as fast as the arms go.
+
+(In every build: a host with no headset reckons its guests' by it.)
 */
 
 #include "vr_fist.h"
 
-#ifndef HALO_GLES
-
 #include <math.h>
 #include <string.h>
 
-/* no arm is as fast (metres a second): the tracking jumped */
-#define VR_FIST_MOST 14.0f
 /* the velocity is smoothed over this (seconds: two frames) */
 #define VR_FIST_SMOOTH 0.02f
 /* closed for this long it is a fist (seconds: a hand that closes on
@@ -47,6 +45,8 @@ second, a second) */
 /* the times the game's blow that they hurt */
 #define VR_FIST_HURTS 0.7f
 #define VR_FIST_HURTS_HARD 3.0f
+/* a vehicle is shoved this many times harder by the hardest */
+#define VR_FIST_SHOVES 6.0f
 /* the speeds they give a body of weight 1 (metres a second), and how far over
 the fist's own way it goes (the tangent): the hardest sends it into the air */
 #define VR_FIST_THROWS 1.5f
@@ -117,6 +117,11 @@ float vr_fist_strength(float speed)
 	return part > 0.0f ? part < 1.0f ? part : 1.0f : 0.0f;
 }
 
+float vr_fist_shove(float strength)
+{
+	return 1.0f + (VR_FIST_SHOVES - 1.0f) * strength;
+}
+
 float vr_fist_damage(float strength)
 {
 	return VR_FIST_HURTS + (VR_FIST_HURTS_HARD - VR_FIST_HURTS) * strength;
@@ -142,5 +147,3 @@ void vr_fist_throw(float const punch[3], float strength, float weight, float thr
 	thrown[1] *= speed;
 	thrown[2] *= speed;
 }
-
-#endif

@@ -1215,9 +1215,8 @@ What sets the size the world is seen at, each measured or derived:
   A VR server's other machines are told the place with the pose
   (`network_vr_melee_point`).
   A closed fist is its own blow (`vr.fists`, `port/linux/src/vr_fist.c`,
-  `port/linux/game/vr_punch.c`), where this machine decides and the players
-  are on one side: a game with no network, and a co-op hosted by the VR
-  rules. An empty hand with the grip closed, the trigger too or not, strikes
+  `port/linux/game/vr_punch.c`), where the players are on one side: a game
+  with no network, and a co-op by the VR rules. An empty hand with the grip closed, the trigger too or not, strikes
   as it slows or after 0.05 s of touching, so that it is as hard as it was at
   its fastest (2 m/s the softest at a foe, 6.5 the hardest; a player's own
   thrusts are 3 to 4.5 in the middle and 9 at most), with no wait but its
@@ -1228,9 +1227,13 @@ What sets the size the world is seen at, each measured or derived:
   at 6 m/s a grunt goes 14 m and 2 m high, an elite 4 m, its shield gone. A
   body in the air so bowls over the foes it runs into and takes a wall, or
   the ground, as hard as it meets it. A closed hand with a foe in reach
-  shoots no hook and pulls no weapon. As another's client, and against other
-  players, a punch is the melee above.
-  `tools/harness/tests/test_vr_fist.py`.
+  shoots no hook and pulls no weapon. In another's co-op by the VR rules a
+  fist is as hard: its machine tells the host of the blow and deals none
+  itself, and the host deals it to its own world, so that the grunt flies on
+  every screen (`network_vr_blow.c`; `port/linux/NETCODE.md` has what it
+  checks). Against other players, and on a normal server, a punch is the
+  melee above.
+  `tools/harness/tests/test_vr_fist.py`, `test_network_vr_blow.py`.
   `tools/harness/tests/test_vr_melee.py`, `test_vr_input.py` ("touch",
   "board"), `test_network_vr.py` ("melee").
   What the hand only seems to do strikes nothing: a hand has gone 8 cm since
@@ -1266,14 +1269,17 @@ What sets the size the world is seen at, each measured or derived:
   2.8; between, by the square. (Of 179 blows a player struck in an evening,
   the place 60 cm ahead of the hand went 8.6 m/s or more in 95 of 100.) A
   flick of the wrist alone is a third of a blow. One pass through a body is
-  one wound, as hard as the fastest it was. A whole blow is the tag's own
+  one wound, as hard as the fastest it was: a stroke that gains as it goes in
+  waits until it is a whole blow, or gains no more for two ticks, and is dealt
+  once (dealt as it came, the first touch, 0.17 of a blow, took an Elite's
+  whole shield, and the rest killed one whom a whole blow leaves half his
+  life). A whole blow is the tag's own
   damage (151, what an Elite's sword does to a player), dealt as the game
   deals its melee; it opens the doors and breaks the glass that one does,
   shoves a vehicle, and burns a line in what is solid. A friend is hurt as
   by any other weapon's melee (a third of it), and not at all by a sword that
-  running arms bring through them. In another's co-op the host is told as of
-  any melee blow, so a client deals whole blows alone, and none to a friend;
-  nothing new is sent. The melee's button
+  running arms bring through them. In another's co-op by the VR rules the
+  host is told of each wound and deals it, as a fist's. The melee's button
   strikes with it as with any weapon.
   Its hum and its hiss are made here (`vr_wind_sound.c` plays them); the rest
   are the map's plasma's.
@@ -1295,7 +1301,7 @@ What sets the size the world is seen at, each measured or derived:
   In the recorded evening, played through this code, the arms alone would have
   asked for a lunge 13,101 times, foe or no foe, and with the trigger 937
   (that evening's trigger fired guns). In another's co-op its speed is within
-  what a host lets a player on foot go, and nothing new is sent.
+  what a host lets a player on foot go; its blow is told as any of the blade's.
   Off the ground there is none, and a foe that gets in a seat on the way ends
   it.
   An Elite's own blow with its sword, one that would reach the player, is

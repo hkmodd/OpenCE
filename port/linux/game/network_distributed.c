@@ -88,6 +88,7 @@ machine (their datum identifiers need not be).
 #include "network_chat.h"
 #include "network_host_policy.h"
 #include "network_vr.h"
+#include "network_vr_blow.h"
 #include "network_vr_hook.h"
 #include "vr_hook.h"
 #include "halo_vr.h"
@@ -5115,6 +5116,7 @@ void network_distributed_new_game(
 	network_coop_new_game();
 	network_host_policy_reset();
 	network_vr_reset();
+	network_vr_blow_reset();
 	network_vr_hook_reset();
 	network_votekick_new_game();
 	network_afk_new_game();
@@ -6329,6 +6331,7 @@ void network_distributed_handle_message(
 	case _distributed_message_vr_grab: entry_size = network_vr_grab_entry_size(); break;
 	case _distributed_message_vr_hook_up:
 	case _distributed_message_vr_hook_down: entry_size = network_vr_hook_entry_size(); break;
+	case _distributed_message_vr_blow: entry_size = network_vr_blow_entry_size(); break;
 	case _distributed_message_player_inputs: entry_size = sizeof(struct distributed_player_input); break;
 	case _distributed_message_relayed_actions: entry_size = DISTRIBUTED_RELAYED_ACTION_MINIMUM_SIZE; break;
 	case _distributed_message_game_state:
@@ -6368,6 +6371,7 @@ void network_distributed_handle_message(
 	case _distributed_message_vr_grab:
 	case _distributed_message_vr_hook_up:
 	case _distributed_message_vr_hook_down:
+	case _distributed_message_vr_blow:
 		if (header.count < 1)
 			return;
 		break;
@@ -6405,6 +6409,7 @@ void network_distributed_handle_message(
 	case _distributed_message_vr_throw:
 	case _distributed_message_vr_grab:
 	case _distributed_message_vr_hook_up:
+	case _distributed_message_vr_blow:
 		if (machine_index == NONE || game_connection() != _game_connection_network_server)
 			return;
 		/* (heard from: the latency meter's connection problem) */
@@ -6517,6 +6522,9 @@ void network_distributed_handle_message(
 		break;
 	case _distributed_message_vr_hook_down:
 		network_vr_hook_handle_down(header.game_time, entries, header.count);
+		break;
+	case _distributed_message_vr_blow:
+		network_vr_blow_handle(machine_index, entries, header.count, distributed_handling_stream_message);
 		break;
 	case _distributed_message_coop_device_groups:
 		network_coop_handle_device_groups(entries, header.count);

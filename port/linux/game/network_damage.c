@@ -2592,6 +2592,14 @@ static boolean distributed_report_valid(
 	return TRUE;
 }
 
+/* (a headset's player's blow, which came by its own message, and the bodies it
+throws: network_vr_blow.c) */
+void network_damage_vr_dealing(
+	boolean dealing)
+{
+	damage_dealing_report = dealing;
+}
+
 void network_damage_handle_reports(
 	long machine_index,
 	void const *entries,

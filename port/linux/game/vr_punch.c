@@ -2,7 +2,8 @@
 VR_PUNCH.C
 
 What a headset's player's closed fist does to what it hits (vr.fists), where
-this machine decides and the game is the player's own or their friends'. It is
+the game is the player's own or their friends'. In a friend's, the host does it
+to its own world, told of the blow (network_vr_blow.c). It is
 the game's melee blow, from the body's head to where the fist touched
 (units.c), as many times as hard as the fist was fast (vr_fist.c), with no wait
 between one and the next and no animation of a weapon that is at the back. And
@@ -20,6 +21,7 @@ it.
 #include "halo_vr.h"
 #include "vr_fist.h"
 #include "vr_punch.h"
+#include "network_vr_blow.h"
 #include "vr_sword.h"
 #include "game/game_allegiance.h"
 #include "objects/damage.h"
@@ -37,8 +39,6 @@ it.
 #define VR_PUNCH_TICK (1.0f / (3.048f * 30.0f))
 /* a friend, or a body with no life in it, takes no more than this of a throw */
 #define VR_PUNCH_FRIEND 0.35f
-/* a vehicle is shoved this many times harder by the hardest */
-#define VR_PUNCH_SHOVES 6.0f
 /* a thrown body runs into who is this near (world units: the two's own), at
 this speed or more (metres a second), and gives them so much of it */
 #define VR_PUNCH_NEAR 0.5f
@@ -68,8 +68,6 @@ static struct
 	boolean lands;
 	int hand;
 	real strength;
-	/* the blow's damage, for the bodies it throws */
-	long damage_index;
 	struct vr_punch_body thrown[VR_PUNCH_THROWN];
 } vr_punch;
 
@@ -85,6 +83,7 @@ static real vr_punch_speed(
 static void vr_punch_hurts(
 	long unit_index,
 	long object_index,
+	long damage_index,
 	real_vector3d const *way,
 	real blow)
 {
@@ -92,9 +91,9 @@ static void vr_punch_hurts(
 	struct object_datum *object = object_get(object_index);
 	struct damage_data damage;
 
-	if (vr_punch.damage_index == NONE || !(blow > 0.0f))
+	if (damage_index == NONE || !(blow > 0.0f))
 		return;
-	damage_data_new(&damage, vr_punch.damage_index);
+	damage_data_new(&damage, damage_index);
 	damage.multiplier = blow;
 	SET_FLAG(damage.flags, _damage_area_of_effect_bit, TRUE);
 	damage.location = object->object.location;
@@ -104,11 +103,17 @@ static void vr_punch_hurts(
 	damage.origin = damage.epicenter = object->object.bounding_sphere_center;
 	damage.direction = *way;
 	normalize3d(&damage.direction);
+	/* (a guest's body in the air is no blow that their machine reports) */
+	network_damage_vr_dealing(TRUE);
 	object_cause_damage(&damage, object_index, NONE, NONE, NONE, NULL);
+	network_damage_vr_dealing(FALSE);
 }
 
-/* the body gets this velocity (world units a tick), and is watched */
+/* the body gets this velocity (world units a tick), and is watched: thrown by
+the unit's blow, of that damage */
 static void vr_punch_throws(
+	long thrower_index,
+	long damage_index,
 	long object_index,
 	real_vector3d const *velocity)
 {
@@ -137,6 +142,8 @@ static void vr_punch_throws(
 			place = index;
 	}
 	vr_punch.thrown[place].unit_index = object_index;
+	vr_punch.thrown[place].thrower_index = thrower_index;
+	vr_punch.thrown[place].damage_index = damage_index;
 	vr_punch.thrown[place].velocity = object->object.translational_velocity;
 	vr_punch.thrown[place].ticks = 0;
 }
@@ -189,8 +196,8 @@ static void vr_punch_runs_into(
 		weight = object_definition_get(other->definition_index)->object.acceleration_scale;
 		scale_vector3d(&body->velocity, passed * weight, &thrown);
 		thrown.k += 1.5f * weight * VR_PUNCH_TICK;
-		vr_punch_hurts(unit_index, near_indices[index], &body->velocity, blow);
-		vr_punch_throws(near_indices[index], &thrown);
+		vr_punch_hurts(unit_index, near_indices[index], body->damage_index, &body->velocity, blow);
+		vr_punch_throws(unit_index, body->damage_index, near_indices[index], &thrown);
 		scale_vector3d(&object->object.translational_velocity, VR_PUNCH_KEEPS, &object->object.translational_velocity);
 		body->velocity = object->object.translational_velocity;
 		platform_log("vr: a thrown body bowls over %08lx at %.1f m/s", near_indices[index], (double)speed);
@@ -209,6 +216,8 @@ static void vr_punch_bodies(
 		struct object_datum *object = body->unit_index == NONE ? NULL : object_try_and_get(body->unit_index);
 		real before, now, blow;
 
+		if (body->unit_index != NONE && body->thrower_index != unit_index)
+			continue;
 		if (!object || object->object.parent_object_index != NONE || ++body->ticks > VR_PUNCH_LONGEST)
 		{
 			body->unit_index = NONE;
@@ -220,7 +229,7 @@ static void vr_punch_bodies(
 		if (blow > 0.0f && !TEST_FLAG(object->object.damage_flags, _object_dead_bit))
 		{
 			platform_log("vr: a thrown body crashes, %.1f to %.1f m/s", (double)before, (double)now);
-			vr_punch_hurts(unit_index, body->unit_index, &body->velocity, blow);
+			vr_punch_hurts(unit_index, body->unit_index, body->damage_index, &body->velocity, blow);
 		}
 		body->velocity = object->object.translational_velocity;
 		if (now < VR_PUNCH_SLOW && body->ticks > VR_PUNCH_LEAVES)
@@ -266,8 +275,6 @@ void vr_punch_reset(
 	short index;
 
 	csmemset(&vr_punch, 0, sizeof(vr_punch));
-
-	vr_punch.damage_index = NONE;
 	for (index = 0; index < VR_PUNCH_THROWN; index++)
 		vr_punch.thrown[index].unit_index = NONE;
 }
@@ -279,9 +286,10 @@ void vr_player_punches(
 
 	if (vr_render_punching_unit(unit_index))
 		vr_sword_tick(unit_index);
+	/* (a guest's too, on their host) */
+	vr_punch_bodies(unit_index);
 	if (!vr_render_fists() || !vr_render_punching_unit(unit_index))
 		return;
-	vr_punch_bodies(unit_index);
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
 	{
 		if (!vr_punch.waits[hand])
@@ -316,8 +324,53 @@ float vr_player_punch_damage(
 float vr_player_punch_shove(
 	long unit_index)
 {
-	return !vr_punch.lands || !vr_render_punching_unit(unit_index) ? 1.0f :
-		1.0f + (VR_PUNCH_SHOVES - 1.0f) * vr_punch.strength;
+	return !vr_punch.lands || !vr_render_punching_unit(unit_index) ? 1.0f : vr_fist_shove(vr_punch.strength);
+}
+
+int vr_player_punch_told(
+	long unit_index,
+	long object_index)
+{
+	struct network_vr_blow blow;
+	real_point3d origin, point;
+
+	if (!vr_punch.lands || !vr_render_punching_unit(unit_index) || !network_vr_blow_asks())
+		return FALSE;
+	if (object_index == NONE)
+		return TRUE;
+	csmemset(&blow, 0, sizeof(blow));
+	blow.hand = (short)vr_punch.hand;
+	blow.object_index = object_index;
+	/* (what stood before what the hand touched is struck where it was going) */
+	vr_melee_place(&vr_punch.touch[vr_punch.hand], &point);
+	object_get_origin(object_index, &origin);
+	vector_from_points3d(&origin, &point, &blow.place);
+	scale_vector3d(&vr_punch.velocity[vr_punch.hand], VR_PUNCH_TICK, &blow.way);
+	network_vr_blow_send(unit_index, &blow);
+	return TRUE;
+}
+
+void vr_punch_throws_body(
+	long unit_index,
+	long object_index,
+	long damage_index,
+	real_vector3d const *velocity,
+	int foe)
+{
+	struct object_datum *object = object_try_and_get(object_index);
+	real_vector3d thrown;
+	real strength = vr_fist_strength(magnitude3d(velocity));
+
+	if (!object || object->object.type != _object_type_biped)
+		return;
+	if (!foe && !TEST_FLAG(object->object.damage_flags, _object_dead_bit))
+		strength *= VR_PUNCH_FRIEND;
+	vr_fist_throw(velocity->n, strength, object_definition_get(object->definition_index)->object.acceleration_scale,
+		thrown.n);
+	platform_log("vr: the fist, %.1f m/s, throws %08lx at %.1f m/s", (double)magnitude3d(velocity), object_index,
+		(double)magnitude3d(&thrown));
+	scale_vector3d(&thrown, VR_PUNCH_TICK, &thrown);
+	vr_punch_throws(unit_index, damage_index, object_index, &thrown);
 }
 
 void vr_player_punched(
@@ -325,21 +378,11 @@ void vr_player_punched(
 	long object_index,
 	long damage_index)
 {
-	struct object_datum *object = object_try_and_get(object_index);
-	real_vector3d thrown;
-	real strength = vr_punch.strength;
-
-	if (!vr_punch.lands || !vr_render_punching_unit(unit_index) || !object || object->object.type != _object_type_biped)
-		return;
-	vr_punch.damage_index = damage_index;
-	if (vr_punch.touch[vr_punch.hand].kind != VR_TOUCH_FOE && !TEST_FLAG(object->object.damage_flags, _object_dead_bit))
-		strength *= VR_PUNCH_FRIEND;
-	vr_fist_throw(vr_punch.velocity[vr_punch.hand].n, strength,
-		object_definition_get(object->definition_index)->object.acceleration_scale, thrown.n);
-	platform_log("vr: the fist, %.1f m/s, throws %08lx at %.1f m/s", (double)magnitude3d(&vr_punch.velocity[vr_punch.hand]),
-		object_index, (double)magnitude3d(&thrown));
-	scale_vector3d(&thrown, VR_PUNCH_TICK, &thrown);
-	vr_punch_throws(object_index, &thrown);
+	if (vr_punch.lands && vr_render_punching_unit(unit_index))
+	{
+		vr_punch_throws_body(unit_index, object_index, damage_index, &vr_punch.velocity[vr_punch.hand],
+			vr_punch.touch[vr_punch.hand].kind == VR_TOUCH_FOE);
+	}
 }
 
 #endif

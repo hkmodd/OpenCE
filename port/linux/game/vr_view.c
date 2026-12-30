@@ -9004,10 +9004,10 @@ int vr_render_alone(
 int vr_render_fists(
 	void)
 {
-	/* (a client's blows are its host's to deal, which knows no fist's speed:
-	the game's melee; and against other players, all have that) */
-	return vr_view.fists && vr_active() && (vr_render_alone() ||
-		(vr_rules_active() && !network_game_distributed_client() && !game_engine_running()));
+	/* (a client's blows are its host's to deal, which by a VR server's rules is
+	told of them: network_vr_blow.c. Against other players, and on any other
+	server, all have the game's melee) */
+	return vr_view.fists && vr_active() && (vr_render_alone() || (vr_rules_active() && !game_engine_running()));
 }
 
 int vr_render_punching_unit(

@@ -512,6 +512,14 @@ int vr_player_punch_point(long unit_index, union real_point3d *point, long *obje
 float vr_player_punch_damage(long unit_index);
 float vr_player_punch_shove(long unit_index);
 void vr_player_punched(long unit_index, long object_index, long damage_index);
+/* (units.c) the fist's blow is another machine's to deal, which is told of it:
+what it strikes (NONE: no object); FALSE, it is dealt here */
+int vr_player_punch_told(long unit_index, long object_index);
+/* a body that a unit's fist sends off (`velocity`, metres a second), and one
+that a whole blow of its blade does, the way it went */
+void vr_punch_throws_body(long unit_index, long object_index, long damage_index, union real_vector3d const *velocity,
+	int foe);
+void vr_sword_sends(long object_index, union real_vector3d const *way);
 /* a game of this machine alone */
 int vr_render_alone(void);
 /* the grappling hook may be fired here now (vr_hook.c; vr_render_alone, or a
@@ -850,6 +858,9 @@ void network_vr_hook_biped_land(struct biped_physics *physics);
 #define vr_player_punch_damage(unit_index) ((void)(unit_index), 1.0f)
 #define vr_player_punch_shove(unit_index) ((void)(unit_index), 1.0f)
 #define vr_player_punched(unit_index, object_index, damage_index) ((void)0)
+#define vr_player_punch_told(unit_index, object_index) ((void)(unit_index), (void)(object_index), 0)
+#define vr_punch_throws_body(unit_index, object_index, damage_index, velocity, foe) ((void)(velocity), (void)(foe))
+#define vr_sword_sends(object_index, way) ((void)(way))
 #define vr_render_shot_from_gun(unit_index) 0
 #define vr_render_off_hand_grip(unit_index, grip) 0
 #define vr_render_other_hand_muzzle(unit_index, origin, forward) 0

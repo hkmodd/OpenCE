@@ -55,10 +55,11 @@ def test_a_hand_that_takes_hits_no_vehicle():
 
 
 def test_whose_game_it_is():
-    """A client's punch, and one against other players, stays the game's melee."""
+    """Its own, or a VR server's co-op, a client's too (its host deals the blow: network_vr_blow.c); against other players,
+    and on a normal server, it stays the game's melee."""
     body = function(read("port/linux/game/vr_view.c").replace("\r\n", "\n"), "vr_render_fists")
     assert "vr_render_alone()" in body
-    assert "vr_rules_active() && !network_game_distributed_client() && !game_engine_running()" in body
+    assert "vr_rules_active() && !game_engine_running()" in body
 
 
 @pytest.mark.parametrize("fault", [None, ("&& !vr_input_fist(hand)", ""), ("player_melee_ticks && !vr_input_fist(hand)", "player_melee_ticks && 0")])

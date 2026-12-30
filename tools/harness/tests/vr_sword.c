@@ -23,6 +23,8 @@ enum { VR_HAND_LEFT, VR_HAND_RIGHT, VR_HAND_COUNT };
 #define VR_SWORD_ROOM 0.12f
 #define VR_SWORD_THERE 0.7f
 #define VR_SWORD_SENDS 0.03f
+#define VR_SWORD_RIPE 2
+#define csmemset memset
 #define TICKS_PER_SECOND 30
 #define REAL_MAX 1e30f
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -52,6 +54,7 @@ struct object_datum
 #define unit_datum object_datum
 struct object_definition { struct { real acceleration_scale; } object; struct { real collision_radius; } biped; };
 struct damage_effect_definition { real cutoff_radius; };
+struct collision_result { short material_type; real_point3d point; };
 struct biped_physics
 {
 	long biped_index;
@@ -104,7 +107,8 @@ static long game_time_get(void) { return now; }
 static int vr_hook_flying(void) { return flying; }
 static int vr_board_riding(void) { return 0; }
 static void biped_accelerate(long index, real_vector3d const *by) { (void)index, (void)by; }
-static void vr_sword_deals(long unit_index, struct vr_sword_cut const *cut) { (void)unit_index, (void)cut; dealt++; }
+static real deep;
+static void vr_sword_deals(long unit_index, struct vr_sword_cut const *cut) { (void)unit_index; dealt++; deep = cut->share; }
 static void vr_sword_lunge_arrives(struct object_datum const *target) { (void)target; }
 static real vr_sword_floor(struct biped_physics const *physics, real_vector3d const *way, real most)
 {
@@ -128,7 +132,10 @@ static void vr_sword_sweeps(struct vr_sword_view const *view, struct vr_sword *s
 	(void)view, (void)hand;
 	swept++;
 	if (vr_swords.cut_count < VR_SWORD_CUTS)
+	{
+		vr_swords.cuts[vr_swords.cut_count].share = 1.0f;
 		vr_swords.cuts[vr_swords.cut_count++].object_index = 2;
+	}
 	sword->was = *handle;
 	sword->was_valid = TRUE;
 }
@@ -279,6 +286,37 @@ int main(int argc, char **argv)
 		now = 41;
 		vr_sword_tick(1);
 		CHECK(dealt == 2, "those after it do");
+	}
+	CASE("one-wound")
+	{
+		/* a stroke that gains as it goes in: its parts wait for each other */
+		static struct collision_result met;
+		static real_vector3d way = { { 1.0f, 0.0f, 0.0f } };
+
+		dealt = 0;
+		vr_sword_cuts_body(VR_HAND_RIGHT, 2, &met, 0.17f, &way);
+		vr_sword_tick(1);
+		vr_sword_cuts_body(VR_HAND_RIGHT, 2, &met, 0.24f, &way);
+		vr_sword_tick(1);
+		vr_sword_tick(1);
+		CHECK(!dealt, "a light touch of a stroke that goes on is no wound yet");
+		vr_sword_cuts_body(VR_HAND_RIGHT, 2, &met, 0.59f, &way);
+		vr_sword_tick(1);
+		CHECK(dealt == 1 && deep == 1.0f, "a whole blow, at once and once (%d, %.6f)", dealt, deep);
+		vr_sword_tick(1);
+		CHECK(dealt == 1, "and nothing is left of it");
+		/* a light one that ends: dealt too, as light as it was */
+		vr_sword_cuts_body(VR_HAND_RIGHT, 2, &met, 0.3f, &way);
+		for (frame = 0; frame < 6; frame++)
+			vr_sword_tick(1);
+		CHECK(dealt == 2 && deep == 0.3f, "a scratch is a scratch (%d, %.2f)", dealt, deep);
+		/* each hand's and each foe's is its own */
+		vr_sword_cuts_body(VR_HAND_RIGHT, 2, &met, 0.3f, &way);
+		vr_sword_cuts_body(VR_HAND_LEFT, 2, &met, 0.3f, &way);
+		vr_sword_cuts_body(VR_HAND_RIGHT, 1, &met, 0.3f, &way);
+		CHECK(vr_swords.cut_count == 3, "two hands and two foes: three wounds");
+		vr_sword_checkpoint();
+		CHECK(!vr_swords.cut_count, "back at a saved game none waits");
 	}
 	CASE("unseen")
 	{

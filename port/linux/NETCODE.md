@@ -633,7 +633,7 @@ the listing stamp's fifth); a VR build joins it only at its own VR revision,
 and shows it as "VR" before the gametype. Its game's settings say so too (a
 bit of the game's port switches, `_network_game_port_vr_rules_bit`, 5, which
 other builds leave alone): every machine plays its headsets' players by its
-rules. VR revision 14 (its messages numbered after the kill feed's 114), in a
+rules. VR revision 16 (its messages numbered after the kill feed's 114), in a
 VR server's game: each headset's player's machine sends its head and hands,
 from its unit, to the host once a tick (distributed message 115,
 `network_vr.c`, unreliably), which takes a pose only of the sending
@@ -723,6 +723,23 @@ counts from where they hang, but no higher than 2.2 over the claw, nor further t
 harm, as in the campaign; a pit does. A weapon or equipment that a claw holds the host
 draws to the player, whose hand takes it as one pulled (message 119). A claw
 not heard of for 10 ticks holds nothing. A flat player on such a server has no hook.
+
+A headset's player's closed fist and energy sword (since revision 16,
+`network_vr_blow.c`), in a VR server's game that is not one against other
+players: a client's report of a hit says what struck and where, not how hard, so
+its machine tells the host of the blow (distributed message 123, over its stream,
+20 bytes: the player; which hand, and whether a blade; a blade's share of its
+whole blow, in 64ths; the object; the place struck, from the object's origin; the
+fist's velocity, or the way the blade went), and reports no hit for it. The host
+takes it only for the machine's own player, alive, on foot and posed, at a biped,
+a vehicle or a door, no further than 0.2 world units out of its bounds, 1 from
+the posed head, and 0.46 from the posed hand (0.79 for a blade), with nothing of
+the level between it and the head, and for a blade only of one who holds the
+sword. How hard a fist is follows from its speed by the host's own reckoning
+(`vr_fist.c`, 14 m/s at most), and a blade is at most the lunge's two blows; a
+player has 8 of the game's blows at once and 11 more a second. The host deals it as
+the game deals a melee, throws the body, shoves the vehicle or opens the door,
+and the clients see that as they see all else.
 
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the

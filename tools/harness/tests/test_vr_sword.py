@@ -8,14 +8,18 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
-CASES = ["pause", "kept", "reverted", "unseen", "seat", "carried", "falls", "turns"]
-FUNCTIONS = ["vr_sword_hand_frame", "vr_sword_checkpoint", "vr_sword_unseen", "vr_sword_reverted", "vr_sword_frame",
+CASES = ["pause", "kept", "reverted", "one-wound", "unseen", "seat", "carried", "falls", "turns"]
+FUNCTIONS = ["vr_sword_cut_new", "vr_sword_cuts_body", "vr_sword_hand_frame", "vr_sword_checkpoint", "vr_sword_unseen", "vr_sword_reverted", "vr_sword_frame",
              "vr_sword_tick", "vr_sword_biped_prepare", "vr_sword_turns"]
 CONTROLS = {
     "cuts-in-a-pause": ("energy_sword_blade(weapon_index) < 1.0f || game_time_get_paused()", "energy_sword_blade(weapon_index) < 1.0f", "pause"),
     "asks-in-a-pause": ("		vr_lunge_given(&sword->asks);\n	}\n	else", "	}\n	else", "pause"),
     "cuts-unseen": ("game_time_get_paused() || is->kept)", "game_time_get_paused())", "kept"),
     "forgets-no-cut": ("	if (time < vr_swords.time)\n		vr_sword_checkpoint();\n", "", "reverted"),
+    "three-wounds": ("cut.share < 1.0f && ++cut.quiet <= VR_SWORD_RIPE", "0", "one-wound"),
+    "waits-for-ever": ("++cut.quiet <= VR_SWORD_RIPE", "1", "one-wound"),
+    "never-whole": ("cut->share + share > 0.999f ? 1.0f : cut->share + share", "cut->share + share * 0.99f", "one-wound"),
+    "all-one": ("cut->object_index == object_index && cut->hand == hand", "1", "one-wound"),
     "hums-on": ("	}\n	vr_sword_heard(TRUE);", "	}", "unseen"),
     "holds-on": ("		vr_swords.hands[hand].weapon_index = NONE;\n		vr_swords.hands[hand].was_valid = FALSE;", "", "unseen"),
     "goes-on-after-a-seat": ("		vr_swords.lunge.going.on = FALSE;\n	}\n	vr_sword_heard(game", "	}\n	vr_sword_heard(game", "seat"),

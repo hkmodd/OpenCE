@@ -228,6 +228,10 @@ enum
 	the player; to the player's own machine, a hook the host does not take */
 	_distributed_message_vr_hook_up = 121,
 	_distributed_message_vr_hook_down = 122,
+	/* a headset's player's fist or blade in a VR server's co-op game
+	(network_vr_blow.c): what it struck, where and how hard, from the player's
+	machine to the host, reliably, which checks it and deals it */
+	_distributed_message_vr_blow = 123,
 
 	NUMBER_OF_DISTRIBUTED_MESSAGES
 };

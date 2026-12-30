@@ -7,6 +7,9 @@ A closed fist's punch (vr_fist.c; vr_input.c finds it, vr_punch.c lands it).
 #ifndef __VR_FIST_H
 #define __VR_FIST_H
 
+/* faster than this (metres a second) is no arm: the tracking's leap */
+#define VR_FIST_MOST 14.0f
+
 /* all zero with the hand open, or holding something */
 struct vr_fist
 {
@@ -30,6 +33,8 @@ int vr_fist_update(struct vr_fist *fist, int closed, float const moving[3], int 
 float vr_fist_strength(float speed);
 /* ... the times the game's own melee blow that it hurts */
 float vr_fist_damage(float strength);
+/* ... the times harder that it shoves a vehicle */
+float vr_fist_shove(float strength);
 /* ... and the velocity it gives a body (metres a second, `up` the third) that
 the game's blasts move by `weight` (its tag's: a grunt 0.9, an elite 0.6): the
 way of the `punch`, a little over it */
