@@ -630,7 +630,9 @@ What sets the size the world is seen at, each measured or derived:
   A closed fist opens a canopy alone from 4.6 m/s; one at 7 m/s took an Elite's
   whole shield and most of his health, and he was off. A hand that closed near
   the driver has hold of him until it goes 10 cm at him: then it is a fist, and
-  hurts by its speed; while it pulls it strikes nothing.
+  hurts by its speed; while it pulls it strikes nothing. In the seat that fist's
+  trigger is the vehicle's gun: closed since before, it fires nothing until it
+  has opened. The blow that won a Banshee shot its cannon in the same tick.
   The driver steers on, but gently: 15 degrees a second, 10 up or down, half the
   throttle. Unboarded, a Banshee of b30 turned at up to 225 degrees a second,
   pitched 66 and rolled 46; boarded, it went as fast (20 m/s) and rolled 18 at

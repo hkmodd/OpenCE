@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "hold", "held-aim", "feel", "haptic-mix", "ray",
-         "bindings", "hand-lost", "hand-kept", "move-path", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "scope-trigger", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch", "fists", "each", "pass", "hook", "hatch"]
+         "bindings", "hand-lost", "hand-kept", "move-path", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "seat-closed", "handles", "seat-switch", "talk", "reload", "scope-tap", "scope-trigger", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch", "fists", "each", "pass", "hook", "hatch"]
 CONTROLS = {
     "hook-grenade-too": (("bindings[VR_CONTROL_TRIGGER] = gestures[VR_CONTROL_TRIGGER] = VR_BIND_NONE;\n}", ";\n}"), "hook"),
     "hook-off-the-weapon": (("input->hold != VR_HELD_ONE ||\n\t\t\tinput->supporting || input->magazine", "input->magazine"), "hook"),
@@ -451,6 +451,9 @@ CONTROLS = {
                       "(off_pressed & VR_BUTTON_GRIP) && off_hand->tracked && !input->physical)"), "handles"),
     "hatch-switches": (("if (input->places || settings->hatch)", "if (input->places)"), "hatch"),
     "hatch-on-foot": (("if (input->places || settings->hatch)", "if (1)"), "hatch"),
+    "fist-fires-the-seat": (("input->seat_closed |= 1 << hand;", ";"), "seat-closed"),
+    "seat-stays-closed": (("input->seat_closed &= ~(1 << hand);", ";"), "seat-closed"),
+    "seat-closes-a-new-press": (("if (settings->seated)\n\t\tinput->walked = 0;", "if (0)\n\t\tinput->walked = 0;"), "seat-closed"),
     "switch-on-foot": (("\t\tif (settings->seat_switch)\n", "\t\tif (1)\n"), "seat-switch"),
     "switch-crouches": (("\t\t\thand_bindings[move_index][VR_CONTROL_CLICK] = VR_BIND_NONE;\n", ""), "seat-switch"),
     "switch-while-held": (("frame->hand[move_index].buttons & ~input->held[move_index] & VR_BUTTON_STICK",

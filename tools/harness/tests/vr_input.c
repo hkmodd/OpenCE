@@ -4728,6 +4728,48 @@ int main(int argc, char **argv)
             pad.analog[VR_PAD_LEFT_TRIGGER]);
         return 0;
     }
+    CASE("seat-closed") {
+        /* a trigger closed as a seat takes the player, a fist's, fires nothing there till it opens, on the seat's
+        stick or off it; one closed in the seat fires */
+        int which, on_stick;
+
+        for (which = 0; which < VR_HAND_COUNT; which++)
+        {
+            for (on_stick = 0; on_stick < 2; on_stick++)
+            {
+                memset(&input, 0, sizeof(input));
+                settings = settings_of(0, 0.5f, 1);
+                settings.physical = settings.throw_gesture = settings.fists = settings.walking = settings.bare_hands = 1;
+                frame_of(&frame);
+                for (index = 0; index < 5; index++)
+                    vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                frame.hand[which].trigger = 1.0f;
+                frame.hand[which].buttons = VR_BUTTON_GRIP | VR_BUTTON_TRIGGER;
+                for (index = 0; index < 5; index++)
+                    vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                settings.on_foot = settings.walking = settings.bare_hands = 0;
+                settings.seated = 1;
+                settings.sticks = on_stick ? 3 : 0;
+                for (index = 0; index < 40; index++)
+                {
+                    vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                    CHECK(pad.analog[VR_PAD_LEFT_TRIGGER] == 0 && pad.analog[VR_PAD_RIGHT_TRIGGER] == 0,
+                        "hand %d, stick %d, frame %d: the seat's gun fires (%d %d)", which, on_stick, index,
+                        pad.analog[VR_PAD_LEFT_TRIGGER], pad.analog[VR_PAD_RIGHT_TRIGGER]);
+                }
+                frame.hand[which].trigger = 0.0f;
+                frame.hand[which].buttons = VR_BUTTON_GRIP;
+                vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                frame.hand[which].trigger = 1.0f;
+                frame.hand[which].buttons = VR_BUTTON_GRIP | VR_BUTTON_TRIGGER;
+                for (index = 0; index < 5; index++)
+                    vr_input_update(&input, &frame, &settings, 0, SECONDS, &pad);
+                CHECK(pad.analog[VR_PAD_LEFT_TRIGGER] == 255 || pad.analog[VR_PAD_RIGHT_TRIGGER] == 255,
+                    "hand %d, stick %d: closed again, it fires", which, on_stick);
+            }
+        }
+        return 0;
+    }
     fprintf(stderr, "no case %s\n", case_name);
     return 2;
 }

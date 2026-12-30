@@ -338,6 +338,11 @@ struct vr_input
 	unsigned long swaps;
 	/* each hand's buttons in the last frame */
 	unsigned long held[VR_HAND_COUNT];
+	/* the player was out of a seat when last seen; the hands (1 << hand) whose
+	trigger was closed as a seat took them, and has not opened since: it was
+	for what the hand did before, not for the seat's guns */
+	int walked;
+	int seat_closed;
 	/* the menu button: how long it has been held, and whether that was long
 	enough for Back; Start's press after a short one, in seconds left */
 	float menu_seconds;

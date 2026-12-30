@@ -2217,6 +2217,18 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 		vr_standing(input, frame, seconds);
 	else
 		input->standing_valid = 0;
+	/* (a fist that takes a foe's vehicle is still closed in its seat) */
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		if (!(frame->hand[hand].buttons & VR_BUTTON_TRIGGER))
+			input->seat_closed &= ~(1 << hand);
+		else if (settings->seated && input->walked && (input->held[hand] & VR_BUTTON_TRIGGER))
+			input->seat_closed |= 1 << hand;
+	}
+	if (settings->seated)
+		input->walked = 0;
+	else if (settings->walking)
+		input->walked = 1;
 	/* (in a seat, dead or in the menus before play, the hands hold as the
 	game's; back on foot, the weapon is held, not by its grip) */
 	if (!settings->on_foot)
@@ -2452,6 +2464,11 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 			bindings[VR_ROLE_MAIN][VR_CONTROL_TRIGGER] = VR_BIND_FIRE;
 		if ((settings->sticks | settings->turret) & (1 << !main_index))
 			bindings[VR_ROLE_OFF][VR_CONTROL_TRIGGER] = VR_BIND_FIRE;
+		/* (one closed since before the seat fires nothing of the seat's) */
+		if (settings->seated && (input->seat_closed & (1 << main_index)))
+			bindings[VR_ROLE_MAIN][VR_CONTROL_TRIGGER] = VR_BIND_NONE;
+		if (settings->seated && (input->seat_closed & (1 << !main_index)))
+			bindings[VR_ROLE_OFF][VR_CONTROL_TRIGGER] = VR_BIND_NONE;
 		/* (each controller's face buttons its role's, the setting's; a
 		stick's click the stick's; the trigger and the grip the role's of the
 		weapon's hand or the other's) */
