@@ -2466,6 +2466,7 @@ static void vr_throw(
 static void vr_grenades_update(
 	void)
 {
+	struct unit_datum const *unit = unit_try_and_get(vr_view.unit_index);
 	struct vr_grenades_view view;
 	struct vr_catch_view live;
 	int hand;
@@ -2484,7 +2485,11 @@ static void vr_grenades_update(
 		matrix4x3_from_point_and_vectors(&view.grips[hand], &grip->position, &grip->forward, &grip->up);
 	}
 	vr_grenades_frame(&view);
-	live.unit_index = vr_view.hand_aiming && !vr_view.cinematic && vr_view.gestures ? vr_view.unit_index : NONE;
+	/* (the weapon's hand need not be seen: a grenade already in a hand does not
+	fall for that) */
+	live.unit_index = unit && unit->object.parent_object_index == NONE &&
+		!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && !vr_view.cinematic && vr_view.gestures ?
+			vr_view.unit_index : NONE;
 	live.seconds = vr_view.period;
 	live.metre = vr_player_metre;
 	live.eyes = vr_view.head_camera.position;
@@ -3015,7 +3020,10 @@ static void vr_places_update(
 
 	if (!unit || !vr_view.hand_aiming || unit->unit.player_index == NONE)
 	{
-		vr_view.bare = FALSE;
+		/* (the weapon's hand not seen for a moment: bare hands stay so) */
+		vr_view.bare = vr_view.bare && unit && unit->unit.player_index != NONE &&
+			unit->object.parent_object_index == NONE && !TEST_FLAG(unit->object.damage_flags, _object_dead_bit) &&
+			vr_frame_get()->controllers && !vr_frame_get()->hand[vr_view.main_hand].tracked;
 		vr_view.flight_weapon = NONE;
 		return;
 	}
@@ -3361,7 +3369,8 @@ static real vr_board_miss(
 	return off < VR_BOARD_OFF * vr_player_metre ? off + apart * VR_BOARD_NEARER : -1.0f;
 }
 
-/* the hand holds no weapon */
+/* the hand holds nothing: no weapon nor one's fore-end, magazine, grenade or
+helmet */
 static boolean vr_board_hand_empty(
 	short hand)
 {
@@ -3369,8 +3378,10 @@ static boolean vr_board_hand_empty(
 	float trigger;
 	unsigned long transfers;
 
+	if (vr_input_grenade_held(hand) || vr_input_catch_held(hand) || vr_input_helmet()->held[hand])
+		return FALSE;
 	return hand == vr_view.main_hand ? vr_input_physical() && !vr_input_holding() :
-		!vr_input_off_holding(&side, &trigger, &transfers);
+		!vr_input_off_holding(&side, &trigger, &transfers) && !vr_input_magazine_held(NULL) && !vr_weapon_hands();
 }
 
 real vr_board_distance(
@@ -7166,7 +7177,8 @@ static void vr_magazine_update(
 	vr_dropped_moves(_vr_dropped_main, graph, matrices, count, frame.seconds);
 	vr_reload_felt(graph, frame.weapon_index, bits & ((1UL << VR_MAGAZINE_SHELLS) - 1));
 	vr_shells_felt(graph, frame.weapon_index, bits >> VR_MAGAZINE_SHELLS);
-	if (frame.whipped)
+	/* (a whip that works the pump was heard with it) */
+	if (frame.whipped && !(bits >> VR_MAGAZINE_SHELLS))
 		vr_reload_heard(graph, frame.weapon_index);
 }
 

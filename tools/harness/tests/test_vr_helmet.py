@@ -13,8 +13,16 @@ from harness import CHECK_FAILED, build, mutated, run
 import test_vr_input
 
 CASES = ["off-on", "nod", "other-uses", "armed", "pass", "return", "hung", "never-stuck", "hands-busy", "toggle",
-         "lone-press"]
+         "lone-press", "draws", "live-grenade"]
 CONTROLS = {
+    "eats-the-draw": ((" && (!now->keeps[hand] || vr_helmet_at(frame, !hand)))", ")"), "draws"),
+    "shoulders-first": (("(!now->keeps[hand] || vr_helmet_at(frame, !hand))", "!now->keeps[hand]"), "draws"),
+    "waits-far-off": ((" ||\n				!vr_helmet_near(frame, hand, VR_HELMET_GONE))", ")"), "draws"),
+    "falls-unseen": (("		live.gone = settings->catch_gone[hand] || !settings->physical ||",
+                      "		live.gone = settings->catch_gone[hand] || !can || !settings->physical ||"), "live-grenade"),
+    "falls-in-a-pause": (("		if (menus && input->caught.hand[hand].held)\n			continue;\n", ""), "live-grenade"),
+    "slaps-as-it-throws": (("		if (vr_catch_grip(&input->caught, hand))\n			input->punch_calm = VR_PUNCH_CALM;\n", ""),
+                           "live-grenade"),
     "never-dark": (("		helmet->power -= seconds / VR_HELMET_DOWN;", "		helmet->power -= 0.0f;"), "off-on"),
     "hud-at-once": (("		helmet->power += seconds / VR_HELMET_UP;", "		helmet->power = 1.0f;"), "off-on"),
     "never-on": (("vr_helmet_apart(helmet->pose.position, frame->head.position) < VR_HELMET_ON &&", "0 &&"), "off-on"),

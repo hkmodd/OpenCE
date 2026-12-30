@@ -39,6 +39,8 @@ the hand's side, below and above, ahead and behind */
 #define VR_HELMET_ABOVE 0.17f
 #define VR_HELMET_AHEAD 0.07f
 #define VR_HELMET_BEHIND 0.17f
+/* a hand that waits there for the other has gone, this far past them */
+#define VR_HELMET_GONE 0.05f
 /* the second hand closes within this of the first (seconds), and both lift it
 by this much from the head (metres), each at least by a part of that, within a
 while */
@@ -145,7 +147,8 @@ static void vr_helmet_carried(struct vr_helmet *helmet, struct vr_frame const *f
 	}
 }
 
-int vr_helmet_at(struct vr_frame const *frame, int hand)
+/* the hand is at the head's side, or no further than `past` from it */
+static int vr_helmet_near(struct vr_frame const *frame, int hand, float past)
 {
 	float place[3];
 
@@ -154,8 +157,14 @@ int vr_helmet_at(struct vr_frame const *frame, int hand)
 	vr_helmet_into(&frame->head, frame->hand[hand].grip.position, place);
 	if (hand == VR_HAND_LEFT)
 		place[0] = -place[0];
-	return place[0] > VR_HELMET_OUT_NEAR && place[0] < VR_HELMET_OUT_FAR && place[1] > -VR_HELMET_BELOW &&
-		place[1] < VR_HELMET_ABOVE && place[2] > -VR_HELMET_AHEAD && place[2] < VR_HELMET_BEHIND;
+	return place[0] > VR_HELMET_OUT_NEAR - past && place[0] < VR_HELMET_OUT_FAR + past &&
+		place[1] > -VR_HELMET_BELOW - past && place[1] < VR_HELMET_ABOVE + past &&
+		place[2] > -VR_HELMET_AHEAD - past && place[2] < VR_HELMET_BEHIND + past;
+}
+
+int vr_helmet_at(struct vr_frame const *frame, int hand)
+{
+	return vr_helmet_near(frame, hand, 0.0f);
 }
 
 void vr_helmet_hip(int side, float place[3])
@@ -332,13 +341,17 @@ static int vr_helmet_worn(struct vr_helmet *helmet, struct vr_frame const *frame
 		{
 			helmet->claim[hand] -= seconds;
 			/* (it opened again, went away or waited in vain) */
-			if (helmet->claim[hand] <= 0.0f || (!now->closed[hand] && !now->toggle) || !now->unarmed)
+			if (helmet->claim[hand] <= 0.0f || (!now->closed[hand] && !now->toggle) || !now->unarmed ||
+				!vr_helmet_near(frame, hand, VR_HELMET_GONE))
 			{
 				helmet->claim[hand] = 0.0f;
 				alone |= 1 << hand;
 			}
 		}
-		else if (now->pressed[hand] && now->unarmed && now->free[hand] && !helmet->spent[hand] && vr_helmet_at(frame, hand))
+		/* (a shoulder that keeps a weapon is as near: it is that one's, unless
+		the other hand is at the head too) */
+		else if (now->pressed[hand] && now->unarmed && now->free[hand] && !helmet->spent[hand] &&
+			vr_helmet_at(frame, hand) && (!now->keeps[hand] || vr_helmet_at(frame, !hand)))
 		{
 			helmet->claim[hand] = VR_HELMET_TOGETHER;
 			vr_helmet_grasp(helmet, &frame->hand[hand], hand, &frame->head);

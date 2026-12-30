@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run
 
 CASES = ["gameplay", "move", "menus", "menu-button", "turn", "seat", "drive", "pedals", "sticks", "room", "gestures", "hands", "hold", "held-aim", "feel", "haptic-mix", "ray",
-         "bindings", "move-path", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "scope-trigger", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch", "fists", "each", "pass", "hook", "hatch"]
+         "bindings", "hand-lost", "move-path", "labels", "swap", "throw", "throw-by-arm", "throw-aimed", "grab", "bare", "physical", "dual", "places", "pull", "laid", "refresh-rate", "trackpad", "move-stick", "layout", "seat-secondary", "handles", "seat-switch", "talk", "reload", "scope-tap", "scope-trigger", "reload-steps", "calm", "hips", "whip", "board", "move-toward", "crouch-toggle", "run", "recentre", "punch-speed", "touch", "fists", "each", "pass", "hook", "hatch"]
 CONTROLS = {
     "hook-grenade-too": (("bindings[VR_CONTROL_TRIGGER] = gestures[VR_CONTROL_TRIGGER] = VR_BIND_NONE;\n}", ";\n}"), "hook"),
     "hook-off-the-weapon": (("input->hold != VR_HELD_ONE ||\n\t\t\tinput->supporting || input->magazine", "input->magazine"), "hook"),
@@ -155,6 +155,8 @@ CONTROLS = {
                              "move_index = off_index;"), "layout"),
     "turn-follows-weapon": (("vr_stick_turn(input, settings, frame->hand[turn_index].stick[0], seconds)",
                              "vr_stick_turn(input, settings, frame->hand[main_index].stick[0], seconds)"), "layout"),
+    "lost-hand-lets-go": (("settings->walking && !settings->handles && !frame->hand[hand].tracked)", "0)"), "hand-lost"),
+    "lost-hand-keeps-all": (("settings->walking && !settings->handles && !frame->hand[hand].tracked)", "!frame->hand[hand].tracked)"), "hand-lost"),
     "path-of-the-head": (("\tif (settings->move_toward == VR_MOVE_PATH)\n", "\tif (0)\n"), "move-path"),
     "path-never-comes-along": (("(input->path_away += seconds) > VR_PATH_LOOK", "0"), "move-path"),
     "path-comes-at-once": (("(input->path_away += seconds) > VR_PATH_LOOK", "1"), "move-path"),

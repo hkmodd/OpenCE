@@ -66,6 +66,8 @@ struct vr_helmet_now
 	/* the hand holds nothing and is at nothing else; its grip is closed, and
 	has just closed */
 	int free[VR_HAND_COUNT], closed[VR_HAND_COUNT], pressed[VR_HAND_COUNT];
+	/* the hand is where a weapon that it could draw is kept */
+	int keeps[VR_HAND_COUNT];
 	/* the grips are toggled */
 	int toggle;
 };

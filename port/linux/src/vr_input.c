@@ -878,12 +878,18 @@ static void vr_grenade_grips(struct vr_input *input, struct vr_frame const *fram
 	{
 		struct vr_catch_now live;
 
+		/* (one in the hand stays there through a pause and while the weapon's
+		hand is not seen: the game's side ends it with the player's life, a seat
+		or a film; let go of meanwhile, it leaves as play goes on) */
+		if (menus && input->caught.hand[hand].held)
+			continue;
 		live.free = now.free[hand] && !input->grenade_held[hand];
 		live.closed = now.closed[hand];
 		live.pressed = now.pressed[hand];
 		live.toggle = now.toggle;
 		live.reach = settings->catch_reach[hand];
-		live.gone = settings->catch_gone[hand] || !can;
+		live.gone = settings->catch_gone[hand] || !settings->physical || !settings->gestures || !settings->walking ||
+			settings->handles;
 		live.velocity = input->throw_peak_speed[hand] > now.speed[hand] ? input->throw_peak[hand] : input->hand_velocity[hand];
 		if (vr_catch_update(&input->caught, hand, &live, seconds))
 		{
@@ -893,6 +899,9 @@ static void vr_grenade_grips(struct vr_input *input, struct vr_frame const *fram
 		/* (a grip that began a pull is the catch's, if one comes in time, and
 		not the chest's) */
 		now.free[hand] = now.free[hand] && !input->pull_closed[hand] && !vr_catch_grip(&input->caught, hand);
+		/* (nor is its throw a punch) */
+		if (vr_catch_grip(&input->caught, hand))
+			input->punch_calm = VR_PUNCH_CALM;
 	}
 	took = vr_pouch_update(&input->pouch, frame, &now, input->grenade_held, seconds);
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
@@ -957,7 +966,8 @@ static int vr_thrown(struct vr_input *input, struct vr_frame const *frame, struc
 			return 0;
 		}
 	}
-	if (pressed && !input->grenade_held[index] && !vr_helmet_grip(&input->helmet, index))
+	if (pressed && !input->grenade_held[index] && !vr_helmet_grip(&input->helmet, index) &&
+		!vr_catch_grip(&input->caught, index))
 	{
 		struct vr_pouch_now now;
 
@@ -1099,6 +1109,8 @@ static void vr_helmet_grips(struct vr_input *input, struct vr_frame const *frame
 		now.free[hand] = !input->hook[hand].out && !input->grabbing[hand] && !input->pull_closed[hand] &&
 			!input->grenade_held[hand] && !input->pouch.hand[hand].spent &&
 			(hand == main_index ? !input->holding : !input->off_holding && !input->magazine);
+		now.keeps[hand] = !settings->hip_holsters && vr_at_shoulder(frame, &frame->hand[hand]) >= 0 &&
+			settings->shoulder_full[vr_at_shoulder(frame, &frame->hand[hand])];
 	}
 	alone = vr_helmet_update(&input->helmet, frame, &now, seconds);
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
@@ -2207,9 +2219,22 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 	input->places = input->physical && settings->places;
 	if (!input->physical)
 	{
-		input->holding = settings->physical && settings->gestures;
-		input->gripped = input->supporting = input->off_at_weapon = input->off_holding = input->off_gripped = 0;
-		input->fore = 0;
+		hand = input->left_handed ? VR_HAND_LEFT : VR_HAND_RIGHT;
+		/* (the weapon's hand not seen for a moment, on_foot is not known: what
+		the hands hold they hold still, by a grip that opens meanwhile no more) */
+		if (settings->physical && settings->gestures && settings->walking && !settings->handles && !frame->hand[hand].tracked)
+		{
+			input->gripped = input->gripped && (settings->grip_toggle || (frame->hand[hand].buttons & VR_BUTTON_GRIP));
+			input->off_gripped = input->off_gripped &&
+				(settings->grip_toggle || (frame->hand[!hand].buttons & VR_BUTTON_GRIP));
+		}
+		else
+		{
+			input->holding = settings->physical && settings->gestures;
+			input->gripped = input->off_holding = input->off_gripped = 0;
+			input->fore = 0;
+		}
+		input->supporting = input->off_at_weapon = 0;
 		input->off_on_weapon = 0;
 	}
 	input->stick_moving = 0;

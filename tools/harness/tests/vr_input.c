@@ -268,6 +268,56 @@ int main(int argc, char **argv)
             pad.thumb[1]);
         return 0;
     }
+    CASE("hand-lost")
+    {
+        /* the weapon's hand not seen for a moment (and on_foot so not known): the hands hold what they held */
+        int left, toggled, opens;
+
+        for (left = 0; left < 2; left++)
+        for (toggled = 0; toggled < 2; toggled++)
+        for (opens = 0; opens < 2; opens++)
+        {
+            int main_index = left ? VR_HAND_LEFT : VR_HAND_RIGHT;
+
+            memset(&input, 0, sizeof(input));
+            memset(&settings, 0, sizeof(settings));
+            frame_of(&frame);
+            settings.gestures = settings.physical = settings.on_foot = settings.walking = settings.dual = 1;
+            settings.places = settings.drop = 1;
+            settings.grip_toggle = toggled;
+            settings.left_handed = left;
+            frame.hand[0].buttons = frame.hand[1].buttons = VR_BUTTON_GRIP;
+            vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
+            input.holding = input.gripped = input.off_holding = input.off_gripped = 1;
+            vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
+            CHECK(input.holding && input.gripped && input.off_holding && input.off_gripped, "a weapon in each hand");
+            frame.hand[main_index].tracked = 0;
+            settings.on_foot = 0;
+            if (opens)
+                frame.hand[0].buttons = frame.hand[1].buttons = 0;
+            vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
+            vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
+            frame.hand[main_index].tracked = 1;
+            settings.on_foot = 1;
+            vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
+            vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
+            CHECK(input.holding && input.off_holding && !input.off_releases && !input.shoulder_grabs, "both still (%d %d)",
+                input.holding, input.off_holding);
+            CHECK(input.gripped == (!opens || toggled) && input.off_gripped == (!opens || toggled), "by their grips, if closed");
+            /* bare hands stay bare */
+            input.holding = input.gripped = input.off_holding = input.off_gripped = 0;
+            frame.hand[main_index].tracked = 0;
+            settings.on_foot = 0;
+            vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
+            CHECK(!input.holding && !input.off_holding, "a weapon out of nothing");
+            /* dead or in a seat, as before: the game's */
+            settings.walking = 0;
+            input.off_holding = 1;
+            vr_input_update(&input, &frame, &settings, 0, 1.0f / 90, &pad);
+            CHECK(input.holding && !input.off_holding && !input.gripped, "not the game's in a seat");
+        }
+        return 0;
+    }
     CASE("move-path") {
         float turned = 0.0f;
         int frames;

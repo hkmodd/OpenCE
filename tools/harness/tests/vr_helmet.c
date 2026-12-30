@@ -554,12 +554,105 @@ static void case_trace(void)
     THAT(count > 1000);
 }
 
+/* bare hands draw from the shoulder, which is as near as the helmet's side */
+static void case_draws(void)
+{
+    int side;
+
+    for (side = 0; side < 2; side++)
+    {
+        start();
+        settings.shoulder_full[side] = 1;
+        place(side, side == LEFT ? -0.15f : 0.15f, -0.04f, 0.10f);
+        frames(20);
+        THAT(vr_helmet_at(&frame, side));
+        grip(side, 1);
+        frames(1);
+        THAT(input.helmet.claim[side] == 0.0f);
+        IS(input.shoulder_kind, VR_SHOULDER_DRAW);
+        IS(input.shoulder_side, side);
+        check_worn();
+    }
+    /* both hands at the head: the helmet's, with weapons at both shoulders */
+    start();
+    settings.shoulder_full[LEFT] = settings.shoulder_full[RIGHT] = 1;
+    take_off();
+    IS(input.helmet.offs, 1);
+    IS(input.shoulder_grabs, 0);
+    /* a hand that closed there alone and goes away waits no longer for the other */
+    start();
+    place(RIGHT, 0.12f, -0.02f, 0.03f);
+    frames(20);
+    grip(RIGHT, 1);
+    frames(2);
+    THAT(input.helmet.claim[RIGHT] > 0.0f);
+    move(RIGHT, 0.1f, -0.2f, -0.2f, 6);
+    THAT(input.helmet.claim[RIGHT] == 0.0f && !vr_helmet_grip(&input.helmet, RIGHT));
+}
+
+/* a live grenade in a hand (vr_catch.c), through the whole update */
+static void case_live_grenade(void)
+{
+    int hand;
+
+    for (hand = 0; hand < 2; hand++)
+    {
+        start();
+        settings.catch_gone[LEFT] = settings.catch_gone[RIGHT] = 1;
+        settings.catch_reach[hand] = 1;
+        settings.touching[hand] = VR_TOUCH_FOE;
+        grip(hand, 1);
+        frames(1);
+        THAT(input.caught.hand[hand].held);
+        settings.catch_gone[hand] = settings.catch_reach[hand] = 0;
+        /* the weapon's hand not seen, and so on_foot not known */
+        frame.hand[RIGHT].tracked = 0;
+        settings.on_foot = 0;
+        frames(12);
+        THAT(input.caught.hand[hand].held);
+        frame.hand[RIGHT].tracked = 1;
+        settings.on_foot = 1;
+        frames(3);
+        THAT(input.caught.hand[hand].held);
+        /* a pause, the hands open at the menu: nothing leaves till play goes on */
+        grip(hand, 0);
+        vr_input_update(&input, &frame, &settings, 1, SECONDS, &pad);
+        THAT(input.caught.hand[hand].held);
+        IS(input.caught.throws[hand], 0);
+        grip(hand, 1);
+        frames(2);
+        /* thrown by a foe: no blow; the trigger takes no second one from the chest */
+        triggers(1);
+        frames(1);
+        IS(input.grenade_held[hand], VR_GRENADE_NONE);
+        triggers(0);
+        frames(90);
+        move(hand, 0.0f, 0.1f, -0.6f, 12);
+        THAT(input.melee_wait <= 0.0f);
+        grip(hand, 0);
+        frames(2);
+        IS(input.caught.throws[hand], 1);
+        THAT(input.caught.velocity[hand][2] < -2.0f);
+        THAT(input.melee_wait <= 0.0f);
+        /* a seat: gone */
+        start();
+        settings.catch_reach[hand] = 1;
+        grip(hand, 1);
+        frames(1);
+        THAT(input.caught.hand[hand].held);
+        settings.walking = settings.on_foot = 0;
+        frames(1);
+        THAT(!input.caught.hand[hand].held && !input.caught.throws[hand]);
+    }
+}
+
 int main(int argc, char **argv)
 {
     static struct { char const *name; void (*run)(void); } const cases[] = {
         { "off-on", case_off_on }, { "nod", case_nod }, { "other-uses", case_other_uses }, { "armed", case_armed },
         { "pass", case_pass }, { "return", case_return }, { "hung", case_hung }, { "never-stuck", case_never_stuck },
         { "hands-busy", case_hands_busy }, { "toggle", case_toggle }, { "lone-press", case_lone_press },
+        { "draws", case_draws }, { "live-grenade", case_live_grenade },
         { "trace", case_trace },
     };
     unsigned int index;
