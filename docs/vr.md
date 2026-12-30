@@ -283,8 +283,12 @@ What sets the size the world is seen at, each measured or derived:
   shader draws them into one image, a second quad
   layer. While a menu is up its picture is a quad held in the
   room instead, where the head faced as the menu came up; the main menu's
-  scene is seen in stereo behind it. Loading screens and cinematics are
-  shown on a quad held in the room. The window shows the left eye.
+  scene is seen in stereo behind it. Cinematics can be
+  shown on a quad held in the room (`vr.cinematics`). While a level
+  loads a ring hangs far off in space, and is built as the level is read
+  (`vr_loading.c`, `vr.loading`): the band's drawing begins the headset's
+  frames then (`vr_loading_at`), as the main loop is not there to. The
+  window shows the left eye.
 
 ## The controllers
 

@@ -174,6 +174,7 @@ symbols in this file:
 #include "interface/progress_bar.h"
 #include "loading_widescreen.h" /* port: port/linux/src/loading_widescreen.c */
 #include "map_loading.h" /* port: port/linux/game/map_loading.c */
+#include "halo_vr.h" /* port: port/linux/src/vr_openxr.c */
 #include "cache/cache_files.h"
 /* The January object retains out-of-line copies of the D3D and D3DX inline
  * wrappers.  The stock XDK definitions of D3DINLINE (static __forceinline) and
@@ -2102,6 +2103,7 @@ static void progress_bar_render(
 	if (progress>1.0)
 		progress= 1.f;
 	last_t= progress;
+	vr_loading_at(PIN(progress, 0.f, 1.f)); /* port: the headset's own picture of the load */
 	color.red= color.green= color.blue= (real)pow(sin(progress*3.14159), 0.9f);
 	for (sound_index= 0; sound_index<NUMBER_OF_PROGRESS_BAR_SOUNDS; sound_index++)
 	{

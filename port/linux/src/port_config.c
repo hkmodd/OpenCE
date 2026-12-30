@@ -495,6 +495,11 @@ static const struct config_setting config_settings[] =
 		"or films it: true, a camera that follows the head smoothly, its horizon\n"
 		"level, over a little less of the view; false, the left eye's as it is.\n"
 		"The headset's own view is the same. Applied at once." },
+	{ "vr.loading", _config_string, "\"ring\"", "HALO_VR_LOADING", _environment_value, _platform_desktop,
+		"With display.vr, what is seen while a level loads: \"ring\", a Halo far\n"
+		"off in space that is built round as the level is read, and through\n"
+		"which the level then shows; \"screen\", the game's own picture and its\n"
+		"band of light, on the menus' panel." },
 	{ "vr.hud", _config_string, "\"helmet\"", "HALO_VR_HUD", _environment_value, _platform_desktop,
 		"With display.vr, where the HUD's shield, health, ammunition, grenades and\n"
 		"motion sensor are: \"helmet\", each out at its edge of the view, as on\n"

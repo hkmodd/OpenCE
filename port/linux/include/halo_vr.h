@@ -154,6 +154,10 @@ void vr_recentre(void);
 the runtime's frame (which paces the game), begins it and takes the poses
 for its display time; whether the eyes are to be drawn */
 int vr_frame_begin(void);
+/* a level's loading is about to present a picture, so much of it done (0 to 1:
+the band's own place, interface/progress_bar.c): its headset frame, which the
+main loop is not there to begin */
+void vr_loading_at(float done);
 /* the frame's poses (stereo 0 outside one) */
 struct vr_frame const *vr_frame_get(void);
 /* the time from this frame's display to the last's, in seconds; 0 when
@@ -725,6 +729,7 @@ void network_vr_hook_biped_land(struct biped_physics *physics);
 #define vr_render_kick(other, translation, rotation, seconds) ((void)0)
 #define vr_frame_begin() 0
 #define vr_frame_finish() ((void)0)
+#define vr_loading_at(done) ((void)0)
 #define vr_frame_seconds(seconds) 0
 
 #endif

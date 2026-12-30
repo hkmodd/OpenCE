@@ -43,6 +43,8 @@ Win32 names before SDL_opengl.h's windows.h) */
 #include "vr_input.h"
 #include "vr_still.h"
 #include "vr_window.h"
+#include "vr_loading.h"
+#include "vr_loading_gl.h"
 #include "vr_trace.h"
 #include "vr_visor.h"
 
@@ -279,6 +281,16 @@ static struct
 	GLuint window_program;
 	GLint window_view;
 	int window_tried;
+	/* a level's loading (vr_loading_at): this frame is one's, the ring
+	(vr_loading.c), its program made at its first use, and when it was last
+	stepped */
+	int loading_now;
+	struct vr_loading loading;
+	Uint64 loading_when;
+	GLuint loading_program;
+	GLint loading_rows, loading_place, loading_rays, loading_state;
+	int loading_tried;
+	float loading_left;
 	/* the still edges (vr_still_edges): their programs (0 without them), one
 	that keeps an eye's picture and one that draws the edges from what is
 	kept, half the eye's size each way, with the eye's turn then */
@@ -1281,6 +1293,8 @@ static int vr_local_create(XrPosef const *origin)
 }
 static void vr_locate_floor(XrTime time);
 static void vr_log_eyes(void);
+static void vr_draw_program(GLuint program, GLuint source, GLuint destination, GLsizei width, GLsizei height,
+	int blended);
 static void vr_draw_picture(GLuint source, GLuint destination, GLsizei width, GLsizei height);
 static void vr_pose_of(const XrPosef *pose, struct vr_pose *out);
 
@@ -3634,6 +3648,102 @@ void vr_vignette(float amount)
 	vr.vignette = amount > 0.0f && amount <= 1.0f ? amount : amount > 1.0f ? 1.0f : 0.0f;
 }
 
+/* ---------- a level's loading (vr.loading) */
+
+static GLuint vr_loading_program(void)
+{
+	GLuint program = vr_image_program(vr_loading_fragment_text, "the loading's");
+
+	if (!program)
+		return 0;
+	vr.loading_rows = glGetUniformLocation(program, "rows");
+	vr.loading_place = glGetUniformLocation(program, "place");
+	vr.loading_rays = glGetUniformLocation(program, "rays");
+	vr.loading_state = glGetUniformLocation(program, "state");
+	return program;
+}
+
+/* the seconds since the ring was last stepped: a load's frames come as they can */
+static float vr_loading_seconds(void)
+{
+	Uint64 now = SDL_GetTicksNS(), was = vr.loading_when;
+
+	vr.loading_when = now;
+	return was ? (float)((double)(now - was) * 1e-9) : 0.0f;
+}
+
+/* the ring as an eye sees it over `image`, so much of it (1: all, with nothing
+of the image left) */
+static void vr_draw_loading(int eye, GLuint image, long width, long height, float rows, float shown)
+{
+	struct vr_fov const *fov = &vr.frame.fov[eye];
+	float tangents[4], place[4], rays[3][3], given[3][4];
+	int ray;
+
+	tangents[0] = tanf(fov->left);
+	tangents[1] = tanf(fov->right);
+	tangents[2] = tanf(fov->down);
+	tangents[3] = tanf(fov->up);
+	vr_loading_rays(&vr.loading, &vr.frame.eye[eye], tangents, place, rays);
+	place[3] = (tangents[1] - tangents[0]) / (float)width;
+	memset(given, 0, sizeof(given));
+	for (ray = 0; ray < 3; ray++)
+		memcpy(given[ray], rays[ray], sizeof(rays[ray]));
+	glUseProgram(vr.loading_program);
+	glUniform1f(vr.loading_rows, rows);
+	glUniform4fv(vr.loading_place, 1, place);
+	glUniform4fv(vr.loading_rays, 3, &given[0][0]);
+	glUniform2f(vr.loading_state, vr.loading.built, shown);
+	vr_draw_program(vr.loading_program, 0, image, (GLsizei)width, (GLsizei)height, shown < 1.0f);
+	glDisable(GL_BLEND);
+	glUseProgram(0);
+}
+
+/* the eyes of a load's frame, and the window's mirror; 0 if they are not drawn
+(vr.loading "screen", or no program): the flat screen is, then */
+static int vr_loading_eyes(void)
+{
+	int eye;
+
+	if (!vr.frame.stereo || !vr.frame_state.shouldRender || !vr.loading.on)
+		return 0;
+	if (!vr.loading_program && !vr.loading_tried)
+		vr.loading_program = vr_loading_program();
+	vr.loading_tried = 1;
+	if (!vr.loading_program)
+		return 0;
+	for (eye = 0; eye < 2; eye++)
+	{
+		GLuint image = vr_acquire(&vr.eyes[eye]);
+
+		if (!image)
+			return 0;
+		vr_draw_loading(eye, image, vr.eyes[eye].width, vr.eyes[eye].height, vr.rows_from_top ? -1.0f : 1.0f, 1.0f);
+		if (vr.dumping)
+			vr_dump_texture(image, vr.eyes[eye].width, vr.eyes[eye].height, eye ? "loading1" : "loading0",
+				vr.rows_from_top, 0);
+		vr_release(&vr.eyes[eye]);
+		vr.eyes_drawn[eye] = 1;
+	}
+	vr_draw_loading(0, vr.mirror, vr.mirror_width, vr.mirror_height, 1.0f, 1.0f);
+	return 1;
+}
+
+void vr_loading_at(float done)
+{
+	if (!vr_active())
+		return;
+	/* (a load runs inside one pass of the main loop, which began one frame: the
+	others are begun here, or the headset is shown nothing till it is over) */
+	if (!vr.frame_begun)
+		vr_frame_begin();
+	if (!vr.frame_begun)
+		return;
+	vr.loading_now = 1;
+	if (vr.frame.stereo && !strcmp(config_string("vr.loading"), "ring"))
+		vr_loading_step(&vr.loading, &vr.frame.head, done, vr_loading_seconds());
+}
+
 void vr_resolve_eye(int eye, unsigned int texture, int width, int height, unsigned int depth,
 	const float near_scale[2])
 {
@@ -3662,6 +3772,20 @@ void vr_resolve_eye(int eye, unsigned int texture, int width, int height, unsign
 			vr_copy(texture, width, height, image, vr.eyes[eye].width, vr.eyes[eye].height, 1);
 			vr_draw_still(eye, image, texture, depth, near_scale);
 			vr_draw_vignette(eye, image);
+			/* (the level shows through a loading's ring as that goes) */
+			if (vr.loading.on && vr.loading_program)
+			{
+				if (eye == 0 || !vr.loading.leaving)
+					vr.loading_left = vr_loading_leave(&vr.loading, vr_loading_seconds());
+				if (vr.loading_left > 0.0f)
+				{
+					vr_draw_loading(eye, image, vr.eyes[eye].width, vr.eyes[eye].height,
+						vr.rows_from_top ? -1.0f : 1.0f, vr.loading_left < 1.0f ? vr.loading_left : 0.999f);
+					if (vr.dumping)
+						vr_dump_texture(image, vr.eyes[eye].width, vr.eyes[eye].height,
+							eye ? "loading1" : "loading0", vr.rows_from_top, 0);
+				}
+			}
 		}
 		vr_release(&vr.eyes[eye]);
 		vr.eyes_drawn[eye] = 1;
@@ -3951,8 +4075,6 @@ void vr_resolve_reticle(int reticle, unsigned int texture, int width, int height
 }
 
 static void vr_draw_picture_blended(GLuint source, GLuint destination, GLsizei width, GLsizei height, int blended);
-static void vr_draw_program(GLuint program, GLuint source, GLuint destination, GLsizei width, GLsizei height,
-	int blended);
 
 void vr_resolve_scope_view(unsigned int texture, int width, int height, int x0, int y0, int x1, int y1)
 {
@@ -4301,11 +4423,17 @@ int vr_present(unsigned int texture, int width, int height)
 	const XrCompositionLayerBaseHeader *layers[5 + VR_RETICLE_COUNT];
 	uint32_t layer_count = 0;
 	GLuint image;
-	int eye, stereo, reticle;
+	int eye, stereo, reticle, loading = vr.loading_now;
 
+	vr.loading_now = 0;
 	if (!vr.frame_begun)
 		return 0;
+	/* (the ring is all there is to see: no panel over it) */
+	loading = loading && vr_loading_eyes();
 	stereo = vr.frame.stereo && vr.eyes_drawn[0] && vr.eyes_drawn[1];
+	/* (nothing for it to show through to) */
+	if (!stereo)
+		vr.loading.on = 0;
 	if (!vr.frame_state.shouldRender)
 	{
 		/* (the runtime shows nothing of this frame: no layers) */
@@ -4339,7 +4467,7 @@ int vr_present(unsigned int texture, int width, int height)
 		vr_visor_layer(&visor);
 		layers[layer_count++] = (const XrCompositionLayerBaseHeader *)&visor;
 	}
-	image = vr.frame_state.shouldRender ? vr_acquire(&vr.panel) : 0;
+	image = vr.frame_state.shouldRender && !loading ? vr_acquire(&vr.panel) : 0;
 	if (image)
 	{
 		if (vr.dumping && stereo)
