@@ -992,6 +992,15 @@ int modern_shadow_end(int view_receiver)
 	return map->valid;
 }
 
+/* A map drawn for the window before serves this one, its light unchanged. */
+int modern_shadow_again(int slot, const float position[3], float radius)
+{
+	if (slot < 0 || slot >= MODERN_SHADOW_LIGHTS || drawing || resource_failed) return 0;
+	if (!maps[slot].depth_cube[0] || maps[slot].light[3] != radius ||
+		memcmp(maps[slot].light, position, 3 * sizeof(float))) return 0;
+	return maps[slot].valid = 1;
+}
+
 void modern_shadow_clear_draws(void)
 {
 	int i;
@@ -1496,6 +1505,7 @@ int modern_shadow_mesh_create(const struct modern_shadow_vertex *v, int nv, cons
 int modern_shadow_draw(int mesh, const float *m, int n, const void *a, const float uv[8], int views, float camouflage) { return 0; }
 int modern_shadow_begin(int slot, const float p[3], float r, int soft) { return 0; }
 int modern_shadow_end(int view_receiver) { return 0; }
+int modern_shadow_again(int slot, const float position[3], float radius) { return 0; }
 void modern_shadow_clear_draws(void) {}
 void modern_shadow_change_bsp(void) {}
 void modern_environment_invalidate_static(void) {}

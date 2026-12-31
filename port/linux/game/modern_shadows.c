@@ -40,6 +40,7 @@
 #include "game/players.h"
 #include "map_loading.h"
 #include "rasterizer/rasterizer_console_vars.h"
+#include "halo_vr.h"
 
 extern void platform_log(char const *format, ...);
 extern char const *config_string(char const *name);
@@ -124,6 +125,13 @@ static struct shadow_selection
 	long identity, rasterizer, challenger, unshadowed_owner, collision_owner;
 	float since, time;
 } selections[MODERN_SHADOW_LIGHTS];
+/* The lamps' maps as a headset's left eye had them drawn. They are the lamp's
+   view, the same from either eye: the right one takes them as they are. */
+static struct
+{
+	int ready, drawn;
+	struct { long identity, unit; float position[3], radius; int view; } maps[MODERN_SHADOW_LIGHTS];
+} eye_maps;
 static long flashlight_index = NONE;
 static int flash_world;
 static int world_map;
@@ -170,7 +178,16 @@ void modern_shadows_map_loaded(int gameplay)
 	map_mode = gameplay ? modern_shadows_requested_mode() : 0;
 	map_soft_filter = 0;
 	if (map_mode == 2)
+	{
 		map_soft_filter = !strcmp(config_string("display.soft_shadow_filter"), "fast") ? 1 : 2;
+		/* (a headset draws the world twice, 90 times a second: the full
+		search alone took it past its time) */
+		if (map_soft_filter == 2 && vr_active() && strcmp(config_string("vr.soft_shadow_filter"), "display"))
+		{
+			map_soft_filter = 1;
+			platform_log("GPU: the headset's soft shadows use the fast filter (vr.soft_shadow_filter)");
+		}
+	}
 	prepare_pending = map_mode != 0;
 	if (!gameplay) modern_shadows_reset();
 }
@@ -1147,8 +1164,27 @@ static unsigned int viewmodel_light_mask(long unit_index)
 	return mask;
 }
 
+/* Whether the right eye has the left's map for this light: the same light, as
+   it was, and with the hands left out of it where this eye's weapon needs so. */
+static int eye_map_again(int slot, float const position[3], float radius, unsigned int *view_lights, long *lighting_unit)
+{
+	long unit = eye_maps.maps[slot].unit;
+
+	if (!(eye_maps.drawn & (1 << slot)) || eye_maps.maps[slot].identity != selections[slot].identity ||
+		eye_maps.maps[slot].radius != radius || memcmp(eye_maps.maps[slot].position, position, 3 * sizeof(float)))
+		return 0;
+	if (unit != *lighting_unit)
+	{
+		*lighting_unit = unit;
+		*view_lights = unit == NONE ? ~0U : viewmodel_light_mask(unit);
+	}
+	if ((*view_lights & (1U << slot)) && !eye_maps.maps[slot].view) return 0;
+	return modern_shadow_again(slot, position, radius);
+}
+
 void modern_shadows_prepare(int primary)
 {
+	int second_eye = VR_RENDER_EYE() && VR_RENDER_REPEAT() && eye_maps.ready;
 	struct structure_bsp const *bsp;
 	int mode = setting(), complete, slot;
 	long owners[2], lighting_unit = NONE;
@@ -1157,6 +1193,8 @@ void modern_shadows_prepare(int primary)
 	prepared_sky = NONE;
 	sun_count = flash_world = 0;
 	flashlight_index = NONE;
+	eye_maps.ready = 0;
+	if (!second_eye) eye_maps.drawn = 0;
 	modern_environment_window();
 	if (!mode) { if (cached_bsp) modern_shadows_reset(); return; }
 	if (!primary) return;
@@ -1166,6 +1204,7 @@ void modern_shadows_prepare(int primary)
 		modern_shadow_change_bsp();
 		forget_shadow_geometry();
 		cached_bsp = bsp;
+		eye_maps.drawn = 0;
 	}
 	if (!bsp || receiver_failed) return;
 	check_static_breakables(bsp);
@@ -1203,6 +1242,12 @@ void modern_shadows_prepare(int primary)
 		light = &rasterizer_lights.lights[index];
 		/* Diffuse and specular share the map, including the larger extent. */
 		radius = light->radius * MAX(1.f, plasma_occlusion_specular_scale(index));
+		if (second_eye && eye_map_again(slot, (float const *)&light->position, radius, &view_lights, &lighting_unit))
+		{
+			view_unit = lighting_unit;
+			active |= 1 << slot;
+			continue;
+		}
 		if (!modern_shadow_begin(slot, (float const *)&light->position, radius, map_soft_filter)) continue;
 		/* Caster exclusions leave both the shooter and the weapon as receivers. */
 		if (grenade.stuck_host != NONE) excluded_caster = grenade.stuck_host;
@@ -1217,8 +1262,15 @@ void modern_shadows_prepare(int primary)
 		{
 			view_unit = owners[1];
 			active |= 1 << slot;
+			eye_maps.maps[slot].identity = selections[slot].identity;
+			eye_maps.maps[slot].unit = owners[1];
+			memcpy(eye_maps.maps[slot].position, &light->position, sizeof(eye_maps.maps[slot].position));
+			eye_maps.maps[slot].radius = radius;
+			eye_maps.maps[slot].view = (view_lights & (1U << slot)) != 0;
 		}
 	}
+	eye_maps.drawn = active;
+	eye_maps.ready = VR_RENDER_EYE() && !VR_RENDER_REPEAT();
 }
 
 #else

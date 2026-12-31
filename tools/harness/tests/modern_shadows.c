@@ -43,7 +43,11 @@ static int authored_emitter_lighting_category_enabled(int category) { return (al
 static struct { long rasterizer_index; int category; } plasma_lighting_attachments[2] = {{5,5},{6,6}};
 static int plasma_lighting_count=2;
 static int unshadowed_object(long owner,long object) { return owner!=NONE && (owner==object || (owner==0x10002 && object==0x10003)); }
+static int headset;
+static const char *headset_filter="fast";
+static int vr_active(void) { return headset; }
 static const char *config_string(const char *s) {
+ if(!strcmp(s,"vr.soft_shadow_filter")) return headset_filter;
  return !strcmp(s,"display.soft_shadow_filter") ? soft_filter : mode;
 }
 static struct structure_bsp *global_structure_bsp_get(void) { return map; }
@@ -57,6 +61,10 @@ static long skipped_world[MODERN_SHADOW_LIGHTS], skipped_view[MODERN_SHADOW_LIGH
 static int modern_shadow_begin(int slot,const float p[3],float radius,int soft) {
  collecting_slot=slot; begins++; captured_radius=radius; mode_soft=soft; return !failed && slot!=failed_slot;
 }
+static int eye, agains, no_again;
+#define VR_RENDER_EYE() (eye!=0)
+#define VR_RENDER_REPEAT() (eye==2)
+static int modern_shadow_again(int slot,const float p[3],float radius) { agains++; return !no_again; }
 static void check_static_breakables(struct structure_bsp const *bsp) { (void)bsp; }
 static int bsp_changes;
 static void modern_shadow_change_bsp(void) { bsp_changes++; }
@@ -260,12 +268,66 @@ static void check_shadow_modes(void)
   soft_filter="pcss"; modern_shadows_map_loaded(1);
   CHECK(modern_shadows_filter()==(cases[i].amd ? 0 : 2), "PCSS falls back only on AMD");
  }
+ /* (a headset's two eyes: the fast filter, unless it is told to do as the display) */
+ headset=1; modern_shadows_map_loaded(1);
+ CHECK(modern_shadows_filter()==1, "PCSS is Fast in a headset");
+ headset_filter="display"; modern_shadows_map_loaded(1);
+ CHECK(modern_shadows_filter()==2, "a headset told to do as the display");
+ headset_filter="fast"; mode="hard"; modern_shadows_map_loaded(1);
+ CHECK(modern_shadows_filter()==0, "Hard stays Hard in a headset");
+ mode="soft"; soft_filter="fast"; modern_shadows_map_loaded(1);
+ CHECK(modern_shadows_filter()==1, "Fast is Fast in a headset");
+ headset=0; soft_filter="pcss";
  mode="off";
  modern_shadows_map_loaded(1);
+}
+static int window(int which)
+{
+ begins=agains=0; eye=which; modern_shadows_window();
+ modern_shadows_submitted(100,0); modern_shadows_submitted(101,1);
+ modern_shadows_prepare(1); eye=0;
+ return begins;
+}
+/* A headset's right eye takes the maps the left one had drawn. */
+static void check_second_eye(void)
+{
+ int lamps; unsigned int both;
+ real_point3d kept;
+ modern_shadows_reset(); allowed=7; mode="hard"; modern_shadows_map_loaded(1);
+ rasterizer_lights.light_count=2;
+ rasterizer_lights.lights[0].radius=rasterizer_lights.lights[1].radius=2;
+ rasterizer_lights.lights[0].color.red=2; rasterizer_lights.lights[1].color.red=1;
+ lighting.point_light_count=0;
+ lamps=window(1); both=active;
+ CHECK(lamps==2 && !agains,"the left eye has its lamps' maps drawn");
+ CHECK(!window(2) && agains==2 && active==(int)both && view_unit==hands_owner,"the right eye has none drawn again");
+ CHECK(window(2)==lamps,"only straight after the left eye");
+ CHECK(window(0)==lamps && window(0)==lamps && !agains,"a flat screen draws each window's");
+ window(1);
+ CHECK(window(1)==lamps,"the next frame's left eye has them drawn anew");
+ window(0);
+ CHECK(window(2)==lamps,"not across another window");
+ window(1); kept=rasterizer_lights.lights[1].position; rasterizer_lights.lights[1].position.x+=.01f;
+ CHECK(window(2)==1,"a lamp that is elsewhere is drawn");
+ rasterizer_lights.lights[1].position=kept;
+ window(1); rasterizer_lights.lights[1].radius=3;
+ CHECK(window(2)==1,"a lamp of another reach is drawn");
+ rasterizer_lights.lights[1].radius=2;
+ window(1); lighting.point_light_count=1; lighting.point_light_indices[0]=0;
+ CHECK(window(2)==1,"a lamp newly on the weapon is drawn with its copy");
+ window(1);
+ CHECK(!window(2),"a lamp on the weapon in both eyes is not");
+ lighting.point_light_count=0;
+ window(1); no_again=1;
+ CHECK(window(2)==lamps,"maps that are gone are drawn");
+ no_again=0; complete=0; window(1); complete=1;
+ CHECK(window(2)==lamps,"a map left unfinished is drawn");
+ modern_shadows_reset();
 }
 int main(int argc,char **argv)
 {
  int i, before;
+ if(argc>1 && !strcmp(argv[1],"eyes")) { map=&map_a; check_second_eye(); return 0; }
  check_shadow_modes();
  rasterizer_lights.light_count=7;
  modern_shadows_window();

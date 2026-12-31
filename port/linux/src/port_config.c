@@ -444,6 +444,13 @@ static const struct config_setting config_settings[] =
 	{ "vr.resolution_scale", _config_real, "1.0", "HALO_VR_RESOLUTION_SCALE", _environment_value, _platform_desktop,
 		"With display.vr, the eyes' resolution as a multiple of the runtime's\n"
 		"recommended one, 0.5 to 2.0. Applied at once." },
+	{ "vr.soft_shadow_filter", _config_string, "\"fast\"", "HALO_VR_SOFT_SHADOW_FILTER", _environment_value,
+		_platform_desktop,
+		"With display.vr and display.modern_shadows on \"soft\", how the shadows are\n"
+		"softened in the headset: \"fast\", with fewer samples, whatever\n"
+		"display.soft_shadow_filter says; \"display\", as that says. The full search\n"
+		"for each eye costs a GeForce RTX card several milliseconds a frame.\n"
+		"Applies on the next map load." },
 	{ "vr.refresh_rate", _config_real, "0.0", "HALO_VR_REFRESH_RATE", _environment_value, _platform_desktop,
 		"With display.vr, the frames a second asked of a headset whose runtime can\n"
 		"change them (XR_FB_display_refresh_rate): the nearest it has, at once. 0\n"

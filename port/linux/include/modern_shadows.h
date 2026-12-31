@@ -105,6 +105,8 @@ int modern_shadow_draw(int mesh, const float *matrices, int node_count,
 	const void *alpha_texture, const float uv_transform[8], int views, float camouflage);
 int modern_shadow_begin(int slot, const float position[3], float radius, int soft);
 int modern_shadow_end(int view_receiver);
+/* the second eye of a headset: the map as the first had it drawn */
+int modern_shadow_again(int slot, const float position[3], float radius);
 void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, long sun_detail_range, int cheaper_filter);
 void modern_shadow_change_bsp(void);
 void modern_environment_invalidate_static(void);

@@ -185,7 +185,7 @@ What sets the size the world is seen at, each measured or derived:
   blended between them, as `display.interpolation` does.
 - `main_game_render`'s player window becomes the left eye's, the right
   eye's and the HUD's windows (`port/linux/game/vr_view.c`). Each eye's
-  camera is the game's camera as the game made it (in a vehicle, dead, in a
+  camera is the game's camera as the game made it (in a vehicle, in a
   script), with the head put on it last: its offset from where the body
   stands in the room, stopped short of walls, the eye's own offset and the
   head's orientation, roll included. Its frustum is the eye's off-centre
@@ -202,6 +202,16 @@ What sets the size the world is seen at, each measured or derived:
   the heading is then set for the head to look where it looked
   (`looked_yaw`), after either; and the hands' places before are forgotten,
   so that no hand seems to have punched, thrown or flicked.
+- The modern shadows (`display.modern_shadows`): a lamp's map is the lamp's
+  view, the same from either eye, so the right eye takes the maps the left
+  one had drawn (`eye_map_again`, `modern_shadows.c`), unless the lamp, its
+  reach or the need of a copy without the weapon differ. The soft filter is
+  the fast one in the headset whatever the display's is
+  (`vr.soft_shadow_filter`). Measured on a GeForce RTX 4080, each eye
+  1660x1980 with MSAA 4x, on the heaviest 18 seconds of a recorded evening
+  of The Silent Cartographer: with neither, a third of the frames took over
+  the 11.1 ms that 90 Hz gives them; with both, 0.2%. The sun's maps are
+  still made for each eye, most of them kept from the one before.
 - Room scale (`vr.roomscale`, `vr_room_follow`): the body's place in the
   room is set under the head as the player stands up, sits, dies or a
   cinematic's shot begins. On foot, with the off stick still, the unit

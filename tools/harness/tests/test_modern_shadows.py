@@ -1,4 +1,6 @@
 """Exercise actual feature-light eligibility, shadow selection and lifecycle."""
+import pytest
+
 from tools.harness import CHECK_FAILED, build, constant, enum_with, function, read, run, structure
 
 
@@ -118,7 +120,7 @@ def test_initial_shadow_program_links():
         assert status == 0, output
 
 
-def check_selection(budget, fault=False):
+def check_selection(budget, fault=False, changes=(), case='all'):
     source = read('port/linux/game/modern_shadows.c')
     code = source[source.index('static int part_count;'):source.index('static int setting(void)')]
     code += function(read('port/linux/game/plasma_lighting.c'), 'plasma_lighting_selected')
@@ -129,14 +131,38 @@ def check_selection(budget, fault=False):
                  'modern_shadows_receiver', 'modern_shadows_view_receiver', 'modern_shadows_collision_owner',
                  'modern_shadows_cancel', 'modern_shadows_world_begin',
                  'modern_shadows_world_end', 'modern_shadows_world_stage',
-                 'modern_shadows_world_extent', 'select_light', 'select_lights', 'viewmodel_light_mask', 'modern_shadows_prepare'):
+                 'modern_shadows_world_extent', 'select_light', 'select_lights', 'viewmodel_light_mask', 'eye_map_again', 'modern_shadows_prepare'):
         code += function(source, name)
+    for old, new in changes:
+        assert code.count(old) == 1, old
+        code = code.replace(old, new)
     if fault:
         code = code.replace('unshadowed_object(selections[map].unshadowed_owner, receiver_object)', 'FALSE')
     status, output = run(build('modern_shadows', (('under_test.inc', code),
                         ('grenade_shadow.inc', structure(read('port/linux/game/plasma_lighting.h'), 'plasma_shadow_source')),
-                        ('budget.inc', f'#define MODERN_SHADOW_LIGHTS {budget}\n'))), 'all')
-    assert status == (CHECK_FAILED if fault else 0), output
+                        ('budget.inc', f'#define MODERN_SHADOW_LIGHTS {budget}\n'))), case)
+    assert status == (CHECK_FAILED if fault or changes else 0), output
+
+
+@pytest.mark.parametrize('change', [
+    ('if (second_eye && eye_map_again', 'if (0 && eye_map_again'),
+    ('VR_RENDER_EYE() && VR_RENDER_REPEAT() && eye_maps.ready', 'VR_RENDER_EYE() && VR_RENDER_REPEAT()'),
+    ('VR_RENDER_EYE() && VR_RENDER_REPEAT() && eye_maps.ready', 'eye_maps.ready'),
+    ('eye_maps.ready = VR_RENDER_EYE() && !VR_RENDER_REPEAT();', 'eye_maps.ready = 1;'),
+    ('eye_maps.maps[slot].radius != radius ||', ''),
+    ('memcmp(eye_maps.maps[slot].position, position, 3 * sizeof(float))', '0'),
+    ('if ((*view_lights & (1U << slot)) && !eye_maps.maps[slot].view) return 0;', ''),
+    ('!(eye_maps.drawn & (1 << slot)) ||', ''),
+    ('return modern_shadow_again(slot, position, radius);', 'return 1;'),
+    ('\t\t\tview_unit = lighting_unit;\n\t\t\tactive |= 1 << slot;\n\t\t\tcontinue;', '\t\t\tcontinue;'),
+], ids=range(10))
+def test_second_eye_controls(change):
+    check_selection(2, changes=(change,), case='eyes')
+
+
+def test_second_eye_takes_the_first_ones_maps():
+    check_selection(2, case='eyes')
+    check_selection(constant(read('port/linux/include/modern_shadows.h'), 'MODERN_SHADOW_LIGHTS'), case='eyes')
 
 
 def test_external_pass_handoff():
