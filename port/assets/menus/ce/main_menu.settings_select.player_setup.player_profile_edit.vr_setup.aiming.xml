@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The port's settings screen, in the PC version's style (tools/port_settings.py) -->
+<menus>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/vr_aiming_settings_screen" width="640" height="480" flags="pass_unhandled_to_focused_child pause_game" bitmap="bitmaps/gradient">
+		<on event="b" back="true"/>
+		<on event="back" back="true"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/header_vr_aiming"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/options_menu"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/header_vr_aiming" controller="1" left="35" top="11" width="605" height="59" bitmap="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_aiming">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/help" type="text" controller="1" left="68" top="350" width="482" height="60" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/help_strings" font="ui\large_ui" color="#FFFFFFFF">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/options_menu" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children" description="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/help">
+		<data input="port settings help"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/op_aim" x="54" y="73" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/op_aim_pitch" x="54" y="103" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/op_trim" x="54" y="133" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/op_scope_auto" x="54" y="163" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/op_crosshair" x="54" y="193" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/op_aim_aid" x="54" y="223" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/button_bar" y="414"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/button_defaults" y="1"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/button_ok" x="380" y="1"/>
+		<child widget="common_button_cancel" x="510" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/op_aim" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/aim_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/aim_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/aim_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/labels" string_index="0" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/aim_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="HAND|HEAD" setting="vr.aim" values="hand|head" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/op_aim_pitch" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/aim_pitch_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/aim_pitch_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/aim_pitch_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/labels" string_index="1" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/aim_pitch_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-20|-15|-10|-5|0|5|10|15|20" setting="vr.aim_pitch" values="-20|-15|-10|-5|0|5|10|15|20" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/op_trim" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/trim_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/trim_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/trim_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/labels" string_index="2" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/trim_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|OFF" setting="vr.trim" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/op_scope_auto" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/scope_auto_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/scope_auto_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/scope_auto_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/labels" string_index="3" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/scope_auto_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|SNIPER|OFF" setting="vr.scope_auto" values="on|scope|off" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/op_crosshair" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/crosshair_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/crosshair_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/crosshair_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/labels" string_index="4" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/crosshair_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|OFF" setting="vr.crosshair" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/op_aim_aid" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/aim_aid_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/aim_aid_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/aim_aid_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/labels" string_index="5" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/aim_aid_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="NONE|AS THE GAME" setting="vr.aim_aid" values="false|true" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/button_defaults" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" string_list="strings/common_button_captions" string_index="3" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port settings defaults"/>
+		<on event="start" run="port settings defaults"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/button_ok" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" string_list="strings/common_button_captions" string_index="1" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port settings save" back="true"/>
+		<on event="start" run="port settings save" back="true"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<strings name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/labels">
+		<string text="AIM WITH:"/>
+		<string text="AIM ANGLE:"/>
+		<string text="TRIM WEAPON:"/>
+		<string text="ZOOM BY EYE:"/>
+		<string text="CROSSHAIR:"/>
+		<string text="AIM ASSIST:"/>
+	</strings>
+	<strings name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/aiming/help_strings">
+		<string text=""/>
+		<string text="On foot: the controller, the weapon held in it,\nor the head."/>
+		<string text="The barrel from where the hand points, degrees\nup: raise it if shots go lower than it points."/>
+		<string text="ON: your free hand's grip shifts the weapon in the\nother. With it, the trigger resets; alone, it ends."/>
+		<string text="Hold the scope, or the sight, to your eye and it\nzooms. SNIPER: that rifle alone. The button stays."/>
+		<string text="The weapon's crosshair where its shot lands. OFF:\naim by the weapon itself; a scope keeps its own."/>
+		<string text="NONE: a shot goes where the barrel points. AS THE\nGAME: it is turned a little toward a foe."/>
+	</strings>
+</menus>

@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The port's settings screen, in the PC version's style (tools/port_settings.py) -->
+<menus>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/vr_weapons_settings_screen" width="640" height="480" flags="pass_unhandled_to_focused_child pause_game" bitmap="bitmaps/gradient">
+		<on event="b" back="true"/>
+		<on event="back" back="true"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/header_vr_weapons"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/options_menu"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/header_vr_weapons" controller="1" left="35" top="11" width="605" height="59" bitmap="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_weapons">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/help" type="text" controller="1" left="68" top="354" width="482" height="54" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/help_strings" font="ui\large_ui" color="#FFFFFFFF">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/options_menu" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children" description="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/help">
+		<data input="port settings help"/>
+		<data input="port vr rows"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_left_handed" x="54" y="73" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_hands" x="54" y="103" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_grip_toggle" x="54" y="133" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_holsters" x="54" y="163" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_stock" x="54" y="193" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_reload_gesture" x="54" y="223" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_reload_steps" x="54" y="253" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_pump" x="54" y="283" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_empty_reload" x="54" y="313" platform="vr"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/button_bar" y="414"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/button_defaults" y="1"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/button_ok" x="380" y="1"/>
+		<child widget="common_button_cancel" x="510" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_left_handed" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/left_handed_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/left_handed_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/left_handed_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/labels" string_index="0" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/left_handed_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="RIGHT|LEFT" setting="vr.left_handed" values="false|true" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_hands" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/hands_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/hands_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/hands_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/labels" string_index="1" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/hands_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="PHYSICAL|GAME" setting="vr.hands" values="physical|game" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_grip_toggle" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/grip_toggle_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/grip_toggle_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/grip_toggle_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/labels" string_index="2" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/grip_toggle_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="HOLD|TOGGLE" setting="vr.grip_toggle" values="false|true" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_holsters" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/holsters_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/holsters_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/holsters_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/labels" string_index="3" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/holsters_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="SHOULDERS|HIPS" setting="vr.holsters" values="shoulders|hips" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_stock" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/stock_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/stock_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/stock_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/labels" string_index="4" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/stock_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|OFF" setting="vr.stock" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_reload_gesture" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/reload_gesture_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/reload_gesture_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/reload_gesture_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/labels" string_index="5" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/reload_gesture_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="BY HAND|BUTTON" setting="vr.reload_gesture" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_reload_steps" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/reload_steps_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/reload_steps_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/reload_steps_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/labels" string_index="6" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/reload_steps_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="AS THE CHIEF|SIMPLE" setting="vr.reload_steps" values="chief|simple" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_pump" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/pump_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/pump_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/pump_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/labels" string_index="7" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/pump_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="BY HAND|BY ITSELF" setting="vr.pump" values="hand|auto" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/op_empty_reload" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="vr">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/empty_reload_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/empty_reload_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/empty_reload_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/labels" string_index="8" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/empty_reload_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="WAITS|RELOADS" setting="vr.empty_reload" values="hand|game" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/button_defaults" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" string_list="strings/common_button_captions" string_index="3" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port settings defaults"/>
+		<on event="start" run="port settings defaults"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/button_ok" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" string_list="strings/common_button_captions" string_index="1" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port settings save" back="true"/>
+		<on event="start" run="port settings save" back="true"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<strings name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/labels">
+		<string text="WEAPON HAND:"/>
+		<string text="HANDS:"/>
+		<string text="GRIP:"/>
+		<string text="HOLSTERS:"/>
+		<string text="SHOULDER STOCK:"/>
+		<string text="RELOAD:"/>
+		<string text="RELOAD STEPS:"/>
+		<string text="SHOTGUN PUMP:"/>
+		<string text="EMPTY WEAPON:"/>
+	</strings>
+	<strings name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/weapons/help_strings">
+		<string text=""/>
+		<string text="The hand the weapon starts in, the other stick\nmoves. Pass it hand to hand: the buttons stay."/>
+		<string text="PHYSICAL: hold the weapon by the grip, let go\nto put it back. GAME: always in the hand."/>
+		<string text="HOLD: the grip held holds the weapon. TOGGLE:\na press holds it, another lets go."/>
+		<string text="SHOULDERS: weapons there, magazines at the hip.\nHIPS: weapons there, magazines at the shoulders."/>
+		<string text="A long weapon in both hands, near your shoulder,\nrests against it: your hands' tremor stays out."/>
+		<string text="BY HAND: bring a magazine to the weapon; whip a\nneedler, or two weapons, down. Or the button."/>
+		<string text="AS THE CHIEF: magazine out, a new one in, then the\nbolt. SIMPLE: bring a magazine to the weapon."/>
+		<string text="BY HAND: after each shot pull the fore-end back and\nforward; or whip it, or press the reload button."/>
+		<string text="WAITS: an empty weapon waits for your magazine or\nbutton. RELOADS: the game reloads it by itself."/>
+	</strings>
+</menus>

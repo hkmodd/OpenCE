@@ -1846,6 +1846,9 @@ static void settings_help(struct widget_instance *list)
 	help->parameters.text_box.string_list_index = index;
 }
 
+/* (the pages' "spacing" in tools/port_settings.py) */
+#define VR_ROW_STEP 30
+
 static char const *shadow_setting_choice(struct widget_instance *spinner)
 {
 	struct pc_menu_setting *setting = spinner ? pc_menu_setting_get(spinner->definition_tag_index) : NULL;
@@ -1891,6 +1894,61 @@ static void shadow_rows_show(struct widget_instance *list)
 			focus_row(list, sun_index);
 		else
 			focus_row(list, 0);
+	}
+}
+
+/* VR SETUP's pages: a row that another row of its page makes idle is hidden,
+those under it moved up. shown: with the other at this value; else at any but
+it. A row with two rules needs both */
+static struct
+{
+	char const *row, *spinner, *value;
+	boolean shown;
+} const vr_row_rules[] =
+{
+	{ "op_snap_turn", "turning_spinner", "snap", TRUE },
+	{ "op_smooth_turn_speed", "turning_spinner", "smooth", TRUE },
+	{ "op_still_change", "still_edges_spinner", "0", FALSE },
+	{ "op_hook_steer", "hook_spinner", "true", TRUE },
+	{ "op_grip_toggle", "hands_spinner", "physical", TRUE },
+	{ "op_reload_gesture", "hands_spinner", "physical", TRUE },
+	{ "op_reload_steps", "hands_spinner", "physical", TRUE },
+	{ "op_reload_steps", "reload_gesture_spinner", "true", TRUE },
+	{ "op_empty_reload", "reload_gesture_spinner", "true", TRUE },
+	{ "op_helmet", "gestures_spinner", "true", TRUE },
+	{ "op_hud_spread", "hud_spinner", "helmet", TRUE },
+};
+
+static void vr_rows_show(struct widget_instance *list)
+{
+	struct widget_instance *row, *above = NULL;
+	short top = NONE;
+	long rule;
+
+	for (row = list->child; row; row = row->next)
+	{
+		if (strncmp(row->name, "op_", 3))
+			continue;
+		if (top == NONE)
+			top = row->vertical_offset;
+		row->visible = TRUE;
+		for (rule = 0; rule < NUMBEROF(vr_row_rules); rule++)
+		{
+			char const *choice = strcmp(row->name, vr_row_rules[rule].row) ? NULL :
+				shadow_setting_choice(named(list, vr_row_rules[rule].spinner, 0));
+
+			/* (a value of the player's own, in no list, hides nothing) */
+			if (choice && (strcmp(choice, vr_row_rules[rule].value) == 0) != vr_row_rules[rule].shown)
+				row->visible = FALSE;
+		}
+		if (row->visible)
+		{
+			row->vertical_offset = top;
+			top += VR_ROW_STEP;
+			above = row;
+		}
+		else if (list->focused_child == row && above)
+			focus_row(list, sibling_index(above));
 	}
 }
 
@@ -11436,6 +11494,8 @@ void pc_menu_game_data_function_invoke(
 	}
 	else if (!strcmp(name, "port shadow rows"))
 		shadow_rows_show(widget);
+	else if (!strcmp(name, "port vr rows"))
+		vr_rows_show(widget);
 	else if (!strcmp(name, "port hdr calibration"))
 		hdr_calibration_update(widget);
 	else if (!strcmp(name, "controls update menu"))

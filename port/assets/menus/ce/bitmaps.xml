@@ -352,8 +352,38 @@
 	<bitmap name="main_menu/multiplayer_type_select/server_settings/voice_options/header_voice_options">
 		<frame png="ce/port/main_menu/multiplayer_type_select/server_settings/voice_options/header_voice_options.png" width="512" height="64"/>
 	</bitmap>
+	<bitmap name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_aiming">
+		<frame png="ce/port/main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_aiming.png" width="512" height="64"/>
+	</bitmap>
+	<bitmap name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_body">
+		<frame png="ce/port/main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_body.png" width="512" height="64"/>
+	</bitmap>
+	<bitmap name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_buttons">
+		<frame png="ce/port/main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_buttons.png" width="512" height="64"/>
+	</bitmap>
+	<bitmap name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_comfort">
+		<frame png="ce/port/main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_comfort.png" width="512" height="64"/>
+	</bitmap>
+	<bitmap name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_hud">
+		<frame png="ce/port/main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_hud.png" width="512" height="64"/>
+	</bitmap>
+	<bitmap name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_melee">
+		<frame png="ce/port/main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_melee.png" width="512" height="64"/>
+	</bitmap>
+	<bitmap name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_movement">
+		<frame png="ce/port/main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_movement.png" width="512" height="64"/>
+	</bitmap>
 	<bitmap name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_setup">
 		<frame png="ce/port/main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_setup.png" width="512" height="64"/>
+	</bitmap>
+	<bitmap name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_system">
+		<frame png="ce/port/main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_system.png" width="512" height="64"/>
+	</bitmap>
+	<bitmap name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_vehicles">
+		<frame png="ce/port/main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_vehicles.png" width="512" height="64"/>
+	</bitmap>
+	<bitmap name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_weapons">
+		<frame png="ce/port/main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_weapons.png" width="512" height="64"/>
 	</bitmap>
 	<bitmap name="pause/pausebox_left">
 		<frame png="ce/port/pause/pausebox_left__0.png" width="16" height="256"/>

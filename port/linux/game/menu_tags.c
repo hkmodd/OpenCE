@@ -467,6 +467,7 @@ static char const *const port_game_data_input_names[] =
 	/* (HDR Calibration's patterns, drawn by the renderer) */
 	"port hdr calibration",
 	"port shadow rows",
+	"port vr rows",
 };
 
 static struct

@@ -658,53 +658,58 @@ SCREENS["network_setup/in_game"] = {
 # their own, the desktop's alone. With the headset they are VR SETUP in the
 # main list of the settings (VR_ITEM), the pause menu's too; without it that
 # item is not there ("vr": menu_files.c), and Gamepad Setup's last row opens
-# their first screen ("flat"), which then has its switch alone
-_vr_header = ("header_vr_setup", f"{PE}/vr_setup/header_vr_setup")
+# their first screen ("flat"), which then has its switch alone. A page for
+# each thing the player does, nine rows at most, under a title of its own; a
+# row that another of its page makes idle is hidden ("port vr rows":
+# menu_functions.c's vr_row_rules)
+def _vr_header(page: str) -> tuple:
+    return (f"header_vr_{page}", f"{PE}/vr_setup/header_vr_{page}")
+
+
 _vr_actions = [("JUMP", "jump"), ("ACTION", "action"), ("MELEE", "melee"), ("NEXT WEAPON", "switch_weapon"),
                ("NEXT GRENADE", "switch_grenade"), ("FLASHLIGHT", "flashlight"), ("CROUCH", "crouch"),
                ("ZOOM", "zoom"), ("SCORES", "scoreboard"), ("TALK", "talk"), ("RECENTRE", "recentre"),
                ("NOTHING", "none")]
 SCREENS["vr_setup"] = {
-    "screen": "vr_settings_screen", "header": _vr_header, "spacing": 25,
-    # (every row above the help, its two lines above the panel's edge)
+    "screen": "vr_settings_screen", "header": _vr_header("setup"), "spacing": 25, "defaults": False,
     "help_top": 354, "help_height": 54,
     "rows": [
         ("VR HEADSET:", "display.vr", ON_OFF,
          "Play in an OpenXR headset (Oculus, SteamVR,\nMonado). From the next start.", None),
-        ("RESOLUTION:", "vr.resolution_scale",
-         [("75%", "0.75"), ("100%", "1.0"), ("125%", "1.25"), ("150%", "1.5"), ("175%", "1.75"), ("200%", "2.0")],
-         "The eyes' pixels each way, against what the\nheadset's runtime asks. Applied at once.", "vr"),
-        ("AIM WITH:", "vr.aim", [("HAND", "hand"), ("HEAD", "head")],
-         "On foot: the controller, the weapon held in it,\nor the head.", "vr"),
-        ("WEAPON HAND:", "vr.left_handed", [("RIGHT", "false"), ("LEFT", "true")],
-         "The hand the weapon starts in, the other stick\nmoves. Pass it hand to hand: the buttons stay.", "vr"),
-        ("ROOM SCALE:", "vr.roomscale", ON_OFF,
-         "Step in the room and the player follows; off,\nthe head leans 35 cm at most.", "vr"),
-        ("VR SERVER:", "network.vr_rules", ON_OFF,
-         "Games you host are VR servers: the browser shows\nVR, and headsets play there by the hands' rules.",
-         "vr"),
     ],
     "categories": [
-        ("TURNING AND COMFORT:", "vr_setup/comfort",
+        ("COMFORT:", "vr_setup/comfort",
          "Turning by snaps or smoothly, motion sickness\nand cinematics.", "vr"),
-        ("HANDS AND BODY:", "vr_setup/body",
-         "The height, the arms, the aim's angle, gestures,\ngrenades and the controllers' buttons.", "vr"),
-        ("FISTS AND SENSES:", "vr_setup/senses",
-         "Punches, grenades caught, and what you hear and\nfeel of the armour.", "vr"),
-        ("VEHICLES:", "vr_setup/vehicles", "The view from the seat, the aim and the steering.", "vr"),
-        ("HUD AND DISPLAY:", "vr_setup/display",
-         "The size and distance of the HUD and the menus,\nand the headset's refresh rate.", "vr"),
+        ("MOVEMENT:", "vr_setup/movement",
+         "The sticks, your steps in the room, the jump,\nthe run and the grappling hook.", "vr"),
+        ("WEAPONS:", "vr_setup/weapons",
+         "The hand that holds them, where they are kept\nand how they are reloaded.", "vr"),
+        ("AIMING:", "vr_setup/aiming",
+         "The hand or the head, the angle of the weapon in\nthe hand, the zoom, the crosshair.", "vr"),
+        ("MELEE AND GRENADES:", "vr_setup/melee",
+         "Blows, fists, the energy sword, grenades thrown\nand caught.", "vr"),
+        ("VEHICLES:", "vr_setup/vehicles",
+         "The view from the seat, the aim, the steering,\nand foes' vehicles taken.", "vr"),
+        ("BODY AND SENSES:", "vr_setup/body",
+         "Your height, the arms, the helmet, and what you\nhear and feel of the armour.", "vr"),
+        ("BUTTONS:", "vr_setup/buttons",
+         "What the controllers' face buttons and the\nsticks pressed do.", "vr"),
+        ("HUD AND MENUS:", "vr_setup/hud",
+         "Shield, ammo and radar in the helmet or on a\npanel, the menus' size, the hints.", "vr"),
+        ("PICTURE AND SYSTEM:", "vr_setup/system",
+         "The eyes' resolution and shadows, the refresh\nrate, the window and VR servers.", "vr"),
     ],
 }
 SCREENS["vr_setup/comfort"] = {
-    "screen": "vr_comfort_settings_screen", "header": _vr_header, "spacing": 30,
+    "screen": "vr_comfort_settings_screen", "header": _vr_header("comfort"), "spacing": 30,
+    "inputs": ["port vr rows"],
     "rows": [
         ("TURNING:", "vr.turning", [("SNAP", "snap"), ("SMOOTH", "smooth")],
          "SNAP: each push of the turning stick turns by\nSNAP ANGLE. SMOOTH: it turns while it is pushed.", "vr"),
         ("SNAP ANGLE:", "vr.snap_turn", [(f"{value}", f"{value}") for value in (15, 30, 45, 60, 90)],
-         "With TURNING on SNAP: the degrees each push\nturns.", "vr"),
+         "The degrees each push of the stick turns.", "vr"),
         ("SMOOTH SPEED:", "vr.smooth_turn_speed", [(f"{value}", f"{value}") for value in (60, 90, 120, 150, 180, 240)],
-         "With TURNING on SMOOTH: the degrees a second at\nthe stick's full push.", "vr"),
+         "The degrees a second at the stick's full push.", "vr"),
         ("STILL EDGES:", "vr.still_edges", [("OFF", "0"), ("LOW", "0.5"), ("MEDIUM", "0.75"), ("HIGH", "1")],
          "Against motion sickness: the view's edges stand\nstill while it moves by itself. Nothing darkens.", "vr"),
         ("EDGES CHANGE:", "vr.still_change", [("SOFT", "soft"), ("QUICK", "quick")],
@@ -715,14 +720,108 @@ SCREENS["vr_setup/comfort"] = {
          "Cinematics around the head, a blink at each cut,\nor on a screen ahead.", "vr"),
     ],
 }
-SCREENS["vr_setup/body"] = {
-    "screen": "vr_body_settings_screen", "header": _vr_header, "spacing": 23,
-    "help_top": 356, "help_height": 54,
-    "categories": [("GESTURES:", "vr_setup/gestures",
-                    "The punch, the grip, the holsters, the reload and\nthe grenades by hand.", "vr"),
-                   ("BUTTONS:", "vr_setup/buttons",
-                    "What the controllers' face buttons and the\nsticks pressed do.", "vr")],
+SCREENS["vr_setup/movement"] = {
+    "screen": "vr_movement_settings_screen", "header": _vr_header("movement"), "spacing": 30,
+    "inputs": ["port vr rows"],
     "rows": [
+        ("MOVE WITH:", "vr.move_stick", [("OFF HAND", "off"), ("LEFT STICK", "left"), ("RIGHT STICK", "right")],
+         "The stick that moves, the other turns. OFF HAND:\nthe hand's that does not hold the weapon.", "vr"),
+        ("MOVE TOWARD:", "vr.move_toward", [("HEAD", "head"), ("PATH", "path"), ("STICK HAND", "hand"), ("WEAPON", "weapon")],
+         "Where the stick pushed ahead goes: where you look,\nPATH: the way it was going while you look aside.", "vr"),
+        ("ROOM SCALE:", "vr.roomscale", ON_OFF,
+         "Step in the room and the player follows; off,\nthe head leans 35 cm at most.", "vr"),
+        ("JUMP:", "vr.jump_gesture", [("FOR REAL", "true"), ("BUTTON", "false")],
+         "FOR REAL: hop, or bend and straighten your knees\nquickly, and the Chief jumps. The button works too.", "vr"),
+        ("RUN:", "vr.run_gesture", [("BY ARMS", "true"), ("STICK", "false")],
+         "BY ARMS: swing your arms as you go, and run faster.\nIn a campaign alone and on VR servers.", "vr"),
+        ("HOOK:", "vr.hook", ON_OFF,
+         "Close an empty hand and point: its trigger fires a\ngrappling hook. In a campaign and on VR servers.", "vr"),
+        ("HOOK STEERING:", "vr.hook_steer", [("BY THE ARM", "true"), ("OFF", "false")],
+         "BY THE ARM: as the hook pulls, raise that hand to\nfly higher, move it aside to curve. No faster.", "vr"),
+    ],
+}
+SCREENS["vr_setup/weapons"] = {
+    "screen": "vr_weapons_settings_screen", "header": _vr_header("weapons"), "spacing": 30,
+    "inputs": ["port vr rows"],
+    "help_top": 354, "help_height": 54,
+    "rows": [
+        ("WEAPON HAND:", "vr.left_handed", [("RIGHT", "false"), ("LEFT", "true")],
+         "The hand the weapon starts in, the other stick\nmoves. Pass it hand to hand: the buttons stay.", "vr"),
+        ("HANDS:", "vr.hands", [("PHYSICAL", "physical"), ("GAME", "game")],
+         "PHYSICAL: hold the weapon by the grip, let go\nto put it back. GAME: always in the hand.", "vr"),
+        ("GRIP:", "vr.grip_toggle", [("HOLD", "false"), ("TOGGLE", "true")],
+         "HOLD: the grip held holds the weapon. TOGGLE:\na press holds it, another lets go.", "vr"),
+        ("HOLSTERS:", "vr.holsters", [("SHOULDERS", "shoulders"), ("HIPS", "hips")],
+         "SHOULDERS: weapons there, magazines at the hip.\nHIPS: weapons there, magazines at the shoulders.", "vr"),
+        ("SHOULDER STOCK:", "vr.stock", ON_OFF,
+         "A long weapon in both hands, near your shoulder,\nrests against it: your hands' tremor stays out.", "vr"),
+        ("RELOAD:", "vr.reload_gesture", [("BY HAND", "true"), ("BUTTON", "false")],
+         "BY HAND: bring a magazine to the weapon; whip a\nneedler, or two weapons, down. Or the button.", "vr"),
+        ("RELOAD STEPS:", "vr.reload_steps", [("AS THE CHIEF", "chief"), ("SIMPLE", "simple")],
+         "AS THE CHIEF: magazine out, a new one in, then the\nbolt. SIMPLE: bring a magazine to the weapon.", "vr"),
+        ("SHOTGUN PUMP:", "vr.pump", [("BY HAND", "hand"), ("BY ITSELF", "auto")],
+         "BY HAND: after each shot pull the fore-end back and\nforward; or whip it, or press the reload button.", "vr"),
+        ("EMPTY WEAPON:", "vr.empty_reload", [("WAITS", "hand"), ("RELOADS", "game")],
+         "WAITS: an empty weapon waits for your magazine or\nbutton. RELOADS: the game reloads it by itself.", "vr"),
+    ],
+}
+SCREENS["vr_setup/aiming"] = {
+    "screen": "vr_aiming_settings_screen", "header": _vr_header("aiming"), "spacing": 30,
+    "rows": [
+        ("AIM WITH:", "vr.aim", [("HAND", "hand"), ("HEAD", "head")],
+         "On foot: the controller, the weapon held in it,\nor the head.", "vr"),
+        ("AIM ANGLE:", "vr.aim_pitch", [(f"{value}", f"{value}") for value in range(-20, 25, 5)],
+         "The barrel from where the hand points, degrees\nup: raise it if shots go lower than it points.",
+         "vr"),
+        ("TRIM WEAPON:", "vr.trim", ON_OFF,
+         "ON: your free hand's grip shifts the weapon in the\nother. With it, the trigger resets; alone, it ends.", "vr"),
+        ("ZOOM BY EYE:", "vr.scope_auto", [("ON", "on"), ("SNIPER", "scope"), ("OFF", "off")],
+         "Hold the scope, or the sight, to your eye and it\nzooms. SNIPER: that rifle alone. The button stays.", "vr"),
+        ("CROSSHAIR:", "vr.crosshair", ON_OFF,
+         "The weapon's crosshair where its shot lands. OFF:\naim by the weapon itself; a scope keeps its own.", "vr"),
+        ("AIM ASSIST:", "vr.aim_aid", [("NONE", "false"), ("AS THE GAME", "true")],
+         "NONE: a shot goes where the barrel points. AS THE\nGAME: it is turned a little toward a foe.", "vr"),
+    ],
+}
+SCREENS["vr_setup/melee"] = {
+    "screen": "vr_melee_settings_screen", "header": _vr_header("melee"), "spacing": 30,
+    "rows": [
+        ("SWING NEEDED:", "vr.punch", [("LIGHT", "light"), ("NORMAL", "normal"), ("HARD", "hard")],
+         "How fast a swing must be to strike what it touches.\nHARD, if moving the arms strikes by accident.", "vr"),
+        ("FISTS:", "vr.fists", [("BY STRENGTH", "true"), ("MELEE", "false")],
+         "BY STRENGTH: close an empty hand and punch:\nfaster hits harder. In a campaign or a VR server.", "vr"),
+        ("ENERGY SWORD:", "vr.energy_sword", [("TO TAKE", "true"), ("AS THE GAME", "false")],
+         "TO TAKE: an Elite's stays where it falls, for your\nhand. AS THE GAME: it is gone.", "vr"),
+        ("SWORD LUNGE:", "vr.sword_lunge", [("BY TRIGGER", "true"), ("NEVER", "false")],
+         "Hold the trigger as you strike at a foe a few steps\naway: you go there. Your view does not turn.", "vr"),
+        ("GRENADES:", "vr.throw_gesture", [("THROWN", "true"), ("BUTTON", "false")],
+         "THROWN: take one at your chest, by grip or trigger,\nand throw it. BUTTON: the trigger throws at once.", "vr"),
+        ("CATCH GRENADES:", "vr.catch", ON_OFF,
+         "Close an empty hand on a live grenade to hold it,\nopen it to throw it back. In a game played alone.", "vr"),
+    ],
+}
+SCREENS["vr_setup/vehicles"] = {
+    "screen": "vr_vehicle_settings_screen", "header": _vr_header("vehicles"), "spacing": 30,
+    "rows": [
+        ("VEHICLE VIEW:", "vr.vehicle_view", [("SEAT", "first_person"), ("CHASE", "chase")],
+         "Ride in the seat, the view level with the\nvehicle, or behind it as the game does.", "vr"),
+        ("VEHICLE AIM:", "vr.vehicle_aim", [("HAND", "hand"), ("STICK", "stick"), ("HEAD", "head")],
+         "A mounted gun by its handles, a tank's and a\nBanshee by pointing; or the stick or the head.", "vr"),
+        ("STEERING:", "vr.vehicle_steering", [("HANDS", "hands"), ("STICK", "drive"), ("AIM", "aim")],
+         "Grip the wheel or the Ghost's sticks, the other\nthumbstick, or toward the aim as the game does.",
+         "vr"),
+        ("VEHICLE SCREENS:", "vr.vehicle_screen", ON_OFF,
+         "A Ghost's hood shows what is ahead. In a tank,\nduck to shut the hatch: its walls are glass.", "vr"),
+        ("BOARD FOES:", "vr.board_foes", ON_OFF,
+         "Grip or hook a foe's Ghost or Banshee: you ride it.\nBeat or throw the driver off, and it is yours.", "vr"),
+    ],
+}
+SCREENS["vr_setup/body"] = {
+    "screen": "vr_body_settings_screen", "header": _vr_header("body"), "spacing": 30,
+    "inputs": ["port vr rows"],
+    "rows": [
+        ("GESTURES:", "vr.gestures", ON_OFF,
+         "A swing strikes what it touches, a grip at the visor\nis the flashlight, at a holster draws or puts away.", "vr"),
         ("EYE HEIGHT:", "vr.eye_height", [("CHIEF", "chief"), ("PLAYER", "player")],
          "CHIEF: the Master Chief's eyes, 1.89 m, as high\nas the head stands. PLAYER: the player's own.", "vr"),
         ("WORLD SIZE:", "vr.world_scale",
@@ -731,84 +830,19 @@ SCREENS["vr_setup/body"] = {
         ("ARMS:", "vr.arms", [("FREE", "free"), ("ON WEAPON", "weapon")],
          "FREE: each arm its own, the other hand free\nuntil it holds the weapon. ON WEAPON: the game's.",
          "vr"),
-        ("AIM ANGLE:", "vr.aim_pitch", [(f"{value}", f"{value}") for value in range(-20, 25, 5)],
-         "The barrel from where the hand points, degrees\nup: raise it if shots go lower than it points.",
-         "vr"),
-        ("TRIM WEAPON:", "vr.trim", ON_OFF,
-         "ON: your free hand's grip shifts the weapon in the\nother. With it, the trigger resets; alone, it ends.", "vr"),
         ("SOLID HANDS:", "vr.solid_hands", ON_OFF,
          "Hands and weapons stop at walls and at\neach other, not going through them.", "vr"),
-        ("SHOULDER STOCK:", "vr.stock", ON_OFF,
-         "A long weapon in both hands, near your shoulder,\nrests against it: your hands' tremor stays out.", "vr"),
         ("HELMET:", "vr.helmet", [("COMES OFF", "true"), ("STAYS ON", "false")],
          "COMES OFF: no weapon out, close both hands at the\nsides of your head and lift. The HUD goes with it.", "vr"),
-        ("HANDS:", "vr.hands", [("PHYSICAL", "physical"), ("GAME", "game")],
-         "PHYSICAL: hold the weapon by the grip, let go\nto put it back. GAME: always in the hand.", "vr"),
-        ("ZOOM BY EYE:", "vr.scope_auto", [("ON", "on"), ("SNIPER", "scope"), ("OFF", "off")],
-         "Hold the scope, or the sight, to your eye and it\nzooms. SNIPER: that rifle alone. The button stays.", "vr"),
-    ],
-}
-SCREENS["vr_setup/gestures"] = {
-    "screen": "vr_gestures_settings_screen", "header": _vr_header, "spacing": 23,
-    "help_top": 356, "help_height": 54,
-    "rows": [
-        ("GESTURES:", "vr.gestures", ON_OFF,
-         "A swing strikes what it touches, a grip at the visor\nis the flashlight, at a holster draws or puts away.", "vr"),
-        ("PUNCH:", "vr.punch", [("LIGHT", "light"), ("NORMAL", "normal"), ("HARD", "hard")],
-         "How fast a swing must be to strike what it touches.\nHARD, if moving the arms strikes by accident.", "vr"),
-        ("GRIP:", "vr.grip_toggle", [("HOLD", "false"), ("TOGGLE", "true")],
-         "HOLD: the grip held holds the weapon. TOGGLE:\na press holds it, another lets go.", "vr"),
-        ("HOLSTERS:", "vr.holsters", [("SHOULDERS", "shoulders"), ("HIPS", "hips")],
-         "SHOULDERS: weapons over them, magazines at the hip.\nHIPS: weapons there, magazines over the shoulders.", "vr"),
-        ("RELOAD:", "vr.reload_gesture", [("BY HAND", "true"), ("BUTTON", "false")],
-         "BY HAND: bring a magazine to the weapon; the needler, or\none in each hand: whip it down. The button works too.", "vr"),
-        ("RELOAD BY HAND:", "vr.reload_steps", [("AS THE CHIEF", "chief"), ("SIMPLE", "simple")],
-         "AS THE CHIEF: pull, magazine out, a new one in, push,\nslap. SIMPLE: a magazine brought to the weapon does it.", "vr"),
-        ("SHOTGUN PUMP:", "vr.pump", [("BY HAND", "hand"), ("BY ITSELF", "auto")],
-         "BY HAND: after each shot pull the fore-end back, then\nforward again; or one whip, or the reload button.", "vr"),
-        ("EMPTY WEAPON:", "vr.empty_reload", [("WAITS", "hand"), ("RELOADS", "game")],
-         "WAITS: an empty weapon waits for your magazine or\nbutton. RELOADS: the game reloads it by itself.", "vr"),
-        ("JUMP:", "vr.jump_gesture", [("FOR REAL", "true"), ("BUTTON", "false")],
-         "FOR REAL: hop, or bend and straighten your knees\nquickly, and the Chief jumps. The button works too.", "vr"),
-        ("RUN:", "vr.run_gesture", [("BY ARMS", "true"), ("STICK", "false")],
-         "BY ARMS: swing your arms as you go, and run faster.\nIn a campaign alone and on VR servers.", "vr"),
-        ("HOOK:", "vr.hook", ON_OFF,
-         "Close an empty hand and point: its trigger fires a\ngrappling hook. In a campaign and on VR servers.", "vr"),
-        ("GRENADES:", "vr.throw_gesture", [("THROWN", "true"), ("BUTTON", "false")],
-         "THROWN: take one at your chest by the grip, or by the\ntrigger. BUTTON: the trigger throws at once.", "vr"),
-    ],
-}
-SCREENS["vr_setup/senses"] = {
-    "screen": "vr_senses_settings_screen", "header": _vr_header, "spacing": 27,
-    "rows": [
-        ("HOOK STEERING:", "vr.hook_steer", [("BY THE ARM", "true"), ("OFF", "false")],
-         "BY THE ARM: as the hook draws you in, raise that hand to\nfly higher, move it aside to curve. No faster for it.", "vr"),
-        ("FISTS:", "vr.fists", [("BY STRENGTH", "true"), ("MELEE", "false")],
-         "BY STRENGTH: close an empty hand and punch, faster\nhits harder. In a campaign or on a VR server.", "vr"),
-        ("ENERGY SWORD:", "vr.energy_sword", [("TO TAKE", "true"), ("AS THE GAME", "false")],
-         "TO TAKE: an Elite's stays where it falls, for your\nhand. AS THE GAME: it is gone.", "vr"),
-        ("SWORD LUNGE:", "vr.sword_lunge", [("BY TRIGGER", "true"), ("NEVER", "false")],
-         "Hold the trigger as you strike at a foe a few steps\naway: you go there. Your view does not turn.", "vr"),
-        ("CATCH GRENADES:", "vr.catch", ON_OFF,
-         "Close an empty hand on a live grenade to hold it,\nopen it to throw it back. In a game played alone.", "vr"),
         ("WIND:", "vr.wind", ON_OFF,
          "Hear the wind as you go faster than a run: by your\narms, on the hook, in a long fall.", "vr"),
         ("FEEL THE SHIELD:", "vr.shield_felt", ON_OFF,
          "In both hands: a blow as it breaks, a faint beat\nwhile it is down, a shiver as it comes back.", "vr"),
-        ("WRIST DISPLAY:", "vr.wrist", [("OFF", "off"), ("HELMET OFF", "helmet"), ("ALWAYS", "always")],
-         "Turn your left wrist to your eyes: shield, health,\nrounds, the time. HELMET OFF: while it is off.", "vr"),
-        ("AIM ASSIST:", "vr.aim_aid", [("NONE", "false"), ("AS THE GAME", "true")],
-         "NONE: a shot goes where the barrel points. AS THE\nGAME: it is turned a little toward a foe.", "vr"),
     ],
 }
 SCREENS["vr_setup/buttons"] = {
-    "screen": "vr_buttons_settings_screen", "header": _vr_header, "spacing": 27,
-    "help_top": 354, "help_height": 54,
+    "screen": "vr_buttons_settings_screen", "header": _vr_header("buttons"), "spacing": 30,
     "rows": [
-        ("MOVE WITH:", "vr.move_stick", [("OFF HAND", "off"), ("LEFT STICK", "left"), ("RIGHT STICK", "right")],
-         "The stick that moves, the other turns. OFF HAND:\nthe hand's that does not hold the weapon.", "vr"),
-        ("MOVE TOWARD:", "vr.move_toward", [("HEAD", "head"), ("PATH", "path"), ("STICK HAND", "hand"), ("WEAPON", "weapon")],
-         "Where the stick pushed ahead goes: where you look,\nPATH: the way it was going while you look aside.", "vr"),
         ("AIM HAND LOWER:", "vr.main_lower", _vr_actions,
          "The lower face button of the weapon hand's\ncontroller: A, for the right-handed.", "vr"),
         ("AIM HAND UPPER:", "vr.main_upper", _vr_actions,
@@ -825,49 +859,46 @@ SCREENS["vr_setup/buttons"] = {
          "HOLD: crouched while the button is held. TOGGLE:\na press crouches, another stands up.", "vr"),
     ],
 }
-SCREENS["vr_setup/vehicles"] = {
-    "screen": "vr_vehicle_settings_screen", "header": _vr_header, "spacing": 30,
-    "rows": [
-        ("VEHICLE VIEW:", "vr.vehicle_view", [("SEAT", "first_person"), ("CHASE", "chase")],
-         "Ride in the seat, the view level with the\nvehicle, or behind it as the game does.", "vr"),
-        ("VEHICLE AIM:", "vr.vehicle_aim", [("HAND", "hand"), ("STICK", "stick"), ("HEAD", "head")],
-         "A mounted gun by its handles, a tank's and a\nBanshee by pointing; or the stick or the head.", "vr"),
-        ("STEERING:", "vr.vehicle_steering", [("HANDS", "hands"), ("STICK", "drive"), ("AIM", "aim")],
-         "Grip the wheel or the Ghost's sticks, the other\nthumbstick, or toward the aim as the game does.",
-         "vr"),
-        ("VEHICLE SCREENS:", "vr.vehicle_screen", ON_OFF,
-         "A Ghost's hood shows what is ahead. In a tank,\nduck to shut the hatch: its walls are glass.", "vr"),
-        ("BOARD FOES:", "vr.board_foes", ON_OFF,
-         "Grip or hook a foe's Ghost or Banshee: you ride it.\nBeat or throw the driver off, and it is yours.", "vr"),
-    ],
-}
-SCREENS["vr_setup/display"] = {
-    "screen": "vr_display_settings_screen", "header": _vr_header, "spacing": 24,
-    "help_top": 354, "help_height": 54,
+SCREENS["vr_setup/hud"] = {
+    "screen": "vr_hud_settings_screen", "header": _vr_header("hud"), "spacing": 30,
+    "inputs": ["port vr rows"],
     "rows": [
         ("HUD:", "vr.hud", [("HELMET", "helmet"), ("PANEL", "panel")],
          "HELMET: shield, ammo and radar at the edges, as on\na visor. PANEL: all on a flat panel ahead.", "vr"),
         ("HUD SPREAD:", "vr.hud_spread", [(f"{value}", f"{value}") for value in (22, 26, 30, 34, 38)],
-         "With HUD on HELMET: the degrees from the middle to\nthe edges. Bring them in if they look blurred.", "vr"),
+         "The degrees from the middle to the edges. Bring\nthem in if they look blurred.", "vr"),
         ("HUD SIZE:", "vr.hud_width", [("60%", "6"), ("80%", "8"), ("100%", "10"), ("120%", "12"), ("140%", "14")],
          "How much of the view the HUD fills, at any\ndistance: 100% is 37 degrees across.", "vr"),
         ("HUD DISTANCE:", "vr.hud_distance", [("2 M", "2"), ("5 M", "5"), ("10 M", "10"), ("15 M", "15"), ("30 M", "30")],
-         "How far ahead the messages and marks seem to float.\nNearer than what you look at, they double.", "vr"),
-        ("CROSSHAIR:", "vr.crosshair", ON_OFF,
-         "The weapon's crosshair where its shot lands. OFF:\naim by the weapon itself; a scope keeps its own.", "vr"),
+         "How far ahead the messages and marks float.\nNearer than what you look at, they double.", "vr"),
+        ("WRIST DISPLAY:", "vr.wrist", [("OFF", "off"), ("HELMET OFF", "helmet"), ("ALWAYS", "always")],
+         "Turn your left wrist to your eyes: shield, health,\nrounds, the time. HELMET OFF: while it is off.", "vr"),
+        ("HINTS:", "vr.hints", ON_OFF,
+         "A gesture you have not found is told in a message\nwhen you need it, once each.", "vr"),
         ("MENU SIZE:", "vr.screen_width", [("1.8 M", "1.8"), ("2.4 M", "2.4"), ("3.0 M", "3"), ("3.6 M", "3.6")],
          "The width of the panel of the menus, loading\nscreens and cutscenes on a screen.", "vr"),
         ("MENU DISTANCE:", "vr.screen_distance", [("1.5 M", "1.5"), ("2 M", "2"), ("3 M", "3"), ("4 M", "4")],
          "How far ahead that panel is held, from where\nthe headset faces when it was last recentred.", "vr"),
+    ],
+}
+SCREENS["vr_setup/system"] = {
+    "screen": "vr_system_settings_screen", "header": _vr_header("system"), "spacing": 30,
+    "rows": [
+        ("RESOLUTION:", "vr.resolution_scale",
+         [("75%", "0.75"), ("100%", "1.0"), ("125%", "1.25"), ("150%", "1.5"), ("175%", "1.75"), ("200%", "2.0")],
+         "The eyes' pixels each way, against what the\nheadset's runtime asks. Applied at once.", "vr"),
+        ("SOFT SHADOWS:", "vr.soft_shadow_filter", [("FAST", "fast"), ("FULL", "display")],
+         "For MODERN SOFT shadows. FULL: the filter set in\nSHADOWS, much slower in VR. From the next map.", "vr"),
         ("REFRESH RATE:", "vr.refresh_rate",
          [("AUTOMATIC", "0.0"), ("72 HZ", "72.0"), ("80 HZ", "80.0"), ("90 HZ", "90.0"), ("120 HZ", "120.0")],
          "The nearest the headset has, if its runtime can\nchange it. Applied at once.", "vr"),
-        ("STEADY WINDOW:", "vr.window_steady", ON_OFF,
-         "The computer's window follows your head smoothly,\nfor a video. Your own view is the same.", "vr"),
         ("LOADING:", "vr.loading", [("RING", "ring"), ("SCREEN", "screen")],
          "While a level loads: a Halo built round in space,\nor the game's own picture on the panel.", "vr"),
-        ("HINTS:", "vr.hints", ON_OFF,
-         "A gesture you have not found is told in a message\nwhen you need it, once each.", "vr"),
+        ("STEADY WINDOW:", "vr.window_steady", ON_OFF,
+         "The computer's window follows your head smoothly,\nfor a video. Your own view is the same.", "vr"),
+        ("VR SERVER:", "network.vr_rules", ON_OFF,
+         "Games you host are VR servers: the browser shows\nVR, and headsets play there by the hands' rules.",
+         "vr"),
     ],
 }
 SCREENS["gamepad_setup"]["categories"] += [
@@ -1009,7 +1040,8 @@ def _screen(folder: str, spec: dict, rows: list, list_inputs: list, list_handler
                      [("type", "column_list"), ("width", 640), ("height", 28),
                       ("flags", "pass_unhandled_to_focused_child left_right_tabs_items")],
                      ['<child widget="common_button_back" x="510" y="1"/>'] if spec.get("back_only") else
-                     [f'<child{attributes([("widget", f"{base}/button_defaults"), ("y", 1)])}/>',
+                     [*([f'<child{attributes([("widget", f"{base}/button_defaults"), ("y", 1)])}/>']
+                        if spec.get("defaults", True) else []),
                       f'<child{attributes([("widget", f"{base}/button_ok"), ("x", 380), ("y", 1)])}/>',
                       '<child widget="common_button_cancel" x="510" y="1"/>'])
     lines += extra
@@ -1154,9 +1186,11 @@ def _setting_screen(folder: str, spec: dict) -> list:
                          [("type", "text"), ("controller", 1), ("width", 512), ("height", 22),
                           ("string_list", f"{base}/labels"), ("string_index", len(spec["rows"]) + index),
                           ("font", "ui\\large_ui"), ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 4 - inset)], [])
-    if not spec.get("back_only"):
+    # (no Defaults on a first screen, whose switch it would only turn off)
+    if spec.get("defaults", True) and not spec.get("back_only"):
         extra += _button(f"{base}/button_defaults", 3, ['<on event="a" run="port settings defaults"/>',
                                                         '<on event="start" run="port settings defaults"/>'])
+    if not spec.get("back_only"):
         extra += _button(f"{base}/button_ok", 1, ['<on event="a" run="port settings save" back="true"/>',
                                                   '<on event="start" run="port settings save" back="true"/>'])
     extra += _strings(f"{base}/labels", [label for label, *_ in spec["rows"]] +
@@ -1869,6 +1903,16 @@ TITLES = {
     "main_menu/header_enter_name": "ENTER NAME",
     "main_menu/mods/header_mods": "MODS",
     f"{PE}/vr_setup/header_vr_setup": "VR SETUP",
+    f"{PE}/vr_setup/header_vr_comfort": "COMFORT",
+    f"{PE}/vr_setup/header_vr_movement": "MOVEMENT",
+    f"{PE}/vr_setup/header_vr_weapons": "WEAPONS",
+    f"{PE}/vr_setup/header_vr_aiming": "AIMING",
+    f"{PE}/vr_setup/header_vr_melee": "MELEE AND GRENADES",
+    f"{PE}/vr_setup/header_vr_vehicles": "VEHICLES",
+    f"{PE}/vr_setup/header_vr_body": "BODY AND SENSES",
+    f"{PE}/vr_setup/header_vr_buttons": "BUTTONS",
+    f"{PE}/vr_setup/header_vr_hud": "HUD AND MENUS",
+    f"{PE}/vr_setup/header_vr_system": "PICTURE AND SYSTEM",
     f"{MT}/join_game/header_server_browser": "SERVER BROWSER",
     f"{MT}/join_game/header_direct_link": "DIRECT LINK",
     f"{MT}/join_game/header_password": "PASSWORD",

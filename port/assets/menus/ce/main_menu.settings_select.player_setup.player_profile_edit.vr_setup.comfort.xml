@@ -4,15 +4,16 @@
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/comfort/vr_comfort_settings_screen" width="640" height="480" flags="pass_unhandled_to_focused_child pause_game" bitmap="bitmaps/gradient">
 		<on event="b" back="true"/>
 		<on event="back" back="true"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/comfort/header_vr_setup"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/comfort/header_vr_comfort"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/comfort/options_menu"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/comfort/header_vr_setup" controller="1" left="35" top="11" width="605" height="59" bitmap="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_setup">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/comfort/header_vr_comfort" controller="1" left="35" top="11" width="605" height="59" bitmap="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/header_vr_comfort">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/comfort/help" type="text" controller="1" left="68" top="350" width="482" height="60" string_list="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/comfort/help_strings" font="ui\large_ui" color="#FFFFFFFF">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/comfort/options_menu" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children" description="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/comfort/help">
 		<data input="port settings help"/>
+		<data input="port vr rows"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/comfort/op_turning" x="54" y="73" platform="vr"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/comfort/op_snap_turn" x="54" y="103" platform="vr"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/comfort/op_smooth_turn_speed" x="54" y="133" platform="vr"/>
@@ -112,8 +113,8 @@
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/vr_setup/comfort/help_strings">
 		<string text=""/>
 		<string text="SNAP: each push of the turning stick turns by\nSNAP ANGLE. SMOOTH: it turns while it is pushed."/>
-		<string text="With TURNING on SNAP: the degrees each push\nturns."/>
-		<string text="With TURNING on SMOOTH: the degrees a second at\nthe stick's full push."/>
+		<string text="The degrees each push of the stick turns."/>
+		<string text="The degrees a second at the stick's full push."/>
 		<string text="Against motion sickness: the view's edges stand\nstill while it moves by itself. Nothing darkens."/>
 		<string text="SOFT: the still edges fade all the while. QUICK:\nby steps, never two worlds in a smooth turn."/>
 		<string text="The view's edges darken while it moves or\nturns by itself, not with the head."/>

@@ -1699,7 +1699,11 @@ What sets the size the world is seen at, each measured or derived:
   but `display.vr`'s. Their rows but the switch are the menus' platform
   `vr` (`menu_files.c`): the desktop's with `display.vr` on as the menus
   are read; the generator keeps those rows after the desktop's others, so
-  that they leave no gap. The list's VR SETUP, its text and its picture
+  that they leave no gap. The first screen has the headset's switch and a
+  page for each thing the player does, nine rows at most; a row that
+  another of its page makes idle (SNAP ANGLE with TURNING on SMOOTH) is
+  hidden, by the choices shown and not yet saved (`vr_rows_show`). The
+  list's VR SETUP, its text and its picture
   are `vr` too, each at the same place among its kind (the list numbers
   them alike). Without the headset ("flat") Gamepad Setup's VR HEADSET
   opens the first screen instead, with the switch alone.
@@ -1772,7 +1776,7 @@ Music and the interface have no place, as ever, and the speakers of
 ## VR servers
 
 A host decides how its game's headsets play (`network.vr_rules`, VR SERVER
-on the VR SETUP screen, false by default). On any other server, a VR
+on VR SETUP's PICTURE AND SYSTEM, false by default). On any other server, a VR
 player plays as any player does: the hands' holding, shoulders, bare hands
 and taking with the hand all come down to the buttons and the weapon
 switches a gamepad presses, a melee strikes what the hand touched, within
