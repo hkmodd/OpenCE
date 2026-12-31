@@ -417,6 +417,17 @@ static void rasterizer_sort_internal(
 	return;
 }
 
+/* port: what is drawn with the water, before the rest. Never what a player
+holds: an energy sword in a headset's hand has the Elites' shader, which goes
+before the water, and drawn there it left the weapon's depth range to the water
+and to the other swords after it, which then showed through walls */
+static boolean transparent_geometry_group_before_water(
+	struct transparent_geometry_group const *group)
+{
+	return !TEST_FLAG(group->geometry_flags, _rasterizer_geometry_first_person_bit) &&
+		shader_is_water_decal(group->shader);
+}
+
 static int __cdecl group_sorted_indices_cmpfn(
 	void const *group_index1_pointer,
 	void const *group_index2_pointer)
@@ -439,12 +450,12 @@ static int __cdecl group_sorted_indices_cmpfn(
 	group1 = transparent_geometry_groups + *group_index1;
 	group2 = transparent_geometry_groups + *group_index2;
 
-	if (shader_is_water_decal(group1->shader))
+	if (transparent_geometry_group_before_water(group1)) /* port: */
 	{
 		comparison = -1;
 		goto cortana_tiebreak;
 	}
-	if (shader_is_water_decal(group2->shader))
+	if (transparent_geometry_group_before_water(group2)) /* port: */
 	{
 		comparison = 1;
 		goto cortana_tiebreak;
@@ -569,7 +580,7 @@ void rasterizer_transparent_geometry_draw(
 
 				if (!shader ||
 					(shader->base.type != _shader_type_transparent_water &&
-						!shader_is_water_decal(shader)))
+						!transparent_geometry_group_before_water(group))) /* port: */
 				{
 					break;
 				}

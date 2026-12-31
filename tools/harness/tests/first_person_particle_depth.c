@@ -35,7 +35,7 @@ static int lens_at_draw[3], depth_at_draw[3];
 #define rasterizer_transparent_geometry_groups_begin() ((void)0)
 #define rasterizer_transparent_geometry_groups_end() ((void)0)
 #define rasterizer_sort_external() ((void)0)
-#define shader_is_water_decal(s) (0)
+#define transparent_geometry_group_before_water(g) (0)
 #define rasterizer_set_stencil_mode(mode) ((void)0)
 static void viewmodel_projection_begin(void) { CHECK(lens == 0, "nested lens"); lens = 1; }
 static void viewmodel_projection_end(void) { CHECK(lens == 1, "unbalanced lens"); lens = 0; }

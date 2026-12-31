@@ -46,7 +46,8 @@ def generated(control=None):
     for name in ["transparent_planar_glass", "transparent_model_world_bounds", "transparent_plane_model_order",
                  "transparent_chain_root", "rasterizer_transparent_geometry_order_models"]:
         code += "\n" + function(raster, name)
-    for name in ["rasterizer_sort_internal", "group_sorted_indices_cmpfn", "rasterizer_sort_external"]:
+    for name in ["rasterizer_sort_internal", "transparent_geometry_group_before_water", "group_sorted_indices_cmpfn",
+                 "rasterizer_sort_external"]:
         code += "\n" + function(core, name)
     if control:
         before, after = CONTROLS[control][0]
