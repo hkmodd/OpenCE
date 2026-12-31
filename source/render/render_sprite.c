@@ -92,6 +92,8 @@ symbols in this file:
 #include "custom_edition_cache.h" /* port: port/linux/game/custom_edition_cache.c */
 #include "mcc_sprites.h" /* port: port/linux/game/mcc_sprites.c */
 #include "view_fov.h" /* port: port/linux/game/view_fov.c */
+#include "halo_vr.h" /* port: port/linux/game/vr_view.c */
+#include "vr_math.h" /* port: port/linux/game/vr_math.c */
 
 /* ---------- constants */
 
@@ -668,7 +670,8 @@ void build_sprite_rotational(
 			first_sequence_index+1,
 			struct bitmap_group_sequence);
 		short sprite_count = (short)sequence->sprites.count;
-		unsigned long edge_flags = FLAG(_build_sprite_viewer_space_bit);
+		unsigned long edge_flags = FLAG(_build_sprite_viewer_space_bit) |
+			FLAG(_build_sprite_view_axes_bit); /* port: (the axes) */
 		short edge_sprite_index;
 
 		if (TEST_FLAG(flags, _build_sprite_rotational_sideways_rotation_animates_bit))
@@ -726,7 +729,7 @@ void build_sprite_rotational(
 			scale,
 			color,
 			fraction*fade,
-			FLAG(_build_sprite_viewer_space_bit));
+			FLAG(_build_sprite_viewer_space_bit) | FLAG(_build_sprite_view_axes_bit)); /* port: (the axes) */
 	}
 	return;
 }
@@ -935,6 +938,15 @@ static void build_sprite_compute_basis(
 		basis->left.i = 0.f;
 		basis->left.j = 1.f;
 		basis->left.k = 0.f;
+#ifndef HALO_GLES
+		/* port: on the view's axes smoke tilts with a headset's head and turns
+		as it looks around: there it stands upright in the world, facing the eye */
+		if (VR_RENDER_WORLD() && !TEST_FLAG(flags, _build_sprite_view_axes_bit) &&
+			!TEST_FLAG(data->flags, _build_sprites_first_person_bit))
+		{
+			vr_upright_axes(origin->n, build_sprite_globals.viewer_space_world_up.n, basis->forward.n, basis->left.n);
+		}
+#endif
 	}
 	else if (mode == _build_sprite_parallel)
 	{

@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure
 
-CASES = ["bounds", "pose", "scale", "helpers", "between", "axes", "steer", "heading", "throw", "elbow", "twist", "steady", "scope"]
+CASES = ["bounds", "pose", "scale", "helpers", "between", "axes", "steer", "heading", "throw", "elbow", "twist", "steady", "scope", "upright"]
 CONTROLS = {
     "bottom-is-top": (("bounds[2] = (float)tan(fov->down);", "bounds[2] = (float)tan(fov->up);"), "bounds"),
     "no-aspect": (("bounds[0] = (float)tan(fov->left) / aspect;", "bounds[0] = (float)tan(fov->left);"), "bounds"),
@@ -61,6 +61,9 @@ CONTROLS = {
     "scope-squeezed-across": (("aspect = (float)window[0] / (float)window[1];", "aspect = 1.0f;"), "scope"),
     "scope-unmagnified": (("size[1] * 0.5f / VR_SCOPE_EYE / magnification;", "size[1] * 0.5f / VR_SCOPE_EYE;"), "scope"),
     "scope-not-the-picture's": (("bounds[1] = size[0] * 0.5f", "bounds[1] = size[1]"), "scope"),
+    "upright-as-the-head": (("stand[axis] = world_up[axis] * (1.0f - share) + up[axis] * share;", "stand[axis] = up[axis];"),
+                            "upright"),
+    "upright-overhead-lost": (("share = share < 0.0f ? 0.0f", "share = share < 2.0f ? 0.0f"), "upright"),
     "toward-long-way": (("float sign = dot < 0.0f ? -1.0f : 1.0f;", "float sign = 1.0f;"), "steady"),
 }
 

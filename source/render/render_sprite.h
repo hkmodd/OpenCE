@@ -28,6 +28,7 @@ enum build_sprite_flags
 	_build_sprite_viewer_space_bit = 0,
 	_build_sprite_u_mirror_bit,
 	_build_sprite_v_mirror_bit,
+	_build_sprite_view_axes_bit, /* port: its rotation was measured on the view's own axes */
 	NUMBER_OF_BUILD_SPRITE_FLAGS,
 };
 

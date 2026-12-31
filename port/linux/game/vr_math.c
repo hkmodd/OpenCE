@@ -22,6 +22,10 @@ second the turn goes, and the cutoff its speed is smoothed at */
 #define VR_STEADY_CUTOFF 1.5f
 #define VR_STEADY_SPEED_CUTOFF 1.0f
 #define VR_STEADY_SPEED_SMOOTHING 4.0f
+/* vr_upright_axes: from this near straight up or down (the cosine) a
+picture begins to stand along the view's up, and all of it from this */
+#define VR_UPRIGHT_FROM 0.90f
+#define VR_UPRIGHT_TO 0.99f
 
 void vr_rotate(const float q[4], const float v[3], float out[3])
 {
@@ -238,6 +242,36 @@ float vr_wrap_angle(float angle)
 	if (wrapped < 0.0)
 		wrapped += 2.0 * VR_PI;
 	return (float)(wrapped - VR_PI);
+}
+
+void vr_upright_axes(const float at[3], const float world_up[3], float right[3], float up[3])
+{
+	float away = (float)sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]);
+	float ahead[3], stand[3], across[3], steep, share, length;
+	int axis;
+
+	right[0] = up[1] = 1.0f;
+	right[1] = right[2] = up[0] = up[2] = 0.0f;
+	if (!(away > 1e-6f))
+		return;
+	for (axis = 0; axis < 3; axis++)
+		ahead[axis] = at[axis] / away;
+	steep = (float)fabs(ahead[0] * world_up[0] + ahead[1] * world_up[1] + ahead[2] * world_up[2]);
+	share = (steep - VR_UPRIGHT_FROM) / (VR_UPRIGHT_TO - VR_UPRIGHT_FROM);
+	share = share < 0.0f ? 0.0f : share > 1.0f ? 1.0f : share;
+	for (axis = 0; axis < 3; axis++)
+		stand[axis] = world_up[axis] * (1.0f - share) + up[axis] * share;
+	across[0] = ahead[1] * stand[2] - ahead[2] * stand[1];
+	across[1] = ahead[2] * stand[0] - ahead[0] * stand[2];
+	across[2] = ahead[0] * stand[1] - ahead[1] * stand[0];
+	length = (float)sqrt(across[0] * across[0] + across[1] * across[1] + across[2] * across[2]);
+	if (!(length > 1e-3f))
+		return;
+	for (axis = 0; axis < 3; axis++)
+		right[axis] = across[axis] / length;
+	up[0] = right[1] * ahead[2] - right[2] * ahead[1];
+	up[1] = right[2] * ahead[0] - right[0] * ahead[2];
+	up[2] = right[0] * ahead[1] - right[1] * ahead[0];
 }
 
 int vr_limit_reach(float offset[3], float reach)

@@ -209,6 +209,12 @@ What sets the size the world is seen at, each measured or derived:
   headset asked for. A teammate watched afterwards (co-op) is followed from
   3 m behind, from one side of the world: their turns do not swing the eyes
   round them.
+- Smoke, explosions, sparks and the other flat pictures of the world stand
+  upright and face the eye (`vr_upright_axes`). The game lays them along the
+  view's own axes, so they tilted with the player's head and turned as it
+  looked around. One whose picture is turned to an axis measured on the
+  view, and those of the first-person weapon, are as they were, and so is
+  the game on a display.
 - The modern shadows (`display.modern_shadows`): a lamp's map is the lamp's
   view, the same from either eye, so the right eye takes the maps the left
   one had drawn (`eye_map_again`, `modern_shadows.c`), unless the lamp, its

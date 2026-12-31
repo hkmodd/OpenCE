@@ -570,5 +570,52 @@ int main(int argc, char **argv)
         vr_steady(&state, q, seconds, out);
         CHECK(state.valid && vr_quaternion_angle(out, q) < 1e-6f, "then the turn given");
     }
+    CASE("upright") {
+        /* a cloud in the world (OpenXR's axes: +y up), seen by heads turned every way */
+        static float const clouds[][3] = {{0, 0, -4}, {3, 1, -2}, {-5, -2, 1}, {0.3f, 1.5f, -0.9f}, {2, -1.4f, 0.1f}};
+        static float const sky[3] = {0, 1, 0}, ahead[3] = {0, 0, -2};
+        float right[3], up[3], away;
+        int cloud, turn, axis;
+
+        vr_upright_axes(ahead, sky, right, up);
+        CHECK(same3(right, 1, 0, 0) && same3(up, 0, 1, 0), "a level head: the view's own axes");
+        for (cloud = 0; cloud < 5; cloud++)
+            for (turn = 0; turn < 200; turn++) {
+                float yaw = turn * 0.7f, pitch = sinf(turn * 1.3f) * 1.2f, roll = sinf(turn * 2.1f) * 1.4f;
+                float y[4] = {0, sinf(yaw / 2), 0, cosf(yaw / 2)}, x[4] = {sinf(pitch / 2), 0, 0, cosf(pitch / 2)};
+                float z[4] = {0, 0, sinf(roll / 2), cosf(roll / 2)}, q[4], head[4], back[4], at[3], top[3], r[3], u[3];
+
+                vr_quaternion_multiply(y, x, q);
+                vr_quaternion_multiply(q, z, head);
+                for (axis = 0; axis < 4; axis++)
+                    back[axis] = axis == 3 ? head[axis] : -head[axis];
+                vr_rotate(back, clouds[cloud], at);
+                vr_rotate(back, sky, top);
+                vr_upright_axes(at, top, right, up);
+                vr_rotate(head, right, r);
+                vr_rotate(head, up, u);
+                away = sqrtf(clouds[cloud][0] * clouds[cloud][0] + clouds[cloud][2] * clouds[cloud][2]);
+                CHECK(fabsf(r[1]) < 1e-4f, "it stands upright whatever the head's tilt (%f)", (double)r[1]);
+                CHECK(same3(r, -clouds[cloud][2] / away, 0, clouds[cloud][0] / away), "the same way for every head");
+                CHECK(fabsf(u[0] * clouds[cloud][0] + u[1] * clouds[cloud][1] + u[2] * clouds[cloud][2]) < 1e-3f,
+                    "it faces the eye");
+                CHECK(u[1] > 0, "its top is up");
+            }
+        /* straight above and below, and at the eye: axes all the same, no numbers lost */
+        for (turn = 0; turn < 3; turn++) {
+            float at[3] = {0, turn == 0 ? 3.0f : turn == 1 ? -3.0f : 0, 0};
+
+            vr_upright_axes(at, sky, right, up);
+            CHECK(close_to(right[0] * right[0] + right[1] * right[1] + right[2] * right[2], 1, 1e-4f) &&
+                close_to(up[0] * up[0] + up[1] * up[1] + up[2] * up[2], 1, 1e-4f), "axes even where nothing stands");
+        }
+        {
+            /* the head thrown back at a cloud overhead: along the view's up */
+            static float const at[3] = {0.15f, 0, -3}, top[3] = {0, 0, -1};
+
+            vr_upright_axes(at, top, right, up);
+            CHECK(right[0] > 0.99f && up[1] > 0.99f, "overhead: along the view's up (%f, %f)", (double)right[0], (double)up[1]);
+        }
+    }
     return 0;
 }

@@ -96,6 +96,12 @@ float vr_yaw_of(const float direction[3], float otherwise);
 /* an angle wrapped to -pi..pi */
 float vr_wrap_angle(float angle);
 
+/* the right and up of a picture at `at` that faces the eye (at the origin)
+and stands along `world_up`, a unit vector; straight above the eye or below
+it, where nothing stands, along the view's own up. In a view's space, +x its
+right and +y its up */
+void vr_upright_axes(const float at[3], const float world_up[3], float right[3], float up[3]);
+
 /* the offset held to `reach` metres, its direction kept; returns whether it
 was shortened */
 int vr_limit_reach(float offset[3], float reach);
