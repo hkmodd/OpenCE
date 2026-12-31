@@ -202,6 +202,13 @@ What sets the size the world is seen at, each measured or derived:
   the heading is then set for the head to look where it looked
   (`looked_yaw`), after either; and the hands' places before are forgotten,
   so that no hand seems to have punched, thrown or flicked.
+- Dead, the eyes stay where the player fell (`vr_death.c`): 1.5 m behind the
+  place and 30 cm over it, or as near as the walls let them, after a blink,
+  so that the body goes down in front of them. The game's own camera flies
+  back from the body for three seconds, by up to 18 m, which nobody in a
+  headset asked for. A teammate watched afterwards (co-op) is followed from
+  3 m behind, from one side of the world: their turns do not swing the eyes
+  round them.
 - The modern shadows (`display.modern_shadows`): a lamp's map is the lamp's
   view, the same from either eye, so the right eye takes the maps the left
   one had drawn (`eye_map_again`, `modern_shadows.c`), unless the lamp, its

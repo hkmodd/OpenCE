@@ -128,6 +128,7 @@ cutscenes are drawn as always, onto the flat screen held in the room.
 #include "vr_twirl.h"
 #include "vr_weapon_drawn.h"
 #include "vr_weapon_places.h"
+#include "vr_death.h"
 #include "vr_rest.h"
 #include "vr_solid_world.h"
 #include "vr_hum.h"
@@ -498,6 +499,8 @@ static struct
 	/* ... the way the head last looked with it, and the recentres then: LOCAL
 	turned under the player, who still looks the same way */
 	real looked_yaw;
+	/* the player is dead: the eyes are vr_death.c's */
+	boolean dead;
 	unsigned long looked_recentres;
 	/* until a player aims (the main menu's scene, a game's first frame): the
 	head's yaw as the view began, and the recentre it was taken at */
@@ -5705,6 +5708,34 @@ static void vr_solid_hands(
 	vr_solid_world_update(&view, vr_view.solid);
 }
 
+/* the eyes while the player is dead (vr_death.c), in place of the game's
+flying camera; TRUE: they are somewhere else than the frame before */
+static boolean vr_dead_eyes(
+	struct vr_frame const *frame,
+	short local_player_index,
+	real heading,
+	real_point3d *eye)
+{
+	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f };
+	long player_index = local_player_get_player_index(local_player_index);
+	struct player_datum const *player = player_index == NONE ? NULL : player_get(player_index);
+	long watched = director_get_followed_unit(local_player_index);
+	float head[3], forward[3];
+
+	vr_view.dead = FALSE;
+	if (!player)
+		return FALSE;
+	if (player->unit_index != NONE)
+		return vr_death_lives(eye);
+	/* (none: a script's camera, or a flying one) */
+	if (watched == NONE)
+		return FALSE;
+	vr_view.dead = TRUE;
+	vr_rotate(frame->head.orientation, local_forward, head);
+	vr_local_to_world(head, heading, forward);
+	return vr_death_eyes(watched, watched == player->dead_unit_index, vr_yaw_of(forward, heading), vr_player_metre, eye);
+}
+
 short vr_render_windows(
 	struct render_window *windows,
 	short window_count)
@@ -5778,6 +5809,10 @@ short vr_render_windows(
 			vr_blink(VR_CUT_BLINK);
 		vr_view.cinematic = FALSE;
 		heading = vr_view.seat_view ? vr_seat_heading(TRUE) : vr_chase_heading(frame, &player);
+		if (vr_dead_eyes(frame, player.local_player_index, heading, &anchor))
+			vr_blink(VR_SEAT_BLINK);
+		if (vr_view.dead)
+			camera_at = anchor;
 	}
 	aspect = (real)(player.render_camera.viewport_bounds.x1 - player.render_camera.viewport_bounds.x0) /
 		(real)(player.render_camera.viewport_bounds.y1 - player.render_camera.viewport_bounds.y0);
@@ -9290,6 +9325,7 @@ void vr_view_reset(
 	vr_grenades_reset();
 	vr_catch_reset();
 	vr_rest_reset();
+	vr_death_reset();
 	vr_melee_reset();
 	vr_punch_reset();
 	vr_sword_reset();
