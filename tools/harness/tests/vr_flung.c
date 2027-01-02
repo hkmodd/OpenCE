@@ -15,7 +15,6 @@ enum { _object_dead_bit };
 enum { _object_at_rest_bit };
 enum { _biped_airborne_bit };
 enum { _unit_is_special_bit };
-#define TEST_FLAG(flags, bit) (((flags) & FLAG(bit)) != 0)
 #define PIN(x, low, high) ((x) < (low) ? (low) : (x) > (high) ? (high) : (x))
 #ifndef MIN
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
