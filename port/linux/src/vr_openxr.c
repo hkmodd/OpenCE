@@ -218,6 +218,8 @@ struct vr_swapchain
 	GLuint images[VR_SWAPCHAIN_IMAGES];
 	int acquired;
 	unsigned long index;
+	/* what it was given last, kept for the window (vr_release_shown) */
+	GLuint shown;
 };
 
 static struct
@@ -278,12 +280,11 @@ static struct
 	GLuint vignette_program;
 	GLint vignette_bounds, vignette_radii;
 	float vignette;
-	/* the window's steady picture (vr.window_steady), its program made at its
-	first use */
+	/* the window's picture (vr_window.c): the steady camera; the eye it is from,
+	whether it is both eyes' together, and which are kept for it (bits); and
+	whether the HUD is over it. All but the camera are this frame's */
 	struct vr_window window;
-	GLuint window_program;
-	GLint window_view;
-	int window_tried;
+	int window_eye, window_both, window_kept, window_hud;
 	/* a level's loading (vr_loading_at): this frame is one's, the ring
 	(vr_loading.c), its program made at its first use, and when it was last
 	stepped */
@@ -846,6 +847,7 @@ static const char *const vr_image_vertex_text =
 	"	gl_Position = vec4(corner.x * 2.0 - 1.0, (corner.y * 2.0 - 1.0) * rows, 0.0, 1.0);\n"
 	"}\n";
 
+static void vr_window_begin(void);
 static GLuint vr_image_program(const char *fragment_text, const char *what);
 static GLuint vr_build_program(const char *vertex_text, const char *fragment_text, const char *what);
 
@@ -2749,6 +2751,13 @@ void vr_dispose(void)
 	{
 		glDeleteFramebuffers(2, vr.framebuffers);
 		glDeleteTextures(1, &vr.mirror);
+		glDeleteTextures(1, &vr.panel.shown);
+		glDeleteTextures(1, &vr.visor.shown);
+		glDeleteTextures(1, &vr.scope.shown);
+		for (eye = 0; eye < VR_RETICLE_COUNT; eye++)
+			glDeleteTextures(1, &vr.reticle[eye].shown);
+		glDeleteTextures(1, &vr.beam.shown);
+		vr_window_gl_dispose();
 		xgpu_gl_state_invalidate();
 	}
 	/* (the runtime's library stays loaded: runtimes leave threads behind) */
@@ -3073,6 +3082,7 @@ int vr_frame_begin(void)
 		}
 		vr_eyes_resize();
 		vr.frame_begun = 1;
+		vr_window_begin();
 		vr.eyes_drawn[0] = vr.eyes_drawn[1] = 0;
 		vr.scope_drawn = 0;
 		vr.visor_drawn = 0;
@@ -3118,6 +3128,7 @@ int vr_frame_begin(void)
 	if (!vr_check(xrBeginFrame(vr.session, &begin), "xrBeginFrame"))
 		return 0;
 	vr.frame_begun = 1;
+	vr_window_begin();
 	vr.eyes_drawn[0] = vr.eyes_drawn[1] = 0;
 	vr.scope_drawn = 0;
 	vr.visor_drawn = 0;
@@ -3321,6 +3332,55 @@ static void vr_release(struct vr_swapchain *swapchain)
 	swapchain->acquired = 0;
 }
 
+/* what the window shows this frame (vr.window_view, vr.window_hud) */
+static void vr_window_begin(void)
+{
+	const char *view = config_string("vr.window_view");
+
+	vr.window_kept = 0;
+	vr.window_both = strcmp(view, "left") && strcmp(view, "right");
+	/* (both: from the weapon's side, vr_window.c) */
+	vr.window_eye = vr.window_both ? !config_boolean("vr.left_handed") : !strcmp(view, "right");
+	vr.window_hud = config_boolean("vr.window_hud");
+}
+
+/* a layer's image goes to the runtime, which takes it for itself: the window
+keeps what it shows (small ones shown small: with their mipmaps) */
+static void vr_release_shown(struct vr_swapchain *swapchain)
+{
+	GLuint image = swapchain->images[swapchain->index];
+
+	if (swapchain->acquired && vr.window_hud)
+	{
+		if (!swapchain->shown)
+		{
+			glGenTextures(1, &swapchain->shown);
+			glBindTexture(GL_TEXTURE_2D, swapchain->shown);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)swapchain->width, (GLsizei)swapchain->height, 0, GL_RGBA,
+				GL_UNSIGNED_BYTE, NULL);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		}
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, vr.framebuffers[0]);
+		glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, image, 0);
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, vr.framebuffers[1]);
+		glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, swapchain->shown, 0);
+		glDisable(GL_SCISSOR_TEST);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		glBlitFramebuffer(0, 0, (GLint)swapchain->width, (GLint)swapchain->height, 0, 0, (GLint)swapchain->width,
+			(GLint)swapchain->height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+		glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+		glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glBindTexture(GL_TEXTURE_2D, swapchain->shown);
+		glGenerateMipmap(GL_TEXTURE_2D);
+		glBindTexture(GL_TEXTURE_2D, 0);
+	}
+	vr_release(swapchain);
+}
+
 /* the picture (a texture whose rows are from the top) into a texture
 whose rows are from the bottom, as OpenGL's and the runtime's are; into a
 runtime's `image`, as that runtime takes them */
@@ -3385,7 +3445,7 @@ static void vr_draw_vignette(int eye, GLuint image)
 
 void vr_mark_near(int width, int height, float nearest)
 {
-	if (!vr.still_near_program)
+	if (!vr.still_near_program || !vr.still.held)
 		return;
 	glViewport(0, 0, width, height);
 	glDisable(GL_SCISSOR_TEST);
@@ -3447,7 +3507,7 @@ int vr_hidden_draw(int eye, int x, int y, int width, int height, float nearest)
 
 int vr_wants_depth(void)
 {
-	return vr.still_edges_program && vr.still.held;
+	return (vr.still_edges_program && vr.still.held) || vr.window_both;
 }
 
 void vr_still_edges(float amount, float turn, float heading, int cut, int quick)
@@ -3493,87 +3553,6 @@ static int vr_still_pictures(void)
 	glBindTexture(GL_TEXTURE_2D, 0);
 	vr.still_width = width;
 	vr.still_height = height;
-	return 1;
-}
-
-/* the window's steady picture (vr.window_steady, vr_window.c): what the eye's
-has on each pixel's ray */
-static GLuint vr_window_program(void)
-{
-	static const char *const fragment_text =
-		"#version 330 core\n"
-		"uniform sampler2D picture;\n"
-		/* (the camera's three rays, and the eye's field) */
-		"uniform vec4 view[4];\n"
-		"in vec2 position;\n"
-		"out vec4 colour;\n"
-		"void main()\n"
-		"{\n"
-		"	vec2 at = position * 2.0 - 1.0;\n"
-		"	vec3 ray = view[0].xyz + at.x * view[1].xyz + at.y * view[2].xyz;\n"
-		"	vec2 tangents = ray.xy / -ray.z;\n"
-		"	colour = vec4(texture(picture, (tangents - view[3].xz) / (view[3].yw - view[3].xz)).rgb, 1.0);\n"
-		"}\n";
-	GLuint program = vr_image_program(fragment_text, "the window's");
-
-	if (!program)
-		return 0;
-	glUseProgram(program);
-	/* (whatever the runtime's images do, the window's first row is its lowest,
-	which the game's glClipControl(GL_UPPER_LEFT) makes clip space's top) */
-	glUniform1f(glGetUniformLocation(program, "rows"), -1.0f);
-	glUniform1i(glGetUniformLocation(program, "picture"), 0);
-	vr.window_view = glGetUniformLocation(program, "view");
-	glUseProgram(0);
-	return program;
-}
-
-/* draws it; 0 if it is not to be */
-static int vr_draw_window_steady(int width, int height)
-{
-	struct vr_fov const *fov = &vr.frame.fov[0];
-	float tangents[4], rays[3][3], view[4][4];
-	int ray;
-
-	if (!config_boolean("vr.window_steady"))
-	{
-		vr.window.valid = 0;
-		return 0;
-	}
-	if (!vr.window_program && !vr.window_tried)
-		vr.window_program = vr_window_program();
-	vr.window_tried = 1;
-	tangents[0] = tanf(fov->left);
-	tangents[1] = tanf(fov->right);
-	tangents[2] = tanf(fov->down);
-	tangents[3] = tanf(fov->up);
-	if (!vr.window_program || !(tangents[0] < 0.0f) || !(tangents[1] > 0.0f) || !(tangents[2] < 0.0f) ||
-		!(tangents[3] > 0.0f))
-	{
-		return 0;
-	}
-	vr_window_step(&vr.window, vr.frame.eye[0].orientation, tangents, (float)width / (float)height,
-		vr.frame.display_period, rays);
-	memset(view, 0, sizeof(view));
-	for (ray = 0; ray < 3; ray++)
-		memcpy(view[ray], rays[ray], sizeof(rays[ray]));
-	memcpy(view[3], tangents, sizeof(tangents));
-	glBindFramebuffer(GL_FRAMEBUFFER, 0);
-	glViewport(0, 0, width, height);
-	glDisable(GL_SCISSOR_TEST);
-	glDisable(GL_BLEND);
-	glDisable(GL_DEPTH_TEST);
-	glDisable(GL_STENCIL_TEST);
-	glDisable(GL_CULL_FACE);
-	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-	glUseProgram(vr.window_program);
-	glUniform4fv(vr.window_view, 4, &view[0][0]);
-	glBindVertexArray(vr.vertex_array);
-	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, vr.mirror);
-	glBindSampler(0, 0);
-	glDrawArrays(GL_TRIANGLES, 0, 3);
-	glUseProgram(0);
 	return 1;
 }
 
@@ -3745,7 +3724,7 @@ static int vr_loading_eyes(void)
 		vr_release(&vr.eyes[eye]);
 		vr.eyes_drawn[eye] = 1;
 	}
-	vr_draw_loading(0, vr.mirror, vr.mirror_width, vr.mirror_height, 1.0f, 1.0f);
+	vr_draw_loading(vr.window_eye, vr.mirror, vr.mirror_width, vr.mirror_height, 1.0f, 1.0f);
 	return 1;
 }
 
@@ -3762,6 +3741,16 @@ void vr_loading_at(float done)
 	vr.loading_now = 1;
 	if (vr.frame.stereo && !strcmp(config_string("vr.loading"), "ring"))
 		vr_loading_step(&vr.loading, &vr.frame.head, done, vr_loading_seconds());
+}
+
+void vr_keep_eye(int eye, unsigned int texture, int width, int height, unsigned int depth, const float near_scale[2],
+	float weapon, float nearest)
+{
+	if (vr.window_both && vr.frame_begun && vr.frame.stereo && (eye == 0 || eye == 1) &&
+		vr_window_gl_keep(eye, texture, depth, width, height, near_scale, weapon, nearest))
+	{
+		vr.window_kept |= 1 << eye;
+	}
 }
 
 void vr_resolve_eye(int eye, unsigned int texture, int width, int height, unsigned int depth,
@@ -3810,8 +3799,8 @@ void vr_resolve_eye(int eye, unsigned int texture, int width, int height, unsign
 		vr_release(&vr.eyes[eye]);
 		vr.eyes_drawn[eye] = 1;
 	}
-	/* the window's mirror: the left eye */
-	if (eye == 0)
+	/* the window's mirror: its eye's, unless it has both, kept with their depth */
+	if (eye == vr.window_eye && !(vr.window_kept & 1 << eye))
 		vr_copy(texture, width, height, vr.mirror, vr.mirror_width, vr.mirror_height, 0);
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
@@ -3919,7 +3908,7 @@ static void vr_scope_finish(void)
 			vr.scope_pose.orientation[0], vr.scope_pose.orientation[1], vr.scope_pose.orientation[2],
 			vr.scope_pose.orientation[3], vr.scope_width);
 	}
-	vr_release(&vr.scope);
+	vr_release_shown(&vr.scope);
 	vr.scope_held = 0;
 	vr.scope_drawn = 1;
 }
@@ -3974,7 +3963,7 @@ static int vr_reticle_layer(int reticle, XrCompositionLayerQuad *quad)
 		vr_dump_texture(image, VR_CROSSHAIR_SIZE, VR_CROSSHAIR_SIZE, reticle ? "reticle1" : "reticle", vr.rows_from_top,
 			1);
 	}
-	vr_release(&vr.reticle[reticle]);
+	vr_release_shown(&vr.reticle[reticle]);
 	/* (its +z toward the head: a turn about +y, then a tilt about +x) */
 	yaw = (float)atan2(offset[0], offset[2]);
 	pitch = (float)-asin(offset[1] / distance);
@@ -4063,7 +4052,7 @@ static int vr_beam_layer(XrCompositionLayerQuad *quad)
 	if (!image)
 		return 0;
 	vr_copy(vr.beam_picture, VR_BEAM_WIDTH, VR_BEAM_LENGTH, image, VR_BEAM_WIDTH, VR_BEAM_LENGTH, 1);
-	vr_release(&vr.beam);
+	vr_release_shown(&vr.beam);
 	memset(quad, 0, sizeof(*quad));
 	quad->type = XR_TYPE_COMPOSITION_LAYER_QUAD;
 	quad->layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
@@ -4174,7 +4163,7 @@ int vr_resolve_visor(unsigned int texture)
 	vr_draw_program(program, texture, image, VR_VISOR_WIDTH, VR_VISOR_HEIGHT, 0);
 	if (vr.dumping)
 		vr_dump_texture(image, VR_VISOR_WIDTH, VR_VISOR_HEIGHT, "visor", 0, 1);
-	vr_release(&vr.visor);
+	vr_release_shown(&vr.visor);
 	vr.visor_drawn = 1;
 	return 1;
 }
@@ -4248,8 +4237,83 @@ static void vr_draw_picture(GLuint source, GLuint destination, GLsizei width, GL
 	vr_draw_picture_blended(source, destination, width, height, 0);
 }
 
-/* the mirror (the left eye) over the whole window, cut to its shape */
-static void vr_draw_mirror(void)
+/* the eyes' picture into the framebuffer bound, and the layers over it in the
+headset's own order; 0 when it could not be drawn */
+static int vr_draw_window_picture(const XrCompositionLayerQuad *const *layers, struct vr_swapchain *const *shown, int count,
+	int width, int height, float seconds)
+{
+	struct vr_window_eye eyes[2];
+	int both = vr.window_kept == 3, own = vr.window_eye, eye, layer;
+	float tangents[4], rays[3][3];
+
+	for (eye = 0; eye < 2; eye++)
+	{
+		eyes[eye].pose = vr.frame.eye[eye];
+		eyes[eye].tangents[0] = tanf(vr.frame.fov[eye].left);
+		eyes[eye].tangents[1] = tanf(vr.frame.fov[eye].right);
+		eyes[eye].tangents[2] = tanf(vr.frame.fov[eye].down);
+		eyes[eye].tangents[3] = tanf(vr.frame.fov[eye].up);
+		if (!(eyes[eye].tangents[0] < 0.0f) || !(eyes[eye].tangents[1] > 0.0f) || !(eyes[eye].tangents[2] < 0.0f) ||
+			!(eyes[eye].tangents[3] > 0.0f))
+		{
+			return 0;
+		}
+	}
+	if (both)
+		vr_window_field(&eyes[own], &eyes[!own], tangents);
+	else
+		memcpy(tangents, eyes[own].tangents, sizeof(tangents));
+	if (config_boolean("vr.window_steady"))
+	{
+		vr_window_step(&vr.window, eyes[own].pose.orientation, tangents, (float)width / (float)height, seconds, rays);
+	}
+	else
+	{
+		vr.window.valid = 0;
+		vr_window_crop(tangents, (float)width / (float)height, rays);
+	}
+	if (!vr_window_gl_draw(both ? 0 : vr.mirror, own, eyes, rays, width, height))
+		return 0;
+	for (layer = 0; layer < count; layer++)
+	{
+		const XrCompositionLayerQuad *quad = layers[layer];
+		struct vr_pose place;
+		float from[3], turned[3][3];
+
+		place.position[0] = quad->pose.position.x;
+		place.position[1] = quad->pose.position.y;
+		place.position[2] = quad->pose.position.z;
+		place.orientation[0] = quad->pose.orientation.x;
+		place.orientation[1] = quad->pose.orientation.y;
+		place.orientation[2] = quad->pose.orientation.z;
+		place.orientation[3] = quad->pose.orientation.w;
+		/* (what turns with the head: the HUD's panel has its place already) */
+		if (shown[layer] == &vr.visor)
+		{
+			float offset[3];
+			int axis;
+
+			vr_rotate(vr.frame.head.orientation, place.position, offset);
+			for (axis = 0; axis < 3; axis++)
+				place.position[axis] = vr.frame.head.position[axis] + offset[axis];
+			memcpy(place.orientation, vr.frame.head.orientation, sizeof(place.orientation));
+		}
+		else if (shown[layer] == &vr.panel)
+		{
+			place = vr.panel_pose;
+		}
+		if (shown[layer]->shown && vr_window_before(&place, &eyes[own].pose, rays, from, turned))
+		{
+			vr_window_gl_layer(shown[layer]->shown, from, turned, quad->size.width, quad->size.height, vr.rows_from_top,
+				(quad->layerFlags & XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT) != 0, width, height);
+		}
+	}
+	return 1;
+}
+
+/* the window: what the eyes saw (vr.window_view) and, with vr.window_hud, the
+layers the runtime laid over it, cut to the window's shape */
+static void vr_draw_mirror(const XrCompositionLayerQuad *const *layers, struct vr_swapchain *const *shown, int count)
 {
 	int window_width, window_height;
 	long width = vr.mirror_width, height = vr.mirror_height, x = 0, y = 0;
@@ -4257,8 +4321,29 @@ static void vr_draw_mirror(void)
 	platform_video_drawable_size(&window_width, &window_height);
 	if (window_width <= 0 || window_height <= 0)
 		return;
-	if (vr_draw_window_steady(window_width, window_height))
+	if (!vr.window_hud)
+		count = 0;
+	if (vr.dumping)
+	{
+		/* (a hidden window's own pixels are nobody's: drawn once more) */
+		GLuint picture;
+
+		glGenTextures(1, &picture);
+		glBindTexture(GL_TEXTURE_2D, picture);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, window_width, window_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+		glBindTexture(GL_TEXTURE_2D, 0);
+		glBindFramebuffer(GL_FRAMEBUFFER, vr.framebuffers[1]);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, picture, 0);
+		vr_draw_window_picture(layers, shown, count, window_width, window_height, 0.0f);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		vr_dump_texture(picture, window_width, window_height, "window", 0, 0);
+		glDeleteTextures(1, &picture);
+	}
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	if (vr_draw_window_picture(layers, shown, count, window_width, window_height, vr.frame.display_period))
 		return;
+	/* (without its programs: the eye's picture) */
 	if (width * window_height > height * window_width)
 	{
 		width = height * window_width / window_height;
@@ -4465,6 +4550,10 @@ int vr_present(unsigned int texture, int width, int height)
 	XrCompositionLayerProjection projection;
 	XrCompositionLayerQuad quad, visor, scope, reticles[VR_RETICLE_COUNT], beam;
 	const XrCompositionLayerBaseHeader *layers[5 + VR_RETICLE_COUNT];
+	/* those over the eyes, for the window, and whose image each shows */
+	const XrCompositionLayerQuad *over[4 + VR_RETICLE_COUNT];
+	struct vr_swapchain *shown[4 + VR_RETICLE_COUNT];
+	int over_count = 0;
 	uint32_t layer_count = 0;
 	GLuint image;
 	int eye, stereo, reticle, loading = vr.loading_now;
@@ -4509,6 +4598,8 @@ int vr_present(unsigned int texture, int width, int height)
 	if (stereo && vr.visor_drawn)
 	{
 		vr_visor_layer(&visor);
+		over[over_count] = &visor;
+		shown[over_count++] = &vr.visor;
 		layers[layer_count++] = (const XrCompositionLayerBaseHeader *)&visor;
 	}
 	image = vr.frame_state.shouldRender && !loading ? vr_acquire(&vr.panel) : 0;
@@ -4523,18 +4614,31 @@ int vr_present(unsigned int texture, int width, int height)
 		vr_draw_pointer(image);
 		if (vr.dumping)
 			vr_dump_texture(image, VR_PANEL_WIDTH, VR_PANEL_HEIGHT, stereo ? "hud" : "flat", 0, 1);
-		vr_release(&vr.panel);
+		if (stereo)
+			vr_release_shown(&vr.panel);
+		else
+			vr_release(&vr.panel);
 		vr_panel_layer(&quad, stereo);
+		over[over_count] = &quad;
+		shown[over_count++] = &vr.panel;
 		layers[layer_count++] = (const XrCompositionLayerBaseHeader *)&quad;
 		/* the menus' beam, over the panel */
 		if (vr_beam_layer(&beam))
+		{
+			over[over_count] = &beam;
+			shown[over_count++] = &vr.beam;
 			layers[layer_count++] = (const XrCompositionLayerBaseHeader *)&beam;
+		}
 	}
 	/* the reticles, over the world and the HUD (the scope's is its own) */
 	for (reticle = 0; reticle < VR_RETICLE_COUNT; reticle++)
 	{
 		if (stereo && vr.frame_state.shouldRender && vr_reticle_layer(reticle, &reticles[reticle]))
+		{
+			over[over_count] = &reticles[reticle];
+			shown[over_count++] = &vr.reticle[reticle];
 			layers[layer_count++] = (const XrCompositionLayerBaseHeader *)&reticles[reticle];
+		}
 	}
 	/* the scope's picture, over the HUD: it is nearer (no zoomed view drawn
 	over it, a HUD hidden by a script: as it is) */
@@ -4559,13 +4663,15 @@ int vr_present(unsigned int texture, int width, int height)
 		scope.pose.orientation.z = vr.scope_pose.orientation[2];
 		scope.pose.orientation.w = vr.scope_pose.orientation[3];
 		scope.size.width = scope.size.height = vr.scope_width;
+		over[over_count] = &scope;
+		shown[over_count++] = &vr.scope;
 		layers[layer_count++] = (const XrCompositionLayerBaseHeader *)&scope;
 	}
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
 	vr_end_frame(layers, layer_count);
 	if (stereo)
-		vr_draw_mirror();
+		vr_draw_mirror(over, shown, over_count);
 	else
 		vr_draw_flat(texture, width, height);
 	xgpu_gl_state_invalidate();

@@ -251,14 +251,26 @@ What sets the size the world is seen at, each measured or derived:
   0.2%. The head reaches 60 cm from the body on foot (the unit held
   back, or the stick moving it), 35 cm in a seat (a lean), and anywhere in the
   menus, cinematics and while dead.
-- The computer's window shows the left eye's picture, cut to its shape, or
-  with `vr.window_steady` (`vr_window.c`), for a video, what a camera sees
+- The computer's window shows what both eyes see, as one picture
+  (`vr.window_view`; `vr_window.c`, `vr_window_gl.c`), cut to its shape. Each
+  eye sees further on its own side (a Rift's 43.7 degrees there, 35.4 on the
+  other). The picture is one eye's, the one on the weapon's side, and past its
+  edge the other's, each pixel put where the first eye would have seen it: the
+  eyes are 6 to 7 cm apart, and a hand at half a metre is 7 degrees further
+  aside to one than to the other. How far off a pixel is comes from that eye's
+  depth, kept with its picture; the hands and the weapon are drawn in a
+  projection of their own, and are known by the stencil. What the lens hides of
+  the first eye's picture is taken from the other as well.
+- Over it is what the runtime lays over the eyes, in the same order and at the
+  same places: the visor, a menu's panel and beam, the crosshairs, a scope
+  (`vr.window_hud`). The images are the runtime's once released, so each is
+  copied first. The comfort vignette and the still edges are the headset's alone.
+- With `vr.window_steady`, for a video, the window shows what a camera sees
   that follows the head's turn smoothly, its horizon level: it shows three
   quarters of the view, and the rest is its room. Half a degree of tremor at
   5 Hz moves it less than a twentieth of one; a turn of 180 degrees a second
   leaves it behind until the picture's edge brings it along, so that no edge
-  is ever seen. One draw into the window, none into the headset.
-  `tools/harness/tests/test_vr_window.py`.
+  is ever seen. `tools/harness/tests/test_vr_window.py`.
 - The comfort vignette (`vr.vignette`, `vr_comfort`): each frame the
   world's place of LOCAL's origin (the head's place less the head's own
   offset in the room) and the heading are compared with the last frame's:
@@ -311,7 +323,7 @@ What sets the size the world is seen at, each measured or derived:
   loads a ring hangs far off in space, and is built as the level is read
   (`vr_loading.c`, `vr.loading`): the band's drawing begins the headset's
   frames then (`vr_loading_at`), as the main loop is not there to. The
-  window shows the left eye.
+  window shows the eyes' picture.
 
 ## The controllers
 

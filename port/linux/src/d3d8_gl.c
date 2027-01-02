@@ -10270,8 +10270,9 @@ void halo_vr_clear_transparent(void)
 
 /* an eye's window has ended: the back buffer's picture into its image
 (port/linux/src/vr_openxr.c). `clip` is the third column of the projection,
-what a pixel's depth is made of: its z's part and its own */
-void halo_vr_resolve_eye(int eye, const float clip[2])
+what a pixel's depth is made of: its z's part and its own; and how many times
+the latter the hands' and the weapon's is (vr_keep_eye) */
+void halo_vr_resolve_eye(int eye, const float clip[3])
 {
 	struct render_target_entry *back_buffer, *depth = NULL;
 	float near_scale[2] = { 0.0f, 0.0f };
@@ -10287,10 +10288,12 @@ void halo_vr_resolve_eye(int eye, const float clip[2])
 	{
 		/* (z over w is clip[0] + clip[1] / w, w the distance) */
 		render_target_resolve(&depth->target);
-		glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_get(0, depth->target.texture));
-		vr_mark_near((int)depth->target.gl_width, (int)depth->target.gl_height, xgpu_reversed_depth ? 1.0f : 0.0f);
 		near_scale[0] = (xgpu_reversed_depth ? -1.0f : 1.0f) / clip[1];
 		near_scale[1] = ((xgpu_reversed_depth ? 1.0f : 0.0f) - clip[0]) / clip[1];
+		vr_keep_eye(eye, back_buffer->target.texture, (int)depth->target.gl_width, (int)depth->target.gl_height,
+			depth->target.texture, near_scale, clip[2], xgpu_reversed_depth ? 1.0f : 0.0f);
+		glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_get(0, depth->target.texture));
+		vr_mark_near((int)depth->target.gl_width, (int)depth->target.gl_height, xgpu_reversed_depth ? 1.0f : 0.0f);
 	}
 	else
 	{

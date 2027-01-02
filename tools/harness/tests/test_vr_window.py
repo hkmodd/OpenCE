@@ -1,4 +1,4 @@
-"""The window's steady picture of the headset's view (port/linux/src/vr_window.c, vr.window_steady)."""
+"""The window's picture of the headset's view (port/linux/src/vr_window.c, vr.window_view and vr.window_steady)."""
 import re
 import sys
 from pathlib import Path
@@ -19,7 +19,7 @@ def generated(fault=None):
     return (("under_test.inc", re.sub(r'^#include ".*"$', "", "\n".join(parts), flags=re.M)),)
 
 
-@pytest.mark.parametrize("case", ["rest", "tremor", "turn", "level", "reset"])
+@pytest.mark.parametrize("case", ["rest", "tremor", "turn", "level", "reset", "crop", "field", "across", "before"])
 def test_window(case):
     status, output = run(build("vr_window", generated()), case)
     assert status == 0, output
@@ -36,6 +36,16 @@ def test_window(case):
     ("level", ("vr_window_level(window->steady, turn);", "memcpy(turn, window->steady, sizeof(turn));")),
     ("level", ("share = share < 0.0f ? 0.0f : share > 1.0f ? 1.0f : share;", "share = 1.0f;")),
     ("reset", ("vr_quaternion_angle(window->last, eye) > VR_WINDOW_CUT", "0")),
+    ("crop", ("rays[1][0] = wide < high * aspect ? wide : high * aspect;", "rays[1][0] = wide;")),
+    ("crop", ("(tangents[0] + tangents[1]) * 0.5f", "0.0f")),
+    ("field", ("if (side ? reach > tangents[1] : reach < tangents[0])", "if (0)")),
+    ("field", ("vr_rotate(turn, edge, seen);", "memcpy(seen, edge, sizeof(seen));")),
+    ("field", ("if ((float)fabs(seen[0]) < VR_WINDOW_WIDEST * -seen[2])", "if (1)")),
+    ("across", ("rows[row][3] = moved[row];", "rows[row][3] = apart[row];")),
+    ("across", ("own->pose.position[axis] - other->pose.position[axis]", "other->pose.position[axis] - own->pose.position[axis]")),
+    ("across", ("vr_window_turn(&own->pose, &other->pose, turn);", "vr_window_turn(&other->pose, &own->pose, turn);")),
+    ("before", ("vr_window_turn(pose, place, turn);", "vr_window_turn(place, pose, turn);")),
+    ("before", ("return from[2] > 0.0f;", "return 1;")),
 ])
 def test_negative_control(case, fault):
     status, output = run(build("vr_window", generated(fault)), case)

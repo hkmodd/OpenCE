@@ -502,6 +502,14 @@ static const struct config_setting config_settings[] =
 		"or films it: true, a camera that follows the head smoothly, its horizon\n"
 		"level, over a little less of the view; false, the left eye's as it is.\n"
 		"The headset's own view is the same. Applied at once." },
+	{ "vr.window_view", _config_string, "\"both\"", "HALO_VR_WINDOW_VIEW", _environment_value, _platform_desktop,
+		"With display.vr, what the computer's window shows: \"both\", all that the\n"
+		"two eyes see, as one picture; \"left\" or \"right\", that eye's alone. The\n"
+		"more square the window, the more of it there is to see. Applied at once." },
+	{ "vr.window_hud", _config_boolean, "true", "HALO_VR_WINDOW_HUD", _environment_value, _platform_desktop,
+		"With display.vr, the computer's window has the HUD, the crosshairs, the\n"
+		"scope and the menus over the view, as the headset has; false, the view\n"
+		"alone, for a film. Applied at once." },
 	{ "vr.loading", _config_string, "\"ring\"", "HALO_VR_LOADING", _environment_value, _platform_desktop,
 		"With display.vr, what is seen while a level loads: \"ring\", a Halo far\n"
 		"off in space that is built round as the level is read, and through\n"

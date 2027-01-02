@@ -626,7 +626,9 @@ the setting for one start of the game. It has priority over the file.
 | `vr.image_rows` | `"auto"` | `HALO_VR_IMAGE_ROWS` | With `display.vr`, how the OpenXR runtime takes the rows of the game's images: `"bottom"` first (OpenGL's and OpenXR's way), `"top"` first, or `"auto"`: from the top for SteamVR, which otherwise shows the game upside down, from the bottom for any other runtime. Read at start. |
 | `vr.hud` | `"helmet"` | `HALO_VR_HUD` | With `display.vr`, where the HUD's shield, health, ammunition, grenades and motion sensor are: `"helmet"`, each out at its edge of the view, as on a visor's glass, or `"panel"`, on the flat panel ahead with the rest of the HUD (the messages, and the marks on the world). |
 | `vr.loading` | `"ring"` | `HALO_VR_LOADING` | With `display.vr`, what is seen while a level loads: `"ring"`, a Halo far off in space that is built round as the level is read, and through which the level then shows; `"screen"`, the game's own picture and its band of light, on the menus' panel. LOADING in VR Setup > HUD and Display. |
-| `vr.window_steady` | `false` | `HALO_VR_WINDOW_STEADY` | With `display.vr`, the picture in the computer's window, for who watches or films it: `true`, a camera that follows the head smoothly, its horizon level, over a little less of the view; `false`, the left eye's as it is. The headset's own view is the same. |
+| `vr.window_steady` | `false` | `HALO_VR_WINDOW_STEADY` | With `display.vr`, the picture in the computer's window, for who watches or films it: `true`, a camera that follows the head smoothly, its horizon level, over a little less of the view; `false`, the eyes' as it is. The headset's own view is the same. |
+| `vr.window_view` | `"both"` | `HALO_VR_WINDOW_VIEW` | With `display.vr`, what the computer's window shows: `"both"`, all that the two eyes see, as one picture; `"left"` or `"right"`, that eye's alone. The more square the window, the more of it there is to see |
+| `vr.window_hud` | `true` | `HALO_VR_WINDOW_HUD` | With `display.vr`, the computer's window has the HUD, the crosshairs, the scope and the menus over the view, as the headset has; `false`, the view alone, for a film |
 | `vr.hud_spread` | `34.0` | `HALO_VR_HUD_SPREAD` | With `vr.hud` `"helmet"`, how far out to each side its pieces reach, in degrees from straight ahead, from `18` to `45`. Further, a lens blurs them. |
 | `vr.hud_distance` | `15.0` | `HALO_VR_HUD_DISTANCE` | With `display.vr`, how far before the head the HUD's panel is held, in metres, from `0.5` to `100`. It fills as much of the view at any distance. |
 | `vr.hud_width` | `10.0` | `HALO_VR_HUD_WIDTH` | With `display.vr`, the HUD panel's width as it would be at 15 m, in metres, from `0.2` to `100`: `10` is about 37 degrees across. |
@@ -1290,7 +1292,8 @@ screen, with the cause in the log.
   MELEE AND GRENADES, VEHICLES, BODY AND SENSES, BUTTONS, HUD AND MENUS,
   and PICTURE AND SYSTEM (the resolution, the shadows, the refresh rate,
   VR servers). A row that another of its page makes idle is hidden.
-- The window shows the left eye, or that panel's picture.
+- The window shows what both eyes see (`vr.window_view`), or that panel's
+  picture.
 - The game draws a frame for each of the headset's, at the time the runtime
   gives, and blends the game's 30 ticks a second for each, as SMOOTH
   MOTION does (on in the headset whatever its setting). V-sync and the

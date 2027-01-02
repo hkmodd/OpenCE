@@ -179,8 +179,14 @@ the top) is an eye's: into that eye's image. `depth` is its depth's texture
 is depth * near_scale[0] + near_scale[1] */
 void vr_resolve_eye(int eye, unsigned int texture, int width, int height, unsigned int depth,
 	const float near_scale[2]);
-/* whether the eyes' depth is wanted this frame (vr_still_edges) */
+/* whether the eyes' depth is wanted this frame (vr_still_edges, and the
+window's picture of both eyes: vr.window_view) */
 int vr_wants_depth(void);
+/* ... for that window: the eye's picture and its depth, before vr_mark_near.
+One over the distance of the hands and the weapon is `weapon` times what
+near_scale makes of their depth; `nearest` is the nearest depth there is */
+void vr_keep_eye(int eye, unsigned int texture, int width, int height, unsigned int depth, const float near_scale[2],
+	float weapon, float nearest);
 /* the hands and the weapon made the nearest there is, in the depth and stencil
 bound, `width` by `height`: the game draws them in a projection of their own
 (rasterizer_set_frustum_z), whose depths mean other distances than the
@@ -191,7 +197,7 @@ int vr_hidden_draw(int eye, int x, int y, int width, int height, float nearest);
 /* D3DDevice_Present: the back buffer's picture is the HUD over the eyes
 drawn this frame, or (no eyes drawn) the menus' and loading screens' flat
 screen: into the panel's image, and the frame ends. Then the window: 1 if
-the mirror (the left eye) was drawn into it, 0 to draw the back buffer as
+the eyes' picture was drawn into it, 0 to draw the back buffer as
 always */
 int vr_present(unsigned int texture, int width, int height);
 /* the scope's window has ended: the picture in the back buffer's rectangle

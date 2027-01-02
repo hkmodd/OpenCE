@@ -163,7 +163,7 @@ the back buffer's picture into an eye's image */
 void halo_vr_clear_transparent(void);
 void halo_vr_mirror_winding(int mirrored);
 void halo_vr_two_sided(int two_sided);
-void halo_vr_resolve_eye(int eye, const float clip[2]);
+void halo_vr_resolve_eye(int eye, const float clip[3]);
 void halo_vr_hidden_area(int eye);
 /* ... and a rectangle of it (the screen's coordinates) into the scope's,
 or the reticle's picture */
@@ -6495,11 +6495,17 @@ void vr_render_window_end(
 	{
 		/* (the eye looks along its z, either way: w is the distance, in the
 		game's units) */
-		float clip[2];
+		float clip[3];
+		real weapon_near = rasterizer_globals.first_person_weapon_near_clip_distance;
+		real weapon_far = rasterizer_globals.first_person_weapon_far_clip_distance;
 
 		clip[0] = global_window_parameters.frustum.projection_matrix[2][2] /
 			global_window_parameters.frustum.projection_matrix[2][3];
 		clip[1] = global_window_parameters.frustum.projection_matrix[3][2] / vr_player_metre;
+		/* (the hands and the weapon are drawn in a projection of their own:
+		render_camera_hack_frustum_z) */
+		clip[2] = global_window_parameters.frustum.projection_matrix[3][2] * (weapon_far - weapon_near) /
+			(weapon_near * weapon_far * -2.0f);
 		halo_vr_hidden_area(-1);
 		halo_vr_resolve_eye(vr_render_pass == _vr_render_pass_right_eye, clip);
 	}
