@@ -17,7 +17,7 @@ def generated(fault=None):
     return (('under_test.inc', re.sub(r'^#include ["<].*[">]$', '', code, flags=re.M)),)
 
 
-@pytest.mark.parametrize('case', ['fist', 'weapon', 'boarded', 'reach', 'short', 'asleep', 'wall', 'blow', 'what', 'foe-first', 'moved', 'way'])
+@pytest.mark.parametrize('case', ['fist', 'thrust', 'weapon', 'boarded', 'reach', 'short', 'asleep', 'wall', 'blow', 'what', 'foe-first', 'moved', 'way'])
 def test_case(case):
     status, output = run(build('vr_melee', generated()), case)
     assert status == 0, output
@@ -25,6 +25,11 @@ def test_case(case):
 
 @pytest.mark.parametrize('fault,case', [
     (('distance + MAX(reach, under) * metre', 'distance + 3.0f * metre'), 'fist'),
+    (('#define VR_MELEE_THRUST 1.15f', '#define VR_MELEE_THRUST 0.0f'), 'thrust'),
+    (('#define VR_MELEE_THRUST 1.15f', '#define VR_MELEE_THRUST 3.0f'), 'thrust'),
+    (('#define VR_MELEE_THRUST_SPEED 1.5f', '#define VR_MELEE_THRUST_SPEED 0.1f'), 'thrust'),
+    (('if (!hand->armed && normalize3d(&thrust)', 'if (normalize3d(&thrust)'), 'thrust'),
+    (('touched = 0.0f;\n', 'touched = 9.0f;\n'), 'thrust'),
     (('#define VR_MELEE_SHORT 0.5f', '#define VR_MELEE_SHORT 0.0f'), 'short'),
     (('#define VR_MELEE_SHORT 0.5f', '#define VR_MELEE_SHORT 1.5f'), 'short'),
     (('MAX(VR_MELEE_RIFLE - length, 0.0f)', 'VR_MELEE_RIFLE'), 'short'),

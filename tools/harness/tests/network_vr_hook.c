@@ -92,6 +92,11 @@ static boolean unit_can_use_weapon(long unit, long weapon){(void)unit;(void)weap
 static real_vector3d accelerated;static int accelerations;
 static void item_accelerate(long item, real_vector3d const *by, boolean detonates){(void)item;(void)detonates;accelerated=*by;accelerations++;}
 static real_matrix4x3 nodes[6];
+/* how much of the way a hooked foe comes, and that it was drawn (vr_flung.c's) */
+static real foe_share=1.0f;static int draws;static long drawn_index;
+static real vr_flung_share(long index){(void)index;return foe_share;}
+static boolean vr_flung_draws(long index, real_point3d const *chest, real share)
+{CHECK(share==foe_share&&chest->z>0.3f,"to the chest, by its weight");draws++;drawn_index=index;return FALSE;}
 static real_matrix4x3 *object_get_node_matrix(long index, short node)
 {
  short i=(short)DATUM_INDEX_TO_ABSOLUTE_INDEX(index);
@@ -370,6 +375,15 @@ int main(int argc,char **argv)
   network_vr_hook_biped_prepare(&physics);CHECK(accelerations==1 && holds(0),"as far as a cable is long");
   things[4].object.object.position.x=NETWORK_VR_HOOK_LONGEST+0.5f;
   network_vr_hook_biped_prepare(&physics);CHECK(accelerations==1 && !holds(0),"no further");
+ } else CASE("foe") {
+  struct network_vr_hook hook;struct biped_physics physics;
+  world();memset(&physics,0,sizeof(physics));physics.biped_index=OBJECT(1);physics.position=things[1].object.object.position;
+  hook=on_thing(2,_network_vr_hook_foe);tell(&hook,0);CHECK(holds(0),"a foe holds");
+  foe_share=1.0f;draws=0;network_vr_hook_biped_prepare(&physics);CHECK(draws==1&&drawn_index==OBJECT(2),"the light one comes");
+  foe_share=0.0f;network_vr_hook_biped_prepare(&physics);CHECK(draws==1,"the heavy one does not");
+  foe_share=1.0f;things[2].object.object.bounding_sphere_center.x=NETWORK_VR_HOOK_LONGEST+5.0f;
+  network_vr_hook_biped_prepare(&physics);CHECK(draws==1,"nor one further than any cable");
+  world();network_vr_hook_biped_prepare(&physics);CHECK(draws==1,"nor with no hook in it");
  } else CASE("land") {
   struct network_vr_hook hook,none;struct biped_physics physics;boolean hangs;short i;
   world();memset(&physics,0,sizeof(physics));physics.biped_index=OBJECT(1);physics.landing_velocity=1.0f;

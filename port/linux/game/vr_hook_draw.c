@@ -593,7 +593,7 @@ void vr_hook_draw(
 			mark->colour[0] = shown.in_reach ? 0.15f : 1.0f;
 			mark->colour[1] = shown.in_reach ? 1.0f : 0.16f;
 			mark->colour[2] = shown.in_reach ? 0.35f : 0.10f;
-			mark->colour[3] = shown.in_reach ? 0.9f : 0.6f;
+			mark->colour[3] = (shown.in_reach ? 0.9f : 0.6f) * shown.mark_shown;
 		}
 	}
 	vr_hook_gl_draw(&scene);

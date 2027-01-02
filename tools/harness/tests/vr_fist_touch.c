@@ -6,7 +6,7 @@ enum { VR_HAND_LEFT = 0, VR_HAND_RIGHT, VR_HAND_COUNT };
 enum { VR_TOUCH_NONE, VR_TOUCH_ANY, VR_TOUCH_FOE };
 enum { _object_type_biped = 0, _object_dead_bit = 2, FIRST_PERSON_WEAPON_OTHER_HAND = 4 };
 struct vr_melee_touch { short kind; };
-struct vr_melee_hand { real_point3d grip, muzzle; real_vector3d barrel; boolean armed; };
+struct vr_melee_hand { real_point3d grip, muzzle; real_vector3d barrel, thrust; boolean armed; };
 struct placed { real_point3d position; };
 struct object_marker { struct placed matrix; };
 struct unit_datum
@@ -24,6 +24,7 @@ static struct
 	real_point3d muzzle, other_muzzle;
 	real_vector3d barrel, other_barrel, strike_way[VR_HAND_COUNT];
 	struct vr_melee_touch touch[VR_HAND_COUNT];
+	real frame_heading;
 } vr_view;
 static struct biped_datum player;
 static int fist[VR_HAND_COUNT], stirs[VR_HAND_COUNT], sword;
@@ -36,6 +37,10 @@ static real vr_player_metre = 0.328f;
 #define vr_input_stirring(hand) stirs[hand]
 #define vr_input_fist(hand) fist[hand]
 #define vr_sword_held(hand) sword
+#define vr_input_fist_way(hand, way) memset(way, 0, sizeof(way))
+#define vr_local_to_world(way, heading, out) ((void)(heading), memcpy(&(out), way, sizeof(way)))
+/* (the harness's vector has no array beside its members) */
+#define n i
 #define vr_solid_undone(hand, muzzle, barrel) ((void)0)
 #define vr_melee_way(other, graph, model, animation, left, way) ((void)(way))
 #define vr_melee_touch(unit, eyes, head, held, metre, met) ((met)->kind = VR_TOUCH_FOE)

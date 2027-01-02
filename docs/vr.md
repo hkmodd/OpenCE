@@ -489,7 +489,7 @@ What sets the size the world is seen at, each measured or derived:
   evenly; let go, that goes in 1.2 s. Two
   half swings of 14 cm (10 to the side) and 0.14 to 0.6 s in a row begin it;
   no turn for 1.6 half swings ends it; its pace gives the speed, all of it at
-  2.8 steps a second. A trigger, a grenade in the hand, a reload, a crouch or
+  2.8 steps a second. A shot, a grenade in the hand, a reload, a crouch or
   the zoom end it. While it lasts a hand strikes from 3.5 m/s only, the whip
   does not reload and a dip of the knees does not jump. The body keeps the
   speed it left the ground with (`network_vr_player_run`,
@@ -542,11 +542,18 @@ What sets the size the world is seen at, each measured or derived:
   that hand's own velocity, opened at the chest or with no swing it goes back
   there, seen on its way; the other hand's grip on it takes it over. The
   trigger of the hand that holds it makes it live (its light, a pulse), and
-  again safe: a live one falls from a hand that only opens. The button's grenade
-  comes to the hand from the chest too, in a tenth of a second, wherever the
-  hand is. A fist is not a grenade: the trigger of a hand whose grip is closed
+  again safe: a live one falls from a hand that only opens. The hand has to be
+  turned to the chest, or across or up: one that points ahead (within 53 degrees
+  of where the head faces) is a fist, and takes none. In five evenings 33 grips
+  closed there, 32 of them to punch or to shoot the hook from a bent elbow, and
+  their triggers then made those grenades live. The quick throw: the trigger of an
+  empty hand raised beside the face (8 to 50 cm out, from 25 under the eyes to 40
+  over them, no more than 25 before them) has one in it, from the chest in a tenth
+  of a second; anywhere else that trigger takes none, nor does it throw while that
+  hand steadies the weapon. In a network game with push to talk, the trigger within
+  25 cm of the eyes is the microphone's. A fist is not a grenade: the trigger of a hand whose grip is closed
   takes none, and one taken goes back if the grip closes within 0.15 s of the
-  trigger, unless at the chest, where the grip has it. A hand at a reload, on the weapon, with a magazine, the hook or
+  trigger. A hand at a reload, on the weapon, with a magazine, the hook or
   the helmet takes none. On another's server one at a time is held, and
   the game throws it, as before.
 - The helmet (`vr.helmet`; `vr_helmet.c`, `vr_helmet_view.c`). With both hands
@@ -594,6 +601,16 @@ What sets the size the world is seen at, each measured or derived:
   (0.18 s) goes when it is there. Loose rope is taken in at 4 m/s, so that flying past the
   anchor ends in a swing and not in a fall. A tick that would cross the level
   ends where it began, and going back to a checkpoint lets go.
+  A foe it bites comes by its weight, as its tag has it (the acceleration
+  scale; `vr_flung_share`, `vr_flung.c`): a grunt, a jackal, a marine or an
+  infected flies to the player, who stays where they stand, at 16 m/s to 1.5 m
+  from their chest; an Elite comes half of the way and the player the other
+  half; a Hunter and a vehicle hold, and the player goes to them. (Ten metres,
+  in the game: the grunt is there in 0.7 s; the player and the Elite meet in
+  0.5.) Another player, whoever sits, and the dead are as before.
+  The green mark of what the claw would bite shows while the closed hand aims:
+  ahead of the body, still, for a moment, and with no foe in a fist's reach. A
+  fist that runs or fights shows none.
   The claw reaches 50 m (an item 25 m, or what lies about the ground aimed at
   from afar would come instead), and a rope gets no longer than 60 m.
   With the stick pushed on, a claw in the ground ahead slings (`vr_sling.c`, no
@@ -1040,7 +1057,10 @@ What sets the size the world is seen at, each measured or derived:
   with dark edges, red on an enemy; at its foot the magnification, the metres
   to what the shot meets and the rounds in the magazine. A Rift CV1 has 13.6
   pixels in a degree: the ring is 42 of them wide, the game's own was 5.
-- Held to the eye, a weapon zooms (`vr.scope_auto`, `vr_scope.c`): the
+- Held to the eye, a weapon zooms (`vr.scope_auto`, `vr_scope.c`; "scope", as
+  it comes, the sniper rifle's alone; "on", the pistol's and the rocket
+  launcher's sights too, which a player who only shoots met before the eyes at
+  every shot; "off", by the button): the
   sniper rifle's plate within 30 cm of either eye, 12 degrees of its axis and
   20 of where the head looks, for a tenth of a second; let go past 36 cm, 20
   or 32 degrees, or, so near that those are less, 3.2 and 7 cm off its axis
@@ -1306,7 +1326,11 @@ What sets the size the world is seen at, each measured or derived:
   the bodies between leave it out of reach: by half of what the weapon lacks
   to a rifle's length (a pistol 45 cm beyond its muzzle, a rifle 30), and
   brought down, 25 to 45 degrees under the eyes, by up to 75 cm (one asleep
-  at the feet).
+  at the feet). An empty fist faster than 1.5 m/s strikes the living foe that
+  it goes toward, 1.15 m beyond it on its way and 22 cm to each side (of an
+  evening's punches three had met a foe, as the eyes put them nearer than they
+  are): standing still, an Elite is hit with 2.3 m between the two bodies'
+  middles, and with 2.6 no more.
 - The energy sword (`vr.energy_sword`, `port/linux/game/energy_sword.c`,
   `port/linux/game/vr_sword.c`, `port/linux/src/vr_blade.c`). The game's sword
   is a weapon that blows up when an Elite lets it go, and that a player's body
@@ -1320,8 +1344,14 @@ What sets the size the world is seen at, each measured or derived:
   the knuckles, 15 degrees under where the hand points. The game's own model
   is drawn at the hand at the headset's rate, with its glow and its light. The
   model has the blades on a node of their own: that node grows as a hand takes
-  or draws the sword (0.22 s, a kick in the hand) and goes in as it is let go
-  or put away (0.35 s), the light and the glow with it.
+  or draws the sword (0.22 s, a kick in the hand, sparks, its light brighter
+  for a moment) and goes in as it is let go or put away (0.35 s, a hum that
+  falls), the light and the glow with it. A tap of the trigger (0.28 s, the
+  blade still, no foe in a lunge's reach) puts it out, and the next press
+  lights it. The others see it so (two bits of the pose, `network_vr.c`).
+  Held, the trigger charges the blade in 0.35 s: it shivers, the hum rises and
+  the hand feels it beat, which is how a player learns that it does something.
+  The other hand is free: the sword is not held in two.
   It cuts where it passes: each frame its two edges are laid from where they
   were to where they are, in steps of 12 cm of the point, through as many as
   four bodies. How hard is told by the speed of the place that touches, in the
@@ -1348,13 +1378,20 @@ What sets the size the world is seen at, each measured or derived:
   trigger of the hand that holds the sword and a stroke of that arm (0.4 of a
   blow, the hand at 1.4 m/s), within 0.2 s of each other, whichever is first.
   The foe is within 30 degrees of the look and 75 of the blade, seen, on the
-  same level (1.3 m), and 2 to 5.5 m away: nearer, the arm is enough. The
+  same level (1.3 m), and 2 to 9 m away: nearer, the arm is enough. With no
+  foe there a blade charged by half leaps 6.5 m the way the player looks, and
+  who is met on it takes the blow. The
   player is carried level toward them as the game's own movement (`bipeds.c`
   is given the velocity it wishes), so that walls hold and slopes slow it; the
   floor ahead is looked for every 25 cm, and an edge is where it stops. It
-  quickens by 47 m/s a second, as the hook draws, to 11 m/s, and brakes by 60
-  to stand 1.35 m from the foe: 2.6 m in 0.43 s, and 4.2 m, the most, in under
-  0.75. The first touch on the way, or its end, is the blow of both blades,
+  quickens by 135 m/s a second to 18 m/s, and brakes by 120
+  to stand 1.35 m from the foe (in the game, an Elite 8 m away: 6.65 m in
+  0.53 s, and dead).
+  Out of a jump it goes through the air, up or down to the foe (1.5 m over the
+  player at the most) or, with none, where they look, and leaves them as fast
+  as 8 m/s; it brings nobody down faster than they land unhurt, and a wall on
+  the way leaves 2.5 m/s of its speed across, or they slid off it at 8 to
+  where they never looked. The first touch on the way, or its end, is the blow of both blades,
   twice the tag's. Nothing turns, tilts or widens the view. Opening the hand,
   or drawing it straight back behind where the stroke began, stops it (one arm
   in five comes back 20 cm in that time by itself, one in thirty that far). While the trigger is held a foe
@@ -1363,8 +1400,7 @@ What sets the size the world is seen at, each measured or derived:
   asked for a lunge 13,101 times, foe or no foe, and with the trigger 937
   (that evening's trigger fired guns). In another's co-op its speed is within
   what a host lets a player on foot go; its blow is told as any of the blade's.
-  Off the ground there is none, and a foe that gets in a seat on the way ends
-  it.
+  A foe that gets in a seat on the way ends it.
   An Elite's own blow with its sword, one that would reach the player, is
   turned by a player's lit one held across it: within 40 cm of the way from its middle to theirs, 40 degrees or
   more off that way. Nobody is hurt, sparks fly where they meet, the hand
@@ -1870,7 +1906,8 @@ one. A simulated headset that is to join a network game keeps time with
 By those rules, with the hands as they hold, a headset's player carries
 four weapons, not two, each in its place: one in each hand and one at
 each shoulder (`port/linux/game/vr_places.c`, kept by `vr_places_update`
-in `vr_view.c`). What the player sees is what the player has: the game
+in `vr_view.c`). Who begins with two has the second at the shoulder of the
+other hand, so that the first has its own to go to. What the player sees is what the player has: the game
 moves no weapon by itself. A weapon comes by a hand alone: an empty hand's
 grip pressed at a weapon on the ground within its reach takes it into that
 hand, whether or not the other grips its own; neither the game's action

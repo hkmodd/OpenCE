@@ -102,9 +102,9 @@
 		<string text=""/>
 		<string text="How fast a swing must be to strike what it touches.\nHARD, if moving the arms strikes by accident."/>
 		<string text="BY STRENGTH: close an empty hand and punch:\nfaster hits harder. In a campaign or a VR server."/>
-		<string text="TO TAKE: an Elite's stays where it falls, for your\nhand. AS THE GAME: it is gone."/>
-		<string text="Hold the trigger as you strike at a foe a few steps\naway: you go there. Your view does not turn."/>
-		<string text="THROWN: take one at your chest, by grip or trigger,\nand throw it. BUTTON: the trigger throws at once."/>
+		<string text="TO TAKE: an Elite's stays where it falls. Its trigger\nlights the blade, a tap puts it out."/>
+		<string text="Hold the trigger till the blade hums, then strike:\nyou leap at the foe, or ahead. In a jump too."/>
+		<string text="THROWN: grip one at your chest, or the trigger\nbeside your face. BUTTON: the trigger throws one."/>
 		<string text="Close an empty hand on a live grenade to hold it,\nopen it to throw it back. In a game played alone."/>
 	</strings>
 </menus>

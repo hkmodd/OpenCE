@@ -93,14 +93,14 @@ are switched with, with no grenade to choose for hands that are full, the
 other hand's: X the right one's, by Y, which is the left one's.
 
 The throw (vr.throw_gesture). A grenade is taken by the grip of an empty
-hand at the chest (vr_pouch.c), or by the grenade's button (the off trigger)
-held, wherever the hand is, which presses nothing; let go in a
+hand at the chest (vr_pouch.c), or by the grenade's button held, which presses
+nothing (the off trigger, of a hand raised beside the face); let go in a
 swing of the arm (the hand's smoothed speed past VR_THROW_SPEED, a throw at
 the ground's past VR_THROW_DOWN_SPEED, once it has gone VR_THROW_TRAVEL
 from where the swing began) it throws it, let go otherwise it keeps it: a
 press alone, a hand that trembles, turns or is lowered throws nothing. With
-both hands on the weapon neither is free to throw: the button pressed then
-throws at once where the weapon points, as a pad's does; one held as the
+both hands on the weapon neither is free to throw: a button that is no trigger
+then throws at once where the weapon points, as a pad's does; one held as the
 hand takes the weapon puts its grenade back. The throw
 keeps the hand's fastest smoothed velocity and where it let go
 (vr_input_throw), which vr_view.c sends the host (network_vr_throw): the
@@ -947,27 +947,22 @@ static int vr_thrown(struct vr_input *input, struct vr_frame const *frame, struc
 		if (bindings[control] == VR_BIND_THROW_GRENADE)
 		{
 			held |= (hand->buttons & vr_control_buttons[control]) != 0;
-			/* (the trigger of a fist closes the fist: it takes no grenade) */
+			/* (the trigger of a fist closes the fist: it takes no grenade; nor
+			does one of a hand that is not raised to throw) */
 			pressed |= (hand->buttons & ~input->held[index] & vr_control_buttons[control]) != 0 &&
-				(control != VR_CONTROL_TRIGGER || !(hand->buttons & VR_BUTTON_GRIP));
+				(control != VR_CONTROL_TRIGGER || !(hand->buttons & VR_BUTTON_GRIP)) &&
+				(control != VR_CONTROL_TRIGGER || !input->physical || vr_pouch_raised(frame, index));
 		}
 	}
 	/* (nor does a fist whose trigger closed first: the grenade goes back, and a
-	punch is one as if it had never been taken; at the chest the grip has it) */
+	punch is one as if it had never been taken) */
 	if (input->grenade_held[index] == VR_GRENADE_BUTTON && trigger && own->seconds < VR_CLENCH_SECONDS &&
 		(hand->buttons & ~input->held[index] & VR_BUTTON_GRIP))
 	{
-		if (vr_pouch_at(frame, index))
-		{
-			input->grenade_held[index] = VR_GRENADE_GRIP;
-		}
-		else
-		{
-			input->grenade_held[index] = VR_GRENADE_NONE;
-			input->punch_calm = input->clench_calm[index] - own->seconds;
-			input->grenades_back[index]++;
-			return 0;
-		}
+		input->grenade_held[index] = VR_GRENADE_NONE;
+		input->punch_calm = input->clench_calm[index] - own->seconds;
+		input->grenades_back[index]++;
+		return 0;
 	}
 	if (pressed && !input->grenade_held[index] && !vr_helmet_grip(&input->helmet, index) &&
 		!vr_catch_grip(&input->caught, index))
@@ -2134,6 +2129,17 @@ static void vr_hooking(struct vr_input *input, struct vr_frame const *frame, str
 			settings->board_hold[hand])), free,
 		settings->grip_toggle,
 		input->hook_ended[hand], seconds);
+	{
+		static float const local_forward[3] = { 0.0f, 0.0f, -1.0f }, still[3] = { 0.0f, 0.0f, 0.0f };
+		float looks[3], points[3];
+
+		vr_rotate(frame->head.orientation, local_forward, looks);
+		vr_rotate(state->aim.orientation, local_forward, points);
+		vr_hook_hand_mark(hook, looks[0] * points[0] + looks[1] * points[1] + looks[2] * points[2],
+			vr_distance(input->hand_velocity[hand], still), input->run.running || input->punch_calm > 0.0f ||
+			input->fist[hand].wait > 0.0f || input->fist[!hand].wait > 0.0f || ((frame->hand[!hand].buttons & VR_BUTTON_GRIP) &&
+			!input->hook[!hand].out && vr_hand_free(input, frame, settings, !hand)), seconds);
+	}
 	/* (nor is the pull that drew it in the shot of the weapon it brought, or
 	a grenade's, until it is let go) */
 	if (!(state->buttons & VR_BUTTON_TRIGGER))
@@ -2159,12 +2165,15 @@ static void vr_running(struct vr_input *input, struct vr_frame const *frame, str
 	input->run_ahead[0] += (forward[0] - input->run_ahead[0]) * blend;
 	input->run_ahead[1] += (forward[2] - input->run_ahead[1]) * blend;
 	length = sqrtf(input->run_ahead[0] * input->run_ahead[0] + input->run_ahead[1] * input->run_ahead[1]);
-	/* (a hand that fires, holds a grenade or works on the weapon is no
-	runner's, nor is one not seen) */
+	/* (a hand that fires, holds a grenade, hangs by the hook or works on the
+	weapon is no runner's, nor is one not seen. A trigger that fires nothing, a
+	fist's or a sword's, hinders no run) */
 	if (settings->run_gesture && settings->on_foot && length > 0.1f && !input->crouch.crouched && !input->crouch_on &&
 		!input->grenade_held[main_index] && !input->grenade_held[off_index] && !input->magazine &&
-		!(settings->reload & VR_RELOAD_BEGUN) && !(main_hand->buttons & VR_BUTTON_TRIGGER) &&
-		!(off_hand->buttons & VR_BUTTON_TRIGGER) && off_hand->tracked && !off_hand->guessed)
+		!(settings->reload & VR_RELOAD_BEGUN) && !input->hook[main_index].out && !input->hook[off_index].out &&
+		!((main_hand->buttons & VR_BUTTON_TRIGGER) && !settings->blade[main_index] && (input->holding || !input->physical)) &&
+		!((off_hand->buttons & VR_BUTTON_TRIGGER) && !settings->blade[off_index] &&
+			(input->off_holding || input->supporting || !input->physical)) && off_hand->tracked && !off_hand->guessed)
 	{
 		way = !input->supporting ? VR_RUN_ONE : main_hand->tracked && !main_hand->guessed ? VR_RUN_BOTH : VR_RUN_NONE;
 		for (axis = 0; axis < 3; axis++)
@@ -2541,7 +2550,9 @@ void vr_input_update(struct vr_input *input, struct vr_frame const *frame, struc
 					if (hand_gestures[hand][control] != VR_BIND_THROW_GRENADE)
 						continue;
 					hand_gestures[hand][control] = VR_BIND_NONE;
-					if (settings->grenades && (frame->hand[hand].buttons & ~input->held[hand] & vr_control_buttons[control]))
+					/* (the finger of a hand that steadies the weapon throws
+					nothing: of an evening's 16, none was meant) */
+					if (settings->grenades && !(control == VR_CONTROL_TRIGGER && input->physical) && (frame->hand[hand].buttons & ~input->held[hand] & vr_control_buttons[control]))
 					{
 						input->throw_seconds = VR_PRESS_SECONDS;
 						input->aimed_throws++;
@@ -3329,7 +3340,7 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->hip_holsters = !strcmp(config_string("vr.holsters"), "hips");
 	settings->helmet = config_boolean("vr.helmet") && vr_render_helmet_known();
 	settings->grenades = vr_render_grenades(&settings->grenade_type, &settings->grenades_other);
-	settings->talk_gesture = settings->gestures && !strcmp(config_string("audio.voice_chat"), "push_to_talk");
+	settings->talk_gesture = settings->gestures && vr_render_talks() && !strcmp(config_string("audio.voice_chat"), "push_to_talk");
 	settings->move_turn = vr_input_move_turn;
 	settings->move_toward = !strcmp(config_string("vr.move_toward"), "hand") ? VR_MOVE_HAND :
 		!strcmp(config_string("vr.move_toward"), "weapon") ? VR_MOVE_WEAPON :
@@ -3343,6 +3354,8 @@ static void vr_input_settings_read(struct vr_input_settings *settings)
 	settings->touching[VR_HAND_RIGHT] = vr_render_touching(VR_HAND_RIGHT, &settings->touch_along[VR_HAND_RIGHT],
 		settings->strike_way[VR_HAND_RIGHT]);
 	settings->fists = vr_render_fists();
+	settings->blade[VR_HAND_LEFT] = vr_render_blade(VR_HAND_LEFT);
+	settings->blade[VR_HAND_RIGHT] = vr_render_blade(VR_HAND_RIGHT);
 	settings->seat_stick = vr_render_seat_stick();
 	settings->drive = vr_render_drive();
 	settings->handles = vr_render_handles();
@@ -3706,6 +3719,11 @@ unsigned long vr_input_strikes(void)
 int vr_input_fist(int hand)
 {
 	return vr_input_state.fist[hand].closed > 0.0f;
+}
+
+void vr_input_fist_way(int hand, float way[3])
+{
+	memcpy(way, vr_input_state.fist[hand].velocity, sizeof(vr_input_state.fist[hand].velocity));
 }
 
 int vr_input_stirring(int hand)

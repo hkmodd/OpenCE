@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness import CHECK_FAILED, build, mutated, run
 import test_vr_input
 
-CASES = ["both", "count", "fist", "kinds", "back", "live", "pass", "busy", "elsewhere", "feel", "toggle", "caught"]
+CASES = ["both", "count", "fist", "kinds", "back", "live", "pass", "busy", "elsewhere", "feel", "toggle", "caught", "pointing", "raised"]
 CONTROLS = {
     "one-a-frame": (("				input->hand_throws[hand]++;\n", "				input->hand_throws[hand]++;\n				break;\n"), "both"),
     "one-swing-for-both": (("memcpy(input->throw_velocity[index], peak, sizeof(input->throw_velocity[index]));",
@@ -28,11 +28,10 @@ CONTROLS = {
     "fist-of-any-button": (("(control != VR_CONTROL_TRIGGER || !(hand->buttons & VR_BUTTON_GRIP))", "!(hand->buttons & VR_BUTTON_GRIP)"), "fist"),
     "clench-keeps": (("own->seconds < VR_CLENCH_SECONDS &&", "0 &&"), "fist"),
     "clench-whenever": (("own->seconds < VR_CLENCH_SECONDS &&", "1 &&"), "fist"),
-    "clench-no-punch": (("			input->punch_calm = input->clench_calm[index] - own->seconds;\n", ""), "fist"),
-    "clench-at-the-chest": (("		if (vr_pouch_at(frame, index))\n		{", "		if (0)\n		{"), "fist"),
+    "clench-no-punch": (("		input->punch_calm = input->clench_calm[index] - own->seconds;\n", ""), "fist"),
     "no-other-kind": (("	return !now->game && now->left[!chosen] >", "	return 0 && now->left[!chosen] >"), "kinds"),
     "thrown-at-the-chest": (("		if (vr_pouch_at(frame, index))\n			thrown = 0;\n		else if", "		if"), "back"),
-    "never-back": (("		input->grenades_back[index]++;\n		return 0;", "		return 0;"), "back"),
+    "never-back": (("	if (!thrown)\n	{\n		input->grenades_back[index]++;\n", "	if (!thrown)\n	{\n"), "back"),
     "never-live": (("				own->live = !own->live;\n", ""), "live"),
     "live-for-good": (("		own->live = touching ? 0 : other->live;\n", ""), "live"),
     "duplicated": (("			held[!hand] = VR_GRENADE_NONE;\n			pouch->passes++;", "			pouch->passes++;"), "pass"),
@@ -47,6 +46,9 @@ CONTROLS = {
     "belt-too": (("#define VR_POUCH_BELOW_FAR 0.42f", "#define VR_POUCH_BELOW_FAR 0.62f"), "elsewhere"),
     "caught-and-taken": ((" && !vr_catch_grip(&input->caught, hand);", ";"), "caught"),
     "caught-grip-free": (("		vr_catch_grip(&input->caught, hand) ||\n", ""), "caught"),
+    "fist-at-the-chest": ((" && vr_pouch_turned(frame, hand);", ";"), "pointing"),
+    "fist-of-the-room": (("vr_input_from_head(frame, points, points) && -points[2]", "-points[2]"), "pointing"),
+    "trigger-from-anywhere": ((" || vr_pouch_raised(frame, index));", " || 1);"), "raised"),
     "ahead-too-near": (("#define VR_POUCH_AHEAD 0.21f", "#define VR_POUCH_AHEAD 0.17f"), "elsewhere"),
     "ahead-too": (("#define VR_POUCH_AHEAD 0.21f", "#define VR_POUCH_AHEAD 0.45f"), "elsewhere"),
     "other-side-too": (("place[0] > VR_POUCH_OUT_NEAR &&", "place[0] > -VR_POUCH_OUT_FAR &&"), "elsewhere"),

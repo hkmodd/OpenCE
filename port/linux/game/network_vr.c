@@ -817,6 +817,27 @@ boolean network_vr_reload_waits(long unit_index)
 		TEST_FLAG(network_vr_pose_get(unit->unit.player_index)->flags, _network_vr_pose_reload_waits_bit);
 }
 
+boolean network_vr_sword_dark(long weapon_index)
+{
+	struct object_datum const *object = object_try_and_get(weapon_index);
+	struct unit_datum const *unit = object ? unit_try_and_get(object->object.parent_object_index) : NULL;
+	struct network_vr_pose const *pose;
+	boolean left;
+
+	if (!unit || unit->unit.player_index == NONE)
+		return FALSE;
+	if (distributed_player_is_local(unit->unit.player_index))
+		return vr_sword_dark(weapon_index) != 0;
+	pose = network_vr_server() ? network_vr_pose_get(unit->unit.player_index) : NULL;
+	if (!pose)
+		return FALSE;
+	/* (the weapon in hand is the main hand's) */
+	left = TEST_FLAG(pose->flags, _network_vr_pose_left_handed_bit) != 0;
+	if (unit_inventory_get_weapon(object->object.parent_object_index, unit->unit.current_weapon_index) != weapon_index)
+		left = !left;
+	return TEST_FLAG(pose->flags, left ? _network_vr_pose_left_dark_bit : _network_vr_pose_right_dark_bit) != 0;
+}
+
 /* ---------- the weapon taken with the hand */
 
 /* players.c's _network_pickup_weapon: what a client's player picked up,

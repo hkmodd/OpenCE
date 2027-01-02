@@ -23,6 +23,7 @@ overtaken by the next, and one not heard of is gone.
 #include "network_vr.h"
 #include "network_distributed.h"
 #include "halo_vr.h"
+#include "vr_flung.h"
 #include "vr_rope.h"
 #include "game/game.h"
 #include "game/game_globals.h"
@@ -512,6 +513,22 @@ static void network_vr_hook_item(
 	item_accelerate(line->hook.object_index, &push, FALSE);
 }
 
+/* (the host) a foe that the player's claw holds: those that are no heavier
+than the player come to them, as far as vr_flung.c has it */
+static void network_vr_hook_foe(
+	struct network_vr_hook_line const *line,
+	real_point3d const *chest)
+{
+	struct object_datum const *object = network_vr_hook_object(&line->hook);
+	real share = object ? vr_flung_share(line->hook.object_index) : 0.0f;
+
+	if (share > 0.0f && distance_squared3d(&object->object.bounding_sphere_center, chest) <=
+		NETWORK_VR_HOOK_LONGEST * NETWORK_VR_HOOK_LONGEST)
+	{
+		(void)vr_flung_draws(line->hook.object_index, chest, share);
+	}
+}
+
 /* the client's player whose biped it is, on the host; or NONE */
 static short network_vr_hook_player(
 	long biped_index)
@@ -869,6 +886,8 @@ void network_vr_hook_biped_prepare(
 
 		if (network_vr_hook_holding(player_index, hand) && line->hook.kind == _network_vr_hook_item)
 			network_vr_hook_item(line, &chest);
+		else if (network_vr_hook_holding(player_index, hand) && line->hook.kind == _network_vr_hook_foe)
+			network_vr_hook_foe(line, &chest);
 	}
 }
 

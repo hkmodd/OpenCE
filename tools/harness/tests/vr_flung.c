@@ -12,12 +12,22 @@ typedef union { struct { real i, j, k; }; real n[3]; } flung_vector;
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 enum { _object_type_biped, _object_type_vehicle };
 enum { _object_dead_bit };
+enum { _object_at_rest_bit };
+enum { _biped_airborne_bit };
+enum { _unit_is_special_bit };
+#define TEST_FLAG(flags, bit) (((flags) & FLAG(bit)) != 0)
+#define PIN(x, low, high) ((x) < (low) ? (low) : (x) > (high) ? (high) : (x))
+#ifndef MIN
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#endif
 enum { _damage_area_of_effect_bit };
 #define _object_mask_biped 1
-struct object_header { short type; long parent_object_index; unsigned short damage_flags; short owner_team_index; long location;
+struct object_header { short type; unsigned long flags; long parent_object_index; unsigned short damage_flags; short owner_team_index; long location;
 	real_vector3d translational_velocity; real_point3d bounding_sphere_center; };
 struct object_datum { long definition_index; struct object_header object; };
-struct unit_datum { long definition_index; struct object_header object; struct { long player_index; } unit; };
+struct unit_datum { long definition_index; struct object_header object; struct { long player_index; } unit; struct { unsigned long flags; } biped; };
+#define biped_datum unit_datum
 #define THINGS 40
 static struct unit_datum things[THINGS];
 static int gone[THINGS], left;
@@ -29,12 +39,14 @@ static void *there(long index) { void *object = object_try_and_get(index); CHECK
 #define object_try_and_get(i) ((struct object_datum *)object_try_and_get(i))
 #define unit_try_and_get(i) ((struct unit_datum *)object_try_and_get(i))
 #define player_try_and_get(i) (!left && (i) == 7)
-static struct { struct { real acceleration_scale; } object; } definition = { { 1.0f } };
+static struct { struct { real acceleration_scale; } object; struct { unsigned long flags; } unit; } definition = { { 1.0f }, { 0 } };
+#define biped_definition_get(i) ((void)(i), &definition)
+#define biped_get(i) ((struct unit_datum *)there(i))
 #define object_definition_get(i) ((void)(i), &definition)
 #define game_team_is_enemy(a, b) ((a) != (b))
 static real magnitude3d(real_vector3d const *v) { return sqrtf(v->i * v->i + v->j * v->j + v->k * v->k); }
 static real dot_product3d(real_vector3d const *a, real_vector3d const *b) { return a->i * b->i + a->j * b->j + a->k * b->k; }
-static void normalize3d(real_vector3d *v) { real l = magnitude3d(v); if (l > 0.0f) { v->i /= l; v->j /= l; v->k /= l; } }
+static real normalize3d(real_vector3d *v) { real l = magnitude3d(v); if (l > 0.0f) { v->i /= l; v->j /= l; v->k /= l; } return l; }
 static void scale_vector3d(real_vector3d const *a, real c, real_vector3d *r) { r->i = c * a->i; r->j = c * a->j; r->k = c * a->k; }
 static void vector_from_points3d(real_point3d const *a, real_point3d const *b, real_vector3d *r) { r->i = b->x - a->x; r->j = b->y - a->y; r->k = b->z - a->z; }
 struct damage_data { long definition, flags, location, owner_object_index, owner_player_index; short owner_team_index; real_point3d origin, epicenter; real_vector3d direction; real multiplier; };
@@ -48,12 +60,15 @@ static void object_cause_damage(struct damage_data *damage, long object, short a
 	CHECK(dealing, "no machine reports it");
 	hurts[object]++; last = *damage;
 }
+static int turns;
 static void biped_accelerate(long object, real_vector3d const *by)
 {
 	real half = things[object].object.damage_flags ? 1.0f : 0.5f;
 
 	things[object].object.translational_velocity.i += half * by->i;
 	things[object].object.translational_velocity.k += half * by->k;
+	things[object].biped.flags |= FLAG(_biped_airborne_bit);
+	turns++;
 }
 static short objects_in_sphere(long a, long b, long *location, real_point3d const *at, real radius, long *found, short most)
 {
@@ -124,6 +139,47 @@ int main(int argc, char **argv)
 		CHECK(hurts[1] == 1, "and a wall hurts it");
 		tick();
 		CHECK(hurts[1] == 1, "once");
+	}
+	CASE("weights") {
+		/* the maps' own numbers: a grunt, a jackal, a flood come, an elite half, a hunter and the unmoved none */
+		CHECK(vr_flung_share_of(0.9f) == 1 && vr_flung_share_of(1.0f) == 1 && vr_flung_share_of(1.2f) == 1, "the light");
+		CHECK(fabsf(vr_flung_share_of(0.6f) - 0.5f) < 0.01f, "an elite: %f", vr_flung_share_of(0.6f));
+		CHECK(vr_flung_share_of(0.5f) == 0 && vr_flung_share_of(0.0f) == 0, "a hunter, and what nothing moves");
+		definition.object.acceleration_scale = 0.9f;
+		CHECK(vr_flung_share(1) == 1 && vr_flung_share(0) == 0, "no player");
+		things[1].object.parent_object_index = 3;
+		CHECK(vr_flung_share(1) == 0, "none in a seat");
+		things[1].object.parent_object_index = NONE; definition.unit.flags = FLAG(_unit_is_special_bit);
+		CHECK(vr_flung_share(1) == 0, "none that the game does not move");
+		definition.unit.flags = 0;
+		CHECK(vr_flung_comes_at(1) > 12.0f && vr_flung_comes_at(0.5f) < 12.0f, "how fast");
+	}
+	CASE("drawn") {
+		/* a grunt 20 m off comes to the chest in under two seconds, and stops before it */
+		real_point3d chest = { { 0, 0, 0.35f } };
+		real fastest = 0.0f, was, steepest = 0.0f;
+		int there = 0;
+
+		definition.object.acceleration_scale = 0.9f; turns = 0;
+		things[1].object.bounding_sphere_center.x = 6.5f;
+		for (index = 0; index < 60 && !there; index++)
+		{
+			was = things[1].object.translational_velocity.i;
+			there = vr_flung_draws(1, &chest, 1.0f);
+			if (was - things[1].object.translational_velocity.i > steepest)
+				steepest = was - things[1].object.translational_velocity.i;
+			things[1].object.bounding_sphere_center.x += things[1].object.translational_velocity.i;
+			things[1].object.bounding_sphere_center.z += things[1].object.translational_velocity.k;
+			if (SPEED(1) > fastest) fastest = SPEED(1);
+		}
+		CHECK(there && index > 30 && index < 60, "there, after %d ticks", index);
+		CHECK(fastest > 12.0f && fastest < 17.0f && steepest < 4.5f * METRE, "%f m/s, by %f", fastest, steepest / METRE);
+		CHECK(things[1].object.bounding_sphere_center.x > 0.3f && things[1].object.bounding_sphere_center.x < 0.56f &&
+			SPEED(1) < 4.0f, "before the chest, slow: %f, %f", things[1].object.bounding_sphere_center.x, SPEED(1));
+		CHECK(turns == 1, "turned to it once (%d)", turns);
+		CHECK(vr_flung_draws(0, &chest, 1.0f) && SPEED(0) == 0, "a player is not");
+		gone[1] = 1;
+		CHECK(vr_flung_draws(1, &chest, 1.0f), "nor what is gone");
 	}
 	CASE("spared") {
 		/* no friend, no player, none in a seat, none behind */

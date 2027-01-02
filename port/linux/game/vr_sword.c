@@ -6,8 +6,9 @@ makes it a weapon, port/linux/src/vr_blade.c tells a stroke from a touch).
 
 It is held as an Elite holds it: the fist on the bar, the blades ahead of the
 knuckles; the game's own model, at the headset's rate, one to one with the
-hand. Drawn or taken, the blade comes out of the handle, and it is out as long
-as the hand has it.
+hand. Drawn or taken, the blade comes out of the handle; a tap of the trigger
+puts it out, and a press lights it again. Held, the trigger charges it: it
+shivers, hums higher, and the hand feels it, more with a foe in reach.
 
 It cuts where it passes. Each frame the two edges of the blade are laid from
 where they were to where they are, in steps no further apart than a body is
@@ -21,8 +22,10 @@ third of the sword's; and not at all where running arms bring it through them.
 The hand's trigger and a stroke toward a foe out of the arm's reach are Halo 2's
 lunge (vr.sword_lunge; port/linux/src/vr_lunge.c): the player is carried along
 the ground to a blade's length of the foe, by the game's own movement, walls
-and all, and the blow is both blades'. Only the place moves: nothing here turns
-a view or an aim.
+and all, and the blow is both blades'. Out of a jump it goes through the air,
+straight at the foe. With the blade charged and no foe there it goes where the
+player looks, and the first it meets has the blow. Only the place moves:
+nothing here turns a view or an aim.
 
 This machine deals the damage as it deals its player's melee. By a VR server's
 rules a client's cuts are its host's to deal, told of each (network_vr_blow.c);
@@ -61,6 +64,7 @@ each for one. To a friend it deals none.
 #include "physics/breakable_surfaces.h"
 #include "physics/collision_usage.h"
 #include "physics/collisions.h"
+#include "physics/physics.h"
 #include "scenario/scenario.h"
 #include "sound/game_sound.h"
 #include "tag_files/tag_groups.h"
@@ -122,6 +126,18 @@ time than this (seconds), and the mark's size */
 looked for this far apart on the way, and is one no deeper than this under the
 feet */
 #define VR_SWORD_LEVEL 1.3f
+/* out of a jump, a foe is no further over the player than this (metres), and
+with none the way goes up and down no steeper (sines); nor does it bring anyone
+down faster than this of what the ground forgives */
+#define VR_SWORD_OVER 1.5f
+#define VR_SWORD_CLIMBS 0.25f
+#define VR_SWORD_DIVES 0.85f
+#define VR_SWORD_SOFTLY 0.9f
+/* a wall met in the air leaves of its speed across no more than this (m/s):
+whoever slides off it at a lunge's is thrown where they never looked */
+#define VR_SWORD_GLANCES 2.5f
+/* charged so far, the blade takes its player where no foe is */
+#define VR_SWORD_CHARGED 0.45f
 #define VR_SWORD_FLOOR_STEP 0.25f
 #define VR_SWORD_FLOOR_UNDER 0.9f
 /* between two bodies' sides as it stops, where those are wider than a man's */
@@ -137,14 +153,26 @@ away after this long (seconds), and in as much more */
 #define VR_SWORD_HUM 0.05f
 #define VR_SWORD_SWUNG 0.30f
 #define VR_SWORD_RESTS 2.5f
+/* ... charged, and as much more with a foe in reach, so many times a second */
+#define VR_SWORD_CHARGE 0.14f
+#define VR_SWORD_CHARGE_READY 0.22f
+#define VR_SWORD_BEATS 11.0f
+/* what is seen of it: the blade's shiver (radians), so many times a second */
+#define VR_SWORD_SHIVER 0.006f
+#define VR_SWORD_SHIVERS 31.0f
 /* a stroke's speed at the blade's middle (metres a second) */
 #define VR_SWORD_FAST 8.0f
 /* what is heard: a second of each loop, at this rate */
 #define VR_SWORD_RATE 24000
 #define VR_SWORD_LOOP 24000
 #define VR_SWORD_READY_HIGHER 0.12f
+#define VR_SWORD_CHARGE_HIGHER 0.30f
 #define VR_SWORD_LOUD_HUM 0.16f
 #define VR_SWORD_LOUD_HISS 0.5f
+
+#define VR_SWORD_LIGHTS "sound\\sfx\\weapons\\plasma rifle\\startcharge"
+/* (a Jackal's shield as it falls: a field that gives way) */
+#define VR_SWORD_GOES_OUT "sound\\sfx\\weapons\\shield fx\\deplete"
 
 /* ---------- structures */
 
@@ -183,6 +211,11 @@ struct vr_sword
 	real sparks;
 	boolean whistled;
 	struct vr_lunge_hand asks;
+	struct vr_lunge_press press;
+	/* its player put it out; it was lit as last seen */
+	boolean dark, lit;
+	/* the time of its shiver (seconds) */
+	real shiver;
 	/* the trigger is held and a foe is in a lunge's reach: for so long more
 	(seconds; 0: no) */
 	real ready;
@@ -194,7 +227,10 @@ struct vr_sword_lunge
 	struct vr_lunge going;
 	int hand;
 	long weapon_index, unit_index, target_index;
-	/* the foe, there as last alive; the way to it, level */
+	/* out of a jump, through the air */
+	boolean flies;
+	/* the foe (NONE: none), there as last alive, or the end; the way to it,
+	level on the ground */
 	real_point3d to;
 	real_vector3d way;
 	/* the hand as its stroke began (metres, the player's own space) */
@@ -215,7 +251,8 @@ static struct
 	short cut_count;
 	void *hum, *hiss;
 	boolean sounds_made;
-	real out;
+	/* how much of a blade is heard, and the frame's time (seconds) */
+	real out, seconds;
 	/* the game's clock when it last went on: earlier than that, back at a
 	saved game */
 	long time;
@@ -291,12 +328,13 @@ static void vr_sword_sounds_new(
 }
 
 /* both hands' swords as one sound: the hum rises with the blade as it comes
-out and with its speed, the hiss is its speed's */
+out, with its charge and with its speed, and falls away, louder, as it goes in,
+whatever hand has it by then; the hiss is its speed's */
 static void vr_sword_heard(
 	boolean quiet)
 {
-	real out = 0.0f, fast = 0.0f;
-	boolean ready = FALSE;
+	real out = 0.0f, fast = 0.0f, charge = 0.0f, loud, high;
+	boolean ready = FALSE, falls;
 	int hand;
 
 	for (hand = 0; hand < VR_HAND_COUNT; hand++)
@@ -307,19 +345,25 @@ static void vr_sword_heard(
 			continue;
 		out = MAX(out, energy_sword_blade(sword->weapon_index));
 		fast = MAX(fast, PIN(sword->blade.heard / VR_SWORD_FAST, 0.0f, 1.5f));
+		charge = MAX(charge, sword->press.charge);
 		ready = ready || sword->ready > 0.0f || (vr_swords.lunge.going.on && vr_swords.lunge.hand == hand);
 	}
+	if (!quiet)
+		out = MAX(out, vr_swords.out - vr_swords.seconds / ENERGY_SWORD_IN);
+	falls = out < vr_swords.out;
 	if (out > 0.0f)
 		vr_sword_sounds_new();
 	vr_swords.out = out;
+	loud = falls ? 0.5f + 1.8f * out : out * (1.0f + 1.2f * fast + 0.8f * charge);
+	high = falls ? 0.30f + 1.1f * out : 0.55f + 0.45f * out + 0.35f * fast + VR_SWORD_CHARGE_HIGHER * charge +
+		(ready ? VR_SWORD_READY_HIGHER : 0.0f);
 	if (vr_swords.hum)
 	{
-		vr_wind_sound_set(vr_swords.hum, out > 0.0f, VR_SWORD_LOUD_HUM * out * (1.0f + 1.2f * fast),
-			0.55f + 0.45f * out + 0.35f * fast + (ready ? VR_SWORD_READY_HIGHER : 0.0f));
+		vr_wind_sound_set(vr_swords.hum, out > 0.0f, VR_SWORD_LOUD_HUM * loud, high);
 	}
 	if (vr_swords.hiss)
 	{
-		/* (and as it comes out) */
+		/* (and as it comes out, or goes in) */
 		real hiss = MAX(fast * fast, 4.0f * out * (1.0f - out) * 0.35f);
 
 		vr_wind_sound_set(vr_swords.hiss, out > 0.0f && hiss > 0.003f, VR_SWORD_LOUD_HISS * MIN(hiss, 1.0f),
@@ -435,8 +479,16 @@ static boolean vr_sword_lunge_strikes(
 	struct vr_sword_lunge *lunge = &vr_swords.lunge;
 	struct vr_sword_cut *cut;
 
-	if (!lunge->going.on || lunge->struck || lunge->hand != hand || lunge->target_index != object_index)
+	if (!lunge->going.on || lunge->struck || lunge->hand != hand)
 		return FALSE;
+	/* (with no foe to go to, the first foe it meets) */
+	if (lunge->target_index != NONE ? lunge->target_index != object_index :
+		object_get(object_index)->object.type != _object_type_biped ||
+		TEST_FLAG(object_get(object_index)->object.damage_flags, _object_dead_bit) ||
+		vr_sword_friend(lunge->unit_index, object_get(object_index)))
+	{
+		return FALSE;
+	}
 	cut = vr_sword_cut_new(hand, collision, 1.0f, &lunge->way);
 	if (cut)
 	{
@@ -713,10 +765,12 @@ static void vr_sword_deals(
 	}
 }
 
-/* the foe that this hand would lunge at now (NONE: none) */
+/* the foe that this hand would lunge at now (NONE: none), on the ground or out
+of a jump */
 static long vr_sword_foe(
 	struct vr_sword_view const *view,
-	int hand)
+	int hand,
+	boolean flies)
 {
 	struct unit_datum const *unit = unit_get(view->unit_index);
 	struct object_iterator iterator;
@@ -738,9 +792,10 @@ static long vr_sword_foe(
 			continue;
 		}
 		vector_from_points3d(&unit->object.position, &foe->object.position, &away);
-		if (fabsf(away.k) > VR_SWORD_LEVEL * VR_SWORD_METRE)
+		if (flies ? away.k > VR_SWORD_OVER * VR_SWORD_METRE : fabsf(away.k) > VR_SWORD_LEVEL * VR_SWORD_METRE)
 			continue;
-		away.k = 0.0f;
+		if (!flies)
+			away.k = 0.0f;
 		vector_from_points3d(&view->eyes, &foe->object.bounding_sphere_center, &seen);
 		vector_from_points3d(&view->hands[hand].grip, &foe->object.bounding_sphere_center, &pointed);
 		normalize3d(&seen);
@@ -776,6 +831,7 @@ static void vr_sword_lunge_frame(
 	float velocity[3];
 	real_vector3d going;
 	boolean asked, held = is->trigger >= 0.5f;
+	boolean flies = TEST_FLAG(biped_get(view->unit_index)->biped.flags, _biped_airborne_bit);
 	long target_index;
 
 	vr_blade_velocity(&sword->blade, 0.0f, velocity);
@@ -795,26 +851,29 @@ static void vr_sword_lunge_frame(
 			platform_log("vr: the lunge stopped, the arm drawn back");
 		}
 	}
-	/* (who holds on to a rope or a foe's vehicle goes where that does; and off
-	the ground there is no floor to go along) */
+	/* (who holds on to a rope or a foe's vehicle goes where that does) */
 	asked = vr_lunge_asked(&sword->asks, is->place, is->trigger, vr_blade_cut(&sword->blade, 1.0f), magnitude3d(&going),
 		view->seconds);
-	if (!vr_swords.lunges || lunge->going.on || (!asked && !held) || vr_hook_flying() || vr_board_riding() ||
-		TEST_FLAG(biped_get(view->unit_index)->biped.flags, _biped_airborne_bit))
+	if (!vr_swords.lunges || lunge->going.on || (!asked && !held) || vr_hook_flying() || vr_board_riding())
 	{
 		sword->ready = 0.0f;
 		return;
 	}
-	target_index = vr_sword_foe(view, hand);
-	if (asked && target_index != NONE)
+	target_index = vr_sword_foe(view, hand, flies);
+	if (asked && (target_index != NONE || sword->press.charge >= VR_SWORD_CHARGED))
 	{
 		struct unit_datum const *unit = unit_get(view->unit_index);
 		real_vector3d way;
 		int axis;
 
-		vector_from_points3d(&unit->object.position, &object_get(target_index)->object.position, &way);
-		way.k = 0.0f;
-		normalize3d(&way);
+		if (target_index != NONE)
+			vector_from_points3d(&unit->object.position, &object_get(target_index)->object.position, &way);
+		else
+			way = view->look;
+		way.k = !flies ? 0.0f : target_index != NONE ? way.k : PIN(way.k, -VR_SWORD_DIVES, VR_SWORD_CLIMBS);
+		/* (one who looks at their feet goes nowhere) */
+		if (!(normalize3d(&way) > (target_index != NONE ? 0.0f : 0.3f)))
+			return;
 		/* (an arm that comes back from its last stroke asks for none) */
 		if (dot_product3d(&going, &way) < VR_SWORD_AWAY * magnitude3d(&going))
 			return;
@@ -824,8 +883,12 @@ static void vr_sword_lunge_frame(
 		lunge->weapon_index = is->weapon_index;
 		lunge->unit_index = view->unit_index;
 		lunge->target_index = target_index;
+		lunge->flies = flies;
 		lunge->from = unit->object.position;
-		lunge->to = object_get(target_index)->object.position;
+		if (target_index != NONE)
+			lunge->to = object_get(target_index)->object.position;
+		else
+			point_from_line3d(&unit->object.position, &way, VR_LUNGE_LEAPS * VR_SWORD_METRE, &lunge->to);
 		lunge->way = way;
 		for (axis = 0; axis < 3; axis++)
 			lunge->place[axis] = sword->asks.from[axis];
@@ -891,6 +954,46 @@ static void vr_sword_lunge_arrives(
 	lunge->going.on = FALSE;
 }
 
+/* the trigger by itself: the blade lit, put out, or charged */
+static void vr_sword_press(
+	struct vr_sword_view const *view,
+	struct vr_sword *sword,
+	int hand,
+	real_matrix4x3 const *handle)
+{
+	struct vr_sword_hand const *is = &view->hands[hand];
+	real charge = sword->press.charge;
+	int told = vr_lunge_trigger(&sword->press, !sword->dark, is->trigger, sword->blade.heard,
+		sword->ready > 0.0f || (vr_swords.lunge.going.on && vr_swords.lunge.hand == hand), view->seconds);
+
+	sword->shiver += view->seconds;
+	if (sword->shiver > 60.0f)
+		sword->shiver -= 60.0f;
+	/* (a click as it is charged) */
+	if (charge < 1.0f && sword->press.charge >= 1.0f)
+		vr_haptic(hand, 0.5f, 0.03f);
+	if (told == VR_LUNGE_NOTHING)
+		return;
+	sword->dark = told == VR_LUNGE_DARKENS;
+	sword->lit = !sword->dark;
+	if (sword->dark)
+	{
+		vr_haptic(hand, 0.45f, 0.22f);
+		vr_sword_sound(VR_SWORD_GOES_OUT, &is->grip, 0.8f);
+	}
+	else
+	{
+		real_point3d place;
+
+		vr_haptic(hand, 1.0f, 0.16f);
+		point_from_line3d(&handle->position, &handle->forward, 0.5f * VR_SWORD_METRE * vr_sword_edges[0][0][0], &place);
+		vr_sword_sparks(&place, &handle->forward, 0.5f);
+		vr_sword_sound(VR_SWORD_LIGHTS, &is->grip, 1.0f);
+	}
+	platform_log("vr: the %s hand %s the energy sword", hand == VR_HAND_LEFT ? "left" : "right",
+		sword->dark ? "puts out" : "lights");
+}
+
 /* a hand's sword: its place, its blade */
 static void vr_sword_hand_frame(
 	struct vr_sword_view const *view,
@@ -899,9 +1002,9 @@ static void vr_sword_hand_frame(
 	struct vr_sword_hand const *is = &view->hands[hand];
 	struct vr_sword *sword = &vr_swords.hands[hand];
 	struct object_datum *object;
-	real_matrix4x3 handle, inverse, moved, *nodes;
+	real_matrix4x3 handle, shaken, inverse, moved, *nodes;
 	long weapon_index = view->unit_index != NONE && is->valid ? is->weapon_index : NONE;
-	short index;
+	short index, axis;
 
 	sword->node_count = 0;
 	if (sword->weapon_index != weapon_index)
@@ -911,11 +1014,17 @@ static void vr_sword_hand_frame(
 			/* (the blade springs out: a kick, and the plasma's own sound) */
 			vr_haptic(hand, 0.7f, 0.12f);
 			vr_swords.lunges = config_boolean("vr.sword_lunge");
-			vr_sword_sound("sound\\sfx\\weapons\\plasma rifle\\startcharge", &is->grip, 0.7f);
+			vr_sword_sound(VR_SWORD_LIGHTS, &is->grip, 0.7f);
 			platform_log("vr: the %s hand has the energy sword %08lx", hand == VR_HAND_LEFT ? "left" : "right", weapon_index);
 		}
+		/* (let go or put away, lit: it goes out) */
+		else if (sword->lit && view->unit_index != NONE && object_try_and_get(sword->weapon_index))
+			vr_sword_sound(VR_SWORD_GOES_OUT, &is->grip, 0.6f);
 		vr_blade_reset(&sword->blade);
 		sword->was_valid = FALSE;
+		sword->dark = FALSE;
+		sword->lit = weapon_index != NONE;
+		vr_lunge_taken(&sword->press);
 		sword->weapon_index = weapon_index;
 		sword->ready = 0.0f;
 		/* (a trigger already held asks for nothing) */
@@ -947,7 +1056,25 @@ static void vr_sword_hand_frame(
 	}
 	matrix4x3_inverse(&nodes[0], &inverse);
 	matrix4x3_multiply(&handle, &inverse, &moved);
-	for (index = 0; index < sword->node_count; index++)
+	matrix4x3_multiply(&moved, &nodes[0], &sword->nodes[0]);
+	/* (charged, the blade shivers on a handle that does not: seen, and no
+	stroke) */
+	shaken = handle;
+	if (sword->press.charge > 0.0f)
+	{
+		real much = VR_SWORD_SHIVER * sword->press.charge * (sword->ready > 0.0f ? 2.0f : 1.0f);
+		real turn = sword->shiver * VR_SWORD_SHIVERS * 6.2831853f;
+		real aside = much * sinf(turn), over = much * sinf(1.37f * turn + 1.0f);
+
+		for (axis = 0; axis < 3; axis++)
+			shaken.forward.n[axis] += handle.left.n[axis] * aside + handle.up.n[axis] * over;
+		normalize3d(&shaken.forward);
+		cross_product3d(&shaken.up, &shaken.forward, &shaken.left);
+		normalize3d(&shaken.left);
+		cross_product3d(&shaken.forward, &shaken.left, &shaken.up);
+	}
+	matrix4x3_multiply(&shaken, &inverse, &moved);
+	for (index = 1; index < sword->node_count; index++)
 		matrix4x3_multiply(&moved, &nodes[index], &sword->nodes[index]);
 
 	/* (a stroke, once in each) */
@@ -958,6 +1085,11 @@ static void vr_sword_hand_frame(
 	}
 	else if (sword->blade.heard < 0.4f * VR_SWORD_FAST)
 		sword->whistled = FALSE;
+	/* (not in a pause: its menu has the trigger) */
+	if (game_time_get_paused() || is->kept)
+		vr_lunge_taken(&sword->press);
+	else
+		vr_sword_press(view, sword, hand, &handle);
 	/* (nor in a pause, its menu's arm no stroke) */
 	if (energy_sword_blade(weapon_index) < 1.0f || game_time_get_paused() || is->kept)
 	{
@@ -1034,6 +1166,7 @@ void vr_sword_frame(
 	int hand;
 
 	vr_sword_reverted();
+	vr_swords.seconds = view->seconds;
 	/* (it may be the menu that pauses the game) */
 	if (view->unit_index != NONE && game_time_get_paused())
 		vr_swords.lunges = config_boolean("vr.sword_lunge");
@@ -1089,7 +1222,8 @@ void vr_sword_biped_prepare(
 	struct vr_sword_lunge *lunge = &vr_swords.lunge;
 	struct object_datum const *target;
 	real_vector3d to;
-	real left, went, speed, room, facing, stops = VR_LUNGE_STOPS * VR_SWORD_METRE;
+	real left, went, speed, room, facing, stops = lunge->target_index == NONE ? 0.0f : VR_LUNGE_STOPS * VR_SWORD_METRE;
+	real leaves = 0.0f;
 
 	if (!lunge->going.on || physics->biped_index != lunge->unit_index)
 		return;
@@ -1119,14 +1253,25 @@ void vr_sword_biped_prepare(
 	}
 	else
 		target = NULL;
+	/* (landed on its way, it goes on along the ground) */
+	if (lunge->flies && !TEST_FLAG(physics->in_flags, _biped_physics_in_airborne_bit) && lunge->going.seconds > 0.0f)
+		lunge->flies = FALSE;
 	vector_from_points3d((real_point3d const *)&physics->position, &lunge->to, &to);
-	to.k = 0.0f;
+	/* (feet to feet) */
+	to.k = lunge->flies ? to.k + physics->width : 0.0f;
 	left = normalize3d(&to) - stops;
+	/* (past the place it leapt to, which it flies over: it is not to turn
+	back to it) */
+	if (!target && dot_product3d(&to, &lunge->way) <= 0.0f)
+		left = 0.0f;
 	if (left > 0.0f)
 		lunge->way = to;
+	/* (with no foe at its end a leap does not stop in the air: it flies on) */
+	if (lunge->flies && lunge->target_index == NONE)
+		leaves = VR_LUNGE_FLIES * VR_LUNGE_FLIES / (2.0f * VR_LUNGE_BRAKES);
 	went = dot_product3d(&physics->velocity, &lunge->way) * TICKS_PER_SECOND / VR_SWORD_METRE;
-	room = left > 0.0f ? vr_sword_floor(physics, &lunge->way, left) : 0.0f;
-	speed = vr_lunge_tick(&lunge->going, MIN(left, room) / VR_SWORD_METRE, went);
+	room = lunge->flies ? left : left > 0.0f ? vr_sword_floor(physics, &lunge->way, left) : 0.0f;
+	speed = vr_lunge_tick(&lunge->going, leaves > 0.0f && left <= 0.0f ? 0.0f : MIN(left, room) / VR_SWORD_METRE + leaves, went);
 	lunge->fastest = MAX(lunge->fastest, went);
 	if (!lunge->going.on)
 	{
@@ -1137,11 +1282,31 @@ void vr_sword_biped_prepare(
 			vr_sword_lunge_arrives(target);
 		/* (over a step down, or thrown up: they fall on as they flew) */
 		if (TEST_FLAG(biped_get(physics->biped_index)->biped.flags, _biped_airborne_bit))
+		{
+			real across = sqrtf(physics->velocity.i * physics->velocity.i + physics->velocity.j * physics->velocity.j);
+			real most = VR_SWORD_GLANCES * VR_SWORD_METRE / TICKS_PER_SECOND;
+
+			if (lunge->going.held > 1 && across > most)
+			{
+				physics->velocity.i *= most / across;
+				physics->velocity.j *= most / across;
+			}
 			return;
+		}
 	}
 	/* the game's own movement, wished along the way, and as fast as that at
 	once (what it wishes is by where the body faces) */
 	speed *= VR_SWORD_METRE / TICKS_PER_SECOND;
+	if (lunge->flies && lunge->going.on)
+	{
+		real softly = VR_SWORD_SOFTLY * vr_hook_unhurt(biped_get(physics->biped_index));
+
+		/* (down no faster than lands unhurt; the air takes what it wishes across,
+		and its own fall off this) */
+		if (-lunge->way.k * speed > softly)
+			speed = softly / -lunge->way.k;
+		physics->velocity.k = lunge->way.k * speed + global_gravity;
+	}
 	if (physics->movement_penalty < 0.95f)
 		speed /= 1.0f - physics->movement_penalty;
 	facing = physics->forward.i * physics->forward.i + physics->forward.j * physics->forward.j;
@@ -1223,6 +1388,19 @@ int vr_sword_turns(
 	return FALSE;
 }
 
+int vr_sword_dark(
+	long weapon_index)
+{
+	int hand;
+
+	for (hand = 0; hand < VR_HAND_COUNT; hand++)
+	{
+		if (weapon_index != NONE && vr_swords.hands[hand].weapon_index == weapon_index)
+			return vr_swords.hands[hand].dark;
+	}
+	return FALSE;
+}
+
 boolean vr_sword_held(
 	int hand)
 {
@@ -1256,8 +1434,10 @@ real vr_sword_felt(
 		{
 			real fast = PIN(sword->blade.heard / VR_SWORD_FAST, 0.0f, 1.0f);
 			real rests = PIN(2.0f - sword->blade.still / VR_SWORD_RESTS, 0.0f, 1.0f);
+			real charge = sword->press.charge * (sword->ready > 0.0f ? VR_SWORD_CHARGE + VR_SWORD_CHARGE_READY : VR_SWORD_CHARGE) *
+				(0.7f + 0.3f * sinf(sword->shiver * VR_SWORD_BEATS * 6.2831853f));
 
-			return energy_sword_blade(weapon_index) * (VR_SWORD_HUM * rests + VR_SWORD_SWUNG * fast * fast);
+			return energy_sword_blade(weapon_index) * MAX(VR_SWORD_HUM * rests + VR_SWORD_SWUNG * fast * fast, charge);
 		}
 	}
 	return 0.0f;

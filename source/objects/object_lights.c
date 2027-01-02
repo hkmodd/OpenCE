@@ -1322,7 +1322,7 @@ void lights_preprocess_scene(
 		if (object && object->object.type == _object_type_weapon
 			&& !TEST_FLAG(light->flags, _point_light_port_glow_bit))
 		{
-			real blade = energy_sword_blade(light->object_index);
+			real blade = energy_sword_light(light->object_index);
 
 			light->color.red *= blade;
 			light->color.green *= blade;

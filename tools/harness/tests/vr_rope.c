@@ -474,6 +474,46 @@ int main(int argc, char **argv)
         FRAME(1, 1, 1);
         CHECK(hand.shots == 3, "which fires at once");
     }
+    CASE("mark")
+    {
+        struct vr_hook_hand hand;
+        int frame;
+
+#define MARK(count, ahead, speed, fights) \
+        for (frame = 0; frame < (count); frame++) \
+        { \
+            vr_hook_hand_update(&hand, 1, 1, 0, 0, 1, 0, 0, 1.0f / 90.0f); \
+            vr_hook_hand_mark(&hand, ahead, speed, fights, 1.0f / 90.0f); \
+        }
+        /* a hand that aims: whole within 0.3 s of its closing, when half an evening's shots had not been fired yet */
+        memset(&hand, 0, sizeof(hand));
+        MARK(11, 0.97f, 0.3f, 0);
+        CHECK(hand.mark == 0.0f, "not at once (%f)", (double)hand.mark);
+        MARK(16, 0.97f, 0.3f, 0);
+        CHECK(hand.mark == 1.0f, "shown (%f)", (double)hand.mark);
+        /* it wavers: kept; then lowered, or swung: gone in an eighth of a second, and not at a stroke */
+        MARK(20, 0.78f, 1.2f, 0);
+        CHECK(hand.mark == 1.0f, "kept (%f)", (double)hand.mark);
+        MARK(3, 0.5f, 0.3f, 0);
+        CHECK(hand.mark > 0.5f && hand.mark < 0.9f, "goes (%f)", (double)hand.mark);
+        MARK(12, 0.5f, 0.3f, 0);
+        CHECK(hand.mark == 0.0f && hand.ready, "gone, and the hook still shoots (%f, %d)", (double)hand.mark, hand.ready);
+        /* fists: held up, both clenched; one that walks or strikes; one that points aside */
+        memset(&hand, 0, sizeof(hand));
+        MARK(90, 0.97f, 0.1f, 1);
+        CHECK(hand.mark == 0.0f, "two fists: none (%f)", (double)hand.mark);
+        MARK(90, 0.97f, 1.1f, 0);
+        CHECK(hand.mark == 0.0f, "one that swings: none (%f)", (double)hand.mark);
+        MARK(90, 0.8f, 0.1f, 0);
+        CHECK(hand.mark == 0.0f, "one that points aside: none (%f)", (double)hand.mark);
+        /* fired: none of it stays */
+        MARK(40, 0.97f, 0.1f, 0);
+        CHECK(hand.mark == 1.0f, "again (%f)", (double)hand.mark);
+        vr_hook_hand_update(&hand, 1, 1, 1, 0, 1, 0, 0, 1.0f / 90.0f);
+        vr_hook_hand_mark(&hand, 0.97f, 0.1f, 0, 1.0f / 90.0f);
+        CHECK(hand.out && hand.mark == 0.0f, "fired");
+        return 0;
+    }
     CASE("toggle")
     {
         struct vr_hook_hand hand;

@@ -8,8 +8,11 @@ within VR_LUNGE_TOGETHER of each other, whichever is first: a finger closes a
 little before or after the arm goes. Neither alone moves the player. With the
 trigger meant, the arm need not strike as hard as to cut.
 
-Its speed is a run's twice over, no more than VR_LUNGE_SPEED, reached and left
-as the grappling hook draws and brakes (47 metres a second a second: vr_rope.c).
+The trigger by itself lights the blade and puts it out: a press lights one that
+is in; a tap, of a hand at rest and with no foe near, puts out one that is not.
+Held, it charges the blade, which shows what it is for.
+
+Its speed is the hook's (vr_rope.c), reached in four ticks and left so.
 It ends at the foe, at what is in the way, when the hand is drawn back, or in
 VR_LUNGE_LONGEST.
 */
@@ -33,9 +36,8 @@ VR_LUNGE_LONGEST.
 #define VR_LUNGE_LOOK 0.866f
 #define VR_LUNGE_BLADE 0.259f
 /* metres a second, and a second */
-#define VR_LUNGE_SPEED 11.0f
-#define VR_LUNGE_QUICKENS 47.0f
-#define VR_LUNGE_BRAKES 60.0f
+#define VR_LUNGE_SPEED 18.0f
+#define VR_LUNGE_QUICKENS 135.0f
 #define VR_LUNGE_TICK (1.0f / 30.0f)
 #define VR_LUNGE_LONGEST 0.9f
 /* it is there; and what is in the way: this part of the speed asked for so
@@ -50,6 +52,64 @@ arm strikes, and not a change of mind) */
 #define VR_LUNGE_BACK 0.05f
 #define VR_LUNGE_BACK_SPEED 1.0f
 #define VR_LUNGE_BACK_STRAIGHT 0.8f
+/* a tap is no longer than this (seconds), of a blade that was still for so
+long and is (metres a second, its middle); and it waits so long for the stroke
+that a finger may come before */
+#define VR_LUNGE_TAP 0.28f
+#define VR_LUNGE_STILL 0.20f
+#define VR_LUNGE_STIRS 1.5f
+#define VR_LUNGE_WAITS 0.12f
+/* the blade charges in this long, and is over it in this (seconds) */
+#define VR_LUNGE_CHARGES 0.35f
+#define VR_LUNGE_CALMS 0.15f
+
+void vr_lunge_taken(struct vr_lunge_press *press)
+{
+	memset(press, 0, sizeof(*press));
+	press->held = press->lit = 1;
+}
+
+int vr_lunge_trigger(struct vr_lunge_press *press, int out, float trigger, float speed, int busy, float seconds)
+{
+	int held = trigger >= VR_LUNGE_TRIGGER, was = press->held, told = VR_LUNGE_NOTHING;
+
+	press->held = held;
+	press->still = speed < VR_LUNGE_STIRS ? press->still + seconds : 0.0f;
+	press->charge += held && out ? seconds / VR_LUNGE_CHARGES : -seconds / VR_LUNGE_CALMS;
+	press->charge = press->charge > 1.0f ? 1.0f : press->charge > 0.0f ? press->charge : 0.0f;
+	if (held && !was)
+	{
+		press->lit = !out;
+		press->tap = out && press->still > VR_LUNGE_STILL;
+		press->pressed = press->waits = 0.0f;
+		if (!out)
+			told = VR_LUNGE_LIGHTS;
+	}
+	if (held)
+		press->pressed += seconds;
+	if (busy || !(press->still > 0.0f) || press->pressed > VR_LUNGE_TAP)
+	{
+		press->tap = 0;
+		press->waits = 0.0f;
+	}
+	if (held || !out)
+		return told;
+	if (press->tap && was)
+	{
+		press->waits = VR_LUNGE_WAITS;
+	}
+	else if (press->waits > 0.0f)
+	{
+		press->waits -= seconds;
+		if (!(press->waits > 0.0f))
+		{
+			press->waits = 0.0f;
+			press->tap = 0;
+			told = VR_LUNGE_DARKENS;
+		}
+	}
+	return told;
+}
 
 int vr_lunge_asked(struct vr_lunge_hand *hand, float const place[3], float trigger, float cut, float speed,
 	float seconds)

@@ -7,13 +7,20 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
-CASES = ["asked", "again", "choice", "goes", "edge", "held", "back"]
+CASES = ["asked", "press", "again", "choice", "goes", "edge", "held", "back"]
 CONTROLS = {
     "no-trigger": ("trigger >= VR_LUNGE_TRIGGER ? 0.0f", "1 ? 0.0f", "asked"),
     "no-stroke": ("cut >= VR_LUNGE_STROKE && speed >= VR_LUNGE_ARM ? 0.0f", "1 ? 0.0f", "asked"),
     "at-once-only": ("#define VR_LUNGE_TOGETHER 0.2f", "#define VR_LUNGE_TOGETHER 0.0f", "asked"),
     "any-time": ("#define VR_LUNGE_TOGETHER 0.2f", "#define VR_LUNGE_TOGETHER 0.9f", "asked"),
     "the-wrist": ("&& speed >= VR_LUNGE_ARM", "", "asked"),
+    "puts-out-at-once": ("press->waits = VR_LUNGE_WAITS;", "press->waits = 0.001f;", "press"),
+    "puts-out-after-a-hold": ("|| press->pressed > VR_LUNGE_TAP", "", "press"),
+    "puts-out-what-it-lit": ("press->tap = out && press->still", "press->tap = press->still", "press"),
+    "puts-out-in-a-fight": ("if (busy || ", "if (", "press"),
+    "puts-out-after-a-stroke": ("press->still > VR_LUNGE_STILL;", "1;", "press"),
+    "puts-out-as-it-strikes": ("!(press->still > 0.0f) || ", "", "press"),
+    "lights-as-it-is-taken": ("press->held = press->lit = 1;", "", "press"),
     "on-and-on": ("hand->spent = 1;", "", "again"),
     "anyone": ("look < VR_LUNGE_LOOK ||", "", "choice"),
     "behind": ("|| blade < VR_LUNGE_BLADE", "", "choice"),

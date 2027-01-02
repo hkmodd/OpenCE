@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["corner", "close", "trunk", "boulder", "things", "still", "over", "arm-kept", "steer", "steer-in", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "reach", "again", "falls",
+CASES = ["corner", "close", "trunk", "boulder", "things", "still", "over", "arm-kept", "steer", "steer-in", "round", "lets-go", "checkpoint", "seat", "teleported", "item", "weights", "reach", "again", "falls",
          "sling", "slide", "hop", "leap", "chain", "stops", "own", "fuzz"]
 CONTROLS = {
     "straight": ("corner == VR_ROPE_CORNERS || path->count >= VR_ROPE_BENDS)", "1)", "corner"),
@@ -63,6 +63,9 @@ CONTROLS = {
     "slow-legs": ("biped->biped.jump_recovery_timer = MAX(biped->biped.jump_recovery_timer, VR_HOOK_JUMP_RECOVERY);", "",
                   "hop"),
     "leaps-late": ("#define VR_HOOK_LEAP_TICKS 14", "#define VR_HOOK_LEAP_TICKS 40", "leap"),
+    "goes-to-the-light": ("if (line->comes >= 1.0f)\n\t\t{\n\t\t\tvr_hook_foe", "if (0)\n\t\t{\n\t\t\tvr_hook_foe", "weights"),
+    "client-moves-it": ("if (game_connection() == _game_connection_network_client)\n\t\tthere", "if (0)\n\t\tthere", "weights"),
+    "waits-for-ever": ("line->stuck > VR_HOOK_FOE_STUCK ||", "", "weights"),
     "held-on": ("if (vr_hook.line[hand].bite.kind != _vr_hook_item)\n\t\t\tvr_hook_let_go(hand, TRUE);",
                 "if (0)\n\t\t\tvr_hook_let_go(hand, TRUE);", "leap"),
     "rope-lost": ("#define VR_HOOK_DRAWN 13.0f", "#define VR_HOOK_DRAWN 0.0f", "leap"),

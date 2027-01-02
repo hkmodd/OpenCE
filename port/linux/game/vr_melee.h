@@ -24,6 +24,8 @@ struct vr_melee_hand
 	boolean armed;
 	real_point3d muzzle;
 	real_vector3d barrel;
+	/* an empty fist's: how it goes (metres a second) */
+	real_vector3d thrust;
 };
 
 /* what a hand touches (VR_TOUCH_NONE, the rest unset, _ANY or _FOE) */

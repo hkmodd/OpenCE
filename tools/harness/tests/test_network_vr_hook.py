@@ -45,7 +45,7 @@ def generated(fault=None):
     return (('enums.inc', enums), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['wire', 'rules', 'bite', 'untrusted', 'bound', 'item', 'land', 'send', 'down', 'checkpoint'])
+@pytest.mark.parametrize('case', ['wire', 'rules', 'bite', 'untrusted', 'bound', 'item', 'foe', 'land', 'send', 'down', 'checkpoint'])
 def test_case(case):
     status, output = run(build('network_vr_hook', generated()), case)
     assert status == 0, output
@@ -53,6 +53,8 @@ def test_case(case):
 
 @pytest.mark.parametrize('fault,case', [
     (('return "elsewhere by the same shot";', ';'), 'bite'),
+    (('\tif (share > 0.0f && distance', '\tif (distance'), 'foe'),
+    (('\t\t\tnetwork_vr_hook_foe(line, &chest);', '\t\t\t;'), 'foe'),
     (('\tnetwork_vr_hook_reset();\n\tvr_hook_checkpoint();', '\tvr_hook_checkpoint();'), 'checkpoint'),
     (('\tnetwork_vr_hook_reset();\n\tvr_hook_checkpoint();', '\tnetwork_vr_hook_reset();'), 'checkpoint'),
     (('\tvr_board_checkpoint();\n', ''), 'checkpoint'),

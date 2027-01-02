@@ -13,6 +13,9 @@ itself is vr_input.c's, the blow the game's (units.c). Here:
   lands on. A biped, a vehicle, glass that breaks and a door that a blow
   opens count; walls, the ground, what lies on it and a weapon that a foe
   holds before them do not.
+- A closed fist that goes out touches a foe further on along its own way: in a
+  headset a body two steps off looks near enough to hit, and there is none of
+  the step that a boxer puts in it.
 - The way each weapon strikes: its own first-person melee animation's, over
   the last frames before the blow (its key frame). The pistol jabs ahead, the
   assault rifle is shoved ahead and across, the plasma rifle comes down from
@@ -58,6 +61,11 @@ is out of an arm's reach, and the bodies meet first */
 #define VR_MELEE_UNDER 0.75f
 #define VR_MELEE_UNDER_FROM 0.4226f
 #define VR_MELEE_UNDER_TO 0.7071f
+/* ... and a fist going faster than this (metres a second) as far on along its
+way, this much to each side of it (metres) */
+#define VR_MELEE_THRUST_SPEED 1.5f
+#define VR_MELEE_THRUST 1.15f
+#define VR_MELEE_THRUST_BESIDE 0.22f
 /* ... and this far beside the line from the eyes */
 #define VR_MELEE_BESIDE 0.10f
 /* no farther from the eyes than the game's melee reaches from the head
@@ -174,7 +182,8 @@ void vr_melee_touch(
 	struct vr_melee_touch *touch)
 {
 	real length = 0.0f, from = 0.0f, nearest = 0.0f;
-	short steps = 0, step;
+	short steps = 0, step, lines = 0;
+	real_vector3d thrust = hand->thrust;
 
 	touch->kind = VR_TOUCH_NONE;
 	touch->object_index = NONE;
@@ -187,12 +196,16 @@ void vr_melee_touch(
 		from = length > VR_MELEE_LONG ? -VR_MELEE_BUTT : 0.0f;
 		steps = (short)MIN((length - from) / VR_MELEE_STEP + 1.0f, (real)VR_MELEE_MOST_STEPS);
 	}
-	for (step = 0; step <= steps; step++)
+	/* (the fist's own way, after all else) */
+	if (!hand->armed && normalize3d(&thrust) > VR_MELEE_THRUST_SPEED)
+		lines = 1;
+	for (step = 0; step <= steps + lines; step++)
 	{
+		boolean thrusts = step > steps;
 		real along = steps ? from + (length - from) * (real)step / (real)steps : 0.0f;
 		real_point3d place;
 		real_vector3d ahead, across, over;
-		real distance, reach, touched, under;
+		real distance, reach, touched, under, beside = VR_MELEE_BESIDE;
 		short line;
 
 		/* (ahead of the grip toward the muzzle, a little over it; behind it
@@ -219,6 +232,18 @@ void vr_melee_touch(
 		under = VR_MELEE_BEYOND + (VR_MELEE_UNDER - VR_MELEE_BEYOND) * PIN(under, 0.0f, 1.0f);
 		reach = VR_MELEE_BEYOND + VR_MELEE_SHORT * MAX(VR_MELEE_RIFLE - length, 0.0f);
 		reach = MIN(distance + MAX(reach, under) * metre, VR_MELEE_REACH);
+		if (thrusts)
+		{
+			real_point3d end;
+
+			/* (a foe alone: what else it goes at, it touches or not) */
+			point_from_line3d(&place, &thrust, VR_MELEE_THRUST * metre, &end);
+			vector_from_points3d(eyes, &end, &ahead);
+			reach = normalize3d(&ahead);
+			reach = MIN(reach, VR_MELEE_REACH);
+			touched = 0.0f;
+			beside = VR_MELEE_THRUST_BESIDE;
+		}
 		normalize3d(perpendicular3d(&ahead, &across));
 		cross_product3d(&ahead, &across, &over);
 		for (line = 0; line < 5; line++)
@@ -230,9 +255,9 @@ void vr_melee_touch(
 			real apart;
 			short kind;
 
-			ray.i = ahead.i * reach + (across.i * aside + over.i * above) * VR_MELEE_BESIDE * metre;
-			ray.j = ahead.j * reach + (across.j * aside + over.j * above) * VR_MELEE_BESIDE * metre;
-			ray.k = ahead.k * reach + (across.k * aside + over.k * above) * VR_MELEE_BESIDE * metre;
+			ray.i = ahead.i * reach + (across.i * aside + over.i * above) * beside * metre;
+			ray.j = ahead.j * reach + (across.j * aside + over.j * above) * beside * metre;
+			ray.k = ahead.k * reach + (across.k * aside + over.k * above) * beside * metre;
 			kind = vr_melee_met(unit_index, eyes, &ray, &object_index, &point);
 			if (kind == VR_TOUCH_NONE || (kind != VR_TOUCH_FOE && distance3d(eyes, &point) > touched))
 				continue;

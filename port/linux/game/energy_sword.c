@@ -14,7 +14,8 @@ headset's own game, with vr.energy_sword:
   thrown, kept by a checkpoint. Every machine of the game holds it so, by the
   host's rules, whoever has it: none is left with a body it cannot pose.
 - Only a headset's player takes one: the others have no hands to hold it by.
-- Its blade is out while a hand has it, and goes in when none does. The model
+- Its blade is out while a hand has it, and goes in when none does, or as its
+  player has it (vr_sword.c; the others' by their poses). The model
   has the blades on a node of their own, on the handle's: that node is made
   small, and the light and the glow go with it. An Elite's is out from the
   start.
@@ -48,6 +49,8 @@ int config_boolean(char const *name);
 #define ENERGY_SWORD_NODES 4
 /* a blade that is in: too small to see */
 #define ENERGY_SWORD_GONE 0.001f
+/* as it comes out its light is brighter for this long (seconds) */
+#define ENERGY_SWORD_FLASH 0.45f
 
 /* ---------- structures */
 
@@ -156,7 +159,8 @@ static struct energy_sword *energy_sword_get(
 	long weapon_index)
 {
 	struct weapon_datum const *weapon = weapon_get(weapon_index);
-	boolean out = weapon->object.parent_object_index != NONE && !network_vr_body_hides(weapon_index);
+	boolean out = weapon->object.parent_object_index != NONE && !network_vr_body_hides(weapon_index) &&
+		!network_vr_sword_dark(weapon_index);
 	real time = energy_sword_time();
 	struct energy_sword *sword;
 	short index;
@@ -203,6 +207,20 @@ real energy_sword_blade(
 	if (!energy_sword_stays(weapon_index))
 		return 1.0f;
 	return energy_sword_out_at(energy_sword_get(weapon_index), energy_sword_time());
+}
+
+real energy_sword_light(
+	long weapon_index)
+{
+	struct energy_sword const *sword;
+	real since;
+
+	if (!energy_sword_stays(weapon_index))
+		return 1.0f;
+	sword = energy_sword_get(weapon_index);
+	since = (energy_sword_time() - sword->since) / TICKS_PER_SECOND / ENERGY_SWORD_FLASH;
+	return energy_sword_out_at(sword, energy_sword_time()) *
+		(sword->out && sword->from < 1.0f && since >= 0.0f && since < 1.0f ? 1.0f + 1.5f * (1.0f - since) : 1.0f);
 }
 
 real_matrix4x3 *energy_sword_node_matrices(

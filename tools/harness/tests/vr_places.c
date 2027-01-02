@@ -56,6 +56,19 @@ static int consistent(void)
 	return places.slot[!game.main_hand] < 0 || places.slot[game.main_hand] >= 0;
 }
 
+/* spawned, and the shoulders' weapons the other way about: the first at the right one */
+static void spawn_right(void)
+{
+	short slot;
+
+	vr_places_spawn(&places, &game);
+	slot = places.slot[LEFT_SHOULDER];
+	places.slot[LEFT_SHOULDER] = places.slot[RIGHT_SHOULDER];
+	places.slot[RIGHT_SHOULDER] = slot;
+	places.weapon[LEFT_SHOULDER] = places.slot[LEFT_SHOULDER] < 0 ? -1 : 100 + places.slot[LEFT_SHOULDER];
+	places.weapon[RIGHT_SHOULDER] = slot < 0 ? -1 : 100 + slot;
+}
+
 int main(int argc, char **argv)
 {
 	const char *case_name = argc > 1 ? argv[1] : "";
@@ -64,18 +77,22 @@ int main(int argc, char **argv)
 		world(3, 1);
 		vr_places_spawn(&places, &game);
 		CHECK(places.slot[RIGHT] == 1, "the readied weapon in the main hand");
-		CHECK(places.slot[RIGHT_SHOULDER] == 0, "the first other at the main hand's shoulder");
-		CHECK(places.slot[LEFT_SHOULDER] == 2, "the next at the other's");
+		CHECK(places.slot[LEFT_SHOULDER] == 0, "the first other at the other hand's shoulder");
+		CHECK(places.slot[RIGHT_SHOULDER] == 2, "the next at the main hand's");
 		CHECK(places.slot[LEFT] == -1, "the other hand empty");
 		world(2, 0);
 		game.main_hand = LEFT;
 		vr_places_spawn(&places, &game);
-		CHECK(places.slot[LEFT] == 0 && places.slot[LEFT_SHOULDER] == 1, "left-handed, mirrored");
+		CHECK(places.slot[LEFT] == 0 && places.slot[RIGHT_SHOULDER] == 1, "left-handed, mirrored");
+		world(2, 0);
+		vr_places_spawn(&places, &game);
+		CHECK(places.slot[RIGHT_SHOULDER] == -1 && vr_places_exchange(&places, RIGHT, RIGHT) == -1 &&
+			places.slot[RIGHT_SHOULDER] == 0, "the main hand's own is free for what it holds");
 	} else CASE("pending_off") {
 		/* (the right hand holds slot 0, the left asks for a weapon: the host
 		adds it in slot 1) */
 		world(1, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		places.pending_hand = LEFT;
 		places.pending_weapon = 555;
 		places.pending_time = game.now;
@@ -89,7 +106,7 @@ int main(int argc, char **argv)
 		CHECK(places.pending_hand == -1 && consistent(), "asked for no more");
 	} else CASE("pending_main") {
 		world(1, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		vr_places_exchange(&places, RIGHT, RIGHT);
 		CHECK(places.slot[RIGHT] == -1 && places.slot[RIGHT_SHOULDER] == 0, "kept at the shoulder");
 		reconcile();
@@ -104,7 +121,7 @@ int main(int argc, char **argv)
 	} else CASE("passed") {
 		/* (the right hand opens, the left keeps the weapon: it stays there; and back) */
 		world(3, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		game.main_hand = LEFT;
 		vr_places_pass(&places, LEFT);
 		CHECK(places.slot[RIGHT] == -1 && places.weapon[RIGHT] == -1, "not the right's any more");
@@ -121,7 +138,7 @@ int main(int argc, char **argv)
 	} else CASE("swapped") {
 		/* (the main hand's laid down for another, which takes its slot; the left hand holds one too) */
 		world(3, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		vr_places_exchange(&places, LEFT, LEFT);
 		game.dual = places.slot[LEFT];
 		game.off_holding = 1;
@@ -154,7 +171,7 @@ int main(int argc, char **argv)
 	} else CASE("pending_off_main_empty") {
 		/* (no weapon at all: the left hand takes one, and is the main one) */
 		world(0, -1);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		places.pending_hand = LEFT;
 		places.pending_weapon = 555;
 		places.pending_time = game.now;
@@ -169,7 +186,7 @@ int main(int argc, char **argv)
 		CHECK(places.slot[LEFT] == 0 && orders.ready == -1 && !orders.bare && consistent(), "kept so");
 	} else CASE("refused") {
 		world(1, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		places.pending_hand = LEFT;
 		places.pending_weapon = 555;
 		places.pending_time = game.now;
@@ -184,11 +201,11 @@ int main(int argc, char **argv)
 		CHECK(places.slot[LEFT] == -1 && places.slot[RIGHT_SHOULDER] == 1, "come late: to a shoulder");
 	} else CASE("exchange") {
 		world(3, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		CHECK(vr_places_exchange(&places, RIGHT, LEFT) == 2, "the shoulder's comes to the hand");
 		CHECK(places.slot[RIGHT] == 2 && places.slot[LEFT_SHOULDER] == 0, "and the hand's to the shoulder");
 		world(2, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		CHECK(vr_places_exchange(&places, RIGHT, LEFT) == -1 && places.slot[RIGHT] == -1 &&
 			places.slot[LEFT_SHOULDER] == 0, "a shoulder keeping none: kept there, the hand empty");
 		CHECK(vr_places_exchange(&places, LEFT, LEFT) == 0 && places.slot[LEFT] == 0 &&
@@ -197,7 +214,7 @@ int main(int argc, char **argv)
 			places.slot[RIGHT_SHOULDER] == 0, "the other hand at the other shoulder");
 	} else CASE("switch_side") {
 		world(2, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		CHECK(vr_places_switch_side(&places, RIGHT) == RIGHT, "the main hand's own side");
 		vr_places_exchange(&places, LEFT, RIGHT);
 		vr_places_exchange(&places, LEFT, LEFT);
@@ -209,7 +226,7 @@ int main(int argc, char **argv)
 		/* (the main hand's weapon gone: the game readies the next, kept at a
 		shoulder) */
 		world(2, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		game.inventory[0] = -1;
 		game.current = game.desired = 1;
 		reconcile();
@@ -218,7 +235,7 @@ int main(int argc, char **argv)
 	} else CASE("game_readies_new") {
 		/* (a script gives a weapon and readies it) */
 		world(2, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		game.inventory[2] = 102;
 		game.current = game.desired = 2;
 		reconcile();
@@ -228,7 +245,7 @@ int main(int argc, char **argv)
 	} else CASE("forced") {
 		/* (the flag, which must be readied, at a shoulder: to the hand) */
 		world(2, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		game.forced = 1;
 		game.current = game.desired = 1;
 		reconcile();
@@ -237,14 +254,14 @@ int main(int argc, char **argv)
 		/* (the game readied a shoulder's weapon while the hand's is still
 		had: the hand's readied again) */
 		world(2, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		game.desired = 1;
 		reconcile();
 		CHECK(orders.ready == 0 && orders.ready_hand == RIGHT, "the hand's own readied again");
 		CHECK(places.slot[RIGHT] == 0 && places.slot[RIGHT_SHOULDER] == 1, "nothing moved");
 	} else CASE("off_let_go") {
 		world(2, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		vr_places_exchange(&places, LEFT, RIGHT);
 		game.dual = 1;
 		game.off_holding = 1;
@@ -256,7 +273,7 @@ int main(int argc, char **argv)
 		CHECK(places.slot[RIGHT_SHOULDER] == 1 && consistent(), "kept at a free shoulder");
 	} else CASE("falling") {
 		world(2, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		places.falling_weapon = places.weapon[RIGHT];
 		places.falling_time = game.now;
 		places.slot[RIGHT] = -1;
@@ -271,7 +288,7 @@ int main(int argc, char **argv)
 		int step;
 
 		world(2, 0);
-		vr_places_spawn(&places, &game);
+		spawn_right();
 		for (step = 0; step < 20000; step++)
 		{
 			unsigned choice;

@@ -28,6 +28,17 @@ static void place(int hand, float right, float up, float back)
 /* on the chest (the neck is 0.10 under the eyes and 0.09 behind them): 0.14 out, 0.28 below, 0.08 ahead of it */
 static void at_chest(int hand) { place(hand, hand == LEFT ? -0.14f : 0.14f, -0.38f, 0.01f); }
 
+/* the hand where it is, pointing `up` of the way ahead (radians) */
+static void point(int hand, float up)
+{
+    frame.hand[hand].aim.orientation[0] = sinf(0.5f * up);
+    frame.hand[hand].aim.orientation[1] = frame.hand[hand].aim.orientation[2] = 0.0f;
+    frame.hand[hand].aim.orientation[3] = cosf(0.5f * up);
+}
+
+/* raised beside the face, to throw */
+static void raise(int hand) { place(hand, hand == LEFT ? -0.22f : 0.22f, -0.05f, 0.05f); }
+
 static void hold(int hand, unsigned long buttons)
 {
     frame.hand[hand].buttons = buttons;
@@ -69,6 +80,7 @@ static void start(int left, int other)
 static void take(int hand)
 {
     at_chest(hand);
+    point(hand, 1.4f);
     frames(30);
     hold(hand, VR_BUTTON_GRIP);
     frames(1);
@@ -147,17 +159,21 @@ int main(int argc, char **argv)
         settings.grenades = 1;
         frames(10);
         CHECK(!input.grenade_held[LEFT], "a hand that stays closed takes none");
-        /* the buttons of two empty hands take two, of two */
+        /* the triggers of two empty hands, raised, take two, of two */
         start(2, 0);
+        raise(LEFT);
+        raise(RIGHT);
         hold(LEFT, VR_BUTTON_TRIGGER);
         hold(RIGHT, VR_BUTTON_TRIGGER);
         frames(2);
         CHECK(input.grenade_held[LEFT] == VR_GRENADE_BUTTON && input.grenade_held[RIGHT] == VR_GRENADE_BUTTON,
-            "by the buttons, wherever the hands are");
+            "by the triggers, beside the face");
     }
     else CASE("fist") {
         /* a fist closed grip first: its trigger takes none, and it strikes */
         start(2, 0);
+        raise(RIGHT);
+        frames(30);
         hold(RIGHT, VR_BUTTON_GRIP);
         frames(30);
         hold(RIGHT, VR_BUTTON_GRIP | VR_BUTTON_TRIGGER);
@@ -169,11 +185,14 @@ int main(int argc, char **argv)
         CHECK(!input.grenades_taken, "nor as its grip opens");
         /* all at once, in one frame */
         start(2, 0);
+        raise(RIGHT);
         hold(RIGHT, VR_BUTTON_GRIP | VR_BUTTON_TRIGGER);
         frames(3);
         CHECK(!input.grenades_taken, "nor one clenched at once");
         /* the trigger a tenth of a second before the grip, in a swing: back, nothing thrown, a punch as before */
         start(2, 0);
+        raise(RIGHT);
+        frames(30);
         for (index = 0; index < 9; index++)
         {
             hold(RIGHT, VR_BUTTON_TRIGGER);
@@ -193,6 +212,7 @@ int main(int argc, char **argv)
         CHECK(!input.throws && input.grenades_back[RIGHT] == 1, "not thrown (%lu)", input.throws);
         /* later than that the hand holds a grenade, however it holds it */
         start(2, 0);
+        raise(RIGHT);
         hold(RIGHT, VR_BUTTON_TRIGGER);
         frames(20);
         hold(RIGHT, VR_BUTTON_TRIGGER | VR_BUTTON_GRIP);
@@ -201,6 +221,7 @@ int main(int argc, char **argv)
         /* at the chest it is a hand that takes one, whichever closes first */
         start(2, 0);
         at_chest(RIGHT);
+        point(RIGHT, 1.4f);
         frames(30);
         hold(RIGHT, VR_BUTTON_TRIGGER);
         frames(3);
@@ -398,6 +419,7 @@ int main(int argc, char **argv)
         /* a live grenade comes at the hand: the grip is the catch's, though it closed at the chest */
         start(2, 0);
         at_chest(LEFT);
+        point(LEFT, 1.4f);
         settings.catch_reach[LEFT] = 1;
         hold(LEFT, VR_BUTTON_GRIP);
         frames(2);
@@ -436,6 +458,7 @@ int main(int argc, char **argv)
         {
             start(2, 0);
             place(LEFT, places[index][0], places[index][1], places[index][2]);
+            point(LEFT, 1.4f);
             frames(30);
             CHECK(!input.pouch.touches, "place %d: not touched", index);
             hold(LEFT, VR_BUTTON_GRIP);
@@ -445,6 +468,7 @@ int main(int argc, char **argv)
         /* a controller held to the chest, its grip 0.18 m before the neck */
         start(2, 0);
         place(LEFT, -0.14f, -0.38f, -0.09f);
+        point(LEFT, 1.4f);
         hold(LEFT, VR_BUTTON_GRIP);
         frames(2);
         CHECK(input.grenade_held[LEFT], "held to the chest: one taken");
@@ -456,6 +480,7 @@ int main(int argc, char **argv)
             frame.head.orientation[3] = cosf(0.35f);
             /* (bent down 40 degrees the eyes go 0.06 ahead and 0.05 down) */
             place(LEFT, -0.14f, index ? -0.62f : -0.36f, 0.06f);
+            point(LEFT, 1.4f);
             frames(30);
             hold(LEFT, VR_BUTTON_GRIP);
             frames(1);
@@ -466,6 +491,7 @@ int main(int argc, char **argv)
         /* felt as a slow hand comes to them, once; not as an arm swings past, nor with none left */
         start(2, 0);
         at_chest(LEFT);
+        point(LEFT, 1.4f);
         frames(60);
         CHECK(input.pouch.touches == 1 && input.pouch.touch_hand == LEFT, "felt once (%lu)", input.pouch.touches);
         place(LEFT, -0.14f, -0.7f, 0.01f);
@@ -473,13 +499,94 @@ int main(int argc, char **argv)
         for (index = 0; index < 30; index++)
         {
             swing(LEFT, 0.0f, 2.0f);
+            point(LEFT, 1.4f);
             frames(1);
         }
         CHECK(input.pouch.touches == 1, "an arm swung past: not felt (%lu)", input.pouch.touches);
         start(0, 0);
         at_chest(LEFT);
+        point(LEFT, 1.4f);
         frames(60);
         CHECK(!input.pouch.touches, "none left: not felt");
+    }
+    else CASE("pointing") {
+        /* an evening's fists at the chest, which pointed ahead: none taken nor felt, and the trigger, the hook's, makes
+        none live; one turned up, or across, takes */
+        static float const ups[] = { -0.4f, 0.0f, 0.5f, 0.85f };
+        static float const turned[] = { 1.0f, 1.4f, 2.0f };
+
+        for (index = 0; index < (int)(sizeof(ups) / sizeof(ups[0])); index++)
+        {
+            start(2, 0);
+            at_chest(LEFT);
+            point(LEFT, ups[index]);
+            frames(40);
+            hold(LEFT, VR_BUTTON_GRIP);
+            frames(20);
+            hold(LEFT, VR_BUTTON_GRIP | VR_BUTTON_TRIGGER);
+            frames(20);
+            hold(LEFT, 0);
+            frames(5);
+            CHECK(!input.pouch.touches && !input.grenades_taken && !input.throws, "pointing %f up: a fist", (double)ups[index]);
+        }
+        for (index = 0; index < (int)(sizeof(turned) / sizeof(turned[0])); index++)
+        {
+            start(2, 0);
+            at_chest(LEFT);
+            point(LEFT, turned[index]);
+            hold(LEFT, VR_BUTTON_GRIP);
+            frames(2);
+            CHECK(input.grenade_held[LEFT] == VR_GRENADE_GRIP, "turned %f up: taken", (double)turned[index]);
+        }
+        start(2, 0);
+        at_chest(LEFT);
+        frame.hand[LEFT].aim.orientation[1] = -sinf(0.7f);
+        frame.hand[LEFT].aim.orientation[3] = cosf(0.7f);
+        hold(LEFT, VR_BUTTON_GRIP);
+        frames(2);
+        CHECK(input.grenade_held[LEFT] == VR_GRENADE_GRIP, "turned across: taken");
+        /* ahead is where the head faces: turned about with the whole body, a fist still */
+        start(2, 0);
+        frame.head.orientation[1] = frame.hand[LEFT].aim.orientation[1] = 1.0f;
+        frame.head.orientation[3] = frame.hand[LEFT].aim.orientation[3] = 0.0f;
+        frame.hand[LEFT].grip.position[0] = 0.14f;
+        frame.hand[LEFT].grip.position[1] = -0.38f;
+        frame.hand[LEFT].grip.position[2] = -0.01f;
+        hold(LEFT, VR_BUTTON_GRIP);
+        frames(2);
+        CHECK(vr_pouch_at(&frame, LEFT) && !input.grenade_held[LEFT], "facing the other way: a fist");
+    }
+    else CASE("raised") {
+        /* the trigger's grenade: in a hand beside the face alone, where an evening's quick throws began */
+        static float const beside[][3] = { { -0.15f, -0.1f, 0.0f }, { -0.3f, 0.1f, 0.15f }, { -0.22f, -0.2f, -0.2f } };
+        static float const else_where[][3] = { { -0.2f, -0.45f, -0.3f }, { -0.25f, -0.7f, 0.0f }, { -0.2f, -0.1f, -0.45f },
+            { -0.14f, -0.38f, 0.01f }, { 0.2f, -0.05f, 0.05f }, { -0.7f, -0.1f, 0.0f } };
+
+        for (index = 0; index < (int)(sizeof(beside) / sizeof(beside[0])); index++)
+        {
+            start(2, 0);
+            place(LEFT, beside[index][0], beside[index][1], beside[index][2]);
+            hold(LEFT, VR_BUTTON_TRIGGER);
+            frames(2);
+            CHECK(input.grenade_held[LEFT] == VR_GRENADE_BUTTON, "beside the face (%d): one", index);
+        }
+        for (index = 0; index < 18; index++)
+        {
+            swing(LEFT, 3.0f, 0.5f);
+            frames(1);
+        }
+        CHECK(input.grenade_held[LEFT], "held as it swings ahead");
+        hold(LEFT, 0);
+        frames(1);
+        CHECK(input.hand_throws[LEFT] == 1 && speed_of(LEFT) > 2.5f, "and thrown (%f)", (double)speed_of(LEFT));
+        for (index = 0; index < (int)(sizeof(else_where) / sizeof(else_where[0])); index++)
+        {
+            start(2, 0);
+            place(LEFT, else_where[index][0], else_where[index][1], else_where[index][2]);
+            hold(LEFT, VR_BUTTON_TRIGGER);
+            frames(10);
+            CHECK(!input.grenades_taken && !input.throws && !pad.analog[VR_PAD_LEFT_TRIGGER], "elsewhere (%d): none", index);
+        }
     }
     else CASE("toggle") {
         /* toggled grips: a press takes, the next lets go */

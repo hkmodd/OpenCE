@@ -178,6 +178,27 @@ int main(int argc, char **argv)
 		balls[0].at = at(0.4f, 0.0f, 0.0f);
 		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "a hand at the face");
 	}
+	else CASE("thrust") {
+		/* a foe a metre past the fist, a little to the side: a fist that goes out reaches them, one that rests, or goes up, does not */
+		ball(0, _object_type_biped, 2, 1.75f, -0.45f, -0.2f, 0.3f);
+		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "by the touch alone, too far");
+		fist.thrust.i = 3.0f;
+		touch = touched(&fist);
+		CHECK(touch.kind == VR_TOUCH_FOE && touch.object_index == 0, "on its way (%d)", touch.kind);
+		fist.thrust.i = 1.0f;
+		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "a slow hand is no punch");
+		fist.thrust.i = 0.0f; fist.thrust.k = 3.0f;
+		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "nor up, for one ahead");
+		fist.thrust.k = 0.0f; fist.thrust.i = 3.0f;
+		balls[0].object.object.owner_team_index = 1;
+		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "no friend");
+		balls[0].object.object.owner_team_index = 2;
+		balls[0].at = at(2.3f, -0.45f, -0.2f);
+		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "nor one a metre and a half past it");
+		balls[0].at = at(1.75f, -0.45f, -0.2f);
+		fist.armed = TRUE; fist.muzzle = fist.grip; fist.muzzle.x += 0.24f * METRE; fist.barrel.i = 1.0f;
+		CHECK(touched(&fist).kind == VR_TOUCH_NONE, "a weapon reaches as far as it is long");
+	}
 	else CASE("weapon") {
 		/* the muzzle's end touches, wherever it points */
 		ball(0, _object_type_biped, 2, 0.75f, 0.75f, -0.3f, 0.2f);

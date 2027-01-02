@@ -9,12 +9,30 @@ and the ground).
 #ifndef __VR_LUNGE_H
 #define __VR_LUNGE_H
 
-/* a foe is lunged at from no further than this (metres, the bodies' middles:
-Halo 2's, about), and no nearer than this: there the arm is enough; and the
+/* a foe is lunged at from no further than this (metres, the bodies' middles), and no nearer than this: there the arm is enough; and the
 player stops with the foe this far away, the blade in it */
-#define VR_LUNGE_FAR 5.5f
+#define VR_LUNGE_FAR 9.0f
 #define VR_LUNGE_NEAR 2.0f
 #define VR_LUNGE_STOPS 1.35f
+/* with no foe there it takes the player so far ahead (metres), and out of a
+jump leaves them as fast as this (metres a second) */
+#define VR_LUNGE_LEAPS 6.5f
+#define VR_LUNGE_FLIES 8.0f
+/* it brakes by this (metres a second, a second) */
+#define VR_LUNGE_BRAKES 120.0f
+
+/* the trigger of a hand with the sword: what it does by itself */
+enum { VR_LUNGE_NOTHING, VR_LUNGE_LIGHTS, VR_LUNGE_DARKENS };
+struct vr_lunge_press
+{
+	/* it is held; this press lit the blade; it may yet be a tap */
+	int held, lit, tap;
+	/* for how long it is, how long the blade has been still, and how long
+	until a tap puts it out (seconds; 0: none) */
+	float pressed, still, waits;
+	/* how far the blade is charged, 0 to 1 */
+	float charge;
+};
 
 /* a hand's */
 struct vr_lunge_hand
@@ -36,6 +54,11 @@ struct vr_lunge
 	int held;
 };
 
+/* a frame of the trigger (0 to 1), with the blade out or in, going so fast
+(metres a second); `busy`: a foe is in a lunge's reach, or one goes on */
+int vr_lunge_trigger(struct vr_lunge_press *press, int out, float trigger, float speed, int busy, float seconds);
+/* a sword just taken: a trigger already held asks for nothing */
+void vr_lunge_taken(struct vr_lunge_press *press);
 /* a frame of the hand: where it is (metres), its trigger (0 to 1), how much of a blow its stroke is
 (vr_blade_cut), and its own speed (metres a second): it asks for a lunge */
 int vr_lunge_asked(struct vr_lunge_hand *hand, float const place[3], float trigger, float cut, float speed,

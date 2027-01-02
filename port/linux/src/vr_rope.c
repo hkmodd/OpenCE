@@ -179,6 +179,8 @@ static void vr_rope_draw(struct vr_rope *rope, float const place[3], float veloc
 		left_over = left_over > 0.0f ? sqrtf(left_over) : 0.0f;
 		step = left_over > along ? left_over : along;
 	}
+	if (rope->shared > 0.0f && step > rope->shared)
+		step = rope->shared;
 	step = (wanted < step ? wanted : step) - along;
 	step = step > VR_ROPE_DRAW ? VR_ROPE_DRAW : step < -VR_ROPE_BRAKE ? -VR_ROPE_BRAKE : step;
 	for (axis = 0; axis < 3; axis++)

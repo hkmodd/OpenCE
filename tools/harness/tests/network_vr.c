@@ -101,6 +101,9 @@ static float vr_player_run(long unit_index,int airborne){(void)unit_index;headse
 static int vr_render_carries_four(long unit_index){(void)unit_index;return headset_four;}
 /* ... and its empty weapon waits for the hand */
 static boolean headset_waits;
+/* this machine's headset's sword, its blade in */
+static long headset_dark = NONE;
+static int vr_sword_dark(long weapon_index){return headset_dark != NONE && weapon_index == headset_dark;}
 static int vr_render_reload_waits(long unit_index){(void)unit_index;return headset_waits;}
 /* a local game's server, which takes no one else (vr_rules_active) */
 static boolean server_alone;
@@ -135,7 +138,9 @@ static boolean unit_drop_current_weapon(long unit_index, boolean immediate)
  drops++;
  return TRUE;
 }
-static void *object_try_and_get(long object_index){return object_index != NONE ? (void *)&drops : NULL;}
+/* (900: the weapon a case gives) */
+static void *given_object;
+static void *object_try_and_get(long object_index){return object_index == 900 ? given_object : object_index != NONE ? (void *)&drops : NULL;}
 static void object_get_velocities(long object_index, real_vector3d *translational, real_vector3d *angular)
 {
  (void)object_index;(void)angular;
@@ -659,6 +664,52 @@ int main(int argc,char **argv)
   CHECK(network_vr_reload_waits(0),"this machine's headset's player: the weapon waits");
   unit_data[0].object.parent_object_index=1;
   CHECK(!network_vr_reload_waits(0),"in a seat: the game's reload");
+ } else CASE("dark") {
+  /* a player's energy sword put out: by this machine's headset, or by what
+  the others' poses say of the hand it is in */
+  struct network_vr_pose pose=pose_of();
+  struct distributed_vr_pose entry;
+  struct object_datum sword;
+  connection=_game_connection_network_server;
+  players();
+  memset(&sword,0,sizeof(sword));
+  given_object=&sword;
+  local[0]=TRUE;
+  unit_data[0].unit.player_index=distributed_player_from_byte(0);
+  unit_data[1].unit.player_index=distributed_player_from_byte(1);
+  unit_data[2].unit.player_index=NONE;
+  unit_data[1].unit.current_weapon_index=0;
+  held_weapon[1]=900;
+  game.cooperative_flags=FLAG(_network_game_port_vr_rules_bit);
+  sword.object.parent_object_index=1;
+  CHECK(!network_vr_sword_dark(900),"no pose: it is lit");
+  pose.flags=(word)((pose.flags&~FLAG(_network_vr_pose_left_handed_bit))|FLAG(_network_vr_pose_right_dark_bit));
+  entry=entry_of(1,&pose);
+  network_vr_handle_up(2,now,&entry,1);
+  CHECK(network_vr_sword_dark(900),"in the main hand, the right, which put it out");
+  held_weapon[1]=901;
+  CHECK(!network_vr_sword_dark(900),"in the other hand: lit");
+  pose.flags|=FLAG(_network_vr_pose_left_handed_bit);
+  entry=entry_of(1,&pose);
+  TICK_PASSED(1);
+  network_vr_handle_up(2,now+1,&entry,1);
+  CHECK(network_vr_sword_dark(900),"of a left-handed player the other is the right");
+  held_weapon[1]=900;
+  CHECK(!network_vr_sword_dark(900),"and the main one the left, lit");
+  held_weapon[1]=901;
+  game.cooperative_flags=0;
+  CHECK(!network_vr_sword_dark(900),"an ordinary server's: lit");
+  game.cooperative_flags=FLAG(_network_game_port_vr_rules_bit);
+  sword.object.parent_object_index=2;
+  CHECK(!network_vr_sword_dark(900),"no player's");
+  sword.object.parent_object_index=NONE;
+  CHECK(!network_vr_sword_dark(900),"on the ground");
+  sword.object.parent_object_index=0;
+  CHECK(!network_vr_sword_dark(900),"this machine's, lit");
+  headset_dark=900;
+  CHECK(network_vr_sword_dark(900),"this machine's, put out");
+  given_object=NULL;
+  CHECK(!network_vr_sword_dark(900),"gone");
  } else CASE("melee") {
   /* another machine's headset's player strikes through the place its pose
   tells; none without a pose or a strike in it, nor for this machine's own

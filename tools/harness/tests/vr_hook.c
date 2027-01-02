@@ -278,6 +278,10 @@ static void object_get_velocities(long index, real_vector3d *velocity, real_vect
 #define item_get(index) ((struct item_datum *)object_get(index))
 static int pushed;
 #define item_accelerate(index, push, detonates) ((void)(push), pushed++)
+/* how much of the way the foe there comes, and its tick (vr_flung.c's) */
+static real foe_comes;
+#define vr_flung_share(index) foe_comes
+static boolean vr_flung_draws(long index, real_point3d const *chest, real share);
 #define object_iterator_new(iterator, mask, flags) ((iterator)->index = NONE)
 #define object_iterator_next(iterator) ((iterator)->index == NONE && mover_there && \
     mover_object.object.type >= _object_type_weapon && ((iterator)->index = MOVER))
@@ -319,7 +323,8 @@ static void platform_log(char const *format, ...)
 }
 /* (a game of this machine alone: test_network_vr_hook.py has the others) */
 enum { _game_connection_local, _game_connection_network_client };
-#define game_connection() _game_connection_local
+static short connection;
+#define game_connection() connection
 struct unit_datum { struct { long player_index; } unit; };
 #define unit_try_and_get(index) ((struct unit_datum *)((void)(index), NULL))
 enum { _unit_control_jump_bit = 1 };
@@ -594,6 +599,21 @@ static void play(int ticks)
         frame();
         tick();
     }
+}
+static int drew, foe_stuck;
+static boolean vr_flung_draws(long index, real_point3d const *chest, real share)
+{
+    real_vector3d way;
+    real left = normalize3d(vector_from_points3d(&mover_matrix.position, chest, &way)) - 1.5f * METRE;
+    real step = MIN(22.0f * share, 16.0f) * SPEED;
+    int axis;
+
+    CHECK(index == MOVER && share == foe_comes, "the foe, by its weight");
+    drew++;
+    for (axis = 0; axis < 3 && !foe_stuck; axis++)
+        mover_matrix.position.n[axis] += way.n[axis] * MIN(step, MAX(left, 0.0f));
+    mover_object.object.bounding_sphere_center = mover_matrix.position;
+    return left < 0.1f * METRE;
 }
 static real energy(void)
 {
@@ -1401,6 +1421,56 @@ int main(int argc, char **argv)
             play(1);
             CHECK(holds(1) == !index, "%s", index ? "too far: let go of" : "still held at 55 m");
         }
+    }
+    CASE("weights")
+    {
+        /* a foe 12 m off: one that comes does and the player stays on their feet; of two of a weight each goes half the
+        way; to a hunter the player goes; and a client's own machine moves no foe */
+        for (index = 0; index < 4; index++)
+        {
+            real start, came;
+
+            world();
+            connection = index == 3 ? _game_connection_network_client : _game_connection_local;
+            stand(0, 0, 0);
+            airborne = 0;
+            box_add(-90, -90, -1, 90, 90, 0);
+            mover_there = 1;
+            mover_object.object.type = _object_type_biped;
+            foe_comes = index == 1 ? 0.5f : index == 2 ? 0.0f : 1.0f;
+            drew = 0;
+            mover_matrix.position = mover_object.object.bounding_sphere_center = (real_point3d){ { 12 * METRE, 0, 1.2f * METRE } };
+            start = body.position.x;
+            fire(1, 12, 0, 1.2f);
+            CHECK(holds(1) && vr_hook.line[1].bite.kind == _vr_hook_foe, "it holds it (%d)", index);
+            play(index == 3 ? 10 : 60);
+            came = (body.position.x - start) / METRE;
+            if (index == 3)
+            {
+                CHECK(!drew && holds(1) && fabsf(came) < 0.1f && !airborne, "its host's to move (%d, %f)", drew, came);
+                continue;
+            }
+            CHECK(!holds(1), "let go of as they meet (%d: %f m apart, the anchor %f, %d bends, went %f)", index,
+                distance3d(&vr_hook.chest, &mover_matrix.position) / METRE,
+                distance3d(&vr_hook.chest, (real_point3d const *)vr_hook.line[1].rope.anchor) / METRE, vr_hook.line[1].path.count, came);
+            CHECK(index == 0 ? fabsf(came) < 0.1f && !vr_hook.flying && drew > 10 : index == 1 ? came > 3.5f && came < 8.0f && drew > 5 :
+                came > 8.5f && !drew, "the player went %f m (%d)", came, index);
+        }
+        /* and one that cannot come is let go of */
+        world();
+        connection = _game_connection_local;
+        stand(0, 0, 0);
+        airborne = 0;
+        box_add(-90, -90, -1, 90, 90, 0);
+        mover_there = foe_stuck = 1;
+        mover_object.object.type = _object_type_biped;
+        foe_comes = 1.0f;
+        mover_matrix.position = mover_object.object.bounding_sphere_center = (real_point3d){ { 12 * METRE, 0, 1.2f * METRE } };
+        fire(1, 12, 0, 1.2f);
+        play(15);
+        CHECK(holds(1), "it is given a while");
+        play(15);
+        CHECK(!holds(1), "and let go of");
     }
     CASE("reach")
     {

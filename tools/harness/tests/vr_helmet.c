@@ -259,7 +259,11 @@ static void case_armed(void)
     move(BOTH, 0.0f, 0.3f, 0.0f, 30);
     check_worn();
     start();
+    /* (laid on the chest: it points across) */
     place(LEFT, -0.14f, -0.38f, 0.01f);
+    frame.hand[LEFT].grip.orientation[1] = -0.70710678f;
+    frame.hand[LEFT].grip.orientation[3] = 0.70710678f;
+    frame.hand[LEFT].aim = frame.hand[LEFT].grip;
     frames(20);
     grip(LEFT, 1);
     frames(3);
@@ -463,6 +467,8 @@ static void case_hands_busy(void)
 /* toggled grips: a press takes it, another lets go */
 static void case_toggle(void)
 {
+    int hand;
+
     start();
     settings.grip_toggle = 1;
     place(BOTH, AT_HEAD);
@@ -477,6 +483,12 @@ static void case_toggle(void)
     IS(input.helmet.state, VR_HELMET_HELD);
     /* (let go of at the chest: the press takes no grenade there) */
     place(BOTH, 0.14f, -0.38f, 0.01f);
+    for (hand = 0; hand < VR_HAND_COUNT; hand++)
+    {
+        frame.hand[hand].grip.orientation[1] = hand == LEFT ? -0.70710678f : 0.70710678f;
+        frame.hand[hand].grip.orientation[3] = 0.70710678f;
+        frame.hand[hand].aim = frame.hand[hand].grip;
+    }
     frames(10);
     grip(BOTH, 1);
     frames(2);

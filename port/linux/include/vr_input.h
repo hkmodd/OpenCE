@@ -204,6 +204,8 @@ struct vr_input_settings
 	/* a closed fist's punch is its own blow, as hard as it is fast, and not
 	the game's melee (vr_punch.c: this machine decides what it does) */
 	int fists;
+	/* each hand holds the energy sword, whose trigger fires nothing */
+	int blade[VR_HAND_COUNT];
 	/* in a seat (vr.vehicle_aim "stick"): the main hand's stick is the
 	pad's right stick, not a turn */
 	int seat_stick;
@@ -894,6 +896,8 @@ int vr_input_melee_hand(void);
 and whether the hand moves enough to strike soon (what it touches matters) */
 unsigned long vr_input_strikes(void);
 int vr_input_stirring(int hand);
+/* how the closed fist goes now (metres a second, LOCAL's axes; none: 0) */
+void vr_input_fist_way(int hand, float way[3]);
 /* ... and is a closed fist (vr.fists), whose blows wait for no melee */
 int vr_input_fist(int hand);
 /* vr_view.c: the other hand holds a weapon of its own (dual_wield.c): the

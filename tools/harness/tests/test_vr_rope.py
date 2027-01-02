@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
 CASES = ["swing", "settle", "top", "catch", "reel", "wall", "free", "shorter", "loose", "carried", "limit", "two", "vault", "air", "play",
-         "hand", "toggle"]
+         "hand", "toggle", "mark"]
 CONTROLS = {
     "no-energy": ("held[axis] *= sqrtf(wanted) / speed;", "held[axis] *= 1.0f;", "swing"),
     "sticks": ("held[axis] *= sqrtf(wanted) / speed;\n\t\t}", "held[axis] *= sqrtf(wanted) / speed;\n\t\t}\n"
@@ -37,6 +37,10 @@ CONTROLS = {
     "gives-back": ("if (*play < 0.0f)\n\t\t*play = 0.0f;", "if (*play < 0.0f)\n\t\ttaken = *play;", "play"),
     "at-once": ("hook->closed_seconds >= VR_HOOK_CLOSED", "1", "hand"),
     "falls-out": ("if (!closed)\n\t\thook->out = 0;", "if (!closed || !free)\n\t\thook->out = 0;", "hand"),
+    "mark-at-once": ("hook->steady >= VR_HOOK_MARK_STEADY ? seconds", "hook->steady > 0.0f ? seconds", "mark"),
+    "mark-of-fists": ("hook->steady = !fights && ahead", "hook->steady = ahead", "mark"),
+    "mark-flickers": ("(kept ? VR_HOOK_MARK_AHEAD_KEPT : VR_HOOK_MARK_AHEAD)", "VR_HOOK_MARK_AHEAD", "mark"),
+    "mark-cut-off": (": -seconds / VR_HOOK_MARK_GOES", ": -1.0f", "mark"),
     "never-ended": ("hook->ended = ended;\n\t\thook->out = 0;", "hook->ended = ended;", "hand"),
 }
 

@@ -8,7 +8,8 @@ bites, it holds at that spot, wherever that goes:
 - the level, a vehicle, a door, a lift: the player is drawn there, or hangs
   and swings (vr_rope.c), and gets over the ledge it bit under; the ground
   ahead, with the stick pushed on, slings them along and past it (vr_sling.c);
-- a foe: the player is drawn there, and let go of within reach of a fist;
+- a foe: the lighter of the two is drawn to the other, two of a weight meet half
+  way (vr_flung.c), and it is let go of within reach of a fist;
 - a weapon on the ground: that comes, into the hand; equipment comes to the
   player.
 
@@ -28,6 +29,7 @@ has it, whose host checks what it bites and does what it does to others
 #ifndef HALO_GLES
 
 #include "cseries.h"
+#include "vr_flung.h"
 #include "vr_hook.h"
 #include "network_vr_hook.h"
 #include "vr_rope.h"
@@ -77,6 +79,9 @@ no more, nor do its words have room for them (network_vr_hook.h) */
 second) */
 #define VR_HOOK_FOE 1.8f
 #define VR_HOOK_FOE_SPEED 2.0f
+/* one that comes and is no nearer for so many ticks, something is in its way
+(and a client's host is a while away) */
+#define VR_HOOK_FOE_STUCK 20
 /* a hand's motion that is none: a turn by the stick, tracking lost (metres a
 frame) */
 #define VR_HOOK_JUMP 0.12f
@@ -250,6 +255,8 @@ struct vr_hook_line
 	real raised, aside;
 	short stuck;
 	real nearest;
+	/* how much of the way the foe that it holds comes (vr_flung.c) */
+	real comes;
 	/* the mark */
 	boolean aims, in_reach;
 	real_point3d mark;
@@ -769,13 +776,15 @@ static void vr_hook_bites(
 	line->nearest = REAL_MAX;
 	line->clicked = 0.0f;
 	line->sling.on = line->unslung = FALSE;
+	line->comes = line->bite.kind == _vr_hook_foe ? vr_flung_share(line->bite.object_index) : 0.0f;
 	if (line->bite.kind != _vr_hook_item)
 		vr_hook.hops = 0;
 	vr_hook_sound(_vr_hook_sound_bites, &line->bite.point);
 	vr_haptic(hand, 1.0f, 0.05f);
-	platform_log("vr hook: the %s hand's holds %s %08lx at %.1f m", hand == VR_HAND_LEFT ? "left" : "right",
+	platform_log("vr hook: the %s hand's holds %s %08lx at %.1f m, which comes %.0f%% of the way", hand == VR_HAND_LEFT ? "left" : "right",
 		line->bite.kind == _vr_hook_level ? "the level" : line->bite.kind == _vr_hook_foe ? "a foe" :
-		line->bite.kind == _vr_hook_item ? "an item" : "an object", line->bite.object_index, line->away);
+		line->bite.kind == _vr_hook_item ? "an item" : "an object", line->bite.object_index, line->away,
+		line->bite.kind == _vr_hook_item ? 100.0f : 100.0f * line->comes);
 }
 
 /* the arm's steering of the body that a rope draws in: from where the hand was
@@ -1114,6 +1123,32 @@ static void vr_hook_item(
 	item_accelerate(line->bite.object_index, &push, FALSE);
 }
 
+static void vr_hook_clicks(
+	int hand,
+	real drawn);
+
+/* a foe lighter than the player, drawn to them; they stay */
+static void vr_hook_foe_comes(
+	int hand,
+	real_point3d const *chest)
+{
+	struct vr_hook_line *line = &vr_hook.line[hand];
+	real away = distance3d(chest, &object_get(line->bite.object_index)->object.bounding_sphere_center);
+	boolean there;
+
+	/* (a client's host draws it, by its word) */
+	if (game_connection() == _game_connection_network_client)
+		there = away < VR_HOOK_FOE * vr_hook.metre;
+	else
+		there = vr_flung_draws(line->bite.object_index, chest, line->comes);
+	line->rope.load = 0.5f;
+	vr_hook_clicks(hand, line->nearest < REAL_MAX ? line->nearest - away : 0.0f);
+	line->stuck = away < line->nearest - 0.01f ? 0 : line->stuck + 1;
+	line->nearest = MIN(line->nearest, away);
+	if (there || line->stuck > VR_HOOK_FOE_STUCK || away > vr_hook_longest())
+		vr_hook_let_go(hand, TRUE);
+}
+
 /* never through the level: a body's movement sees so many of its edges at
 once and leaves the rest out in silence (MAXIMUM_COLLISION_FEATURES_PER_TEST),
 which this speed meets more often than a walk does. A tick whose way crosses a
@@ -1352,7 +1387,7 @@ static void vr_hook_hands_frame(
 			vr_hook_let_go(hand, FALSE);
 			line->shots = input->shots;
 		}
-		line->aims = input->ready && hands->hand[hand].valid && line->state == _vr_hook_none;
+		line->aims = input->ready && input->mark > 0.0f && hands->hand[hand].valid && line->state == _vr_hook_none;
 		/* (fired again on its way back: as soon as it is there) */
 		fires = line->shots != input->shots && line->state == _vr_hook_none;
 		if (line->aims || fires)
@@ -1456,6 +1491,7 @@ void vr_hook_shown_get(
 	shown->hand = vr_hook.hands.hand[hand].place;
 	shown->shots = line->shots;
 	shown->aims = line->aims;
+	shown->mark_shown = vr_input_hook(hand)->mark;
 	shown->in_reach = line->in_reach;
 	shown->mark = line->mark;
 	shown->mark_normal = line->mark_normal;
@@ -1601,6 +1637,11 @@ void vr_hook_biped_prepare(
 			vr_hook_item(hand, &chest);
 			continue;
 		}
+		if (line->comes >= 1.0f)
+		{
+			vr_hook_foe_comes(hand, &chest);
+			continue;
+		}
 		/* (from the hand that fired it, past what may stand before the chest) */
 		if (!line->laid)
 		{
@@ -1634,6 +1675,15 @@ void vr_hook_biped_prepare(
 		round it or over it too) */
 		line->rope.reel = vr_input_hook(hand)->reel || line->bite.kind == _vr_hook_foe ||
 			(line->rope.bent && line->pulled > 0.0f && away < VR_HOOK_LEDGE_NEAR * vr_hook.metre);
+		/* (the two of a weight: half of it each) */
+		if (line->comes > 0.0f)
+		{
+			line->rope.shared = (1.0f - line->comes) * VR_ROPE_REEL;
+			/* (nor does its way to the player carry them off before it) */
+			csmemset(line->rope.moved, 0, sizeof(line->rope.moved));
+			if (game_connection() != _game_connection_network_client)
+				(void)vr_flung_draws(line->bite.object_index, &chest, line->comes);
+		}
 		line->rope.take = MIN(line->pulled, 0.5f * vr_hook.metre);
 		line->pulled = 0.0f;
 		vr_hook_slings(physics, line, &chest);
@@ -1798,6 +1848,16 @@ static void vr_hook_falls(
 	}
 }
 
+real vr_hook_unhurt(
+	struct biped_datum const *biped)
+{
+	struct game_globals_falling_damage const *falling = TAG_BLOCK_GET_ELEMENT(
+		&scenario_get_game_globals()->falling_damage, 0, struct game_globals_falling_damage);
+
+	return MIN(biped_definition_get(biped->definition_index)->biped.minimum_hard_landing_velocity * VR_HOOK_TICK,
+		falling->runtime_minimum_damage_velocity) * 0.95f;
+}
+
 void vr_hook_biped_land(
 	struct biped_physics *physics)
 {
@@ -1811,10 +1871,7 @@ void vr_hook_biped_land(
 	/* (no harm, nor the second on one's knees) */
 	if (physics->landing_velocity > 0.0f && vr_hook.soft > 0 && (biped = vr_hook_biped()) != NULL)
 	{
-		struct game_globals_falling_damage const *falling = TAG_BLOCK_GET_ELEMENT(
-			&scenario_get_game_globals()->falling_damage, 0, struct game_globals_falling_damage);
-		real most = MIN(biped_definition_get(biped->definition_index)->biped.minimum_hard_landing_velocity * VR_HOOK_TICK,
-			falling->runtime_minimum_damage_velocity) * 0.95f;
+		real most = vr_hook_unhurt(biped);
 
 		if (physics->landing_velocity > most)
 		{
@@ -1847,7 +1904,7 @@ void vr_hook_biped_land(
 		struct vr_hook_line *line = &vr_hook.line[hand];
 		real away;
 
-		if (line->state != _vr_hook_holds || line->bite.kind == _vr_hook_item)
+		if (line->state != _vr_hook_holds || line->bite.kind == _vr_hook_item || line->comes >= 1.0f)
 			continue;
 		away = distance3d(&chest, (real_point3d const *)line->rope.anchor);
 		if (line->bite.kind == _vr_hook_foe && !line->path.count)

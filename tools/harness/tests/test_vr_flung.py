@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
-CASES = ["reckons", "flies", "spared", "gone", "reverted", "full", "twice", "blade"]
+CASES = ["reckons", "flies", "spared", "gone", "reverted", "full", "twice", "blade", "weights", "drawn"]
 CONTROLS = {
     "a-roll-bowls": ("if (speed < VR_FLUNG_BOWLS)", "if (0)", "reckons"),
     "any-rub-a-wall": ("before - after < VR_FLUNG_CRASH", "before < after", "reckons"),
@@ -29,6 +29,11 @@ CONTROLS = {
     "none-let-go": ("	if (place == NONE)\n	{", "	if (place == NONE)\n		return;\n	if (place == NONE)\n	{", "full"),
     "two-places": ("		if (vr_flung.bodies[index].object_index == object_index)\n			place = index;", "		;", "twice"),
     "blade-watched": ("	biped_accelerate(object_index, &sent);\n}", "	{ struct vr_flung_body b = { 0 }; vr_flung_goes(&b, object_index, &sent); }\n}", "blade"),
+    "all-of-a-weight": ("(weight - VR_FLUNG_STAYS) / (VR_FLUNG_COMES - VR_FLUNG_STAYS)", "1.0f", "weights"),
+    "draws-players": ("		((struct unit_datum *)object)->unit.player_index != NONE ||\n		TEST_FLAG(biped_def", "		TEST_FLAG(biped_def", "weights"),
+    "at-a-stroke": ("if (speed > VR_FLUNG_DRAW * VR_FLUNG_TICK &&", "if (0 &&", "drawn"),
+    "into-the-chest": ("MAX(left, 0.0f) * VR_FLUNG_EASES", "1.0f", "drawn"),
+    "turned-about": ("if (!TEST_FLAG(biped->biped.flags, _biped_airborne_bit) && dot", "if (dot", "drawn"),
     "hard-blade": ("VR_FLUNG_BLADE * object", "9.0f * VR_FLUNG_BLADE * object", "blade"),
 }
 

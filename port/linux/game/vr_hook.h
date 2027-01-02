@@ -47,6 +47,9 @@ long vr_hook_holds(int hand);
 boolean vr_hook_holds_level(int hand);
 void vr_hook_release(void);
 void vr_hook_soften(long unit_index);
+/* how fast a body lands with no harm, and on its feet (world units a tick) */
+struct biped_datum;
+real vr_hook_unhurt(struct biped_datum const *biped);
 /* once a frame, the hands placed */
 void vr_hook_frame(struct vr_hook_hands const *hands);
 /* a hand's hook as it is to be seen (vr_hook_draw.c) */
@@ -54,6 +57,8 @@ struct vr_hook_shown
 {
 	/* the hand aims, and would reach what is there */
 	boolean aims, in_reach;
+	/* how much of its mark shows (0 to 1) */
+	real mark_shown;
 	real_point3d mark;
 	real_vector3d mark_normal;
 	/* the claw is out of the launcher, so far on its way (0 to 1) to where it

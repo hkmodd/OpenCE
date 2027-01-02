@@ -39,6 +39,8 @@ struct vr_rope
 	/* the fastest it is drawn in (0: VR_ROPE_REEL, the least): a body that
 	flew along the rope already goes on faster (vr_sling.h) */
 	float most;
+	/* (0: none) and no faster than this: what it holds comes the rest of the way */
+	float shared;
 	/* how hard the arm turns the body aside while it is drawn in, 0 to 1 (its
 	way in the world); and, kept, that it did since the draw began: the body then
 	goes no faster along the rope than what it goes across leaves */

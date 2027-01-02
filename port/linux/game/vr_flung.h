@@ -21,6 +21,15 @@ went */
 void vr_flung_by_fist(long unit_index, long object_index, long damage_index, real_vector3d const *velocity,
 	boolean foe);
 void vr_flung_by_blade(long object_index, real_vector3d const *way);
+/* how much of the way between them a body that a player's hook holds comes, the
+player the rest (0: none of it, 1: all), by its tag's weight, and by who it is:
+no player, none in a seat */
+real vr_flung_share_of(real weight);
+real vr_flung_share(long object_index);
+/* how fast each goes then, metres a second */
+real vr_flung_comes_at(real share);
+/* a tick of that: drawn to the player's `chest`; TRUE: it is there */
+boolean vr_flung_draws(long object_index, real_point3d const *chest, real share);
 /* once a tick, before the objects': what the bodies in the air run into */
 void vr_flung_tick(void);
 /* a new map or game, or back at a checkpoint: none is in the air */

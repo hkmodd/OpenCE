@@ -35,6 +35,19 @@ static int collision_test_vector(unsigned long flags, real_point3d const *from, 
 
 static struct vr_lunge_hand hand;
 
+static struct vr_lunge_press press;
+static int lights, darkens, out;
+
+/* seconds of the trigger so, the blade going so fast */
+static void pull(float seconds, float trigger, float speed, int busy)
+{
+    for (; seconds > 0; seconds -= FRAME)
+        switch (vr_lunge_trigger(&press, out, trigger, speed, busy, FRAME)) {
+        case VR_LUNGE_LIGHTS: lights++; out = 1; break;
+        case VR_LUNGE_DARKENS: darkens++; out = 0; break;
+        }
+}
+
 /* seconds of a hand with its trigger so, and so much of a blow at that speed: how often it asked (and was given) */
 static int hold(float seconds, float trigger, float cut, float speed)
 {
@@ -92,6 +105,38 @@ int main(int argc, char **argv)
         hold(1, 0, 0, 0);
         CHECK(hold(0.3f, 1, 0.1f, 2) == 0 && hold(0.3f, 1, 0.5f, 0.9f) == 0, "a touch, or the wrist alone, is no stroke");
     }
+    CASE("press")
+    {
+        vr_lunge_taken(&press);
+        out = 1;
+        pull(0.5f, 0, 0, 0);
+        pull(0.15f, 1, 0.3f, 0);
+        CHECK(!darkens, "not while it is down");
+        pull(0.05f, 0, 0.3f, 0);
+        CHECK(!darkens, "nor at once: a stroke may come after the finger");
+        pull(0.2f, 0, 0.3f, 0);
+        CHECK(darkens == 1 && !lights, "a tap puts it out");
+        pull(0.4f, 1, 0, 0);
+        CHECK(lights == 1 && press.charge > 0.9f, "a press lights it, and held on charges it");
+        pull(1, 0, 0, 0);
+        CHECK(darkens == 1 && press.charge == 0, "that press is no tap as it ends");
+        pull(0.1f, 1, 0, 0), pull(0.5f, 0, 0, 0), pull(0.1f, 1, 0, 0), pull(0.5f, 0, 0, 0);
+        CHECK(darkens == 2 && lights == 2, "off and on by taps");
+        pull(0.6f, 1, 0, 0), pull(0.5f, 0, 0, 0);
+        CHECK(darkens == 2, "held for the lunge and let go of, it stays lit");
+        pull(0.1f, 1, 0, 1), pull(0.5f, 0, 0, 1);
+        CHECK(darkens == 2, "nor with a foe in reach");
+        pull(0.1f, 1, 3, 0), pull(0.5f, 0, 0, 0);
+        CHECK(darkens == 2, "nor with the arm going");
+        pull(0.05f, 0, 3, 0), pull(0.1f, 1, 0, 0), pull(0.5f, 0, 0, 0);
+        CHECK(darkens == 2, "nor right after a stroke");
+        pull(0.1f, 1, 0, 0), pull(0.05f, 0, 0, 0), pull(0.05f, 0, 3, 0), pull(0.5f, 0, 0, 0);
+        CHECK(darkens == 2, "nor with a stroke right after");
+        vr_lunge_taken(&press);
+        out = 0;
+        pull(0.5f, 1, 0, 0);
+        CHECK(lights == 2, "a trigger held as the hand takes it asks for nothing");
+    }
     CASE("again")
     {
         CHECK(hold(0.5f, 1, 1, 4) == 1, "one stroke is one lunge");
@@ -102,7 +147,7 @@ int main(int argc, char **argv)
     CASE("choice")
     {
         CHECK(vr_lunge_choice(1, 1, 3) > 0, "ahead of both");
-        CHECK(vr_lunge_choice(1, 1, 1.9f) == 0 && vr_lunge_choice(1, 1, 5.6f) == 0, "in an arm's reach, or out of any");
+        CHECK(vr_lunge_choice(1, 1, 1.9f) == 0 && vr_lunge_choice(1, 1, 9.1f) == 0, "in an arm's reach, or out of any");
         CHECK(vr_lunge_choice(cosf(0.6f), 1, 3) == 0 && vr_lunge_choice(cosf(0.5f), 1, 3) > 0, "looked at, within 30 degrees");
         CHECK(vr_lunge_choice(1, cosf(1.4f), 3) == 0 && vr_lunge_choice(1, cosf(1.2f), 3) > 0, "a slash points aside, not back");
         CHECK(vr_lunge_choice(1, 0.8f, 5) > vr_lunge_choice(cosf(0.4f), 1, 3), "whom one looks at first");
@@ -110,14 +155,14 @@ int main(int argc, char **argv)
     }
     CASE("goes")
     {
-        for (far = 0.3f; far < 4.3f; far += 0.13f) {
+        for (far = 0.3f; far < 7.8f; far += 0.13f) {
             float at = goes(far, &seconds, &fastest, &hardest);
 
             CHECK(fabsf(at - far) < 0.06f, "it stops %f of %f", at, far);
-            CHECK(fastest <= 11.0f && hardest <= 75.0f, "no faster, no harder: %f, %f", fastest, hardest);
+            CHECK(fastest <= 18.0f && hardest <= 150.0f, "no faster, no harder: %f, %f", fastest, hardest);
             CHECK(seconds < 0.75f, "short: %f", seconds);
         }
-        CHECK(fastest > 10.9f, "the long ones as fast as it goes: %f", fastest);
+        CHECK(fastest > 17.9f, "the long ones as fast as it goes: %f", fastest);
     }
     CASE("edge")
     {

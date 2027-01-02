@@ -26,6 +26,7 @@ enum { VR_HAND_LEFT, VR_HAND_RIGHT, VR_HAND_COUNT };
 #define VR_SWORD_RIPE 2
 #define csmemset memset
 #define TICKS_PER_SECOND 30
+#define VR_SWORD_GLANCES 2.5f
 #define REAL_MAX 1e30f
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -33,7 +34,15 @@ enum { VR_HAND_LEFT, VR_HAND_RIGHT, VR_HAND_COUNT };
 enum { _object_type_biped, _object_type_vehicle };
 enum { _object_dead_bit };
 enum { _biped_airborne_bit };
-enum { _biped_physics_in_dead_bit };
+enum { _biped_physics_in_dead_bit, _biped_physics_in_airborne_bit };
+#define VR_SWORD_SOFTLY 0.9f
+#define VR_SWORD_LIGHTS "startcharge"
+#define VR_SWORD_GOES_OUT "deplete"
+#define VR_SWORD_SHIVER 0.006f
+#define VR_SWORD_SHIVERS 31.0f
+#define PIN(x, low, high) ((x) < (low) ? (low) : (x) > (high) ? (high) : (x))
+static real global_gravity = 0.0036f;
+#define vr_hook_unhurt(biped) ((void)(biped), 0.1f)
 
 struct object_datum
 {
@@ -70,7 +79,7 @@ static struct object_datum objects[32];
 static boolean there[32], paused, hum_off, flying;
 static long now;
 static int swept, dealt, across = 1;
-static real_matrix4x3 node;
+static real_matrix4x3 node[2];
 static struct object_definition definition = { { 1.0f }, { 0.1f } };
 static struct damage_effect_definition effect = { 0.3f };
 
@@ -91,15 +100,21 @@ static long object_get_ultimate_parent(long index)
 		index = object_get(index)->object.parent_object_index;
 	return index;
 }
-#define object_header_block_get(index, block) ((void)(index), &node)
+#define object_header_block_get(index, block) ((void)(index), node)
 #define platform_log(...) ((void)0)
 #define vr_haptic(hand, strength, seconds) ((void)(hand))
 #define config_boolean(name) TRUE
 #define network_game_distributed_client() FALSE
 #define game_team_is_enemy(a, b) ((a) != (b))
 #define energy_sword_stays(index) ((index) >= 10)
-#define energy_sword_blade(index) 1.0f
-static void vr_sword_sound(char const *name, real_point3d const *at, real loud) { (void)name, (void)at, (void)loud; }
+#define energy_sword_blade(index) (vr_swords.hands[VR_HAND_RIGHT].dark ? 0.0f : 1.0f)
+static int lit, went_out;
+static void vr_sword_sound(char const *name, real_point3d const *at, real loud)
+{
+	lit += strstr(name, "startcharge") != NULL;
+	went_out += strstr(name, "deplete") != NULL;
+	(void)at, (void)loud;
+}
 static void vr_sword_sparks(real_point3d const *at, real_vector3d const *way, real much) { (void)at, (void)way, (void)much; }
 static void vr_sword_heard(boolean off) { hum_off = off; }
 static boolean game_time_get_paused(void) { return paused; }
@@ -203,7 +218,7 @@ static void world(void)
 		objects[index].object.type = _object_type_biped;
 		objects[index].object.bounding_sphere_radius = 0.3f;
 		objects[index].object.owner_team_index = (short)index;
-		objects[index].object.node_matrices.size = sizeof(real_matrix4x3);
+		objects[index].object.node_matrices.size = 2 * sizeof(real_matrix4x3);
 		objects[index].unit.current_weapon_index = NONE;
 	}
 	objects[3].object.type = _object_type_vehicle;
@@ -258,7 +273,7 @@ int main(int argc, char **argv)
 			vr_sword_frame(&view);
 		}
 		CHECK(swept == 1 && !vr_swords.cut_count && !vr_swords.lunge.going.on, "the arm of a paused game cuts nobody");
-		CHECK(hum_off && vr_swords.hands[VR_HAND_RIGHT].node_count == 1, "silent, and still in the hand");
+		CHECK(hum_off && vr_swords.hands[VR_HAND_RIGHT].node_count == 2, "silent, and still in the hand");
 		CHECK(!vr_swords.hands[VR_HAND_RIGHT].was_valid, "what it went over in the pause is no stroke after it");
 		CHECK(vr_swords.hands[VR_HAND_RIGHT].asks.spent, "nor what the hand asked");
 		paused = FALSE;
@@ -272,7 +287,7 @@ int main(int argc, char **argv)
 		view.hands[VR_HAND_RIGHT].kept = TRUE;
 		vr_sword_frame(&view);
 		CHECK(swept == 1 && !vr_swords.hands[VR_HAND_RIGHT].was_valid, "a hand out of sight cuts nobody");
-		CHECK(vr_swords.hands[VR_HAND_RIGHT].node_count == 1 && !hum_off, "the sword is in it, and hums");
+		CHECK(vr_swords.hands[VR_HAND_RIGHT].node_count == 2 && !hum_off, "the sword is in it, and hums");
 		view.hands[VR_HAND_RIGHT].kept = FALSE;
 		vr_sword_frame(&view);
 		CHECK(swept == 2, "seen again it cuts");
@@ -362,6 +377,128 @@ int main(int argc, char **argv)
 		vr_sword_biped_prepare(&physics);
 		CHECK(!vr_swords.lunge.going.on && physics.movement_desired.j == 0.0f && physics.movement_desired.i == 0.0f,
 			"a foe in a seat is gone after no more");
+	}
+	CASE("dark")
+	{
+		struct vr_sword *sword = &vr_swords.hands[VR_HAND_RIGHT];
+		real level;
+
+		/* a tap puts it out: heard, and it cuts nobody; a press lights it */
+		CHECK(lit == 1 && !went_out, "lit as it is taken");
+		for (frame = 0; frame < 30; frame++)
+			vr_sword_frame(&view);
+		for (frame = 0; frame < 40; frame++)
+		{
+			view.hands[VR_HAND_RIGHT].trigger = frame < 10 ? 1.0f : 0.0f;
+			sword->asks.spent = 1;
+			vr_sword_frame(&view);
+		}
+		CHECK(sword->dark && went_out == 1 && vr_sword_dark(10) && !vr_sword_dark(20), "put out (%d)", went_out);
+		swept = 0;
+		vr_sword_frame(&view);
+		CHECK(!swept && !sword->was_valid, "a handle cuts nobody");
+		view.hands[VR_HAND_RIGHT].trigger = 1.0f;
+		vr_sword_frame(&view);
+		CHECK(!sword->dark && lit == 2, "lit again");
+		/* held on it shivers, and the handle does not */
+		for (frame = 0, level = 0.0f; frame < 60; frame++)
+		{
+			sword->asks.spent = 1;
+			vr_sword_frame(&view);
+			CHECK(sword->nodes[0].forward.i == 1.0f, "the handle still");
+			level = MAX(level, sqrtf(1.0f - sword->nodes[1].forward.i * sword->nodes[1].forward.i));
+		}
+		CHECK(sword->press.charge == 1.0f && level > 0.004f && level < 0.02f, "the blade shivers: %f", level);
+		/* put away lit, it is heard to go out; put away dark, not again */
+		view.hands[VR_HAND_RIGHT].weapon_index = NONE;
+		vr_sword_frame(&view);
+		CHECK(went_out == 2, "put away");
+		view.hands[VR_HAND_RIGHT].weapon_index = 10;
+		vr_sword_frame(&view);
+		CHECK(!sword->dark && lit == 3, "and taken again, lit");
+		sword->dark = TRUE; sword->lit = FALSE;
+		view.hands[VR_HAND_RIGHT].weapon_index = NONE;
+		vr_sword_frame(&view);
+		CHECK(went_out == 2, "one that is out goes out no more");
+	}
+	CASE("leaps")
+	{
+		int tick;
+		real was;
+
+		/* no foe: where they look, 6.5 m, along the ground, and it stops there */
+		lunge();
+		vr_swords.lunge.target_index = NONE;
+		vr_swords.lunge.to.x = VR_LUNGE_LEAPS * VR_SWORD_METRE;
+		for (tick = 0; tick < 40 && vr_swords.lunge.going.on; tick++)
+		{
+			vr_sword_biped_prepare(&physics);
+			physics.position.x += physics.movement_desired.i;
+			physics.velocity = physics.movement_desired;
+		}
+		CHECK(!vr_swords.lunge.going.on && fabsf(physics.position.x / VR_SWORD_METRE - 6.5f) < 0.3f && tick < 20,
+			"%f m in %d ticks", physics.position.x / VR_SWORD_METRE, tick);
+		CHECK(physics.movement_desired.i == 0.0f, "and stands");
+		/* out of a jump: through the air, a little up, and it flies on */
+		memset(&physics.velocity, 0, sizeof(physics.velocity));
+		memset(&physics.position, 0, sizeof(physics.position));
+		physics.velocity.i = 0.1f;
+		lunge();
+		vr_swords.lunge.target_index = NONE;
+		vr_swords.lunge.flies = TRUE;
+		vr_swords.lunge.to.x = 6.3f * VR_SWORD_METRE, vr_swords.lunge.to.z = 1.6f * VR_SWORD_METRE - physics.width;
+		objects[1].biped.flags = FLAG(_biped_airborne_bit);
+		physics.in_flags = FLAG(_biped_physics_in_airborne_bit);
+		for (tick = 0; tick < 40 && vr_swords.lunge.going.on; tick++)
+		{
+			vr_sword_biped_prepare(&physics);
+			if (!vr_swords.lunge.going.on)
+				break;
+			physics.velocity.i = physics.movement_desired.i;
+			physics.velocity.k -= global_gravity;
+			physics.position.x += physics.velocity.i;
+			physics.position.z += physics.velocity.k;
+		}
+		was = sqrtf(physics.velocity.i * physics.velocity.i + physics.velocity.k * physics.velocity.k) * 30 / VR_SWORD_METRE;
+		CHECK(physics.position.z / VR_SWORD_METRE > 1.0f && physics.position.x / VR_SWORD_METRE > 5.5f, "up and ahead: %f, %f",
+			physics.position.x / VR_SWORD_METRE, physics.position.z / VR_SWORD_METRE);
+		CHECK(was > 5.0f && was < 15.0f, "it flies on at %f m/s", was);
+		/* a wall on its way, slid along: it is not thrown off sideways */
+		memset(&physics.velocity, 0, sizeof(physics.velocity));
+		memset(&physics.position, 0, sizeof(physics.position));
+		physics.velocity.i = 0.1f;
+		lunge();
+		vr_swords.lunge.target_index = NONE;
+		vr_swords.lunge.flies = TRUE;
+		vr_swords.lunge.to.x = 6.3f * VR_SWORD_METRE, vr_swords.lunge.to.z = 0.5f;
+		for (tick = 0; tick < 40 && vr_swords.lunge.going.on; tick++)
+		{
+			physics.velocity.i = tick < 6 ? 0.1f : 0.0f;
+			physics.velocity.j = tick < 6 ? 0.0f : 0.09f;
+			vr_sword_biped_prepare(&physics);
+		}
+		was = sqrtf(physics.velocity.i * physics.velocity.i + physics.velocity.j * physics.velocity.j) * 30 / VR_SWORD_METRE;
+		CHECK(!vr_swords.lunge.going.on && tick < 12 && was > 2.0f && was < 2.6f, "off the wall at %f m/s in %d ticks", was, tick);
+		memset(&physics.velocity, 0, sizeof(physics.velocity));
+		/* down at a foe from a ledge: no faster than it lands unhurt */
+		memset(&physics.velocity, 0, sizeof(physics.velocity));
+		memset(&physics.position, 0, sizeof(physics.position));
+		physics.velocity.i = 0.1f;
+		lunge();
+		vr_swords.lunge.flies = TRUE;
+		physics.position.z = 2.5f;
+		for (tick = 0, was = 0.0f; tick < 40 && vr_swords.lunge.going.on; tick++)
+		{
+			vr_sword_biped_prepare(&physics);
+			if (!vr_swords.lunge.going.on)
+				break;
+			physics.velocity.i = physics.movement_desired.i;
+			physics.velocity.k -= global_gravity;
+			was = MIN(was, physics.velocity.k);
+			physics.position.x += physics.velocity.i;
+			physics.position.z += physics.velocity.k;
+		}
+		CHECK(was < -0.05f && was > -0.0905f, "down at %f a tick", was);
 	}
 	CASE("falls")
 	{

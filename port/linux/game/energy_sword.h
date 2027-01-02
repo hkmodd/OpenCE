@@ -28,6 +28,8 @@ boolean energy_sword_refused(long unit_index, long weapon_index);
 /* how much of its blade is out this frame, 0 (the handle alone) to 1: any
 weapon's is 1 */
 real energy_sword_blade(long weapon_index);
+/* (object_lights.c) how bright its light is for it: more as it comes out */
+real energy_sword_light(long weapon_index);
 /* (render_interpolation.c) the sword as drawn, its blade as far out as it is */
 real_matrix4x3 *energy_sword_node_matrices(long object_index, real_matrix4x3 *nodes, long frame);
 

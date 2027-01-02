@@ -19,6 +19,15 @@ grip 0.15 to 0.18 m before the neck, so that the place ends at 0.21: five of tho
 grips, in three hours, closed between there and 0.17. A real hand finds it unseen, as it
 is on the body.
 
+The hand is turned to the chest. In five evenings 33 grips closed there, and 32
+were fists: they pointed ahead (0.66 to 0.99 of their way), to punch or to shoot
+the hook from a bent elbow, and the one that took a grenade did not. So a hand
+that points where the head faces takes none.
+
+The quick throw. The trigger of an empty hand raised beside the face, as an arm
+is to throw, has a grenade in it with no way to the chest; anywhere else that
+trigger takes none.
+
 It is measured from the neck, not the eyes: a head bent to look at the chest
 carries the eyes 0.1 m ahead and down, and the chest stays.
 */
@@ -49,6 +58,15 @@ VR_POUCH_ALONG ahead */
 #define VR_POUCH_AHEAD_LAID 0.25f
 #define VR_POUCH_ACROSS 0.2f
 #define VR_POUCH_ALONG 0.35f
+/* a hand that points this much ahead (a cosine) is a fist */
+#define VR_POUCH_FIST 0.60f
+/* beside the face (metres from the eyes, the head's yaw): out to the hand's own
+side, over and under, and ahead */
+#define VR_POUCH_FACE_NEAR 0.08f
+#define VR_POUCH_FACE_FAR 0.50f
+#define VR_POUCH_FACE_UNDER 0.25f
+#define VR_POUCH_FACE_OVER 0.40f
+#define VR_POUCH_FACE_AHEAD 0.25f
 /* a hand closes on the grenade in the other from this near (metres) */
 #define VR_POUCH_PASS 0.16f
 /* a hand slower than this feels the grenades it touches (metres a second) */
@@ -85,6 +103,29 @@ int vr_pouch_at(struct vr_frame const *frame, int hand)
 	ahead = points[0] < -VR_POUCH_ACROSS && -points[2] < VR_POUCH_ALONG ? VR_POUCH_AHEAD_LAID : VR_POUCH_AHEAD;
 	return place[0] > VR_POUCH_OUT_NEAR && place[0] < VR_POUCH_OUT_FAR && place[1] < -VR_POUCH_BELOW_NEAR &&
 		place[1] > -VR_POUCH_BELOW_FAR && place[2] < VR_POUCH_BEHIND && place[2] > -ahead;
+}
+
+int vr_pouch_turned(struct vr_frame const *frame, int hand)
+{
+	static float const local_forward[3] = { 0.0f, 0.0f, -1.0f };
+	float points[3];
+	int axis;
+
+	vr_rotate(frame->hand[hand].aim.orientation, local_forward, points);
+	for (axis = 0; axis < 3; axis++)
+		points[axis] += frame->head.position[axis];
+	return vr_input_from_head(frame, points, points) && -points[2] < VR_POUCH_FIST;
+}
+
+int vr_pouch_raised(struct vr_frame const *frame, int hand)
+{
+	float place[3], out;
+
+	if (!frame->hand[hand].tracked || !vr_input_from_head(frame, frame->hand[hand].grip.position, place))
+		return 0;
+	out = hand == VR_HAND_LEFT ? -place[0] : place[0];
+	return out > VR_POUCH_FACE_NEAR && out < VR_POUCH_FACE_FAR && place[1] > -VR_POUCH_FACE_UNDER &&
+		place[1] < VR_POUCH_FACE_OVER && place[2] > -VR_POUCH_FACE_AHEAD;
 }
 
 /* a hand that could close on what the other holds */
@@ -157,7 +198,7 @@ int vr_pouch_update(struct vr_pouch *pouch, struct vr_frame const *frame, struct
 		int kind, touching;
 
 		kind = !held[hand] && !own->spent && now->free[hand] ? vr_pouch_kind(pouch, now, held) : -1;
-		touching = kind >= 0 && vr_pouch_at(frame, hand);
+		touching = kind >= 0 && vr_pouch_at(frame, hand) && vr_pouch_turned(frame, hand);
 		/* (felt as the hand comes to them, not as an arm swings past) */
 		if (touching && !own->touching && now->speed[hand] < VR_POUCH_SLOW)
 		{

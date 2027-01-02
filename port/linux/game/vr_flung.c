@@ -5,6 +5,12 @@ The bodies that a headset's player's blows send through the air: a closed
 fist's go where the arm sent them, as those that a blast throws, by the weight
 their tag gives them; a blade's whole blow gives a push.
 
+A hook's rope draws whoever weighs less. The tag's number is how far a blast
+moves a body (the Chief 0.7, a marine or a jackal 1, a grunt 0.9, an elite 0.6,
+a hunter 0.5), and the weights are too near each other for a rope to tell: by
+them alone a grunt would come little more than half the way. So they are spread:
+who is lighter than the Chief comes all of it, a hunter none, an elite half.
+
 A body in the air of a fist is a blow itself: it bowls over the foes it runs
 into, who go with some of its speed, and it takes a wall as hard as it meets
 it. Whoever sent it has no more to do with that, but for whose blow it is: they
@@ -25,6 +31,7 @@ In every build, one with no headset too: such a host does this for its guests
 #include "objects/object_definitions.h"
 #include "objects/objects.h"
 #include "physics/collision_usage.h"
+#include "units/biped_definitions.h"
 #include "units/bipeds.h"
 #include "units/units.h"
 
@@ -52,6 +59,20 @@ second) after so many */
 #define VR_FLUNG_LONGEST 90
 #define VR_FLUNG_SLOW 1.5f
 #define VR_FLUNG_LEAVES 5
+
+/* this heavy a body comes no part of the way, and this light all of it */
+#define VR_FLUNG_STAYS 0.5f
+#define VR_FLUNG_COMES 0.7f
+/* the rope's own speed, shared by the two; and no body is drawn faster (metres
+a second), nor changes its speed by more in a tick */
+#define VR_FLUNG_ROPE 22.0f
+#define VR_FLUNG_DRAWN 16.0f
+#define VR_FLUNG_DRAW 4.0f
+/* it comes this near (world units: 1.5 m, the two bodies' own), so much of the
+way left in a tick at the most, and is there this near to that */
+#define VR_FLUNG_ARM 0.49f
+#define VR_FLUNG_EASES 0.5f
+#define VR_FLUNG_THERE 0.06f
 
 /* ---------- structures */
 
@@ -238,6 +259,75 @@ real vr_flung_crashes(
 	real after)
 {
 	return before - after < VR_FLUNG_CRASH ? 0.0f : (before - after) / VR_FLUNG_CRASHED;
+}
+
+real vr_flung_share_of(
+	real weight)
+{
+	return PIN((weight - VR_FLUNG_STAYS) / (VR_FLUNG_COMES - VR_FLUNG_STAYS), 0.0f, 1.0f);
+}
+
+real vr_flung_share(
+	long object_index)
+{
+	struct object_datum *object = object_try_and_get(object_index);
+
+	if (!object || object->object.type != _object_type_biped || object->object.parent_object_index != NONE ||
+		((struct unit_datum *)object)->unit.player_index != NONE ||
+		TEST_FLAG(biped_definition_get(object->definition_index)->unit.flags, _unit_is_special_bit))
+	{
+		return 0.0f;
+	}
+	return vr_flung_share_of(object_definition_get(object->definition_index)->object.acceleration_scale);
+}
+
+real vr_flung_comes_at(
+	real share)
+{
+	return MIN(VR_FLUNG_ROPE * share, VR_FLUNG_DRAWN);
+}
+
+boolean vr_flung_draws(
+	long object_index,
+	real_point3d const *chest,
+	real share)
+{
+	struct biped_datum *biped;
+	real_vector3d way, change;
+	real left, speed;
+
+	/* (it got into a seat, or is gone) */
+	if (!(vr_flung_share(object_index) > 0.0f))
+		return TRUE;
+	biped = biped_get(object_index);
+	vector_from_points3d(&biped->object.bounding_sphere_center, chest, &way);
+	left = normalize3d(&way) - VR_FLUNG_ARM;
+	speed = MIN(vr_flung_comes_at(share) * VR_FLUNG_TICK, MAX(left, 0.0f) * VR_FLUNG_EASES);
+	change.i = way.i * speed - biped->object.translational_velocity.i;
+	change.j = way.j * speed - biped->object.translational_velocity.j;
+	change.k = way.k * speed - biped->object.translational_velocity.k;
+	speed = magnitude3d(&change);
+	/* (it starts so, and stops as it must) */
+	if (speed > VR_FLUNG_DRAW * VR_FLUNG_TICK && dot_product3d(&change, &way) > 0.0f)
+		scale_vector3d(&change, VR_FLUNG_DRAW * VR_FLUNG_TICK / speed, &change);
+	/* (off the ground as by a blast, which turns it to where it goes; from then
+	on it is not turned about) */
+	if (!TEST_FLAG(biped->biped.flags, _biped_airborne_bit) && dot_product3d(&change, &way) > 0.0f)
+	{
+		/* (biped_accelerate gives the living half) */
+		if (!TEST_FLAG(biped->object.damage_flags, _object_dead_bit))
+			scale_vector3d(&change, 2.0f, &change);
+		biped_accelerate(object_index, &change);
+	}
+	else
+	{
+		biped->object.translational_velocity.i += change.i;
+		biped->object.translational_velocity.j += change.j;
+		biped->object.translational_velocity.k += change.k;
+		SET_FLAG(biped->object.flags, _object_at_rest_bit, FALSE);
+		SET_FLAG(biped->biped.flags, _biped_airborne_bit, TRUE);
+	}
+	return left < VR_FLUNG_THERE;
 }
 
 void vr_flung_reset(

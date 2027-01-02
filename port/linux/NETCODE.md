@@ -633,7 +633,7 @@ the listing stamp's fifth); a VR build joins it only at its own VR revision,
 and shows it as "VR" before the gametype. Its game's settings say so too (a
 bit of the game's port switches, `_network_game_port_vr_rules_bit`, 5, which
 other builds leave alone): every machine plays its headsets' players by its
-rules. VR revision 17 (its messages numbered after the kill feed's 114), in a
+rules. VR revision 18 (its messages numbered after the kill feed's 114), in a
 VR server's game: each headset's player's machine sends its head and hands,
 from its unit, to the host once a tick (distributed message 115,
 `network_vr.c`, unreliably), which takes a pose only of the sending
@@ -647,7 +647,8 @@ pose, since revision 9: the unit's own reload is its weapon in hand's
 alone), each hand's fingers (since revision 14: 16 bits a hand, the grip's
 three fingers and the index 16 steps each from open to closed, the index off
 the trigger and the thumb 4 each, the place the thumb lies on, and whether the
-hand is free of a weapon; `network_vr_hands.c`), and how much faster than the
+hand is free of a weapon; `network_vr_hands.c`), whether the energy sword in
+each hand is put out (two bits, since revision 18), and how much faster than the
 game the player runs with their arms
 (since revision 13; 0 to 86%, 32% before revision 15, no byte says more), which every copy of the
 player moves by (`network_vr_player_run`): every other machine's copy of the
@@ -721,7 +722,10 @@ rope's most, and a tick's gravity) across and up; while it holds, their height
 counts from where they hang, but no higher than 2.2 over the claw, nor further than
 20.5 from it; let go of, they rise and fall as a thing thrown. Their landings then do no
 harm, as in the campaign; a pit does. A weapon or equipment that a claw holds the host
-draws to the player, whose hand takes it as one pulled (message 119). A claw
+draws to the player, whose hand takes it as one pulled (message 119). A foe that
+a claw holds it draws by its weight (since revision 18: `vr_flung_share`, all
+the way, half of it or none), and the player's machine draws the player the
+rest: both take the share from the same tag. A claw
 not heard of for 10 ticks holds nothing. A flat player on such a server has no hook.
 
 A headset's player's closed fist and energy sword (since revision 16,

@@ -3694,6 +3694,7 @@ static void vr_melee_update(
 	{
 		boolean other = hand != vr_view.main_hand;
 		struct vr_melee_hand held;
+		float way[3];
 		short weapon = (short)(local_player_index + (other ? FIRST_PERSON_WEAPON_OTHER_HAND : 0));
 
 		vr_view.touch[hand].kind = VR_TOUCH_NONE;
@@ -3707,6 +3708,8 @@ static void vr_melee_update(
 		held.armed = other ? vr_view.other_valid : vr_view.weapon_in_hand && !vr_view.bare;
 		held.muzzle = other ? vr_view.other_muzzle : vr_view.muzzle;
 		held.barrel = other ? vr_view.other_barrel : vr_view.barrel;
+		vr_input_fist_way(hand, way);
+		vr_local_to_world(way, vr_view.frame_heading, held.thrust.n);
 		vr_solid_undone(hand, &held.muzzle, &held.barrel);
 		vr_melee_way(other, held.armed ? first_person_weapon_get_animation_graph(weapon) : NULL, vr_hands_model(),
 			held.armed ? first_person_weapon_get_melee_animation(weapon) : NULL, hand == VR_HAND_LEFT,
@@ -5607,6 +5610,11 @@ static void vr_pose_send(
 	vr_pose_fingers(local_player_index, both, fore, pose.fingers);
 	SET_FLAG(pose.flags, _network_vr_pose_left_handed_bit, vr_view.main_hand == VR_HAND_LEFT);
 	SET_FLAG(pose.flags, _network_vr_pose_bare_bit, vr_view.bare);
+	/* (the other hand's is its dual_wield.c slot's) */
+	SET_FLAG(pose.flags, _network_vr_pose_left_dark_bit, vr_sword_dark(vr_view.main_hand == VR_HAND_LEFT ?
+		vr_held_weapon() : dual_wield_weapon(vr_view.unit_index)));
+	SET_FLAG(pose.flags, _network_vr_pose_right_dark_bit, vr_sword_dark(vr_view.main_hand == VR_HAND_RIGHT ?
+		vr_held_weapon() : dual_wield_weapon(vr_view.unit_index)));
 	SET_FLAG(pose.flags, _network_vr_pose_places_bit, vr_render_carries_four(vr_view.unit_index));
 	SET_FLAG(pose.flags, _network_vr_pose_reload_waits_bit, vr_render_reload_waits(vr_view.unit_index));
 	pose.run = vr_render_can_run() ? (vr_view.run - 1.0f) / NETWORK_VR_RUN : 0.0f;
@@ -8567,12 +8575,11 @@ static long vr_off_place(
 
 	place[0] = place[1] = 0.0f;
 	place[2] = -VR_WEAPON_OFF_AHEAD;
-	/* (an energy sword is one hand's: nowhere) */
+	/* (an energy sword is one hand's, and the other never on it: a place out of
+	reach was none to vr_weapon_zone, which goes by the blade's length, and a fist
+	that shot the hook from beside the blade held it, its trigger a grenade) */
 	if (weapon_index != NONE && energy_sword_stays(weapon_index))
-	{
-		place[1] = -10.0f;
-		return weapon_index;
-	}
+		return 0;
 	if (fit && fit->off_valid)
 	{
 		float turn[4];
@@ -9059,6 +9066,12 @@ int vr_render_alone(
 	return game_connection() == _game_connection_local || network_game_is_splitscreen_local();
 }
 
+int vr_render_blade(
+	int hand)
+{
+	return vr_sword_held(hand);
+}
+
 int vr_render_fists(
 	void)
 {
@@ -9072,6 +9085,12 @@ int vr_render_punching_unit(
 	long unit_index)
 {
 	return vr_view.stereo && unit_index != NONE && unit_index == vr_view.unit_index;
+}
+
+int vr_render_talks(
+	void)
+{
+	return game_connection() != _game_connection_local && game_connection() != _game_connection_film_playback;
 }
 
 int vr_render_can_run(

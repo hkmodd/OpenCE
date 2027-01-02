@@ -32,6 +32,9 @@ enum
 	what it touched there is a surface that breaks, no object */
 	_network_vr_pose_strike_bit,
 	_network_vr_pose_strike_surface_bit,
+	/* the energy sword in each hand is put out (energy_sword.c) */
+	_network_vr_pose_left_dark_bit,
+	_network_vr_pose_right_dark_bit,
 	NUMBER_OF_NETWORK_VR_POSE_BITS
 };
 
@@ -53,6 +56,10 @@ struct network_vr_pose
 	/* the place touched, from the unit's (its bit alone) */
 	real_vector3d strike;
 };
+
+/* an energy sword in a player's hand that put its blade out: this machine's
+player's, or by another's pose */
+boolean network_vr_sword_dark(long weapon_index);
 
 /* how far from the unit a head may be, and a hand from the head (world
 units: 1.5 m and 1.2 m) */

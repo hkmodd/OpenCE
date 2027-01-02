@@ -40,15 +40,15 @@ static void vr_places_put(
 	places->weapon[place] = slot < 0 ? -1 : weapon;
 }
 
-/* a shoulder that keeps nothing, the main hand's side first (-1: none) */
+/* a shoulder that keeps nothing, that side's first (-1: none) */
 static short vr_places_free_shoulder(
 	struct vr_places const *places,
-	short main_hand)
+	short side)
 {
-	if (places->slot[VR_PLACE_SHOULDER(main_hand)] < 0)
-		return VR_PLACE_SHOULDER(main_hand);
-	if (places->slot[VR_PLACE_SHOULDER(!main_hand)] < 0)
-		return VR_PLACE_SHOULDER(!main_hand);
+	if (places->slot[VR_PLACE_SHOULDER(side)] < 0)
+		return VR_PLACE_SHOULDER(side);
+	if (places->slot[VR_PLACE_SHOULDER(!side)] < 0)
+		return VR_PLACE_SHOULDER(!side);
 	return -1;
 }
 
@@ -91,7 +91,9 @@ void vr_places_spawn(
 	{
 		if (game->inventory[slot] == -1 || vr_places_find(places, slot) >= 0)
 			continue;
-		place = vr_places_free_shoulder(places, game->main_hand);
+		/* (the other side's first: the main hand's own shoulder is free for
+		the weapon that it holds) */
+		place = vr_places_free_shoulder(places, !game->main_hand);
 		if (place >= 0)
 			vr_places_put(places, place, slot, game->inventory[slot]);
 	}

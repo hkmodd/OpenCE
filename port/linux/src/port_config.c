@@ -500,7 +500,7 @@ static const struct config_setting config_settings[] =
 	{ "vr.window_steady", _config_boolean, "false", "HALO_VR_WINDOW_STEADY", _environment_value, _platform_desktop,
 		"With display.vr, the picture in the computer's window, for who watches\n"
 		"or films it: true, a camera that follows the head smoothly, its horizon\n"
-		"level, over a little less of the view; false, the left eye's as it is.\n"
+		"level, over a little less of the view; false, the eyes' as it is.\n"
 		"The headset's own view is the same. Applied at once." },
 	{ "vr.window_view", _config_string, "\"both\"", "HALO_VR_WINDOW_VIEW", _environment_value, _platform_desktop,
 		"With display.vr, what the computer's window shows: \"both\", all that the\n"
@@ -650,13 +650,15 @@ static const struct config_setting config_settings[] =
 	{ "vr.energy_sword", _config_boolean, "true", "HALO_VR_ENERGY_SWORD", _environment_value, _platform_desktop,
 		"With display.vr, in a game of the player's own, or a co-op they host by\n"
 		"the VR rules: the energy sword an Elite lets go stays where it fell, and\n"
-		"a hand takes it as any weapon. Its blade is out while a hand has it and\n"
-		"cuts what it passes through; false: it blows up, as the game's." },
+		"a hand takes it as any weapon. Its blade is out while a hand has it (a tap\n"
+		"of the trigger puts it out, and a press lights it) and cuts what it\n"
+		"passes through; false: it blows up, as the game's." },
 	{ "vr.sword_lunge", _config_boolean, "true", "HALO_VR_SWORD_LUNGE", _environment_value, _platform_desktop,
 		"With vr.energy_sword, the sword's lunge: its hand's trigger and a stroke\n"
-		"toward a foe 2 to 5.5 m away carry the player there. The place alone\n"
-		"moves, never the view's direction; opening the hand or pulling the arm\n"
-		"back stops it. Without the trigger no stroke moves the player." },
+		"carry the player to a foe 2 to 9 m away, out of a jump too, or with the\n"
+		"blade charged and no foe there 6.5 m ahead. The place alone moves, never\n"
+		"the view's direction; opening the hand or pulling the arm back stops it.\n"
+		"Without the trigger no stroke moves the player." },
 	{ "vr.hands", _config_string, "\"physical\"", "HALO_VR_HANDS", _environment_value, _platform_desktop,
 		"With display.vr and vr.gestures, how the hands hold the weapon:\n"
 		"\"physical\", by its grip (let go at a shoulder, it is kept there; let\n"
@@ -686,12 +688,12 @@ static const struct config_setting config_settings[] =
 		"again once the player has pulled its fore-end back and pushed it home\n"
 		"(or whipped it with one hand, or pressed the reload button). \"auto\":\n"
 		"it pumps by itself, as on a screen." },
-	{ "vr.scope_auto", _config_string, "\"on\"", "HALO_VR_SCOPE_AUTO", _environment_value, _platform_desktop,
+	{ "vr.scope_auto", _config_string, "\"scope\"", "HALO_VR_SCOPE_AUTO", _environment_value, _platform_desktop,
 		"A weapon held to the eye zooms by itself, and stops when it is lowered;\n"
-		"the zoom's button then goes round its levels. \"on\": the sniper rifle by\n"
-		"its scope's screen, close to the eye, any other that zooms by its sight,\n"
-		"where a ring of light comes up. \"scope\": the sniper rifle alone. \"off\":\n"
-		"the button alone." },
+		"the zoom's button then goes round its levels. \"scope\": the sniper rifle\n"
+		"alone, by its scope's screen, close to the eye. \"on\": any other that\n"
+		"zooms too, by its sight, where a ring of light comes up. \"off\": the\n"
+		"button alone." },
 	{ "vr.empty_reload", _config_string, "\"hand\"", "HALO_VR_EMPTY_RELOAD", _environment_value, _platform_desktop,
 		"An empty weapon, with vr.reload_gesture. \"hand\": it waits for the\n"
 		"magazine that the player's hand brings, or for the button (on an\n"
@@ -750,8 +752,9 @@ static const struct config_setting config_settings[] =
 		"nothing and point, a green mark shows what it reaches (50 m); its trigger\n"
 		"fires it. The trigger held draws you in, or pull on the rope; let go of,\n"
 		"you hang and swing; open the hand and you fly on as fast as you were. It\n"
-		"gets you over a ledge, holds on to what moves, takes you to a foe and\n"
-		"brings a weapon to your hand. Falls after it do no harm. In a game of\n"
+		"gets you over a ledge, holds on to what moves, brings a light foe to you,\n"
+		"takes you to a heavy one, and a weapon to your hand. Falls after it do\n"
+		"no harm. In a game of\n"
 		"this machine alone (a campaign), and on VR servers that have it\n"
 		"(network.vr_hook)." },
 	{ "vr.hook_steer", _config_boolean, "false", "HALO_VR_HOOK_STEER", _environment_value, _platform_desktop,
@@ -769,12 +772,12 @@ static const struct config_setting config_settings[] =
 		"With display.vr, a grenade is thrown with the arm. An empty hand's\n"
 		"grip closed at its side of your chest, where they hang, takes one\n"
 		"(both hands' at once, with no weapon out); its trigger makes it live.\n"
-		"The button (the off trigger) held takes one too, and let go in a throwing swing (1.8 m/s\n"
+		"The trigger of an empty hand raised beside your face takes one too. Let\n"
+		"go in a throwing swing (1.8 m/s\n"
 		"and 10 cm of way at least) it leaves the hand the way the hand threw\n"
 		"it (a firm throw, 7.5 m/s, as far as the game's own); let go without\n"
-		"one, the grenade is kept. With both hands on the weapon the button\n"
-		"throws at once, where the weapon points. false, the button always\n"
-		"throws so. In a vehicle's seat the button is the seat's secondary\n"
+		"one, the grenade is kept. false, the button (the off trigger) always\n"
+		"throws at once, where the weapon points. In a vehicle's seat the button is the seat's secondary\n"
 		"trigger, held as a pad's." },
 	{ "vr.aim_pitch", _config_real, "0.0", "HALO_VR_AIM_PITCH", _environment_value, _platform_desktop,
 		"With display.vr, the weapon's barrel from where the hand points (the\n"

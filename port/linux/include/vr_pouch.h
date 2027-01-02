@@ -72,6 +72,10 @@ struct vr_pouch_now
 
 /* the hand's grip is at the grenades: the chest, on the hand's own side */
 int vr_pouch_at(struct vr_frame const *frame, int hand);
+/* it is turned to them, or across or up: a fist points ahead */
+int vr_pouch_turned(struct vr_frame const *frame, int hand);
+/* it is raised beside the face, to throw: there its trigger has a grenade */
+int vr_pouch_raised(struct vr_frame const *frame, int hand);
 /* the kind the hand would take: the one chosen, else the other, of those left
 that no hand holds; NONE (-1): none */
 int vr_pouch_kind(struct vr_pouch const *pouch, struct vr_pouch_now const *now, int const held[VR_HAND_COUNT]);
